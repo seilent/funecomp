@@ -196,6 +196,7 @@ class NowPlayingHeartTest {
             override fun push(type: Int, payload: ByteArray) {}
         })
         assertTrue(play is Answer.Ok)
+        c.sim.change()
         c.action(Enums.ActionCmd.rescan)
         assertEquals(snap!! + 1, c.device.lib.snap)
         assertTrue(c.device.lib.pages.keys.none { it.view == Enums.View.albums || it.view == Enums.View.albumTracks })

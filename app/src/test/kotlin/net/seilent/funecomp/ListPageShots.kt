@@ -144,10 +144,10 @@ class ListPageShots {
     fun sheets() = shots("sheets") { dir ->
         for (sz in SHAPES) {
             load(sz, null)
-            hold("row.playlist.0")
+            hold("row.playlist.1")
             shoot(dir, "list")
             load(sz, null)
-            hold("row.playlist.1")
+            hold("row.playlist.0")
             shoot(dir, "list-empty")
             load(sz, Page.List(Enums.View.favorites, "", "favorites")) { s -> for (i in listOf(3, 8, 14)) s.action(Enums.ActionCmd.favorite, BASE.tracks[i].id) }
             hold("row.0")

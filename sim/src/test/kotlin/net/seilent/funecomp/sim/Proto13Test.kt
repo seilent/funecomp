@@ -57,6 +57,7 @@ class Proto13Test {
         assertEquals(true, after.favorite)
         assertEquals(before.libRev!! + 1, after.libRev)
         assertEquals(before.snapRev, after.snapRev)
+        d.change()
         req(d, Msg.ACTION, Req.action(Enums.ActionCmd.rescan))
         assertEquals(before.snapRev!! + 1, state(d).snapRev)
         assertEquals(before.libRev!! + 2, state(d).libRev)

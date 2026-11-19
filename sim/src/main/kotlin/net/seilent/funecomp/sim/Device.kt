@@ -26,8 +26,12 @@ import net.seilent.funecomp.proto.LyrLine
 import net.seilent.funecomp.proto.LyrOffsetReply
 import net.seilent.funecomp.proto.Node
 import net.seilent.funecomp.proto.PageInfo
+import net.seilent.funecomp.proto.PlEditReply
 import net.seilent.funecomp.proto.PlayEntry
 import net.seilent.funecomp.proto.Profile
+import net.seilent.funecomp.proto.QpGetReply
+import net.seilent.funecomp.proto.QpItem
+import net.seilent.funecomp.proto.QpPinReply
 import net.seilent.funecomp.proto.Queue
 import net.seilent.funecomp.proto.QueueItem
 import net.seilent.funecomp.proto.QueueOpReply
@@ -42,6 +46,8 @@ import net.seilent.funecomp.proto.SvcKeys
 import net.seilent.funecomp.proto.SvcLogin
 import net.seilent.funecomp.proto.SvcLoginEnd
 import net.seilent.funecomp.proto.SvcPkce
+import net.seilent.funecomp.proto.TlvWriter
+import net.seilent.funecomp.proto.TrackInfoReply
 import net.seilent.funecomp.proto.UpdAbort
 import net.seilent.funecomp.proto.UpdBeginReply
 import net.seilent.funecomp.proto.listView
@@ -114,6 +120,11 @@ private val BOOK_SPEEDS = setOf(75, 100, 125, 150, 175, 200)
 private val DAC_TRANSPORT = setOf(Enums.TransportCmd.toggle, Enums.TransportCmd.play, Enums.TransportCmd.next, Enums.TransportCmd.prev, Enums.TransportCmd.seek, Enums.TransportCmd.skip, Enums.TransportCmd.speed)
 private const val BIND_COOL_MS = 60_000L
 private const val BIND_COOL_MAX_MS = 3_600_000L
+private const val QP_PIN_MAX = 4096
+private const val SEARCH_KEPT = 4
+private const val FAVORITES = "Playlists/favorites.m3u8"
+private const val FAVORITES_NAME = "favorites"
+private val SEARCH = setOf(Enums.View.searchArtists, Enums.View.searchAlbums, Enums.View.searchSongs)
 
 class Lyr(val kind: Int, val lines: List<LyrLine>) {
     val crc: Long = lyricsCrc(kind, lines)
@@ -368,6 +379,14 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var delGone: Set<Long> = emptySet()
     private var delRescanAt: Long? = null
     private var runs = 0
+    private var qpRev = 1L
+    private val pins = ArrayList<Pair<Int, String>>()
+    private val history = ArrayList<Long>()
+    private val searched = LinkedHashSet<String>()
+    private var scanNext: Library? = null
+    private var scanFrom = 0L
+    private var scanSent: Long? = null
+    private var scanSentAt = 0L
 
     init {
         opts.lrcDir?.listFiles { f -> f.name.endsWith(".lrc") }?.forEach { f ->
@@ -574,7 +593,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun landedRefusal(type: Int, b: Node, artHeld: Boolean): Answer.Fail? = when (type) {
         Msg.LYR_GET -> if (b.long(Tags.LyrGet.track) == cardLyrics) null else noCard()
-        Msg.PLAY, Msg.ACTION, Msg.LRC_PUT, Msg.LRC_DEL, Msg.LYR_OFFSET, Msg.IMG_BEGIN, Msg.IMG_END, Msg.IMG_DEL, Msg.IMG_TAG, Msg.UPD_BEGIN, Msg.UPD_END, Msg.APP_BEGIN, Msg.APP_END -> noCard()
+        Msg.PLAY, Msg.ACTION, Msg.LRC_PUT, Msg.LRC_DEL, Msg.LYR_OFFSET, Msg.IMG_BEGIN, Msg.IMG_END, Msg.IMG_DEL, Msg.IMG_TAG, Msg.UPD_BEGIN, Msg.UPD_END, Msg.APP_BEGIN, Msg.APP_END, Msg.QP_PIN, Msg.PL_EDIT -> noCard()
         Msg.QUEUE_OP -> if (b.int(Tags.QueueOp.cmd) == Enums.QueueCmd.page && !faults.cardPage) null else noCard()
         Msg.TRANSPORT -> if (transportRefused(b.int(Tags.Transport.cmd))) noCard() else null
         Msg.IMG_LIST -> if (artHeld) noCard() else null
@@ -672,6 +691,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     }
 
     private fun appBit(out: Out?, bit: Int) = out != null && ((linked[out] ?: 0L) ushr bit) and 1L == 1L
+
+    private fun both(out: Out?, bit: Int) = devBit(bit) && appBit(out, bit)
 
     private fun trackArtist(out: Out) = devBit(Feature.trackArtist) && appBit(out, Feature.trackArtist)
 
@@ -792,6 +813,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             book = if (chapter && bookPeer) true else null,
             speedPct = if (chapter && bookPeer && !faults.noStretch) bookSpeed else null,
             sleepEnd = if (sleepEnd && booksFor(out)) true else null,
+            qpRev = if (both(out, Feature.quickplay)) qpRev else null,
+            scanFound = if (both(out, Feature.libSections)) scanFound().also { scanSent = it; scanSentAt = now() } else null,
         )).encode()
     }
 
@@ -811,6 +834,15 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 lib.rev++
                 lib.snapRev++
                 opts.log("snap late rev=${lib.rev} snapRev=${lib.snapRev}")
+                send(out, Msg.STATE, state(out = out))
+            }
+        }
+        scanNext?.let { next ->
+            if (now() >= scanUntil) {
+                scanNext = null
+                replace(next, requeue = queue.any { it !in next.byId })
+                scanUntil = now()
+                opts.log("scan done rev=${lib.rev} snapRev=${lib.snapRev}")
                 send(out, Msg.STATE, state(out = out))
             }
         }
@@ -851,8 +883,22 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             send(out, Msg.STATE, state(out = out))
         } else if (battery() != lastBattery) {
             send(out, Msg.STATE, state(out = out))
+        } else if (scanDue(out)) {
+            send(out, Msg.STATE, state(out = out))
         }
         follow()
+    }
+
+    private fun scanFound(): Long? {
+        if (now() >= scanUntil || lib.tracks.isNotEmpty()) return null
+        val next = scanNext ?: return 0
+        return next.tracks.size * (now() - scanFrom) / (scanUntil - scanFrom)
+    }
+
+    private fun scanDue(out: Out): Boolean {
+        if (!both(out, Feature.libSections)) return false
+        val found = scanFound()
+        return (found == null) != (scanSent == null) || (found != scanSent && now() - scanSentAt >= Proto.pushGateMs)
     }
 
     fun linked(out: Out, features: Long, app: String? = null) = synchronized(lock) {
@@ -926,6 +972,14 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             playLogged = false
             playStart = opts.wall() - position()
         }
+        if (playing && t != null && history.firstOrNull() != t.id) played(t.id)
+    }
+
+    private fun played(id: Long) {
+        history.remove(id)
+        history.add(0, id)
+        if (history.size > Tok.history_tableCap.toInt()) history.removeAt(history.lastIndex)
+        qpRev++
     }
 
     private fun route(): String? = when (prefs["scrobble"]) {
@@ -1213,6 +1267,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             cardStart(now())
         }
         cardEdge()
+        gate(type, body, out)?.let { return@synchronized it }
         booksRefusal(type, body, out)?.let { return@synchronized it }
         if (type != Msg.LIB_DELETE) cardRefusal(type, body)?.let {
             if (it.code == Err.noCard) forceCard()
@@ -1229,7 +1284,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             Msg.EQ_PRESET -> eqPreset(body, out).also { a ->
                 opts.log("eq preset ${body.int(Tags.EqPreset.op)} key=${body.str(Tags.EqPreset.key)} -> ${if (a is Answer.Fail) a.code else "ok " + EqPresetReply.from(Node.decode("EQ_PRESET.reply", (a as Answer.Ok).payload)).key}")
             }
-            Msg.PLAY -> play(body)
+            Msg.PLAY -> play(body, out)
             Msg.QUEUE_OP -> queueOp(body, out)
             Msg.LIB_GET -> libGet(body, out).also { libAsks += LibAsk(body.int(Tags.LibGet.view), body.long(Tags.LibGet.offset) ?: 0L, body.long(Tags.LibGet.count) ?: 100L, (it as? Answer.Fail)?.code) }
             Msg.ACTION -> action(body, out)
@@ -1254,6 +1309,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             Msg.SVC_LOGOUT -> svcGate(body, out, Tags.SvcLogout.service) ?: svc.logout(body, out, cardOk(), faults.svcOff || streamingOff())
             Msg.LIB_DELETE -> libDelete(body, out)
             Msg.BIND_ASK -> bindAsk(out)
+            Msg.QP_GET -> qpGet(body, out)
+            Msg.QP_PIN -> qpPin(body)
+            Msg.PL_EDIT -> plEdit(body, out)
+            Msg.TRACK_INFO -> trackInfo(body)
             else -> Answer.Fail(Err.unknown, "unknown")
         }.also { follow() }
     }
@@ -1354,7 +1413,28 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun cardPeer(out: Out) = out in cardPeers && peerApp[out] == firstPeer
 
-    private fun viewServed(view: Int?) = view != Enums.View.genres || genres
+    private fun viewServed(view: Int) = when (view) {
+        Enums.View.genres -> genres
+        in SEARCH -> devBit(Feature.search)
+        else -> true
+    }
+
+    private fun viewFail(view: Int, out: Out): Answer.Fail? =
+        if (!viewServed(view) || (view == Enums.View.artistSongs && !both(out, Feature.artistSongs))) Answer.Fail(Err.badValue, "bad view") else null
+
+    private fun openFail(view: Int, parent: String): Answer.Fail? = when {
+        view == Enums.View.artistSongs && parent.isEmpty() -> Answer.Fail(Err.badValue, "bad value")
+        view !in SEARCH -> null
+        parent.toByteArray(Charsets.UTF_8).size > Proto.searchMaxBytes -> Answer.Fail(Err.badValue, "bad value")
+        parent in searched -> null
+        else -> {
+            if (searched.size >= SEARCH_KEPT) searched.remove(searched.first())
+            searched += parent
+            Answer.Fail(Err.busy, "busy")
+        }
+    }
+
+    private fun writable(source: String?) = source != null && source.endsWith(".m3u8", ignoreCase = true) && Library.listFold(source) != Library.listFold(FAVORITES)
 
     private val genres: Boolean get() = (faults.features ushr Groups.bit("genres")!!) and 1L == 1L
 
@@ -1824,9 +1904,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         return p.preamp10 in -240..0 && p.bands.size <= 10 && p.bands.all { ok(it) }
     }
 
-    private fun play(b: Node): Answer {
+    private fun play(b: Node, out: Out): Answer {
         stream.refuse()?.let { return it }
         dacRefuse()?.let { return it }
+        if (both(out, Feature.quickplay) && (b.str(Tags.Play.service) != null || b.long(Tags.Play.serviceKey) != null)) return playService(b, out)
         val ids = b.longs(Tags.Play.track)
         val list: List<Long> = if (ids.isNotEmpty()) {
             if (ids.size > Proto.playMaxTracks) return Answer.Fail(Err.tooBig, "too many tracks")
@@ -1834,17 +1915,19 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             ids
         } else {
             val view = b.int(Tags.Play.view) ?: return Answer.Fail(Err.badValue, "no view")
-            if (!viewServed(view)) return Answer.Fail(Err.badValue, "bad view")
+            viewFail(view, out)?.let { return it }
             revCode(b, Tags.Play.libRev, Tags.Play.snapRev, listView(view), true)?.let { return revFail(it) }
-            lib.tracksOf(view, b.str(Tags.Play.parent) ?: "") ?: return Answer.Fail(Err.staleRev, "stale rev")
+            val parent = b.str(Tags.Play.parent) ?: ""
+            openFail(view, parent)?.let { return it }
+            lib.tracksOf(view, parent) ?: return Answer.Fail(Err.staleRev, "stale rev")
         }
         if (list.isEmpty()) return Answer.Fail(Err.badValue, "nothing to play")
         val start = n(b.long(Tags.Play.start), 0)
         if (start !in list.indices) return Answer.Fail(Err.badValue, "bad start")
         sleepEnd = false
         val named = ids.map { lib.byId[it] }
-        val first = named.firstOrNull()
-        if (first != null && named.all { sameBook(it, first) }) {
+        val first = named.firstOrNull()?.takeIf { f -> named.all { sameBook(it, f) } }
+        if (first != null && devBit(Feature.books)) {
             val book = bookOf(first)
             val (at, ms) = if (ids.toSet() == book.map { it.id }.toSet()) spots[first.album to first.albumArtist] ?: (0 to 0L) else book.indexOfFirst { it.id == first.id } to 0L
             queue = book.map { it.id }.toMutableList()
@@ -1861,9 +1944,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             return changed()
         }
         bookPlay = false
-        val sh = b.bool(Tags.Play.shuffle) ?: false
-        queue = if (sh) (listOf(list[start]) + (list - list[start]).shuffled()).toMutableList() else list.toMutableList()
-        slot = if (sh) 0 else start
+        val sh = first == null && (b.bool(Tags.Play.shuffle) ?: false)
+        val at = if (first == null) start else 0
+        queue = if (sh) (listOf(list[at]) + (list - list[at]).shuffled()).toMutableList() else list.toMutableList()
+        slot = if (sh) 0 else at
         shuffle = sh
         playing = true
         stopped = false
@@ -1897,7 +1981,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun queueOp(b: Node, out: Out): Answer {
         val cmd = b.int(Tags.QueueOp.cmd) ?: return Answer.Fail(Err.badValue, "no cmd")
-        if (cmd == Enums.QueueCmd.add) return add(b)
+        if (cmd == Enums.QueueCmd.add) return add(b, out)
         val rev = b.long(Tags.QueueOp.rev)
         if (rev != null && rev != queueRev) return Answer.Fail(Err.staleRev, "stale rev")
         if (cmd != Enums.QueueCmd.page && rev == null) return Answer.Fail(Err.badValue, "no rev")
@@ -1935,7 +2019,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 slot = queue.indexOf(cur)
             }
             Enums.QueueCmd.playNext -> {
-                val (ids, fail) = tracks(b)
+                val (ids, fail) = tracks(b, out)
                 if (fail != null) return fail
                 queue.addAll(minOf(slot + 1, queue.size), ids)
                 positionAt = now()
@@ -1958,23 +2042,27 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         return changed()
     }
 
-    private fun tracks(b: Node): Pair<List<Long>, Answer.Fail?> {
+    private fun tracks(b: Node, out: Out): Pair<List<Long>, Answer.Fail?> {
         fun no(code: Int, text: String) = emptyList<Long>() to Answer.Fail(code, text)
         val ids = b.longs(Tags.QueueOp.track)
         val view = b.int(Tags.QueueOp.view)
         if (ids.isEmpty() && view != null && queueAdd) {
-            if (!viewServed(view)) return no(Err.badValue, "bad view")
+            viewFail(view, out)?.let { return emptyList<Long>() to it }
             revCode(b, Tags.QueueOp.libRev, Tags.QueueOp.snapRev, listView(view), true)?.let { return no(it, if (it == Err.staleRev) "stale rev" else "bad rev") }
-            val list = lib.tracksOf(view, b.str(Tags.QueueOp.parent) ?: "") ?: return no(Err.staleRev, "stale rev")
+            val parent = b.str(Tags.QueueOp.parent) ?: ""
+            openFail(view, parent)?.let { return emptyList<Long>() to it }
+            val list = lib.tracksOf(view, parent) ?: return no(Err.staleRev, "stale rev")
             return if (list.isEmpty()) no(Err.badValue, "no tracks") else list to null
         }
-        if (ids.isEmpty() || ids.any { it !in lib.byId }) return no(Err.badValue, "bad tracks")
+        if (ids.isEmpty()) return no(Err.badValue, "bad tracks")
+        if (ids.size > Proto.playMaxTracks) return no(Err.tooBig, "too many tracks")
+        if (ids.any { it !in lib.byId }) return no(Err.staleRev, "stale rev")
         return ids to null
     }
 
-    private fun add(b: Node): Answer {
+    private fun add(b: Node, out: Out): Answer {
         if (!queueAdd) return Answer.Fail(Err.badValue, "bad cmd")
-        val (ids, fail) = tracks(b)
+        val (ids, fail) = tracks(b, out)
         if (fail != null) return fail
         mark()
         if (queue.isEmpty() || stopped) {
@@ -2002,24 +2090,30 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         }
         libAnswers++
         val view = b.int(Tags.LibGet.view) ?: return Answer.Fail(Err.badValue, "no view")
-        if (!viewServed(view)) return Answer.Fail(Err.badValue, "bad view")
+        viewFail(view, out)?.let { return it }
         revCode(b, Tags.LibGet.libRev, Tags.LibGet.snapRev, listView(view), false)?.let { return revFail(it) }
         val parent = b.str(Tags.LibGet.parent) ?: ""
+        openFail(view, parent)?.let { return it }
         val del = delBoth(out) && (view == Enums.View.albums || view == Enums.View.artistAlbums || view == Enums.View.searchAlbums)
-        val rows = lib.rows(view, parent, trackArtist(out))?.map { r ->
+        val lists = both(out, Feature.playlistEdit) && view == Enums.View.playlists && parent.isEmpty()
+        val rows = lib.rows(view, parent, trackArtist(out), both(out, Feature.artistSongs) && view != Enums.View.albumTracks)?.map { r ->
             val row = if (v11) r else r.copy(mbid = null)
-            if (del && row.first?.let { f -> f in faults.noDelete } == true) row.copy(noDelete = true) else row
+            val kept = if (del && row.first?.let { f -> f in faults.noDelete } == true) row.copy(noDelete = true) else row
+            if (lists && writable(kept.key)) kept.copy(writable = true) else kept
         } ?: return Answer.Fail(Err.staleRev, "stale rev")
         val offset = n(b.long(Tags.LibGet.offset), 0)
         if (offset > rows.size) return Answer.Fail(Err.badValue, "offset past end")
         val end = minOf(rows.size, offset + n(b.long(Tags.LibGet.count), 100))
+        val sections = if (offset == 0 && rows.isNotEmpty() && both(out, Feature.libSections)) lib.sections(view, parent).orEmpty() else emptyList()
+        val sectionBytes = sections.sumOf { c -> TlvWriter().rec(Tags.Lib.section) { c.write(this) }.size }
         val fixed = Lib(lib.rev, view, parent, PageInfo(0, 0, false), emptyList(), if (v13) lib.snapRev else null).encode().size + 8
         val cut = faults.libCut?.takeIf { libCuts < faults.libCutTimes }
         var bytes = 0L
         var at = offset
         do {
-            val n = PageInfo.fill(rows.map { it.size }, at, fixed, count = end - at)
-            val page = Lib(lib.rev, view, parent, PageInfo(at.toLong(), rows.size.toLong(), at + n < rows.size), rows.subList(at, at + n), if (v13) lib.snapRev else null).encode()
+            val head = if (at == offset) sections else emptyList()
+            val n = PageInfo.fill(rows.subList(at, end).map { it.size }, 0, fixed + if (at == offset) sectionBytes else 0, count = end - at)
+            val page = Lib(lib.rev, view, parent, PageInfo(at.toLong(), rows.size.toLong(), at + n < rows.size), rows.subList(at, at + n), if (v13) lib.snapRev else null, head).encode()
             if (cut != null && at > offset && bytes + page.size > cut) {
                 libCuts++
                 break
@@ -2037,7 +2131,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun action(b: Node, out: Out): Answer {
         when (b.int(Tags.Action.cmd)) {
-            Enums.ActionCmd.rescan -> rescan(rescanLib.also { rescanLib = null })
+            Enums.ActionCmd.rescan -> scan()
             Enums.ActionCmd.shuffleLibrary -> {
                 stream.refuse()?.let { return it }
                 dacRefuse()?.let { return it }
@@ -2170,6 +2264,186 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         return a
     }
 
+    private fun gate(type: Int, b: Node, out: Out): Answer.Fail? {
+        val bit = when (type) {
+            Msg.QP_GET, Msg.QP_PIN -> Feature.quickplay
+            Msg.PL_EDIT -> Feature.playlistEdit
+            Msg.TRACK_INFO -> Feature.trackInfo
+            else -> return null
+        }
+        if (!both(out, bit)) return Answer.Fail(Err.unknown, "unknown")
+        if (type != Msg.PL_EDIT || b.int(Tags.PlEdit.op) != Enums.PlOp.drop) return null
+        if (!delBoth(out) || !bindPeer(out)) return notAllowed()
+        val token = b.bytes(Tags.PlEdit.bindToken)
+        val held = bindHeld
+        if (token == null || held == null) return notAllowed()
+        if (token.size != Proto.bindTokenBytes) return Answer.Fail(Err.badValue, "badValue")
+        return if (MessageDigest.isEqual(token, held)) null else notAllowed()
+    }
+
+    private fun songItem(section: Int, t: Track) = QpItem(section, Enums.QpKind.song, t.title, java.lang.Long.toUnsignedString(t.id), t.id, 1, t.artist.ifEmpty { null })
+
+    private fun albumItem(section: Int, a: List<Track>) =
+        QpItem(section, Enums.QpKind.album, a[0].album, java.lang.Long.toUnsignedString(a[0].id), a[0].id, a.size.toLong(), a[0].albumArtist.ifEmpty { null })
+
+    private fun pinItem(pin: Pair<Int, String>): QpItem? {
+        val (kind, key) = pin
+        return when (kind) {
+            Enums.QpKind.song -> lib.byId[key.toULong().toLong()]?.let { songItem(Enums.QpSection.pins, it) }
+            Enums.QpKind.album -> lib.albumNamed(key.substringBefore('\u0000'), key.substringAfter('\u0000'))?.let { albumItem(Enums.QpSection.pins, it) }
+            else -> lib.artistTracks(key)?.let { QpItem(Enums.QpSection.pins, kind, key, key, it[0].id, it.size.toLong()) }
+        }
+    }
+
+    private fun pinKey(kind: Int, key: String): Pair<Int, String>? = when (kind) {
+        Enums.QpKind.song -> key.toULongOrNull()?.toLong()?.takeIf { lib.byId[it]?.service == null && it in lib.byId }?.let { kind to java.lang.Long.toUnsignedString(it) }
+        Enums.QpKind.album -> key.toULongOrNull()?.toLong()?.let { lib.albumAt(it) }?.let { kind to "${it[0].album}\u0000${it[0].albumArtist}" }
+        Enums.QpKind.artist -> if (lib.artistTracks(key) != null) kind to key else null
+        else -> null
+    }
+
+    private fun qpGet(b: Node, out: Out): Answer {
+        val svc = svcBoth(linked[out] ?: 0L)
+        val tiles = Tok.quickplay_tiles.toInt()
+        val pinned = pins.mapNotNull { pinItem(it) }
+        val near = history.withIndex().mapNotNull { (i, id) -> lib.byId[id]?.takeIf { it.service == null || (svc && i < Tok.history_rows.toInt()) } }.take(tiles)
+        val recent = near.map { t -> if (t.service == null) songItem(Enums.QpSection.history, t) else QpItem(Enums.QpSection.history, Enums.QpKind.service, t.title, artist = t.artist.ifEmpty { null }, service = t.service, serviceKey = t.serviceKey) }
+        val fresh = lib.newest(tiles).map { albumItem(Enums.QpSection.newAlbums, it) }
+        val items = pinned + recent + fresh
+        val counts = listOf(pinned.size.toLong(), recent.size.toLong(), fresh.size.toLong())
+        val offset = n(b.long(Tags.QpGet.offset), 0)
+        if (offset > 0 && b.long(Tags.QpGet.rev) != qpRev) return Answer.Fail(Err.staleRev, "staleRev")
+        if (offset > items.size) return Answer.Fail(Err.badValue, "badValue")
+        val end = minOf(items.size, offset + n(b.long(Tags.QpGet.count), items.size.toLong()))
+        val fixed = QpGetReply(qpRev, lib.snapRev, PageInfo(0, 0, false), emptyList(), counts = counts).encode().size + 8
+        val k = PageInfo.fill(items.subList(offset, end).map { it.size }, 0, fixed, count = end - offset)
+        val page = PageInfo(offset.toLong(), items.size.toLong(), offset + k < items.size)
+        return Answer.Ok(QpGetReply(qpRev, lib.snapRev, page, items.subList(offset, offset + k), counts = counts).encode())
+    }
+
+    private fun qpPin(b: Node): Answer {
+        val kind = b.int(Tags.QpPin.kind)
+        val key = b.str(Tags.QpPin.key)
+        val on = b.bool(Tags.QpPin.on)
+        if (kind == null || key == null || on == null || kind == Enums.QpKind.service) return Answer.Fail(Err.badValue, "badValue")
+        if (kind == Enums.QpKind.album && !on && b.long(Tags.QpPin.snapRev) != lib.snapRev) return Answer.Fail(Err.staleRev, "staleRev")
+        val pin = pinKey(kind, key) ?: return Answer.Fail(Err.staleRev, "staleRev")
+        val at = pins.indexOf(pin)
+        if (on && at < 0 && pins.size >= QP_PIN_MAX) return Answer.Fail(Err.noSpace, "noSpace")
+        val moved = on != (at >= 0)
+        if (moved) {
+            if (on) pins += pin else pins.removeAt(at)
+            qpRev++
+        }
+        return Answer.Ok(QpPinReply(qpRev).encode(), state = moved)
+    }
+
+    private fun playService(b: Node, out: Out): Answer {
+        val svc = b.str(Tags.Play.service)
+        val key = b.long(Tags.Play.serviceKey)
+        if (svc == null || key == null || b.longs(Tags.Play.track).isNotEmpty() || b.int(Tags.Play.view) != null) return Answer.Fail(Err.badValue, "badValue")
+        if (!svcBoth(linked[out] ?: 0L)) return Answer.Fail(Err.notFound, "notFound")
+        val t = history.mapNotNull { lib.byId[it] }.firstOrNull { it.service == svc && it.serviceKey == key } ?: return Answer.Fail(Err.notFound, "notFound")
+        queue = mutableListOf(t.id)
+        bookPlay = false
+        sleepEnd = false
+        slot = 0
+        shuffle = false
+        playing = true
+        stopped = false
+        playFresh = true
+        positionMs = 0
+        positionAt = now()
+        queueRev++
+        return changed()
+    }
+
+    private fun editView(view: Int, parent: String) = view == Enums.View.artistAlbums || view == Enums.View.artistSongs || view == Enums.View.albumTracks ||
+        ((view == Enums.View.folders || view == Enums.View.genres) && parent.isNotEmpty())
+
+    private fun editTracks(b: Node, out: Out): Pair<List<Long>, Answer.Fail?> {
+        fun no(code: Int, text: String) = emptyList<Long>() to Answer.Fail(code, text)
+        val ids = b.longs(Tags.PlEdit.track)
+        if (ids.isNotEmpty()) {
+            if (ids.size > Proto.playMaxTracks) return no(Err.tooBig, "tooBig")
+            return if (ids.any { lib.byId[it]?.service != null || it !in lib.byId }) no(Err.staleRev, "staleRev") else ids to null
+        }
+        val view = b.int(Tags.PlEdit.view) ?: return no(Err.badValue, "badValue")
+        val parent = b.str(Tags.PlEdit.parent) ?: ""
+        if (view == Enums.View.artistSongs && !both(out, Feature.artistSongs)) return no(Err.badValue, "badValue")
+        if (!editView(view, parent)) return no(Err.badValue, "badValue")
+        revCode(b, Tags.PlEdit.libRev, Tags.PlEdit.snapRev, listView(view), true)?.let { return no(it, if (it == Err.staleRev) "staleRev" else "badValue") }
+        val list = lib.tracksOf(view, parent) ?: return no(Err.staleRev, "staleRev")
+        return if (list.isEmpty()) no(Err.badValue, "badValue") else list to null
+    }
+
+    private fun plEdit(b: Node, out: Out): Answer {
+        val op = b.int(Tags.PlEdit.op) ?: return Answer.Fail(Err.badValue, "badValue")
+        val source = b.str(Tags.PlEdit.source)
+        val fav = b.bool(Tags.PlEdit.favorites) == true
+        val ids = b.longs(Tags.PlEdit.track)
+        val view = b.int(Tags.PlEdit.view) != null
+        val step = b.int(Tags.PlEdit.step)
+        val one = (source != null) != fav
+        val rows = b.long(Tags.PlEdit.row) != null && ids.size == 1 && !view && b.long(Tags.PlEdit.libRev) != null
+        val shape = when (op) {
+            Enums.PlOp.add -> one && ids.isNotEmpty() != view
+            Enums.PlOp.create -> source == null && !fav && ids.isNotEmpty() != view
+            Enums.PlOp.remove -> one && rows
+            Enums.PlOp.move -> one && rows && (step == 1 || step == -1)
+            Enums.PlOp.drop -> source != null && !fav && b.long(Tags.PlEdit.libRev) != null && b.long(Tags.PlEdit.bootId) != null
+            else -> false
+        }
+        if (!shape) return Answer.Fail(Err.badValue, "badValue")
+        if (op == Enums.PlOp.drop && b.long(Tags.PlEdit.bootId) != bootId) return libChanged()
+        val add = op == Enums.PlOp.add || op == Enums.PlOp.create
+        if (!add && b.long(Tags.PlEdit.libRev) != lib.rev) return Answer.Fail(Err.staleRev, "staleRev")
+        val (tracks, fail) = if (add) editTracks(b, out) else emptyList<Long>() to null
+        if (fail != null) return fail
+        if (!fav && op != Enums.PlOp.create) {
+            if (lib.playlists.none { it.source == source }) return Answer.Fail(Err.staleRev, "staleRev")
+            if (!writable(source)) return Answer.Fail(Err.refused, "refused")
+        }
+        val list = source.takeIf { !fav }
+        val reply = when (op) {
+            Enums.PlOp.add -> if (list == null) {
+                PlEditReply(lib.favor(tracks).toLong(), FAVORITES_NAME)
+            } else {
+                lib.append(list, tracks)
+                PlEditReply(tracks.size.toLong(), lib.playlists.first { it.source == list }.name)
+            }
+            Enums.PlOp.create -> {
+                val n = generateSequence(1) { it + 1 }.first { !lib.taken("playlist $it", "Playlists/playlist $it.m3u8") }
+                lib.create("playlist $n", "Playlists/playlist $n.m3u8", tracks)
+                PlEditReply(tracks.size.toLong(), "playlist $n", "Playlists/playlist $n.m3u8")
+            }
+            Enums.PlOp.drop -> {
+                lib.delete(list!!)
+                PlEditReply()
+            }
+            else -> {
+                val cur = lib.rowsOf(list).orEmpty().toMutableList()
+                val row = n(b.long(Tags.PlEdit.row), 0)
+                if (row !in cur.indices || cur[row] != ids[0]) return Answer.Fail(Err.staleRev, "staleRev")
+                val to = if (op == Enums.PlOp.move) row + step!! else row
+                if (to !in cur.indices) return Answer.Fail(Err.badValue, "badValue")
+                val moved = cur.removeAt(row)
+                if (op == Enums.PlOp.move) cur.add(to, moved)
+                lib.setRows(list, cur)
+                PlEditReply(row = to.toLong().takeIf { op == Enums.PlOp.move })
+            }
+        }
+        return Answer.Ok(reply.copy(libRev = lib.rev).encode(), state = true)
+    }
+
+    private fun trackInfo(b: Node): Answer {
+        val id = b.long(Tags.TrackInfo.track) ?: return Answer.Fail(Err.badValue, "badValue")
+        val t = lib.byId[id]?.takeIf { it.service == null } ?: return Answer.Fail(Err.staleRev, "staleRev")
+        val lines = listOfNotNull(t.album.ifEmpty { null }, t.genre.ifEmpty { null }, "%d:%02d".format(t.durationMs / 60_000, t.durationMs / 1000 % 60))
+        val path = (t.folder.split('/') + t.file).joinToString(" / ")
+        return Answer.Ok(TrackInfoReply(lines + path, lines.size.toLong(), lib.snapRev).encode())
+    }
+
     internal fun fold(name: String) = ArtKey.fold(name)
 
     fun source(v: Int) = synchronized(lock) { source = v }
@@ -2217,7 +2491,34 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         }
         lib.rev++
         lib.snapRev++
+        qpRev++
+        searched.clear()
         if (v19) prune()
+    }
+
+    private fun scan() {
+        faults.scanMs?.let { scanUntil = now() + it }
+        if (faults.scanFail) return
+        val next = rescanLib ?: return
+        rescanLib = null
+        if (lib.tracks.isEmpty() && now() < scanUntil) {
+            scanNext = next
+            scanFrom = now()
+        } else {
+            replace(next, requeue = queue.any { it !in next.byId })
+        }
+    }
+
+    fun change() = synchronized(lock) {
+        val base = rescanLib ?: lib
+        if (base.tracks.isNotEmpty()) rescanLib = base.retagged()
+    }
+
+    fun dropSome() = synchronized(lock) {
+        val folder = lib.tracks.lastOrNull()?.folder ?: return@synchronized
+        val gone = lib.tracks.filter { it.folder == folder }.mapTo(HashSet()) { it.id }
+        dropQueued(gone)
+        replace(lib.without(gone), requeue = false)
     }
 
     private fun prune() {

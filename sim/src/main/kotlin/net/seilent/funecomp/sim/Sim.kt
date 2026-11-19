@@ -138,6 +138,13 @@ class Sim(private val opts: Options, lib: Library = Library.synthetic()) {
         current?.takeIf { it.closed == null }?.let { it.push(Msg.STATE, device.state(out = it)) }
     }
 
+    fun change() = device.change()
+
+    fun dropSome() {
+        device.dropSome()
+        current?.takeIf { it.closed == null }?.let { it.push(Msg.STATE, device.state(out = it)) }
+    }
+
     fun stop() {
         running = false
         server?.close()

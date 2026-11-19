@@ -1,8 +1,11 @@
 package net.seilent.funecomp.sim
 
 import net.seilent.funecomp.proto.LibRow
+import net.seilent.funecomp.proto.LibSection
 import net.seilent.funecomp.proto.gen.Enums
+import net.seilent.funekit.core.Section
 import java.io.File
+import java.text.Normalizer
 
 class Track(
     val id: Long,
@@ -36,7 +39,7 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
     private val lists = playlists.toMutableList()
     private val hidden = HashSet<String>()
 
-    val playlists: List<Playlist> get() = lists.filter { it.source !in hidden }
+    val playlists: List<Playlist> get() = lists.filter { it.source !in hidden }.sortedWith(LIST_ORDER)
 
     fun rename(source: String, to: String, name: String) {
         val i = lists.indexOfFirst { it.source == source }
@@ -60,6 +63,33 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
         rev++
     }
 
+    fun create(name: String, source: String, tracks: List<Long>) {
+        lists += Playlist(name, source, tracks)
+        rev++
+    }
+
+    fun append(source: String, tracks: List<Long>) {
+        lists.firstOrNull { it.source == source }?.let { edit(source, it.tracks + tracks) }
+    }
+
+    fun favor(tracks: List<Long>): Int {
+        val fresh = tracks.distinct().filter { it !in favorites }
+        fresh.asReversed().forEach { favorites += it }
+        if (fresh.isNotEmpty()) rev++
+        return fresh.size
+    }
+
+    fun rowsOf(source: String?): List<Long>? = if (source == null) favorites.toList().reversed() else listTracks(source)
+
+    fun setRows(source: String?, rows: List<Long>) {
+        if (source != null) return edit(source, rows)
+        favorites.clear()
+        favorites += rows.asReversed()
+        rev++
+    }
+
+    fun taken(name: String, source: String) = lists.any { listFold(it.name) == listFold(name) || listFold(it.source) == listFold(source) }
+
     private fun listTracks(parent: String): List<Long>? = playlists.firstOrNull { it.source == parent }?.tracks?.filter { it in byId }
 
     private fun listRow(p: Playlist): LibRow {
@@ -70,11 +100,15 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
     private val albums: List<List<Track>> =
         tracks.groupBy { it.album to it.albumArtist }.values.toList()
 
-    private fun albumOf(key: String): List<Track>? {
-        val id = key.toULongOrNull()?.toLong() ?: return null
-        val t = byId[id] ?: return null
-        return albums.firstOrNull { a -> a.any { it.id == t.id } }
+    private val albumPos: Map<Long, Int> by lazy { albums.withIndex().flatMap { (i, a) -> a.map { it.id to i } }.toMap() }
+
+    private val byArtist: Map<String, List<Track>> by lazy {
+        val m = LinkedHashMap<String, MutableList<Track>>()
+        for (t in tracks) for (a in t.artists) m.getOrPut(a) { ArrayList() } += t
+        m
     }
+
+    private fun albumOf(key: String): List<Track>? = key.toULongOrNull()?.toLong()?.let { albumPos[it] }?.let { albums[it] }
 
     fun withBook() = Library(tracks, services, lists, book()).also {
         it.favorites += favorites
@@ -83,27 +117,42 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
         it.snapRev = snapRev
     }
 
-    fun albumKey(track: Long): String? = albums.firstOrNull { a -> a.any { it.id == track } }?.let { java.lang.Long.toUnsignedString(it[0].id) }
+    fun albumKey(track: Long): String? = albumPos[track]?.let { java.lang.Long.toUnsignedString(albums[it][0].id) }
 
     fun albumAt(first: Long): List<Track>? = albums.firstOrNull { it[0].id == first }
 
+    fun albumNamed(album: String, artist: String): List<Track>? = albums.firstOrNull { it[0].album == album && it[0].albumArtist == artist }
+
+    fun newest(n: Int): List<List<Track>> = albums.asReversed().take(n)
+
+    fun artistTracks(name: String): List<Track>? = byArtist[name]
+
     fun without(gone: Set<Long>): Library = Library(tracks.filter { it.id !in gone }, services, lists.toList(), books).also { it.hidden += hidden }
+
+    fun retagged(): Library {
+        val t = tracks.first()
+        val retag = Track(t.id, t.artist, t.artists, t.album, t.albumArtist, "${t.title} (retag)", t.durationMs, t.folder, t.file, t.mbids, t.genre, t.no, t.service, t.serviceKey, t.book)
+        return Library(listOf(retag) + tracks.drop(1), services, lists.toList(), books).also { it.hidden += hidden }
+    }
 
     private fun albumRow(a: List<Track>) = LibRow(a[0].album, a.size.toLong(), a[0].id, java.lang.Long.toUnsignedString(a[0].id), artist = a[0].albumArtist.ifEmpty { null })
 
-    private fun trackRow(t: Track, artist: Boolean = false) = LibRow(t.title, 1, t.id, java.lang.Long.toUnsignedString(t.id), artist = t.artists.joinToString(", ").takeIf { artist && it.isNotEmpty() })
+    private fun trackRow(t: Track, artist: Boolean = false, album: Boolean = false) = LibRow(
+        t.title, 1, t.id, java.lang.Long.toUnsignedString(t.id), artist = t.artists.joinToString(", ").takeIf { artist && it.isNotEmpty() },
+        album = t.album.takeIf { album }, albumKey = albumKey(t.id).takeIf { album }, albumArtist = t.albumArtist.takeIf { album },
+    )
 
-    fun rows(view: Int, parent: String, artist: Boolean = false): List<LibRow>? = when (view) {
-        Enums.View.artists -> tracks.flatMap { it.artists }.distinct().map { a ->
-            val ts = tracks.filter { a in it.artists }
-            LibRow(a, ts.size.toLong(), ts[0].id, a, ts[0].mbidOf(a))
-        }
+    private fun artistRow(a: String, ts: List<Track>) = LibRow(a, ts.size.toLong(), ts[0].id, a, ts[0].mbidOf(a))
+
+    fun rows(view: Int, parent: String, artist: Boolean = false, album: Boolean = false): List<LibRow>? = when (view) {
+        Enums.View.artists -> byArtist.map { (a, ts) -> artistRow(a, ts) }
         Enums.View.albums -> albums.map { albumRow(it) }
-        Enums.View.songs -> tracks.map { trackRow(it, artist) }
+        Enums.View.songs -> tracks.map { trackRow(it, artist, album) }
         Enums.View.artistAlbums -> albums.filter { a -> a.any { parent in it.artists } }.map { albumRow(it) }
-            .takeIf { tracks.any { parent in it.artists } }
+            .takeIf { parent in byArtist }
+        Enums.View.artistSongs -> byArtist[parent]?.map { trackRow(it, artist, album) }
         Enums.View.albumTracks -> albumOf(parent)?.map { trackRow(it, artist) }
-        Enums.View.playlists -> if (parent.isEmpty()) playlists.map { listRow(it) } else listTracks(parent)?.map { trackRow(byId.getValue(it), artist) }
+        Enums.View.playlists -> if (parent.isEmpty()) playlists.map { listRow(it) } else listTracks(parent)?.map { trackRow(byId.getValue(it), artist, album) }
         Enums.View.folders -> {
             val under = under(parent)
             if (parent.isNotEmpty() && under.isEmpty()) {
@@ -112,19 +161,60 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
                 subfolders(parent).map { path ->
                     val ts = under(path)
                     LibRow(path.substringAfterLast('/'), ts.size.toLong(), ts[0].id, path)
-                } + own(parent).map { trackRow(it, artist) }
+                } + own(parent).map { trackRow(it, artist, album) }
             }
         }
-        Enums.View.favorites -> favorites.toList().reversed().mapNotNull { byId[it] }.map { trackRow(it, artist) }
+        Enums.View.favorites -> favorites.toList().reversed().mapNotNull { byId[it] }.map { trackRow(it, artist, album) }
         Enums.View.genres -> if (parent.isEmpty()) {
             genres().map { g ->
                 val ts = tracks.filter { it.genre == g }
                 LibRow(g, ts.size.toLong(), ts[0].id, g)
             }
         } else {
-            tracks.filter { it.genre == parent }.map { trackRow(it, artist) }.takeIf { it.isNotEmpty() }
+            tracks.filter { it.genre == parent }.map { trackRow(it, artist, album) }.takeIf { it.isNotEmpty() }
         }
+        Enums.View.searchArtists -> search(parent).artists.map { artistRow(it, byArtist.getValue(it)) }
+        Enums.View.searchAlbums -> search(parent).albums.map { albumRow(it) }
+        Enums.View.searchSongs -> search(parent).songs.map { trackRow(it, artist, album) }
         else -> null
+    }
+
+    class Hits(val artists: List<String>, val albums: List<List<Track>>, val songs: List<Track>)
+
+    fun search(query: String): Hits {
+        val terms = terms(query)
+        if (terms.isEmpty()) return Hits(emptyList(), emptyList(), emptyList())
+        fun on(text: String) = searchFold(text).let { f -> terms.map { found(f, it) } }
+        val artistOn = byArtist.keys.associateWith { on(it) }
+        val albumOn = albums.map { a -> on(a[0].album).zip(on(a[0].albumArtist)) { x, y -> x || y } }
+        val songs = tracks.filter { t ->
+            val title = on(t.title)
+            val al = albumPos[t.id]?.let { albumOn[it] }
+            val ar = t.artists.map { artistOn.getValue(it) }
+            terms.indices.all { i -> title[i] || al?.get(i) == true || ar.any { it[i] } }
+        }
+        return Hits(artistOn.filterValues { v -> v.all { it } }.keys.toList(), albums.filterIndexed { i, _ -> albumOn[i].all { it } }, songs)
+    }
+
+    fun sections(view: Int, parent: String): List<LibSection>? {
+        val names = when (view) {
+            Enums.View.artists -> byArtist.keys.toList()
+            Enums.View.albums -> albums.map { it[0].album }
+            Enums.View.songs -> tracks.map { it.title }
+            Enums.View.folders -> subfolders(parent).map { it.substringAfterLast('/') }
+            Enums.View.searchArtists -> search(parent).artists
+            Enums.View.searchAlbums -> search(parent).albums.map { it[0].album }
+            Enums.View.searchSongs -> search(parent).songs.map { it.title }
+            else -> return emptyList()
+        }
+        val the = view == Enums.View.artists || view == Enums.View.searchArtists
+        val runs = ArrayList<LibSection>()
+        for (n in names) {
+            val letter = Section.letter(Section.key(n, the).letter)
+            val last = runs.lastOrNull()
+            if (last?.letter == letter) runs[runs.lastIndex] = last.copy(rows = (last.rows ?: 0L) + 1) else runs += LibSection(letter, 1)
+        }
+        return runs.takeIf { it.size <= Section.count }
     }
 
     private fun genres(): List<String> = tracks.map { it.genre }.filter { it.isNotEmpty() }.distinct().sortedWith { a, b -> folderCompare(a, b) }
@@ -147,17 +237,82 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
     fun tracksOf(view: Int, parent: String): List<Long>? = when (view) {
         Enums.View.artists -> tracks.map { it.id }
         Enums.View.albums, Enums.View.songs -> tracks.map { it.id }
-        Enums.View.artistAlbums -> tracks.filter { parent in it.artists }.map { it.id }.takeIf { it.isNotEmpty() }
+        Enums.View.artistAlbums, Enums.View.artistSongs -> byArtist[parent]?.map { it.id }
         Enums.View.albumTracks -> albumOf(parent)?.map { it.id }
         Enums.View.folders -> folderOrder(parent).map { it.id }.takeIf { parent.isEmpty() || it.isNotEmpty() }
         Enums.View.favorites -> favorites.toList().reversed()
         Enums.View.playlists -> if (parent.isEmpty()) emptyList() else listTracks(parent)
         Enums.View.genres -> if (parent.isEmpty()) emptyList() else tracks.filter { it.genre == parent }.map { it.id }.takeIf { it.isNotEmpty() }
+        Enums.View.searchArtists -> search(parent).artists.flatMap { a -> byArtist.getValue(a).map { it.id } }
+        Enums.View.searchAlbums -> search(parent).albums.flatMap { a -> a.map { it.id } }
+        Enums.View.searchSongs -> search(parent).songs.map { it.id }
         else -> null
     }
 
     companion object {
         private fun lower(b: Byte): Int = (b.toInt() and 0xFF).let { if (it in 'A'.code..'Z'.code) it + 32 else it }
+
+        private fun bytes(a: String, b: String) = java.util.Arrays.compareUnsigned(a.toByteArray(Charsets.UTF_8), b.toByteArray(Charsets.UTF_8))
+
+        fun listFold(s: String) = buildString { for (c in s) append(if (c in 'A'..'Z') c + 32 else c) }
+
+        private val LIST_ORDER = Comparator<Playlist> { a, b -> bytes(listFold(a.name), listFold(b.name)).takeIf { it != 0 } ?: bytes(a.source, b.source) }
+
+        private fun alnum(c: Char) = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9'
+
+        private fun wordy(c: Char) = alnum(c) || c.code >= 0x80
+
+        private fun punct(c: Char) = c > ' ' && c.code < 0x7f && !alnum(c)
+
+        private fun han(c: Char) = c in '\u4e00'..'\u9fff' || c in '\u3400'..'\u4dbf' || c in '\uf900'..'\ufaff' || c == '\u3005' || c == '\u3007'
+
+        fun searchFold(s: String): String {
+            val v = Normalizer.normalize(s, Normalizer.Form.NFKC).lowercase().map { c ->
+                when (c) {
+                    in '\u30a1'..'\u30f6' -> c - 0x60
+                    in '\u00c0'..'\u017f' -> Normalizer.normalize(c.toString(), Normalizer.Form.NFD)[0]
+                    else -> c
+                }
+            }
+            val out = StringBuilder()
+            var space = false
+            for ((i, c) in v.withIndex()) {
+                if ((c == '\'' || c == '-') && i > 0 && i + 1 < v.size && wordy(v[i - 1]) && wordy(v[i + 1])) continue
+                if (c <= ' ' || punct(c)) {
+                    space = out.isNotEmpty()
+                    continue
+                }
+                if (space) out.append(' ')
+                space = false
+                out.append(c)
+            }
+            return out.toString()
+        }
+
+        private fun terms(query: String): List<String> {
+            val q = Normalizer.normalize(query, Normalizer.Form.NFKC)
+            val words = arrayListOf(StringBuilder())
+            for ((i, c) in q.withIndex()) {
+                val joined = i > 0 && i + 1 < q.length && wordy(q[i - 1]) && wordy(q[i + 1])
+                if (c <= ' ' || c in "!\"%&()+;<>{}" || ((c == '\'' || c == '-') && !joined)) {
+                    if (words.last().isNotEmpty()) words += StringBuilder()
+                    continue
+                }
+                words.last().append(c)
+            }
+            return words.map { searchFold(it.toString()) }.filter { it.isNotEmpty() }
+        }
+
+        private fun found(text: String, w: String): Boolean {
+            val anywhere = w[0] in '\u3041'..'\u30ff' || han(w[0])
+            var at = text.indexOf(w)
+            while (at >= 0) {
+                val end = at + w.length
+                if (anywhere || ((at == 0 || !alnum(text[at - 1])) && (w.length > 1 || end >= text.length || !alnum(text[end])))) return true
+                at = text.indexOf(w, at + 1)
+            }
+            return false
+        }
 
         fun folderCompare(a: String, b: String): Int {
             val x = a.toByteArray(Charsets.UTF_8)
@@ -237,5 +392,67 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
             out += track("Kendrick Lamar; SZA", "Black Panther", "All The Stars", 1, 232_000, "Various Artists", genre = "Hip-Hop")
             return Library(out)
         }
+
+        fun main(): Library {
+            val letters = listOf(
+                Album("808 Club", "1999", "Rock", listOf("2 Steps", "3 Am")),
+                Album("Ash Lane", "Amber Field", "Jazz", listOf("Amber", "Anchor Field", "Arbor Rain", "Autumn Wind")),
+                Album("Bea", "Blue Hours", "Rock", listOf("Bells", "Blue")),
+                Album("Cora", "Coastline", "Jazz", listOf("Cinder", "Clear")),
+                Album("Dune", "Daylight", "Rock", listOf("Drift", "Dusk")),
+                Album("Ember", "Echoes", "Jazz", listOf("Easy", "Edge")),
+                Album("Fern", "Fieldnotes", "Rock", listOf("Flame", "Float")),
+                Album("Grey", "Glasshouse", "Jazz", listOf("Glow", "Gold")),
+                Album("Harbor", "Highlands", "Rock", listOf("Haze", "Hollow")),
+                Album("Iris", "Islands", "Jazz", listOf("Ice", "Ink")),
+                Album("Juno", "Jetstream", "Rock", listOf("Jade", "Jump")),
+                Album("Kite", "Kingfisher", "Jazz", listOf("Kiln", "Knot")),
+                Album("Lumen", "Late Night Radio", "Rock", listOf("Lantern", "Lull")),
+                Album("Mara", "Moonrise", "Jazz", listOf("Midnight", "Mist")),
+                Album("Nightjar", "Neon Coast", "Rock", listOf("Night Bus", "North")),
+                Album("Opal", "Orchard", "Jazz", listOf("Ocean", "Orbit")),
+                Album("Pike", "Plum Marsh", "Rock", listOf("Pine", "Pulse")),
+                Album("Quill", "Quiet Rooms", "Jazz", listOf("Quartz", "Quest")),
+                Album("Rook", "Riverside", "Rock", listOf("Rain", "Reed")),
+                Album("Sable", "Saltwater", "Jazz", listOf("Sand", "Silk")),
+                Album("Tide", "Tinder", "Rock", listOf("Thaw", "Tin")),
+                Album("Umber", "Undertow", "Jazz", listOf("Unison", "Up")),
+                Album("Vale", "Velvet", "Rock", listOf("Vapor", "Vine")),
+                Album("Wren", "Wildwood", "Jazz", listOf("Wave", "Wire")),
+                Album("Xeno", "Xylem", "Rock", listOf("Xray", "Xylo")),
+                Album("Yarrow", "Yellowstone", "Jazz", listOf("Yew", "Yonder")),
+                Album("Zephyr", "Zenith", "Rock", listOf("Zero", "Zinc")),
+                Album("あおい", "あさひ", "Jazz", listOf("あめ", "いろ")),
+                Album("かえで", "かぜ", "Rock", listOf("かわ", "きみ")),
+                Album("さくら", "しずく", "Jazz", listOf("すな", "せかい")),
+                Album("たいよう", "ちず", "Rock", listOf("つき", "てがみ")),
+                Album("なぎさ", "にじ", "Jazz", listOf("ぬくもり", "ねこ")),
+                Album("はる", "ひかり", "Rock", listOf("ふゆ", "ほし")),
+                Album("まち", "みらい", "Jazz", listOf("むかし", "めぐり")),
+                Album("やま", "ゆき", "Rock", listOf("やみ", "よる")),
+                Album("らいむ", "りんご", "Jazz", listOf("るす", "れきし")),
+                Album("わかば", "わたし", "Rock", listOf("わすれもの", "わた")),
+                Album("山田", "海辺", "Jazz", listOf("星空", "空")),
+            )
+            val out = ArrayList<Track>()
+            for (a in letters) {
+                a.titles.forEachIndexed { k, t ->
+                    val made = track(a.artist, a.album, t, k + 1, 180_000L + 10_000L * k, genre = a.genre)
+                    val folder = if (a.album == "Blue Hours") "${made.folder}/Disc ${k + 1}" else made.folder
+                    out += Track(hash64("$folder/${made.file}"), made.artist, made.artists, made.album, made.albumArtist, made.title, made.durationMs, folder, made.file, made.mbids, made.genre, made.no)
+                }
+            }
+            fun ids(vararg titles: String) = titles.map { t -> out.first { it.title == t }.id }
+            val lists = listOf(
+                Playlist("Commute", "Playlists/Commute.m3u8", ids("Amber", "Drift", "Glow", "Rain")),
+                Playlist("Late Night", "Playlists/Late Night.m3u8", ids("Lantern", "Midnight", "Night Bus")),
+                Playlist("お気に入り", "Playlists/お気に入り.m3u8", ids("あめ", "かわ", "空")),
+            )
+            return Library(out, playlists = lists)
+        }
+
+        fun huge(n: Int = 50_000): Library = Library((0 until n).map { i ->
+            track("Artist %04d".format(i / 50), "Album %05d".format(i / 10), "Song %05d".format(i), i % 10 + 1, 200_000, genre = if (i / 10 % 2 == 0) "Rock" else "Jazz")
+        })
     }
 }

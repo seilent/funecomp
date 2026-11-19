@@ -112,21 +112,21 @@ class PlaylistRowsTest {
     @Test
     fun aListWithSongsOffersThePlaysThenOpenPlaylist() {
         startSim()
-        hold("row.playlist.0")
+        hold("row.playlist.2")
         assertEquals(listOf("play", "play next", "add to now playing", "shuffle", "open playlist"), shell.sheet.items)
     }
 
     @Test
     fun anEmptyListOffersOpenPlaylistAlone() {
         startSim()
-        hold("row.playlist.1")
+        hold("row.playlist.0")
         assertEquals(listOf("open playlist"), shell.sheet.items)
     }
 
     @Test
     fun anEmptyListTapSendsNoPlayAndStays() {
         val c = startSim()
-        rule.onNodeWithTag("row.playlist.1").performClick()
+        rule.onNodeWithTag("row.playlist.0").performClick()
         settle(1000)
         assertEquals(0, c.sent.count { it == "PLAY" })
         assertEquals(Page.Playlists, shell.nav.top)
@@ -138,8 +138,8 @@ class PlaylistRowsTest {
         assertEquals(3, rows())
         rule.runOnIdle { c.lists { rename(ROAD, "/Playlists/trip.m3u8", "trip") } }
         settle(1500)
-        assertEquals("trip", name(0))
-        assertEquals("12 songs", count(0))
+        assertEquals("trip", name(2))
+        assertEquals("12 songs", count(2))
         assertEquals(3, rows())
         rule.runOnIdle { c.lists { hide(NIGHT) } }
         settle(1500)

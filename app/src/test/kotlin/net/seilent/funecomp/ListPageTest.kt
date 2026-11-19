@@ -260,7 +260,7 @@ class ListPageTest {
     @Test
     fun openPlaylistPushesTheViewPage() {
         start(Page.Playlists)
-        rule.onNodeWithTag("row.playlist.0").performTouchInput { longClick() }
+        rule.onNodeWithTag("row.playlist.3").performTouchInput { longClick() }
         settle()
         assertEquals("open playlist", shell.sheet.items.last())
         rule.runOnIdle { shell.sheet.accept(shell.sheet.items.lastIndex) }

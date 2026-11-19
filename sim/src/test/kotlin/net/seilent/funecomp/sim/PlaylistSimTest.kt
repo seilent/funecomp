@@ -55,12 +55,12 @@ class PlaylistSimTest {
     }
 
     @Test
-    fun theRootListsEachPlaylistWithItsCountFirstTrackAndSource() {
+    fun theRootListsEachPlaylistWithItsCountFirstTrackAndSourceInNameOrder() {
         val root = rows(Enums.View.playlists, "")
-        assertEquals(listOf("road", "night"), root.map { it.name })
-        assertEquals(listOf(6L, 3L), root.map { it.count })
-        assertEquals(listOf(road[0], night[0]), root.map { it.first })
-        assertEquals(listOf(roadKey, nightKey), root.map { it.key })
+        assertEquals(listOf("night", "road"), root.map { it.name })
+        assertEquals(listOf(3L, 6L), root.map { it.count })
+        assertEquals(listOf(night[0], road[0]), root.map { it.first })
+        assertEquals(listOf(nightKey, roadKey), root.map { it.key })
     }
 
     @Test
@@ -81,8 +81,8 @@ class PlaylistSimTest {
         assertEquals(Err.staleRev, code(read(Enums.View.playlists, roadKey).first))
         assertEquals(Err.staleRev, code(play(Enums.View.playlists, roadKey, 0)))
         val root = rows(Enums.View.playlists, "")
-        assertEquals(listOf("trip", "night"), root.map { it.name })
-        assertEquals(6L, root[0].count)
+        assertEquals(listOf("night", "trip"), root.map { it.name })
+        assertEquals(6L, root[1].count)
         assertEquals(road.map { title(it) }, rows(Enums.View.playlists, "/Playlists/trip.m3u8").map { it.name })
     }
 
@@ -94,7 +94,7 @@ class PlaylistSimTest {
         assertEquals(Err.staleRev, code(play(Enums.View.playlists, roadKey, 0)))
         assertEquals(listOf("night"), rows(Enums.View.playlists, "").map { it.name })
         assertEquals(before + 2, change { hide(roadKey, false) }.libRev)
-        assertEquals(listOf("road", "night"), rows(Enums.View.playlists, "").map { it.name })
+        assertEquals(listOf("night", "road"), rows(Enums.View.playlists, "").map { it.name })
         assertEquals(road, rows(Enums.View.playlists, roadKey).map { it.first })
     }
 
@@ -112,7 +112,7 @@ class PlaylistSimTest {
         val before = lib.rev
         assertEquals(before + 1, change { edit(roadKey, road - road[2]) }.libRev)
         assertEquals((road - road[2]).map { title(it) }, rows(Enums.View.playlists, roadKey).map { it.name })
-        assertEquals(5L, rows(Enums.View.playlists, "")[0].count)
+        assertEquals(5L, rows(Enums.View.playlists, "")[1].count)
         assertTrue(play(Enums.View.playlists, roadKey, 4) is Answer.Ok)
         assertEquals(title(road[5]), state().title)
     }

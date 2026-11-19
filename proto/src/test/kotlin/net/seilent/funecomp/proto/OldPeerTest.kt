@@ -285,7 +285,7 @@ class OldPeerTest {
         assertFalse(Enums.View.searchSongs in enumValues("/proto-1.12.txt", "VIEW"))
         assertEquals("Bohemian Rhapsody", lib.rows.single().name)
         assertEquals(20, Feature.search)
-        assertEquals(0L, Groups.all and (1L shl Feature.search))
+        assertEquals(1L shl Feature.search, Groups.all and (1L shl Feature.search))
     }
 
     @Test
@@ -404,7 +404,7 @@ class OldPeerTest {
         assertArrayEquals(body("playlog_get_reply"), log.encode())
 
         for (f in listOf(Feature.lyricsOffset, Feature.playLog, Feature.genres, Feature.queueAdd)) assertEquals(1L shl f, Groups.all and (1L shl f))
-        for (f in 17..20) assertEquals(0L, Groups.all and (1L shl f))
+        for (f in 17..19) assertEquals(0L, Groups.all and (1L shl f))
         assertEquals(Groups.members.keys.filter { it !in Groups.unserved }.fold(0L) { m, g -> m or (1L shl Groups.bit(g)!!) }, Groups.all)
         assertTrue(Groups.allowed(Msg.LYR_OFFSET, Groups.all))
     }

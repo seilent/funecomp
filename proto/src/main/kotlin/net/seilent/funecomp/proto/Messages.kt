@@ -62,17 +62,11 @@ object Groups {
         "eqPass",
         "outputKinds",
         "rowConfirm",
-        "search",
         "receiver",
         "phoneFiles",
         "imgSource",
-        "libSections",
         "libNext",
         "scrobWifi",
-        "quickplay",
-        "playlistEdit",
-        "trackInfo",
-        "artistSongs",
     )
     private val bits: Map<String, Int> = Feature.names.entries.associate { it.value to it.key }
 

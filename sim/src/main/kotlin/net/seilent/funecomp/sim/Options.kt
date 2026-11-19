@@ -187,6 +187,7 @@ class Faults(specs: List<String>) {
     val srcFail = HashSet<String>()
     val rowsOff = HashSet<String>()
     var scanMs: Long? = null
+    var scanFail = false
     var sigBad: String? = null
     val sigBadLeft = AtomicInteger(0)
     val svcLogins = ArrayList<SvcAt>()
@@ -358,6 +359,7 @@ class Faults(specs: List<String>) {
                 "phone-art-late" -> phoneArtLate = v.toLong()
                 "rows-off" -> rowsOff += v.split('+').filter { it.isNotEmpty() }
                 "scan-ms" -> scanMs = v.toLong()
+                "scan-fail" -> scanFail = true
                 "sig-bad" -> {
                     sigBad = v.substringBefore(':').ifEmpty { throw IllegalArgumentException("sig-bad: text missing in $v") }
                     sigBadLeft.set(if (':' in v) v.substringAfter(':').toIntOrNull() ?: throw IllegalArgumentException("sig-bad: bad count in $v") else 1)
@@ -511,10 +513,13 @@ class Options(
         if (minor < 9) faults.features = faults.features and Groups.mask("imgOrigin").inv()
         if (minor < 10) faults.features = faults.features and Groups.mask("stateClock").inv()
         if (minor < 12) faults.features = faults.features and Groups.mask("eqSlots", "eqGraphic").inv()
+        if (minor < 13) faults.features = faults.features and Groups.mask("search").inv()
         if (minor < 15) faults.features = faults.features and Groups.mask("lyricsOffset", "playLog", "genres", "queueAdd", "updSig", "liveRows", "eqStages").inv()
         if (minor < 16) faults.features = faults.features and Groups.mask("svcLogin").inv()
         if (minor < 17) faults.features = faults.features and Groups.mask("imgFocusX", "svcAccount", "appPkg").inv()
         if (minor < 18) faults.features = faults.features and Groups.mask("cardLog", "trackArtist", "libDelete").inv()
+        if (minor < 19) faults.features = faults.features and Groups.mask("quickplay", "playlistEdit", "trackInfo", "artistSongs").inv()
+        if (minor < 20) faults.features = faults.features and Groups.mask("libSections").inv()
         if (minor < 21 || faults.noBooks) faults.features = faults.features and Groups.mask("books").inv()
         if (receiver && minor >= 15) faults.features = faults.features or Groups.mask("receiver")
         if (faults.imgSource && minor >= 15) faults.features = faults.features or Groups.mask("imgSource")
