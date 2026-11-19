@@ -1060,6 +1060,110 @@ data class BindAskReply(val bindToken: ByteArray?) {
     }
 }
 
+data class QpItem(
+    val section: Int?,
+    val kind: Int?,
+    val name: String?,
+    val key: String? = null,
+    val first: Long? = null,
+    val count: Long? = null,
+    val artist: String? = null,
+    val service: String? = null,
+    val serviceKey: Long? = null,
+) {
+    fun write(o: TlvWriter) = o.apply {
+        enum(Tags.QpItem.section, section)
+        enum(Tags.QpItem.kind, kind)
+        str(Tags.QpItem.name, name)
+        str(Tags.QpItem.key, key)
+        u64(Tags.QpItem.first, first)
+        u32(Tags.QpItem.count, count)
+        str(Tags.QpItem.artist, artist)
+        str(Tags.QpItem.service, service)
+        u64(Tags.QpItem.serviceKey, serviceKey)
+    }
+
+    val size: Int get() = TlvWriter().rec(Tags.QpGetReply.item) { write(this) }.size
+
+    companion object {
+        fun from(n: Node) = QpItem(
+            n.int(Tags.QpItem.section),
+            n.int(Tags.QpItem.kind),
+            n.str(Tags.QpItem.name),
+            n.str(Tags.QpItem.key),
+            n.long(Tags.QpItem.first),
+            n.long(Tags.QpItem.count),
+            n.str(Tags.QpItem.artist),
+            n.str(Tags.QpItem.service),
+            n.long(Tags.QpItem.serviceKey),
+        )
+    }
+}
+
+data class QpGetReply(val rev: Long, val snapRev: Long?, val page: PageInfo, val items: List<QpItem>, val waiting: Boolean? = null, val counts: List<Long> = emptyList()) {
+    fun encode() = tlv {
+        u32(Tags.QpGetReply.rev, rev)
+        u32(Tags.QpGetReply.snapRev, snapRev)
+        u32(Tags.QpGetReply.offset, page.offset)
+        u32(Tags.QpGetReply.total, page.total)
+        bool(Tags.QpGetReply.more, page.more)
+        items.forEach { i -> rec(Tags.QpGetReply.item) { i.write(this) } }
+        bool(Tags.QpGetReply.waiting, waiting)
+        counts.forEach { u32(Tags.QpGetReply.counts, it) }
+    }
+
+    companion object {
+        fun from(n: Node) = QpGetReply(
+            n.long(Tags.QpGetReply.rev) ?: 0,
+            n.long(Tags.QpGetReply.snapRev),
+            PageInfo.read(n, Tags.QpGetReply.offset, Tags.QpGetReply.total, Tags.QpGetReply.more),
+            n.nodes(Tags.QpGetReply.item).map { QpItem.from(it) },
+            n.bool(Tags.QpGetReply.waiting),
+            n.longs(Tags.QpGetReply.counts),
+        )
+    }
+}
+
+data class QpPinReply(val rev: Long?) {
+    fun encode() = tlv { u32(Tags.QpPinReply.rev, rev) }
+
+    companion object {
+        fun from(n: Node) = QpPinReply(n.long(Tags.QpPinReply.rev))
+    }
+}
+
+data class PlEditReply(val added: Long? = null, val name: String? = null, val source: String? = null, val row: Long? = null, val libRev: Long? = null) {
+    fun encode() = tlv {
+        u32(Tags.PlEditReply.added, added)
+        str(Tags.PlEditReply.name, name)
+        str(Tags.PlEditReply.source, source)
+        u32(Tags.PlEditReply.row, row)
+        u32(Tags.PlEditReply.libRev, libRev)
+    }
+
+    companion object {
+        fun from(n: Node) = PlEditReply(
+            n.long(Tags.PlEditReply.added),
+            n.str(Tags.PlEditReply.name),
+            n.str(Tags.PlEditReply.source),
+            n.long(Tags.PlEditReply.row),
+            n.long(Tags.PlEditReply.libRev),
+        )
+    }
+}
+
+data class TrackInfoReply(val lines: List<String>, val pathRow: Long?, val snapRev: Long?) {
+    fun encode() = tlv {
+        lines.forEach { str(Tags.TrackInfoReply.line, it) }
+        u32(Tags.TrackInfoReply.pathRow, pathRow)
+        u32(Tags.TrackInfoReply.snapRev, snapRev)
+    }
+
+    companion object {
+        fun from(n: Node) = TrackInfoReply(n.strs(Tags.TrackInfoReply.line), n.long(Tags.TrackInfoReply.pathRow), n.long(Tags.TrackInfoReply.snapRev))
+    }
+}
+
 data class PlayEntry(
     val seq: Long,
     val startLocalS: Long? = null,

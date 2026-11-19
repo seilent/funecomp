@@ -68,7 +68,7 @@ object Req {
         u32(Tags.EqPreset.target, target)
     }
 
-    fun play(view: Int? = null, parent: String? = null, libRev: Long? = null, start: Long? = null, shuffle: Boolean? = null, tracks: List<Long> = emptyList(), snapRev: Long? = null, phoneList: Long? = null) = tlv {
+    fun play(view: Int? = null, parent: String? = null, libRev: Long? = null, start: Long? = null, shuffle: Boolean? = null, tracks: List<Long> = emptyList(), snapRev: Long? = null, phoneList: Long? = null, service: String? = null, serviceKey: Long? = null) = tlv {
         enum(Tags.Play.view, view)
         str(Tags.Play.parent, parent)
         u32(Tags.Play.libRev, libRev)
@@ -77,6 +77,8 @@ object Req {
         bool(Tags.Play.shuffle, shuffle)
         tracks.forEach { u64(Tags.Play.track, it) }
         u32(Tags.Play.phoneList, phoneList)
+        str(Tags.Play.service, service)
+        u64(Tags.Play.serviceKey, serviceKey)
     }
 
     fun queueOp(
@@ -131,6 +133,52 @@ object Req {
     }
 
     fun bindAsk() = tlv {}
+
+    fun qpGet(offset: Long, count: Long, rev: Long? = null) = tlv {
+        u32(Tags.QpGet.offset, offset)
+        u32(Tags.QpGet.count, count)
+        u32(Tags.QpGet.rev, rev)
+    }
+
+    fun qpPin(kind: Int, key: String, on: Boolean, snapRev: Long? = null) = tlv {
+        enum(Tags.QpPin.kind, kind)
+        str(Tags.QpPin.key, key)
+        bool(Tags.QpPin.on, on)
+        u32(Tags.QpPin.snapRev, snapRev)
+    }
+
+    fun plEdit(
+        op: Int,
+        source: String? = null,
+        favorites: Boolean? = null,
+        tracks: List<Long> = emptyList(),
+        view: Int? = null,
+        parent: String? = null,
+        libRev: Long? = null,
+        snapRev: Long? = null,
+        row: Long? = null,
+        step: Int? = null,
+        bindToken: ByteArray? = null,
+        bootId: Long? = null,
+    ) = tlv {
+        enum(Tags.PlEdit.op, op)
+        str(Tags.PlEdit.source, source)
+        bool(Tags.PlEdit.favorites, favorites)
+        tracks.forEach { u64(Tags.PlEdit.track, it) }
+        enum(Tags.PlEdit.view, view)
+        str(Tags.PlEdit.parent, parent)
+        u32(Tags.PlEdit.libRev, libRev)
+        u32(Tags.PlEdit.snapRev, snapRev)
+        u32(Tags.PlEdit.row, row)
+        i32(Tags.PlEdit.step, step)
+        bytes(Tags.PlEdit.bindToken, bindToken)
+        u64(Tags.PlEdit.bootId, bootId)
+    }
+
+    fun trackInfo(track: Long, snapRev: Long? = null) = tlv {
+        u64(Tags.TrackInfo.track, track)
+        u32(Tags.TrackInfo.snapRev, snapRev)
+    }
 
     fun imgBegin(kind: Int, name: String, mbid: String?, total: Long, crc: Long, w: Int, h: Int, wrongArtist: Boolean? = null, source: String? = null, credit: String? = null, origin: Int? = null, focus: Pair<Int, Int>? = null, full: Boolean? = null) = tlv {
         enum(Tags.ImgBegin.kind, kind)

@@ -661,6 +661,41 @@ class OldPeerTest {
     }
 
     @Test
+    fun protocol119FramesDecodeWithThe118TableToEmptyFields() {
+        val old = text("/proto-1.18.txt")
+        assertTrue("const minor 18" in old)
+        for (m in listOf("0x53", "0x54", "0x55", "0x56")) assertFalse(m, Regex("^msg \\S+ $m ", RegexOption.MULTILINE).containsMatchIn(old))
+        for (f in listOf("quickplay", "playlistEdit", "trackInfo")) assertFalse(f, "feature $f " in old)
+        assertEquals(listOf("quickplay", "playlistEdit", "trackInfo"), (44..46).map { Feature.names[it] })
+        assertNull(v1_18["QpItem"])
+
+        val vecs = listOf(
+            "qp_get", "qp_get_head", "qp_get_next", "qp_get_norev", "qp_get_reply", "qp_get_head_reply", "qp_get_next_reply", "qp_get_wait", "qp_get_wait_stale",
+            "qp_pin", "qp_pin_service", "qp_pin_reply",
+            "pl_edit_add", "pl_edit_fav", "pl_edit_create", "pl_edit_remove", "pl_edit_move", "pl_edit_drop",
+            "pl_edit_add_reply", "pl_edit_fav_reply", "pl_edit_create_reply", "pl_edit_remove_reply", "pl_edit_move_reply", "pl_edit_drop_reply",
+            "track_info", "track_info_reply",
+        )
+        for (vec in vecs) {
+            val f = frames(vec).single()
+            val scope = Inbound.scope(f)
+            assertNull(scope, v1_18[scope])
+            assertEquals(vec, Tlv.parse(f.payload).map { it.tag }, Node.decode(scope, f.payload, v1_18).unknownTags)
+        }
+
+        val empty = QpGetReply(0, null, PageInfo(0, 0, false), emptyList())
+        assertEquals(empty, QpGetReply.from(Node.decode("QP_GET.reply", body("qp_get_reply"), v1_18)))
+        assertEquals(empty, QpGetReply.from(Node.decode("QP_GET.reply", body("qp_get_wait"), v1_18)))
+        assertEquals(QpPinReply(null), QpPinReply.from(Node.decode("QP_PIN.reply", body("qp_pin_reply"), v1_18)))
+        assertEquals(PlEditReply(), PlEditReply.from(Node.decode("PL_EDIT.reply", body("pl_edit_create_reply"), v1_18)))
+        assertEquals(TrackInfoReply(emptyList(), null, null), TrackInfoReply.from(Node.decode("TRACK_INFO.reply", body("track_info_reply"), v1_18)))
+
+        assertEquals(listOf(9, 10), Node.decode("PLAY", body("play_service"), v1_18).unknownTags)
+        val play = Node.decode("PLAY", body("play_service"))
+        assertEquals("tidal" to 23088L, play.str(Tags.Play.service) to play.long(Tags.Play.serviceKey))
+    }
+
+    @Test
     fun protocol121FramesDecodeWithThe118TableToEmptyFields() {
         val old = text("/proto-1.18.txt")
         assertTrue("const minor 18" in old)

@@ -2,6 +2,7 @@ package net.seilent.funecomp.proto
 
 import net.seilent.funecomp.proto.gen.Base
 import net.seilent.funecomp.proto.gen.Enums
+import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.proto.gen.Tags
@@ -198,6 +199,10 @@ class VectorsTest {
             Msg.PHONE_ART -> PhoneArtReply.from(n).encode()
             Msg.SVC_PKCE -> SvcPkceReply.from(n).encode()
             Msg.SVC_LOGIN_START -> SvcLoginStartReply.from(n).encode()
+            Msg.QP_GET -> QpGetReply.from(n).encode()
+            Msg.QP_PIN -> QpPinReply.from(n).encode()
+            Msg.PL_EDIT -> PlEditReply.from(n).encode()
+            Msg.TRACK_INFO -> TrackInfoReply.from(n).encode()
             else -> null
         }
         return when (f.type) {
@@ -239,6 +244,98 @@ class VectorsTest {
         fun status(name: String) = run(vecs.getValue(name)).frames.single().let { DraftReply.from(Node.decode(Inbound.scope(it), it.payload)).status }
         assertEquals(Enums.DraftStatus.done, status("draft_clock_reply"))
         assertEquals(Enums.DraftStatus.pending, status("draft_codec_reply"))
+    }
+
+    private val protocol119 = setOf(Msg.QP_GET, Msg.QP_PIN, Msg.PL_EDIT, Msg.TRACK_INFO)
+
+    private fun frame(name: String) = run(vecs.getValue(name)).frames.single()
+
+    private fun protocol119Names(reply: Boolean) = vecs.values.filter { v -> run(v).frames.any { it.type in protocol119 && it.isReply == reply } }.map { it.name }.toSet()
+
+    @Test
+    fun protocol119BuildersMatchTheVectors() {
+        val token = ByteArray(16) { (0xa0 + it).toByte() }
+        val built = mapOf(
+            "qp_get" to Req.qpGet(0, 8),
+            "qp_get_head" to Req.qpGet(0, 0),
+            "qp_get_next" to Req.qpGet(1, 2, rev = 5),
+            "qp_get_norev" to Req.qpGet(1, 2),
+            "qp_pin" to Req.qpPin(Enums.QpKind.album, "201", true, snapRev = 4),
+            "qp_pin_service" to Req.qpPin(Enums.QpKind.service, "1", true, snapRev = 4),
+            "pl_edit_add" to Req.plEdit(Enums.PlOp.add, source = "Playlists/mix.m3u8", tracks = listOf(201L, 202L)),
+            "pl_edit_fav" to Req.plEdit(Enums.PlOp.add, favorites = true, view = Enums.View.albumTracks, parent = "201", libRev = 7, snapRev = 4),
+            "pl_edit_create" to Req.plEdit(Enums.PlOp.create, view = Enums.View.artistSongs, parent = "Utada Hikaru", libRev = 7, snapRev = 4),
+            "pl_edit_remove" to Req.plEdit(Enums.PlOp.remove, source = "Playlists/mix.m3u8", tracks = listOf(202L), libRev = 8, row = 1),
+            "pl_edit_move" to Req.plEdit(Enums.PlOp.move, favorites = true, tracks = listOf(201L), libRev = 9, row = 0, step = 1),
+            "pl_edit_drop" to Req.plEdit(Enums.PlOp.drop, source = "Playlists/mix.m3u8", libRev = 10, bindToken = token, bootId = 6840316954749546503),
+            "track_info" to Req.trackInfo(201, snapRev = 4),
+        )
+        assertEquals(protocol119Names(reply = false), built.keys)
+        for ((name, b) in built) assertArrayEquals(name, frame(name).payload, b)
+        assertArrayEquals("play_service", frame("play_service").payload, Req.play(service = "tidal", serviceKey = 23088))
+    }
+
+    @Test
+    fun protocol119RepliesReadTheVectors() {
+        val automatic = QpItem(Enums.QpSection.pins, Enums.QpKind.song, "Automatic", "201", 201, 1, "Utada Hikaru")
+        val firstLove = QpItem(Enums.QpSection.pins, Enums.QpKind.album, "First Love", "201", 201, 12, "Utada Hikaru")
+        val utada = QpItem(Enums.QpSection.pins, Enums.QpKind.artist, "Utada Hikaru", "Utada Hikaru", 201, 30)
+        val harbor = QpItem(Enums.QpSection.history, Enums.QpKind.service, "Harbor Lights", artist = "Quiet Harbor", service = "tidal", serviceKey = 23088)
+        val heart = QpItem(Enums.QpSection.newAlbums, Enums.QpKind.album, "Heart Station", "301", 301, 13, "Utada Hikaru")
+        val counts = listOf(3L, 1L, 1L)
+        val wait = QpGetReply(6, 4, PageInfo(0, 0, false), emptyList(), waiting = true)
+        val info = listOf("First Love", "J-Pop", "1999", "FLAC", "44.1 kHz", "16 bit", "stereo", "1000 kbps", "4:27", "33.4 MB", "Utada Hikaru / First Love / 01 Automatic.flac")
+        val read = mapOf(
+            "qp_get_reply" to QpGetReply(5, 4, PageInfo(0, 5, false), listOf(automatic, firstLove, utada, harbor, heart), counts = counts),
+            "qp_get_head_reply" to QpGetReply(5, 4, PageInfo(0, 5, true), emptyList(), counts = counts),
+            "qp_get_next_reply" to QpGetReply(5, 4, PageInfo(1, 5, true), listOf(firstLove, utada), counts = counts),
+            "qp_get_wait" to wait,
+            "qp_get_wait_stale" to wait,
+            "qp_pin_reply" to QpPinReply(6),
+            "pl_edit_add_reply" to PlEditReply(2, "mix", libRev = 8),
+            "pl_edit_fav_reply" to PlEditReply(12, "favorites", libRev = 8),
+            "pl_edit_create_reply" to PlEditReply(30, "playlist 1", "Playlists/playlist 1.m3u8", libRev = 8),
+            "pl_edit_remove_reply" to PlEditReply(libRev = 9),
+            "pl_edit_move_reply" to PlEditReply(row = 1, libRev = 10),
+            "pl_edit_drop_reply" to PlEditReply(libRev = 11),
+            "track_info_reply" to TrackInfoReply(info, 10, 4),
+        )
+        val errors = mapOf(
+            "qp_get_nobit" to (Err.unknown to "unknown"),
+            "qp_get_norev_reply" to (Err.staleRev to "staleRev"),
+            "qp_pin_card" to (Err.noCard to "card not available"),
+            "qp_pin_full" to (Err.noSpace to "noSpace"),
+            "qp_pin_service_reply" to (Err.badValue to "badValue"),
+            "pl_edit_stale" to (Err.staleRev to "staleRev"),
+            "pl_edit_m3u" to (Err.refused to "refused"),
+            "pl_edit_token" to (Err.refused to "not allowed"),
+            "pl_edit_ro" to (Err.readOnly to "card read only"),
+            "pl_edit_big" to (Err.tooBig to "tooBig"),
+            "pl_edit_waiting" to (Err.busy to "edit waiting"),
+            "pl_edit_card" to (Err.noCard to "card not available"),
+            "pl_edit_nobit" to (Err.unknown to "unknown"),
+            "track_info_gone" to (Err.staleRev to "staleRev"),
+        )
+        assertEquals(protocol119Names(reply = true), read.keys + errors.keys)
+        for ((name, want) in read) {
+            val f = frame(name)
+            val n = Node.decode(Inbound.scope(f), f.payload)
+            val got: Any = when (f.type) {
+                Msg.QP_GET -> QpGetReply.from(n)
+                Msg.QP_PIN -> QpPinReply.from(n)
+                Msg.PL_EDIT -> PlEditReply.from(n)
+                else -> TrackInfoReply.from(n)
+            }
+            assertEquals(name, want, got)
+            assertArrayEquals(name, f.payload, typed(f, n))
+        }
+        for ((name, want) in errors) {
+            val e = ErrorReply.from(Node.decode("error", frame(name).payload))
+            assertEquals(name, want, e.code to e.text)
+        }
+        val page = frame("qp_get_reply").payload
+        val records = Tlv.parse(page).filter { it.tag == Tags.QpGetReply.item }.map { Proto.tlvHeaderBytes + it.value.size }
+        assertEquals(records, QpGetReply.from(Node.decode("QP_GET.reply", page)).items.map { it.size })
     }
 
     @Test
