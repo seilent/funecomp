@@ -372,6 +372,20 @@ class PlayLogSyncTest {
     }
 
     @Test
+    fun aRefusalWaitsForANewCardLogSeqOrTheNextHello() {
+        val g = get(cards.hello(true, true))
+        assertNull(cards.state(4, ready1))
+        assertNull(cards.getFailed(g.gen, Err.refused, 1))
+        assertNull(cards.state(4, ready1))
+        assertNull(cards.state(4, ready1))
+        get(cards.state(5, ready1))
+        assertNull(cards.state(5, ready1))
+        val h = get(cards.hello(true, true))
+        assertNull(cards.getFailed(h.gen, Err.refused, 1))
+        get(cards.hello(true, true))
+    }
+
+    @Test
     fun aCardReplyGivesNoDroppedNote() {
         cursors[a] = 2
         val g = get(cards.hello(true, true))

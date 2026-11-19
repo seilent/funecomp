@@ -127,7 +127,7 @@ class PlayLogSync(private val cursor: (Long) -> Long?, val card: Boolean = false
         busy = false
         log("playlog: get ${code?.let { "error $it" } ?: "no answer"}")
         if (card) {
-            if (code == Err.noCard) {
+            if (code == Err.noCard || code == Err.refused) {
                 refused = seq ?: 0
                 return null
             }
