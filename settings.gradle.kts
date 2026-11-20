@@ -23,5 +23,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "funecomp"
-include(":proto", ":state", ":link", ":push", ":sources", ":sim", ":app")
+include(":proto", ":state", ":link", ":linkapi", ":push", ":sources", ":sim", ":app")
 includeBuild("kit")

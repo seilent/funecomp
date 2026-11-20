@@ -10,7 +10,9 @@ import net.seilent.funecomp.proto.lyricsCrc
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicReference
 
-class LyrGet(private val session: Session, private val cancelled: () -> Boolean = { false }) {
+class LyrGet(private val request: (Int, ByteArray, (Session.Result) -> Unit) -> Unit, private val cancelled: () -> Boolean = { false }, private val check: () -> Unit = {}) {
+    constructor(session: Session, cancelled: () -> Boolean = { false }) : this({ t, p, d -> session.request(t, p, done = d) }, cancelled, { session.checkNotOwn("LyrGet.run") })
+
     sealed class Outcome {
         data class Lines(val crc: Long, val kind: Int, val lines: List<LyrLine>) : Outcome()
         data class None(val crc: Long) : Outcome()
@@ -32,7 +34,7 @@ class LyrGet(private val session: Session, private val cancelled: () -> Boolean 
     private fun restart(r: LyrGetReply) = r.crc != null && r.offset == 0L && r.kind != null && r.total != null
 
     fun run(track: Long, have: Long? = null): Outcome {
-        session.checkNotOwn("LyrGet.run")
+        check()
         var r = call(track, 0, have) ?: return failed()
         repeat(RESTARTS + 1) {
             val h = header(r) ?: return Outcome.Failed(null)
@@ -84,7 +86,7 @@ class LyrGet(private val session: Session, private val cancelled: () -> Boolean 
         if (cancelled()) return null
         val latch = CountDownLatch(1)
         val result = AtomicReference<Session.Result>(Session.Result.Closed)
-        session.request(Msg.LYR_GET, Req.lyrGet(track, offset, have)) {
+        request(Msg.LYR_GET, Req.lyrGet(track, offset, have)) {
             result.set(it)
             latch.countDown()
         }

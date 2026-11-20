@@ -1,0 +1,324 @@
+package net.seilent.funecomp.linkapi
+
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import net.seilent.funecomp.proto.Req
+import net.seilent.funecomp.proto.State
+import net.seilent.funecomp.proto.gen.Enums
+import net.seilent.funecomp.proto.gen.Err
+import net.seilent.funecomp.proto.gen.Msg
+import net.seilent.funecomp.proto.gen.Proto
+import net.seilent.funekit.api.Anchor
+import net.seilent.funekit.api.Disconnected
+import net.seilent.funekit.api.EngineEvent
+import net.seilent.funekit.api.Kind
+import net.seilent.funekit.api.Listing
+import net.seilent.funekit.api.Player
+import net.seilent.funekit.api.PlayerState
+import net.seilent.funekit.api.Repeat
+import net.seilent.funekit.api.ScanProgress
+import net.seilent.funekit.api.Stale
+import kotlin.math.abs
+import kotlin.random.Random
+
+class LinkPlayer(private val core: LinkCore) : Player {
+    private val _state = MutableStateFlow(PlayerState())
+    override val state: StateFlow<PlayerState> = _state.asStateFlow()
+    private val _events = MutableSharedFlow<EngineEvent>(extraBufferCapacity = EVENTS)
+    override val events: SharedFlow<EngineEvent> = _events.asSharedFlow()
+    private var last: State? = null
+
+    init {
+        core.watches += object : LinkCore.Watch {
+            override fun hello(stepped: Boolean) = onHello(stepped)
+
+            override fun state(s: State) = onState(s)
+
+            override fun scan(p: ScanProgress) = onScan(p)
+
+            override fun lists(ids: Set<Long>) = onLists(ids)
+
+            override fun gone(playlist: Long) = onGone(playlist)
+        }
+    }
+
+    private fun onHello(stepped: Boolean) {
+        if (stepped) _state.update { it.copy(origin = null) }
+    }
+
+    private fun onState(s: State) {
+        val was = last
+        val now = core.port.clock()
+        val p = playerState(s, now)
+        val old = _state.value
+        _state.value = p
+        last = s
+        if (was == null) return
+        if (p.queueRevision != old.queueRevision) _events.tryEmit(EngineEvent.QueueChanged)
+        val moved = p.track != old.track || p.index != old.index
+        if (moved && old.track != null && old.durationMs > 0 && old.anchor.ms(now * NANOS) >= old.durationMs - END_MS) _events.tryEmit(EngineEvent.Ended(old.track!!))
+        val again = !moved && p.repeat == Repeat.One && p.track != null && old.anchor.ms(now * NANOS) > p.anchor.ms(now * NANOS) + END_MS
+        if ((moved || again) && p.track != null) _events.tryEmit(EngineEvent.Started(p.track!!))
+    }
+
+    private fun onScan(p: ScanProgress) {
+        _events.tryEmit(EngineEvent.Scan(p))
+    }
+
+    private fun onLists(ids: Set<Long>) {
+        _state.update { st -> st.origin.let { o -> if (o is Listing.PlaylistTracks && o.playlist !in ids) st.copy(origin = null) else st } }
+    }
+
+    private fun onGone(playlist: Long) {
+        _state.update { st -> if ((st.origin as? Listing.PlaylistTracks)?.playlist == playlist) st.copy(origin = null) else st }
+    }
+
+    private fun playerState(s: State, now: Long): PlayerState {
+        val slots = (s.slots ?: 0L).toInt()
+        val playing = s.playing == true
+        val running = playing && s.positionHeld != true
+        val lag = if (running && s.sentMs != null && s.sampleMs != null) s.sentMs!! - s.sampleMs!! else 0L
+        val anchor = Anchor((s.positionMs ?: 0L) + lag, MS, now * NANOS, running, s.durationMs ?: 0L)
+        val repeat = when (s.repeat) {
+            Enums.Repeat.all -> Repeat.All
+            Enums.Repeat.one -> Repeat.One
+            else -> Repeat.Off
+        }
+        return _state.value.copy(
+            queueSize = slots,
+            queueRevision = core.withEpoch(core.revs.value.queue),
+            index = if (slots > 0) (s.slot ?: 0L).toInt() else -1,
+            track = s.library,
+            playing = playing,
+            anchor = anchor,
+            shuffle = s.shuffle == true,
+            repeat = repeat,
+        )
+    }
+
+    private fun origin(o: Listing?) = _state.update { it.copy(origin = o) }
+
+    private suspend fun edit(type: Int, payload: ByteArray, serial: Long = core.liveNow()) = core.ask(type, payload, serial, edit = true)
+
+    private suspend fun transport(cmd: Int, seekMs: Long? = null, on: Boolean? = null, repeat: Int? = null) {
+        core.edit(Msg.TRANSPORT, Req.transport(cmd, seekMs = seekMs, on = on, repeat = repeat))
+    }
+
+    override suspend fun play(ids: List<Long>, index: Int, posMs: Long) {
+        if (ids.isEmpty()) return clear()
+        require(ids.size <= Proto.playMaxTracks) { "over ${Proto.playMaxTracks} tracks" }
+        try {
+            edit(Msg.PLAY, Req.play(start = index.toLong(), tracks = ids))
+        } catch (e: Fail) {
+            throw if (e.code == Err.staleRev) IllegalArgumentException("unknown track") else LinkCore.outcome(e.code, e.text)
+        }
+        origin(null)
+        if (posMs > 0) seek(posMs)
+    }
+
+    override suspend fun play(listing: Listing, generation: Long, index: Int, posMs: Long, shuffle: Boolean) {
+        when (val s = Rows.src(core, listing, plays = true)) {
+            is Src.At -> listed(listing, s, generation, index) { at, lib, snap, start -> Req.play(at.view, at.parent, lib, start, shuffle.takeIf { it }, snapRev = snap) }
+            is Src.Joined -> listed(listing, s.parts.last(), generation, index) { at, lib, snap, start -> Req.play(at.view, at.parent, lib, start, shuffle.takeIf { it }, snapRev = snap) }
+            Src.Queued -> return playAt(index, _state.value.queueRevision)
+            is Src.Quick -> {
+                val ids = LinkView(core, generation).page(listing, 0, Proto.playMaxTracks).rows.filter { it.kind == Kind.Song }.map { it.id }
+                play(ids, index.coerceAtLeast(0), 0)
+            }
+            Src.None -> throw IllegalArgumentException("nothing to play")
+            Src.Off -> throw UnsupportedOperationException(listing.toString())
+        }
+        origin(listing)
+        if (posMs > 0) seek(posMs)
+    }
+
+    private suspend fun listed(listing: Listing, at: Src.At, generation: Long, index: Int, payload: (Src.At, Long?, Long?, Long?) -> ByteArray) {
+        val view = LinkView(core, generation)
+        val serial = core.liveNow()
+        if (!at.live) view.fixed()
+        val lib = if (at.live) (core.servedRev(listing) ?: core.withEpoch(core.revs.value.lib)) and LinkCore.LOW else null
+        val snap = if (at.live) null else generation and LinkCore.LOW
+        val start = if (index >= 0) index.toLong() else if (listing is Listing.FolderTracks) null else random(view, listing)
+        try {
+            edit(Msg.PLAY, payload(at, lib, snap, start), serial)
+        } catch (e: Fail) {
+            if (e.code != Err.staleRev) throw LinkCore.outcome(e.code, e.text)
+            if (!at.live) {
+                view.probe(at.view, serial)
+                throw IllegalArgumentException("nothing to play")
+            }
+            again(view, listing, lib!!, index, serial) { l, i -> edit(Msg.PLAY, payload(at, l, null, i), serial) }
+        }
+    }
+
+    private suspend fun random(view: LinkView, listing: Listing): Long? {
+        val total = view.page(listing, 0, 0).total
+        return if (total > 0) Random.nextInt(total).toLong() else null
+    }
+
+    private suspend fun again(view: LinkView, listing: Listing, lib: Long, index: Int?, serial: Long, send: suspend (Long, Long?) -> Unit) {
+        val stale = Stale(core.withEpoch(lib))
+        if (!view.moved(lib, serial)) throw stale
+        val now = core.revs.value.lib
+        val at = if (index == null || index < 0) {
+            null
+        } else {
+            val tapped = core.servedRow(listing, core.withEpoch(lib), index) ?: throw stale
+            found(view, listing, tapped, index) ?: throw stale
+        }
+        try {
+            send(now, at?.toLong() ?: index?.takeIf { it >= 0 }?.toLong())
+        } catch (e: Fail) {
+            throw if (e.code == Err.staleRev) Stale(core.withEpoch(now)) else LinkCore.outcome(e.code, e.text)
+        }
+    }
+
+    private suspend fun found(view: LinkView, listing: Listing, track: Long, index: Int): Int? {
+        val total = view.page(listing, 0, 0).total
+        val b = minOf(index, maxOf(total - 1, 0)) / BLOCK * BLOCK
+        val lo = maxOf(0, b - BLOCK)
+        val hi = minOf(total, b + 2 * BLOCK)
+        val p = view.page(listing, lo, hi - lo)
+        return p.rows.withIndex().filter { it.value.id == track }.minByOrNull { abs(lo + it.index - index) }?.let { lo + it.index }
+    }
+
+    override suspend fun toggle() = transport(Enums.TransportCmd.toggle)
+
+    override suspend fun pause() = transport(Enums.TransportCmd.pause)
+
+    override suspend fun resume() = transport(Enums.TransportCmd.play)
+
+    override suspend fun next() = transport(Enums.TransportCmd.next)
+
+    override suspend fun prev() = transport(Enums.TransportCmd.prev)
+
+    override suspend fun seek(ms: Long) = transport(Enums.TransportCmd.seek, seekMs = ms)
+
+    override suspend fun stop() {
+        pause()
+        seek(0)
+    }
+
+    override suspend fun enqueue(ids: List<Long>) = add(Enums.QueueCmd.add, ids)
+
+    override suspend fun playNext(ids: List<Long>) = add(Enums.QueueCmd.playNext, ids)
+
+    private suspend fun add(cmd: Int, ids: List<Long>) {
+        require(ids.size <= Proto.playMaxTracks) { "over ${Proto.playMaxTracks} tracks" }
+        if (ids.isEmpty()) return
+        try {
+            queued(cmd == Enums.QueueCmd.playNext) { rev -> Req.queueOp(cmd, rev = rev, tracks = ids) }
+        } catch (e: Fail) {
+            throw if (e.code == Err.staleRev) IllegalArgumentException("unknown track") else LinkCore.outcome(e.code, e.text)
+        }
+    }
+
+    override suspend fun enqueue(listing: Listing, generation: Long) = add(Enums.QueueCmd.add, listing, generation)
+
+    override suspend fun playNext(listing: Listing, generation: Long) = add(Enums.QueueCmd.playNext, listing, generation)
+
+    private suspend fun add(cmd: Int, listing: Listing, generation: Long) {
+        when (val s = Rows.src(core, listing, plays = true)) {
+            is Src.At -> addListed(cmd, listing, s, generation)
+            is Src.Joined -> addListed(cmd, listing, s.parts.last(), generation)
+            is Src.Quick, Src.Queued -> add(cmd, LinkView(core, generation).page(listing, 0, Proto.playMaxTracks).rows.filter { it.kind == Kind.Song }.map { it.id })
+            Src.None -> throw IllegalArgumentException("nothing to add")
+            Src.Off -> throw UnsupportedOperationException(listing.toString())
+        }
+    }
+
+    private suspend fun addListed(cmd: Int, listing: Listing, at: Src.At, generation: Long) {
+        val view = LinkView(core, generation)
+        val serial = core.liveNow()
+        if (!at.live) view.fixed()
+        val lib = if (at.live) (core.servedRev(listing) ?: core.withEpoch(core.revs.value.lib)) and LinkCore.LOW else null
+        val snap = if (at.live) null else generation and LinkCore.LOW
+        val next = cmd == Enums.QueueCmd.playNext
+        fun payload(l: Long?, rev: Long?) = Req.queueOp(cmd, rev = rev, view = at.view, parent = at.parent, libRev = l, snapRev = snap)
+        try {
+            queued(next, serial) { rev -> payload(lib, rev) }
+        } catch (e: Fail) {
+            if (e.code != Err.staleRev) throw LinkCore.outcome(e.code, e.text)
+            if (!at.live) {
+                view.probe(at.view, serial)
+                throw IllegalArgumentException("nothing to add")
+            }
+            again(view, listing, lib!!, null, serial) { l, _ -> queued(next, serial) { rev -> payload(l, rev) } }
+        }
+    }
+
+    private suspend fun queued(revised: Boolean, serial: Long = core.liveNow(), payload: (Long?) -> ByteArray) {
+        var sent = core.revs.value.queue
+        repeat(QUEUE_TRIES) { i ->
+            try {
+                edit(Msg.QUEUE_OP, payload(if (revised) sent else null), serial)
+                return
+            } catch (e: Fail) {
+                if (e.code != Err.staleRev || !revised || i == QUEUE_TRIES - 1) throw e
+                sent = core.revs.first { it.serial != serial || it.queue != sent }.queue
+                if (core.live.value != serial) throw Disconnected()
+            }
+        }
+    }
+
+    private fun rev(revision: Long): Long {
+        if (core.epochOf(revision) != core.epoch.value) throw Stale(revision)
+        return revision and LinkCore.LOW
+    }
+
+    private suspend fun indexed(cmd: Int, revision: Long, slot: Int, to: Int? = null, quiet: Boolean = false) {
+        val rev = rev(revision)
+        try {
+            edit(Msg.QUEUE_OP, Req.queueOp(cmd, rev = rev, slot = slot.toLong(), to = to?.toLong()))
+        } catch (e: Fail) {
+            when {
+                e.code == Err.staleRev -> throw Stale(revision)
+                e.code == Err.badValue && quiet -> return
+                else -> throw LinkCore.outcome(e.code, e.text)
+            }
+        }
+    }
+
+    override suspend fun move(from: Int, to: Int, revision: Long) = indexed(Enums.QueueCmd.move, revision, from, to)
+
+    override suspend fun remove(index: Int, revision: Long) = indexed(Enums.QueueCmd.remove, revision, index)
+
+    override suspend fun playAt(index: Int, revision: Long) = indexed(Enums.QueueCmd.playAt, revision, index, quiet = true)
+
+    override suspend fun playNextAt(slot: Int, revision: Long) = indexed(Enums.QueueCmd.playNext, revision, slot, quiet = true)
+
+    override suspend fun clear() {
+        try {
+            queued(true) { rev -> Req.queueOp(Enums.QueueCmd.clear, rev = rev) }
+        } catch (e: Fail) {
+            throw if (e.code == Err.staleRev) Stale(_state.value.queueRevision) else LinkCore.outcome(e.code, e.text)
+        }
+        origin(null)
+    }
+
+    override suspend fun shuffle(on: Boolean) = transport(Enums.TransportCmd.shuffle, on = on)
+
+    override suspend fun repeat(mode: Repeat) = transport(
+        Enums.TransportCmd.repeat,
+        repeat = when (mode) {
+            Repeat.Off -> Enums.Repeat.off
+            Repeat.All -> Enums.Repeat.all
+            Repeat.One -> Enums.Repeat.one
+        },
+    )
+
+    companion object {
+        private const val MS = 1000
+        private const val NANOS = 1_000_000L
+        private const val END_MS = 1000L
+        private const val EVENTS = 64
+        private const val QUEUE_TRIES = 2
+        private const val BLOCK = 100
+    }
+}
