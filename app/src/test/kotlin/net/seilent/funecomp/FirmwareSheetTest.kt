@@ -6,6 +6,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -74,6 +77,10 @@ class FirmwareSheetTest {
         settle()
     }
 
+    private fun valueLines() = rule.onAllNodes(hasAnyAncestor(hasTestTag("fw.release")) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
+        .fetchSemanticsNodes().filter { it.config.getOrNull(SemanticsProperties.TestTag) != "settings.title" }
+        .sortedBy { it.positionInRoot.y }.map { n -> n.config[SemanticsProperties.Text].joinToString("") { it.text } }
+
     private fun value(text: String) = rule.onAllNodes(hasText(text, ignoreCase = true) and hasAnyAncestor(hasTestTag("fw.release"))).fetchSemanticsNodes().isNotEmpty()
 
     @Test
@@ -96,7 +103,7 @@ class FirmwareSheetTest {
     @Test
     fun aStatementNotFetchedShowsThePauseAndADownloadThenSend() {
         start(found.copy(ready = true, sigListed = true, download = "paused 100%"))
-        assertTrue(value("paused 100%"))
+        assertEquals(listOf("PAUSED", "100%"), valueLines())
         tap("fw.release")
         assertEquals(listOf("download", "cancel", "delete"), shell.sheet.items)
         accept(0)

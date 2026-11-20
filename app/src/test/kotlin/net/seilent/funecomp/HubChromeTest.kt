@@ -83,8 +83,6 @@ class HubChromeTest {
         rule.waitForIdle()
     }
 
-    private fun scale(at: String) = if (at == "411x960") Ui.PORTRAIT_W / 240f else 1f
-
     private fun canvas(page: String): Rect = rule.onNodeWithTag("hub.$page").fetchSemanticsNode().boundsInRoot
 
     private fun ui(page: String) = canvas(page).let { Ui.of(it.width, it.height) }
@@ -173,7 +171,7 @@ class HubChromeTest {
                 size = SIZES.first { it.name == at }
                 settle(1500)
             }
-            assertPageHeader(at, "music", scale(at))
+            assertPageHeader(at, "music", 1f)
         }
     }
 
@@ -183,8 +181,8 @@ class HubChromeTest {
         val u = ui("music").u
         val img = rule.onNodeWithTag("header.clip", useUnmergedTree = true).pixels().also { System.gc() }
         val right = (img.width - 1 downTo 0).first { lit(img, it) }
-        assertTrue("s ink right ${right / u}", right / u in 260.4f..262.0f)
-        assertTrue("lit past 262", ((262f * u).roundToInt() until img.width).none { lit(img, it) })
+        assertTrue("s ink right ${right / u}", right / u in 229.76f..231.18f)
+        assertTrue("lit past 231.18", ((231.18f * u).roundToInt() until img.width).none { lit(img, it) })
     }
 
     @Test
@@ -202,7 +200,7 @@ class HubChromeTest {
     private fun pivotTo(page: String, label: String) = rule.pivotTo(page, label) { settle(it) }
 
     private fun assertPenX(name: String, page: String, at: String, pen: Float = -22f) =
-        assertEquals(name, pen * scale(at) * ui(page).u, left("header.word") - canvas(page).left, 1f)
+        assertEquals(name, pen * ui(page).u, left("header.word") - canvas(page).left, 1f)
 
     @Test
     fun theHeaderWordStartsAtThePenX() {
@@ -242,7 +240,7 @@ class HubChromeTest {
         val u = ui("settings").u
         val img = rule.onNodeWithTag("header.clip", useUnmergedTree = true).pixels().also { System.gc() }
         val right = (img.width - 1 downTo 0).first { lit(img, it) }
-        assertEquals("i ink right ${right / u}", 220.45f * Ui.PORTRAIT_W / 240f, (right + 0.5f) / u, 0.8f)
+        assertEquals("i ink right ${right / u}", 220.45f, (right + 0.5f) / u, 0.8f)
     }
 
     @Test
@@ -300,7 +298,7 @@ class HubChromeTest {
             }
             val ui = ui(header)
             val style = layout("header.word").layoutInput.style
-            with(rule.density) { assertEquals(header, (150f * scale("411x960") * ui.u).roundToInt().toFloat(), style.fontSize.toPx(), 0.5f) }
+            with(rule.density) { assertEquals(header, (150f * ui.u).roundToInt().toFloat(), style.fontSize.toPx(), 0.5f) }
             assertEquals(header, FontWeight.Light, style.fontWeight)
             assertEquals(header, alpha, style.color.alpha, 0.005f)
         }

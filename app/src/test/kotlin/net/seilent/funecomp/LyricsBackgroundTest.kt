@@ -54,6 +54,7 @@ import java.awt.image.BufferedImage
 import java.io.File
 import java.time.Duration
 import javax.imageio.ImageIO
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -373,7 +374,7 @@ class LyricsBackgroundTest {
         val bg = (Tok.color_bg shr 16 and 0xFF).toFloat() * Tok.scrim_sheet_alpha
         val wantTop = 255f * (1f - Tok.backdrop_stop0_alpha) * (1f - Tok.scrim_sheet_alpha) + bg
         val wantBottom = 255f * (1f - Tok.backdrop_stop2_alpha) * (1f - Tok.scrim_sheet_alpha) + bg
-        val want = mapOf("360x640" to 4, "411x960" to 5, "cover474x419" to 5, "600x960" to 7, "960x600" to 7, "flip960x411" to 5, "1280x800" to 10, "sn411x438" to 5, "wm361x343" to 4)
+        val want = mapOf("360x640" to 5, "411x960" to 6, "cover474x419" to 5, "600x960" to 9, "960x600" to 6, "flip960x411" to 4, "1280x800" to 9, "sn411x438" to 5, "wm361x343" to 4)
         for (s in SIZES) {
             size = s
             settle(3000)
@@ -395,10 +396,13 @@ class LyricsBackgroundTest {
             size = s
             settle(3000)
             val np = rule.onNodeWithTag("np").fetchSemanticsNode().boundsInRoot
-            val sigma = Tok.backdrop_coverSigma * Ui.of(np.width, np.height).u
+            val u = Ui.of(np.width, np.height).u
+            val sigma = Tok.backdrop_coverSigma * u
             val img = rule.onNodeWithTag("frame").pixels()
             System.gc()
-            val row = (img.width / 4 until img.width * 3 / 4).map { img.getRGB(it, 0) shr 16 and 0xFF }
+            val mid = img.width / 2
+            val half = mid - rule.onNodeWithTag("back").fetchSemanticsNode().boundsInRoot.right.roundToInt()
+            val row = (mid - half until mid + half).map { img.getRGB(it, 0) shr 16 and 0xFF }
             val hi = row.subList(row.size * 7 / 8, row.size).average()
             val lo = row.subList(0, row.size / 8).average()
             val x10 = row.indexOfFirst { it >= lo + (hi - lo) * 0.1 }

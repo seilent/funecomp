@@ -23,7 +23,6 @@ import net.seilent.funecomp.state.LyricsFetch
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.Decel
 import net.seilent.funecomp.ui.Held
-import net.seilent.funecomp.ui.LayoutTok
 import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.LocalTurnProbe
 import net.seilent.funecomp.ui.LocalUptime

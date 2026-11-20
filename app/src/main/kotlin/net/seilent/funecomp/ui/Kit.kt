@@ -68,8 +68,24 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
+import net.seilent.funekit.Fonts
+import net.seilent.funekit.Role as KitRole
+import net.seilent.funekit.Roles as KitRoles
+import net.seilent.funekit.Scale
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.Accent as KitAccent
+import net.seilent.funekit.kit.Covers
+import net.seilent.funekit.kit.Ink
+import net.seilent.funekit.kit.SettingMeasure
+import net.seilent.funekit.kit.rememberCovers
+import net.seilent.funekit.kit.roleStyle
+import net.seilent.funekit.kit.settingMeasure
+import net.seilent.funekit.kit.textWidth
+import net.seilent.funekit.kit.titleLines
+import net.seilent.funekit.kit.valueLines
+import net.seilent.funekit.kit.wideLine
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.ln
@@ -444,6 +460,18 @@ fun ListRow(
     }
 }
 
+private fun rowMeasure(s: Scale, title: KitRole, fonts: FontFamily.Resolver, density: Density, covers: Covers?, accentOff: Boolean): SettingMeasure {
+    if (title === KitRoles.pageRowTitle) return settingMeasure(s, fonts, density, covers, accentOff)
+    val vs = roleStyle(KitRoles.settingsValue, s, density, Ink.white)
+    val bs = vs.copy(fontWeight = Fonts.weight(KitAccent.bold(KitRoles.settingsValue.weight, accentOff)))
+    return SettingMeasure(
+        s,
+        textWidth(title, roleStyle(title, s, density, Ink.white), fonts, density, covers),
+        textWidth(KitRoles.settingsValue, vs, fonts, density, covers),
+        textWidth(KitRoles.settingsValue, bs, fonts, density, covers),
+    )
+}
+
 @Composable
 fun SettingsRow(
     title: String,
@@ -455,6 +483,8 @@ fun SettingsRow(
     sub: Boolean = false,
     swatch: Color? = null,
     eqSlot: Boolean = false,
+    words: List<String> = emptyList(),
+    editable: Boolean = false,
     onLong: (() -> Unit)? = null,
     onTap: (Float) -> Unit = {},
 ) {
@@ -477,7 +507,6 @@ fun SettingsRow(
     val bold = Roles.settingsValue.copy(weight = FontWeight.Bold)
     val valueRole = if (editing && AccentOff) bold else Roles.settingsValue
     val v = measurer.measure(shown(value, valueRole.case), textStyle(valueRole, vc))
-    val room = if (AccentOff) measurer.measure(shown(value, bold.case), textStyle(bold, vc)) else v
     val edgeX = ui.px(Tok.hubEdge)
     val right = rowW - edgeX
     val baseline = (rowH - t.size.height) / 2 + t.firstBaseline
@@ -499,16 +528,45 @@ fun SettingsRow(
                 RoleText(value, valueRole, Modifier.atBaseline(slotW - v.size.width, baseline), color = valueColor)
             }
         } else {
+            val fonts = LocalFontFamilyResolver.current
+            val density = LocalDensity.current
+            val covers = rememberCovers()
+            val accentOff = AccentOff
+            val kitTitle = when {
+                sub -> KitRoles.settingsSub
+                info -> KitRoles.settingsValue
+                else -> KitRoles.pageRowTitle
+            }
+            val meas = remember(ui, kitTitle, fonts, density, covers, accentOff) { rowMeasure(ui.scale, kitTitle, fonts, density, covers, accentOff) }
+            val shownTitle = shown(title, titleRole.case)
+            val shownValue = shown(value, valueRole.case)
+            val titleRows = remember(meas, shownTitle, shownValue, words, editable, swatch != null) {
+                if (swatch != null) listOf(shownTitle) else meas.titleLines(shownTitle, words.map { shown(it, valueRole.case) } + shownValue, editable)
+            }
+            val valueRows = remember(meas, titleRows, shownValue, editable, swatch != null) {
+                if (swatch != null || shownValue.isEmpty()) listOf(shownValue) else meas.valueLines(meas.wideLine(titleRows), shownValue, editable)
+            }
+            val valueStyle = textStyle(valueRole, vc)
+            val valueLeft = right - valueRows.maxOf { measurer.measure(it, valueStyle).size.width }
             val limit = when {
                 swatch != null -> right - sw - ui.px(Tok.gutter) - edgeX
-                value.isNotEmpty() -> right - room.size.width - ui.px(Tok.gutter) - edgeX
+                value.isNotEmpty() -> valueLeft - ui.px(Tok.gutter) - edgeX
                 else -> right - edgeX
             }
-            RoleText(title, titleRole, Modifier.atBaseline(edgeX, baseline, limit).testTag("settings.title"), color = titleColor, glow = glow)
+            val titlePitch = if (titleRows.size < 2) 0f else ui.px(Tok.settingsTitlePitch)
+            val titleBase = (rowH - t.size.height - titlePitch) / 2 + t.firstBaseline
+            titleRows.forEachIndexed { i, line ->
+                RoleText(line, titleRole, Modifier.atBaseline(edgeX, titleBase + i * titlePitch, limit).testTag("settings.title"), color = titleColor, glow = if (i == 0) glow else glow?.line())
+            }
             if (swatch != null) {
                 Box(Modifier.at(right - sw, (rowH - sw) / 2).size(sw.dp()).background(swatch.copy(alpha = (if (focused) Tok.settingsValueFocused else Tok.settingsValueDim) / Tok.settingsValueFocused)))
             } else if (value.isNotEmpty()) {
-                RoleText(value, valueRole, Modifier.atBaseline(right - v.size.width, baseline), color = valueColor)
+                val valuePitch = if (valueRows.size < 2) 0f else v.size.height.toFloat()
+                val valueBase = if (valueRows.size < 2) baseline else (rowH - v.size.height - valuePitch) / 2 + v.firstBaseline
+                valueRows.forEachIndexed { i, line ->
+                    val lw = measurer.measure(line, valueStyle).size.width
+                    RoleText(line, valueRole, Modifier.atBaseline(right - lw, valueBase + i * valuePitch), color = valueColor)
+                }
             }
         }
     }

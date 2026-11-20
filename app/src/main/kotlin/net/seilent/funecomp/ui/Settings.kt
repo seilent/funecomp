@@ -101,6 +101,8 @@ private const val END_OF_TRACK = "END OF TRACK"
 private const val END_LEFT = "end of track"
 private const val OFF_VALUE = "0"
 private const val ABOUT_KEY = "about"
+private const val RESCAN_KEY = "rescan"
+private const val CHECK_CARD_KEY = "checkCard"
 private const val SYSTEM = "system"
 private const val CREDIT = "seilent"
 private const val UPDATE_FIRMWARE = "update firmware"
@@ -159,6 +161,12 @@ fun Row.display(v: String?, live: String? = null): String = when (kind) {
     Enums.RowKind.info, Enums.RowKind.action -> live ?: words.firstOrNull() ?: ""
     Enums.RowKind.draft -> if (values.isEmpty() || words.size != values.size) live ?: words.firstOrNull() ?: "" else word(v ?: values.first())
     else -> if (key == ACCENT_KEY) "" else word(v)
+}
+
+internal fun Row.titleWords() = when (key) {
+    CHECK_CARD_KEY -> words + "checking"
+    RESCAN_KEY -> words + "scanning"
+    else -> words
 }
 
 fun Row.editable() = !RowRules.readOnly(this) && when (kind) {
@@ -445,6 +453,8 @@ fun SettingsPage(ctx: Ctx, firmware: FirmwareView = FirmwareView()) {
                         editing = editing,
                         info = (r.kind == Enums.RowKind.info || RowRules.readOnly(r)) && !eqRow && !aboutRow,
                         swatch = if (key != ACCENT_KEY) null else if (editing && v != edit?.original) accentFor(v?.toIntOrNull()) else if (AccentOff) white(Tok.alpha_full) else accentFor(v?.toIntOrNull()),
+                        words = r.titleWords(),
+                        editable = r.editable(),
                     ) { x ->
                         if (edit != null && !editing) {
                             confirm()

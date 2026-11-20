@@ -11,7 +11,6 @@ import java.awt.image.BufferedImage
 import kotlin.math.max
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.ui.App
-import net.seilent.funecomp.ui.LayoutTok
 import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.Page
@@ -34,7 +33,8 @@ class StatusBatteryTest {
     @get:Rule
     val rule = createComposeRule()
 
-    private var u = 0f
+    private lateinit var ui: Ui
+    private val u get() = ui.u
     private lateinit var img: BufferedImage
 
     private fun start() {
@@ -49,7 +49,7 @@ class StatusBatteryTest {
         rule.mainClock.advanceTimeBy(1500)
         rule.waitForIdle()
         val np = rule.onNodeWithTag("np").fetchSemanticsNode().size
-        u = Ui.of(np.width.toFloat(), np.height.toFloat()).u
+        ui = Ui.of(np.width.toFloat(), np.height.toFloat())
         img = rule.onNodeWithTag("status.battery", useUnmergedTree = true).pixels().also { System.gc() }
     }
 
@@ -67,7 +67,7 @@ class StatusBatteryTest {
         val row = (Tok.npStatusBatteryH / 9 * u).toInt()
         val first = (0 until img.width).first { lit(it, row) }
         assertEquals(nub, first.toFloat(), 1f)
-        assertEquals(max(1f, LayoutTok.npStatusBatteryNubH * u), column(0).toFloat(), 1f)
+        assertEquals(max(1f, ui.board.npStatusBatteryNubH * u), column(0).toFloat(), 1f)
     }
 
     @Test

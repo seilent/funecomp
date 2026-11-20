@@ -18,6 +18,7 @@ import net.seilent.funecomp.ui.Ui
 import net.seilent.funecomp.ui.ink
 import net.seilent.funecomp.ui.shown
 import net.seilent.funecomp.ui.textStyle
+import net.seilent.funekit.gen.TokBoard
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -63,19 +64,19 @@ class InkTest {
         "07" to Roles.volNumber,
         "Utada Hikaru" to Roles.volArtist,
         "First Love" to Roles.volTitle,
-        "-30" to Roles.npRingText,
-        "+30" to Roles.npRingText,
-        "0.75" to Roles.npRingText,
-        "1" to Roles.npRingText,
-        "1.25" to Roles.npRingText,
-        "1.5" to Roles.npRingText,
-        "1.75" to Roles.npRingText,
-        "2" to Roles.npRingText,
+        "-30" to Roles.npRingText(TokBoard.v1),
+        "+30" to Roles.npRingText(TokBoard.v1),
+        "0.75" to Roles.npRingText(TokBoard.v1),
+        "1" to Roles.npRingText(TokBoard.v1),
+        "1.25" to Roles.npRingText(TokBoard.v1),
+        "1.5" to Roles.npRingText(TokBoard.v1),
+        "1.75" to Roles.npRingText(TokBoard.v1),
+        "2" to Roles.npRingText(TokBoard.v1),
     )
 
     @Test
     fun inkBoundsAreTheDrawnGlyphBoundsFromTheLineStart() {
-        val ui = Ui.of(4000f, 9332f)
+        val ui = Ui.of(3529f, 9332f)
         val cases = texts.map { (text, role) -> shown(text, role.case) to role }
         val drawn = HashMap<Pair<String, Role>, TextLayoutResult>()
         var resolver: FontFamily.Resolver? = null

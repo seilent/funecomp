@@ -466,7 +466,7 @@ fun ArtTile(b: BrowseTile, focused: Boolean, modifier: Modifier = Modifier, onTa
             if (frame > 0f) drawRect(white(Tok.alpha_full), Offset(inset, inset), Size(this.size.width - 2 * inset, this.size.height - 2 * inset), alpha = frame, style = Stroke(band))
         }
         if (focused) Box(Modifier.at(-edge, -edge, unbounded = true).size((side + 2 * edge).dp()).border(edge.dp(), white(Tok.alpha_full)).testTag("pick.focus"))
-        Box(Modifier.at(0f, side).size(side.dp(), ui.px(LayoutTok.tileCaptionBand).dp()).clipToBounds()) {
+        Box(Modifier.at(0f, side).size(side.dp(), ui.px(ui.board.tileCaptionBand).dp()).clipToBounds()) {
             RoleText(b.tile.caption, Roles.gridCaption, Modifier.atBaseline(0f, ui.px(Tok.tileCaptionDrop), side), color = c)
         }
     }

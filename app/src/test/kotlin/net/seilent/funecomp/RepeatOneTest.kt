@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.ui.Black
 import net.seilent.funecomp.ui.Glyph
 import net.seilent.funecomp.ui.GlyphName
-import net.seilent.funecomp.ui.LayoutTok
 import net.seilent.funecomp.ui.LocalUi
 import net.seilent.funecomp.ui.Ui
 import net.seilent.funecomp.ui.at

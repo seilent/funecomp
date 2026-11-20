@@ -461,7 +461,7 @@ private fun lineBases(artist: String, title: String, labelCaps: Float, labelInk:
     val resolver = LocalFontFamilyResolver.current
     val a = remember(artist, ui, resolver) { ink(shown(artist, Roles.volArtist.case), Roles.volArtist, ui, resolver) }
     val t = remember(title, ui, resolver) { ink(shown(title, Roles.volTitle.case), Roles.volTitle, ui, resolver) }
-    val top = max(ui.px(ui.volTextY), labelCaps + ui.px(LayoutTok.vol_textGap))
+    val top = max(ui.px(ui.volTextY), labelCaps + ui.px(ui.board.vol_textGap))
     val artistBase = top + Tok.capHeight * ui.fontPx(Roles.volArtist.size) / 2
     val titleBase = artistBase + ui.px(Tok.vol_textPitch)
     val need = if (title.isEmpty()) 0f else max(0f, titleBase + t.bottom - ui.px(ui.h))

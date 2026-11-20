@@ -25,7 +25,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.ui.App
-import net.seilent.funecomp.ui.LayoutTok
 import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.LocalUi
 import net.seilent.funecomp.ui.Nav
@@ -37,6 +36,7 @@ import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
 import net.seilent.funecomp.ui.VolumeOverlay
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.gen.TokBoard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -172,33 +172,33 @@ class VolumeOverlayLayoutTest {
             val u = ui.u
             val o = root()
             val cx = o.left + ui.px(ui.w) / 2
-            fun y(v: Float) = o.top + v * ui.h / LayoutTok.canvasH * u
+            fun y(v: Float) = o.top + v * u
             val plus = bounds("overlay.plus.glyph")
             assertEquals("$at plus x", cx, plus.center.x, 1f)
-            assertEquals("$at plus y", y(LayoutTok.vol_plusY), plus.center.y, 1f)
-            assertEquals("$at minus", y(LayoutTok.vol_minusY), bounds("overlay.minus.glyph").center.y, 1f)
-            assertEquals("$at ring", y(LayoutTok.vol_ringY), bounds("overlay.ring.ring").center.y, 1f)
+            assertEquals("$at plus y", y(ui.board.vol_plusY), plus.center.y, 1f)
+            assertEquals("$at minus", y(ui.board.vol_minusY), bounds("overlay.minus.glyph").center.y, 1f)
+            assertEquals("$at ring", y(ui.board.vol_ringY), bounds("overlay.ring.ring").center.y, 1f)
             for ((tag, sign) in listOf("overlay.prev.glyph" to -1, "overlay.next.glyph" to 1)) {
                 val g = bounds(tag)
                 assertEquals("$at $tag x", cx + sign * Tok.vol_skipX * u, g.center.x, 1f)
-                assertEquals("$at $tag y", y(LayoutTok.vol_ringY), g.center.y, 1f)
+                assertEquals("$at $tag y", y(ui.board.vol_ringY), g.center.y, 1f)
             }
             val num = outlineInk("overlay.number")
             assertEquals("$at number left ink", o.left + Tok.vol_numberX * u, num.left, 1f)
-            assertEquals("$at number caps", y(LayoutTok.vol_numberY), capsCentre("overlay.number"), 1f)
+            assertEquals("$at number caps", y(ui.board.vol_numberY), capsCentre("overlay.number"), 1f)
             val n = layout("overlay.number").second
             assertEquals("$at number size", ui.fontPx(Tok.vol_number), with(rule.density) { n.layoutInput.style.fontSize.toPx() }, 0.01f)
             assertEquals("$at number weight", FontWeight.Light, n.layoutInput.style.fontWeight)
             val (vb, vt) = layout("overlay.volume")
             val vpx = with(rule.density) { vt.layoutInput.style.fontSize.toPx() }
-            assertEquals("$at volume caps top", y(LayoutTok.vol_labelY), vb.top + vt.firstBaseline - Tok.capHeight * vpx, 1f)
+            assertEquals("$at volume caps top", y(ui.board.vol_labelY), vb.top + vt.firstBaseline - Tok.capHeight * vpx, 1f)
             assertEquals("$at volume centre", cx, vb.left + (vt.getLineLeft(0) + vt.getLineRight(0)) / 2, 1f)
             val exit = outlineInk("overlay.exit")
             assertEquals("$at exit x", o.left + Tok.vol_exitX * u, exit.center.x, 1f)
-            assertEquals("$at exit caps", y(LayoutTok.vol_exitY), capsCentre("overlay.exit"), 1f)
+            assertEquals("$at exit caps", y(ui.board.vol_exitY), capsCentre("overlay.exit"), 1f)
             val box = bounds("overlay.exit.hit")
             assertEquals("$at exit box x", o.left + Tok.vol_exitX * u, box.center.x, 1f)
-            assertEquals("$at exit box y", y(LayoutTok.vol_exitY), box.center.y, 1f)
+            assertEquals("$at exit box y", y(ui.board.vol_exitY), box.center.y, 1f)
             for (tag in listOf("overlay.number", "overlay.volume", "overlay.exit")) {
                 assertEquals("$at $tag alpha", Tok.overlayLit, layout(tag).second.layoutInput.style.color.alpha, 0.005f)
             }
@@ -210,7 +210,7 @@ class VolumeOverlayLayoutTest {
     private fun numberPx() = with(rule.density) { layout("overlay.number").second.layoutInput.style.fontSize.toPx() }
 
     @Test
-    fun aHundredOnThePhoneKeepsItsSizeBeforeThePlusInk() {
+    fun aHundredOnThePhoneShrinksToEndAtThePlusInkAsOnTheDevice() {
         start()
         c.device = c.device.withState(c.device.playback.state.copy(volumePct = 100), 0)
         open("411x960")
@@ -219,8 +219,9 @@ class VolumeOverlayLayoutTest {
         val plusInk = bounds("overlay.plus.glyph").center.x - Tok.vol_plus * 3 / 8 * u
         val num = outlineInk("overlay.number")
         assertTrue("$num $plusInk", num.right <= plusInk + 0.5f)
+        assertEquals(plusInk, num.right, 2f)
         assertEquals(root().left + Tok.vol_numberX * u, num.left, 1f)
-        assertEquals(ui.fontPx(Tok.vol_number), numberPx(), 0.01f)
+        assertTrue(numberPx() < ui.fontPx(Tok.vol_number))
     }
 
     @Test
@@ -229,7 +230,7 @@ class VolumeOverlayLayoutTest {
         c.transport(Enums.TransportCmd.next)
         c.device = c.device.withState(c.device.playback.state.copy(volumePct = 100), 0)
         val overlay = Overlay()
-        val ui = Ui(1f, Tok.canvasW, LayoutTok.canvasH, Shape.SN)
+        val ui = Ui(1f, Tok.canvasW, TokBoard.v1.canvasH, Shape.SN)
         rule.mainClock.autoAdvance = false
         rule.setContent {
             val d = LocalDensity.current

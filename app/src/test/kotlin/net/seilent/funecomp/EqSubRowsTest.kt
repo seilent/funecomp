@@ -38,7 +38,7 @@ import kotlin.math.sqrt
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w411dp-h960dp-420dpi")
+@Config(sdk = [35], qualifiers = "w411dp-h1088dp-420dpi")
 class EqSubRowsTest {
     @get:Rule
     val rule = createComposeRule()
@@ -52,7 +52,7 @@ class EqSubRowsTest {
         c.eqSet(EqSlots.HEADPHONES, ints = Profile(-20, listOf(Band(Enums.BandType.lowShelf, -1, 100_000, 0, 70))))
         rule.mainClock.autoAdvance = false
         rule.setContent {
-            Box(Modifier.requiredSize(411.dp, 960.dp)) { App(c.device, LinkView(Phase.LIVE), c, Shell(Nav(listOf(Page.Home, Page.Settings, Page.Eq(Enums.EqOutput.wired))))) }
+            Box(Modifier.requiredSize(411.dp, 1088.dp)) { App(c.device, LinkView(Phase.LIVE), c, Shell(Nav(listOf(Page.Home, Page.Settings, Page.Eq(Enums.EqOutput.wired))))) }
         }
         settle(1000)
     }
@@ -138,7 +138,7 @@ class EqSubRowsTest {
         }
         val right = (restImg.width - ui.px(Tok.hubEdge) / 2).toInt()
         val full = subs.indices.map { j -> light(restImg, base, rows[j], right) }
-        full.forEach { assertTrue("a sub row drew no text at rest", it > 40) }
+        full.forEachIndexed { j, it -> assertTrue("a sub row drew no text at rest: row $j ${rows[j]} in ${restImg.width}x${restImg.height}, light $it", it > 40) }
         frames.forEachIndexed { k, f ->
             subs.indices.forEach { j ->
                 assertEquals("frame $k row $j alpha", progress[k][j], shown(f.img, base, restImg, rows[j], f.x[j] - rest[j], right), 0.06f)

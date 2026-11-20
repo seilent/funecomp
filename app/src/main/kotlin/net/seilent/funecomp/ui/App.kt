@@ -149,7 +149,8 @@ fun App(
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().then(root).background(Black).windowInsetsPadding(insets)) {
-        val ui = rememberUi(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
+        val fits = rememberFits(constraints.maxWidth, constraints.maxHeight)
+        val ui = fits.page.ui
         val base = LocalViewConfiguration.current
         val touch = remember(base, ui.u) { Touch(base, ui.px(Tok.touchSlop)) }
         val accent = AccentState(accentFor(device.settings.values[ACCENT_KEY]?.toIntOrNull()), device.settings.values[ACCENT_OFF_KEY] == "on")
@@ -160,7 +161,7 @@ fun App(
             LocalStripRoom provides if (held != null) ui.px(Tok.toastHeight) else 0f,
             LocalPressSlots provides slots,
             LocalUi provides ui,
-            LocalBleed provides bleed,
+            LocalBleed provides fits.page.bleed(bleed),
             LocalAccent provides accent,
             LocalViewConfiguration provides touch,
             LocalOverscrollFactory provides null,
@@ -283,38 +284,50 @@ fun App(
                 }
             }
             Stack(nav, browse) { page ->
-                when (page) {
-                    Page.NowPlaying -> NowPlaying(device, control, shell.toast, shell.overlay, { nav.pop() }, { nav.push(Page.Queue) }, nav.top == Page.NowPlaying, art, lyrics, liveDevice, shell) { held -> artSheet(ctx, held, picks) }
-                    Page.Home -> Home(homeItems(device, link), device.loaded, {
-                        if (!playRefused(device, shell.toast)) {
-                            val t = shell.shuffle.tap(liveDevice().playback.state.queueRev)
-                            control.action(Enums.ActionCmd.shuffleLibrary) { code, _ -> main.post { if (shell.shuffle.replied(t, code)) openNowPlaying() } }
-                        }
-                    }) { nav.push(it) }
-                    Page.Music -> Music(ctx)
-                    Page.Queue -> Queue(ctx)
-                    Page.Playlists -> Playlists(ctx)
-                    Page.Settings -> SettingsPage(ctx, firmware)
-                    Page.Connection -> ConnectionPage(ctx, link, gated = shell.gated, phoneAppPath = PHONE_APP_PATH, update = update)
-                    is Page.Online -> OnlinePage(ctx, page, sources, onSources, credits, onCredit, blocked, picks, scrobble, link.lyrics, scrobbleLabels, shell.keys, svc.held)
-                    Page.ArtPicked -> ArtPickedPage(ctx, picks, galleryMissing)
-                    Page.ArtBlocked -> ArtBlockedPage(ctx, blocked)
-                    Page.ArtCredits -> ArtCreditsPage(ctx, credits, onCredit)
-                    Page.Firmware -> FirmwarePage(ctx, firmware)
-                    Page.Apps -> AppsPage(ctx, apps)
-                    Page.Update -> UpdatePage(ctx, update)
-                    is Page.AutoEq -> AutoEqPage(ctx, page, remember(ime, insets) { ime.exclude(insets) })
-                    is Page.Artist -> ArtistDetail(ctx, page)
-                    is Page.Album -> AlbumDetail(ctx, page)
-                    is Page.List -> ListPage(ctx, page, shell.shown, shell.marks)
-                    is Page.Eq -> EqPage(ctx, page)
-                    is Page.Browse -> BrowsePage(ctx, page, remember(ime, insets) { ime.exclude(insets) })
-                    is Page.PickPreview -> PickPreviewPage(ctx, page)
+                InFit(fits.of(page), bleed) {
+                    when (page) {
+                        Page.NowPlaying -> NowPlaying(device, control, shell.toast, shell.overlay, { nav.pop() }, { nav.push(Page.Queue) }, nav.top == Page.NowPlaying, art, lyrics, liveDevice, shell) { held -> artSheet(ctx, held, picks) }
+                        Page.Home -> Home(homeItems(device, link), device.loaded, {
+                            if (!playRefused(device, shell.toast)) {
+                                val t = shell.shuffle.tap(liveDevice().playback.state.queueRev)
+                                control.action(Enums.ActionCmd.shuffleLibrary) { code, _ -> main.post { if (shell.shuffle.replied(t, code)) openNowPlaying() } }
+                            }
+                        }) { nav.push(it) }
+                        Page.Music -> Music(ctx)
+                        Page.Queue -> Queue(ctx)
+                        Page.Playlists -> Playlists(ctx)
+                        Page.Settings -> SettingsPage(ctx, firmware)
+                        Page.Connection -> ConnectionPage(ctx, link, gated = shell.gated, phoneAppPath = PHONE_APP_PATH, update = update)
+                        is Page.Online -> OnlinePage(ctx, page, sources, onSources, credits, onCredit, blocked, picks, scrobble, link.lyrics, scrobbleLabels, shell.keys, svc.held)
+                        Page.ArtPicked -> ArtPickedPage(ctx, picks, galleryMissing)
+                        Page.ArtBlocked -> ArtBlockedPage(ctx, blocked)
+                        Page.ArtCredits -> ArtCreditsPage(ctx, credits, onCredit)
+                        Page.Firmware -> FirmwarePage(ctx, firmware)
+                        Page.Apps -> AppsPage(ctx, apps)
+                        Page.Update -> UpdatePage(ctx, update)
+                        is Page.AutoEq -> AutoEqPage(ctx, page, remember(ime, insets) { ime.exclude(insets) })
+                        is Page.Artist -> ArtistDetail(ctx, page)
+                        is Page.Album -> AlbumDetail(ctx, page)
+                        is Page.List -> ListPage(ctx, page, shell.shown, shell.marks)
+                        is Page.Eq -> EqPage(ctx, page)
+                        is Page.Browse -> BrowsePage(ctx, page, remember(ime, insets) { ime.exclude(insets) })
+                        is Page.PickPreview -> PickPreviewPage(ctx, page)
+                    }
                 }
             }
-            VolumeOverlay(shell.overlay, device, control)
-            Sheet(shell.sheet, remember(ime, insets) { ime.exclude(insets) })
-            Toast(shell.toast, held, shell.overlay.drawn || shell.toast.grid, shell.sheet.shown || ime.getBottom(density) > 0, nav.top == Page.NowPlaying)
+            InFit(fits.volume, bleed) { VolumeOverlay(shell.overlay, device, control) }
+            InFit(fits.page, bleed) {
+                Sheet(shell.sheet, remember(ime, insets) { ime.exclude(insets) })
+                Toast(shell.toast, held, shell.overlay.drawn || shell.toast.grid, shell.sheet.shown || ime.getBottom(density) > 0, nav.top == Page.NowPlaying)
+            }
         }
     }
+}
+
+internal val Fits.volume get() = np
+
+internal fun Fits.of(p: Page) = when (p) {
+    Page.Home -> home
+    Page.NowPlaying -> np
+    else -> page
 }

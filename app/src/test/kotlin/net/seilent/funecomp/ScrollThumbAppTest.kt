@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.ui.App
+import net.seilent.funecomp.ui.Fits
 import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.Page
@@ -98,7 +99,8 @@ class ScrollThumbAppTest {
         settle(100)
         val img = shot()
         val ui = Ui.of(img.width.toFloat(), img.height.toFloat())
-        val x = img.width - ui.px(Tok.scrollbar_width).roundToInt() / 2
+        val col = Fits(img.width, img.height, null).page.scale
+        val x = col.left + col.widthPx - ui.px(Tok.scrollbar_width).roundToInt() / 2
         val from = ui.px(ui.contentTop).roundToInt()
         val before = thumbRun(img, x, ui.px(3f).roundToInt(), from)
         assertNotNull(before)
@@ -129,7 +131,8 @@ class ScrollThumbAppTest {
         val w = ui.px(Tok.scrollbar_width).roundToInt()
         val gap = ui.px(3f).roundToInt()
         val from = ui.px(ui.contentTop).roundToInt()
-        val right = img.width - inset
+        val col = Fits(img.width - inset, img.height, null).page.scale
+        val right = col.left + col.widthPx
         assertNotNull(thumbRun(img, right - w / 2, gap, from))
         assertNull(thumbRun(img, right + w / 2, gap, from))
         assertNull(thumbRun(img, right - w - 1, gap, from))

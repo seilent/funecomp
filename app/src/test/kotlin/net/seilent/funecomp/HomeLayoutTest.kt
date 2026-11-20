@@ -1,7 +1,10 @@
 package net.seilent.funecomp
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -28,7 +31,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.ui.App
+import net.seilent.funecomp.ui.Black
+import net.seilent.funecomp.ui.Home
 import net.seilent.funecomp.ui.LinkView
+import net.seilent.funecomp.ui.LocalUi
 import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
@@ -56,7 +62,7 @@ class HomeLayoutTest {
     @get:Rule
     val rule = createComposeRule()
 
-    private class Frame(val w: Int, val h: Int, val shell: Shell)
+    private class Frame(val w: Int, val h: Int, val shell: Shell, val ui: Ui? = null)
 
     private val c = SimControl("v1")
     private val link = LinkView(Phase.LIVE, "V1", everLive = true)
@@ -64,19 +70,33 @@ class HomeLayoutTest {
     private var frame by mutableStateOf<Frame?>(null)
     private var shown = false
 
-    private fun show(w: Int, h: Int): Shell {
+    private fun show(w: Int, h: Int, landscape: ((Float, Float) -> Ui)? = null): Shell {
         if (!shown) {
             shown = true
             rule.mainClock.autoAdvance = false
             rule.setContent {
                 val f = frame ?: return@setContent
-                key(f) { Box(Modifier.requiredSize(f.w.dp, f.h.dp)) { App(c.device, link, c, f.shell) } }
+                key(f) {
+                    Box(Modifier.requiredSize(f.w.dp, f.h.dp)) {
+                        val ui = f.ui
+                        if (ui == null) {
+                            App(c.device, link, c, f.shell)
+                        } else {
+                            Box(Modifier.fillMaxSize().background(Black)) { CompositionLocalProvider(LocalUi provides ui) { Home(homeItems(c.device, link), c.device.loaded, {}, {}) } }
+                        }
+                    }
+                }
             }
         }
         val shell = Shell(Nav(listOf(Page.Home)))
-        frame = Frame(w, h, shell)
+        frame = Frame(w, h, shell, landscape?.let { with(rule.density) { it(w.dp.toPx(), h.dp.toPx()) } })
         settle(1000)
         return shell
+    }
+
+    private fun landscape(w: Int, h: Int): Ui {
+        show(w, h) { wp, hp -> Ui(hp / Ui.LANDSCAPE_H, wp * Ui.LANDSCAPE_H / hp, Ui.LANDSCAPE_H, Shape.L) }
+        return checkNotNull(frame?.ui)
     }
 
     private fun settle(ms: Long) {
@@ -172,13 +192,11 @@ class HomeLayoutTest {
     @Test
     fun theWidestWordStaysWholeOnLandscape() {
         for ((w, h) in listOf(960 to 600, 1280 to 800, 960 to 411)) {
-            show(w, h)
-            val ui = ui()
+            val ui = landscape(w, h)
             val u = ui.u
             val home = node("home")
             val o = home.positionInRoot
             val n = "$w x $h"
-            assertEquals(n, Shape.L, ui.shape)
             val widest = names.maxBy { layout(word(it)).size.width }
             val wn = word(widest)
             val img = rule.onRoot().pixels().also { System.gc() }
@@ -197,23 +215,46 @@ class HomeLayoutTest {
     }
 
     @Test
-    fun theWidestWordStaysWholeWhilePressed() {
-        for ((w, h) in listOf(960 to 600, 1280 to 800, 960 to 411, 411 to 960)) {
+    fun theWidestWordStaysWholeWhilePressedOnLandscape() {
+        for ((w, h) in listOf(960 to 600, 1280 to 800, 960 to 411)) {
             show(w, h)
             val ui = ui()
             val u = ui.u
-            val home = node("home")
-            val o = home.positionInRoot
+            val o = node("home").positionInRoot
             val n = "$w x $h"
+            assertEquals(n, Shape.L, ui.shape)
             val widest = names.maxBy { layout(word(it)).size.width }
             rule.onNodeWithTag("home.$widest").performTouchInput { down(center) }
             rule.mainClock.advanceTimeBy(200)
             val right = (word(widest).positionInRoot.x + inkRight(widest) - o.x) / u
-            val limit = if (h > w) ui.w else ui.w - Tok.edge
-            assertTrue("$n pressed $widest ink ends at $right past $limit", right <= limit)
+            assertTrue("$n pressed $widest ink ends at $right past ${ui.w - Tok.edge}", (right <= ui.w - Tok.edge))
             rule.onNodeWithTag("home.$widest").performTouchInput { cancel() }
             settle(1000)
         }
+    }
+
+    @Test
+    fun thePressedWidestWordIsCutAtTheColumnEdge() {
+        show(411, 960)
+        val ui = ui()
+        val u = ui.u
+        val home = node("home")
+        val o = home.positionInRoot
+        val n = "411 x 960"
+        val widest = names.maxBy { layout(word(it)).size.width }
+        rule.onNodeWithTag("home.$widest").performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(200)
+        val wn = word(widest)
+        val laid = (wn.positionInRoot.x + inkRight(widest) - o.x) / u
+        assertTrue("$n pressed $widest ink is laid out to $laid within the column ${ui.w}", laid > ui.w)
+        val img = rule.onRoot().pixels().also { System.gc() }
+        val rows = wn.positionInRoot.y.roundToInt() until (wn.positionInRoot.y + layout(wn).firstBaseline).roundToInt()
+        val cols = wn.positionInRoot.x.roundToInt() until minOf(img.width, (o.x + home.size.width + ui.px(Tok.homeTextX)).roundToInt())
+        val lit = cols.lastOrNull { x -> rows.any { y -> img.getRGB(x, y).let { p -> minOf(p shr 16 and 0xff, p shr 8 and 0xff, p and 0xff) > 40 } } }
+        val right = (checkNotNull(lit) { "$n $widest has no ink" } + 1 - o.x) / u
+        assertTrue("$n pressed $widest ink drawn to $right past the column ${ui.w}", right <= ui.w + 1f / u)
+        rule.onNodeWithTag("home.$widest").performTouchInput { cancel() }
+        settle(1000)
     }
 
     @Test
@@ -297,19 +338,21 @@ class HomeLayoutTest {
     fun theRingFollowsTheMenuOnLandscape() {
         for ((w, h) in listOf(960 to 600, 1280 to 800, 960 to 411)) {
             show(w, h)
-            val u = ui().u
+            val ui = ui()
+            val u = ui.u
             val o = node("home").positionInRoot
             val n = "$w x $h"
             val pen = word("music").positionInRoot.x - o.x
             val box = node("home.ring")
             assertEquals("$n ring box left", pen - 52f * u, box.positionInRoot.x - o.x, 1f)
             assertEquals("$n ring box right", pen - 8f * u, box.positionInRoot.x - o.x + box.size.width, 1f)
+            assertEquals("$n ring box ends where the menu rows start", node("home.music").positionInRoot.x, box.positionInRoot.x + box.size.width, 0.01f)
             val img = rule.onRoot().pixels().also { System.gc() }
             val row = node("home.ring.ring").boundsInRoot.center.y.roundToInt()
             val xs = ((o.x + pen - 52f * u).roundToInt() until (o.x + pen - 8f * u).roundToInt()).filter { lit(img.getRGB(it, row)) }
             assertTrue("$n no ring on its row", xs.isNotEmpty())
             assertEquals("$n ring centre", pen - 26.3f * u, (xs.first() + xs.last() + 1) / 2f - o.x, 0.5f * u)
-            if (h == 411) assertEquals("$n menu x stays 240", 292f * u, pen, 1f)
+            assertEquals("$n menu x on the Semilight bound", (minOf(240f, ui.w - Tok.edge - 52f - names.maxOf { inkRight(it) } / u) + 52f) * u, pen, 1f)
         }
     }
 
@@ -330,7 +373,7 @@ class HomeLayoutTest {
     @Test
     fun aDragFromAnItemScrollsTheColumnAndKeepsTheMark() {
         val shell = show(960, 600)
-        val x = ui().px(100f)
+        val x = ui().px(20f)
         rule.mainClock.autoAdvance = true
         rule.onNodeWithTag("home.column").performTouchInput { swipe(Offset(x, bottom - 1f), Offset(x, top + 1f)) }
         rule.mainClock.autoAdvance = false

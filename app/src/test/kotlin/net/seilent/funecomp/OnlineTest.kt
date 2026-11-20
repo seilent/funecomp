@@ -515,11 +515,11 @@ class OnlineTest {
     @Test
     fun theFanartKeyEntryKeepsItsRowJustAboveThePanel() {
         sources = ArtSources.COMMONS.copy(theAudioDb = true, fanartTv = true, deezer = true, order = ArtSources.order("deezer,commons,theaudiodb"))
-        val (_, shell) = start(listOf(Page.Home, Page.Online()), w = 360.dp, h = 640.dp, ime = 256.dp)
+        val (_, shell) = start(listOf(Page.Home, Page.Online()), ime = 256.dp)
         tap("art.src.fanarttv")
         pick(4)
         assertEquals("fanart.tv key", shell.sheet.title)
-        keptClearOfThePanel(shell, "art.src.fanarttv", 360, 640)
+        keptClearOfThePanel(shell, "art.src.fanarttv", 411, 960)
     }
 
     @Test

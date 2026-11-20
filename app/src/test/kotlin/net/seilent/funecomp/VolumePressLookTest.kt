@@ -153,14 +153,17 @@ class VolumePressLookTest {
         val transports = c.transports.size
         hold("overlay.prev")
         rule.onNodeWithTag("overlay.prev").performTouchInput { moveBy(Offset(0f, slop + 4f)) }
+        val moved = rule.mainClock.currentTime
         rule.mainClock.advanceTimeBy(Tok.motion_press.toLong() / 2)
         rule.waitForIdle()
         val half = red4(past)
+        val left = 1f - (rule.mainClock.currentTime - moved) / Tok.motion_press
         rule.mainClock.advanceTimeBy(Tok.motion_press.toLong() / 2 + 17)
         rule.waitForIdle()
         val gone = red4(past)
         val want = gone + (255 - gone) * a
-        assertEquals(gone + (want - gone) / 2, half, 12f)
+        assertTrue("half drawn at ${1f - left} of the return", left in 0.1f..0.9f)
+        assertEquals(gone + (want - gone) * left, half, 12f)
         up("overlay.prev")
         rule.waitForIdle()
         assertEquals(transports, c.transports.size)

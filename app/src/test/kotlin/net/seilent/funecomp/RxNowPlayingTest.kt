@@ -31,7 +31,6 @@ import net.seilent.funecomp.state.PhoneKey
 import net.seilent.funecomp.state.SettingsMirror
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.BackdropArt
-import net.seilent.funecomp.ui.LayoutTok
 import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.Page
@@ -53,8 +52,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -203,7 +200,7 @@ class RxNowPlayingTest {
         val u = ui.u
         val o = np.positionInRoot
         val (count, countText) = layout("np.count")
-        assertEquals(max(Ui.MIN_TEXT_PX, Tok.type_npCount_size * u).roundToInt().toFloat(), with(rule.density) { countText.layoutInput.style.fontSize.toPx() }, 0.01f)
+        assertEquals(ui.fontPx(Tok.type_npCount_size), with(rule.density) { countText.layoutInput.style.fontSize.toPx() }, 0.01f)
         assertEquals((ui.npTextX + Tok.npNextIndent) * u, count.positionInRoot.x - o.x, 1f)
         val (from, fromText) = layout("np.from")
         assertEquals(ui.npTextX * u, from.positionInRoot.x - o.x, 1f)

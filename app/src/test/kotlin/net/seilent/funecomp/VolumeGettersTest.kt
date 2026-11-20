@@ -25,16 +25,22 @@ class VolumeGettersTest {
     }
 
     @Test
-    fun everyYScalesWithTheWindowHeightOnEveryShape() {
+    fun everyYIsTheBoardFittedToTheCanvasHeightOnEveryShape() {
+        val fitted = mapOf(
+            635f to listOf(112.068f, 128.29f, 316.26f, 523.131f, 538.162f, 13.097f, 582.025f),
+            480f to listOf(84.712f, 96.975f, 239.062f, 395.437f, 406.8f, 9.9f, 440.2f),
+            341f to listOf(60.201f, 68.853f, 169.847f, 280.899f, 288.997f, 7.02f, 310.802f),
+            272f to listOf(48.04f, 54.88f, 135.52f, 224.06f, 230.52f, 5.64f, 245.08f),
+        )
         for (ui in listOf(Ui(3f, 272f, 635f, Shape.P), Ui(3f, 320f, 480f, Shape.SN), Ui(3f, 320f, 341f, Shape.SN), Ui(3f, 635f, 272f, Shape.L))) {
-            ui.ys().zip(v1).forEachIndexed { i, (got, want) -> assertEquals("${ui.shape} ${ui.h} $i", want * ui.h / 320f, got, 1e-3f) }
+            ui.ys().zip(fitted.getValue(ui.h)).forEachIndexed { i, (got, want) -> assertEquals("${ui.shape} ${ui.h} $i", want, got, 2e-3f) }
         }
     }
 
     @Test
-    fun portraitMeetsShortNarrowAtH480() {
-        val p = Ui.of(960f, 1440f)
-        val sn = Ui.of(960f, 1439.7f)
+    fun portraitMeetsShortNarrowAtTwoToThree() {
+        val p = Ui.of(2400f, 3600f)
+        val sn = Ui.of(2400f, 3599f)
         assertEquals(Shape.P, p.shape)
         assertEquals(Shape.SN, sn.shape)
         p.ys().zip(sn.ys()).forEachIndexed { i, (a, b) -> assertEquals("$i", a, b, 0.2f) }

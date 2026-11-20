@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.sim.Library
 import net.seilent.funecomp.ui.App
-import net.seilent.funecomp.ui.LayoutTok
 import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.Page
@@ -26,6 +25,7 @@ import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.gen.TokBoard
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -33,8 +33,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -47,11 +45,11 @@ class NowPlayingRolesTest {
 
     private class Want(val tag: String, val size: Float, val weight: FontWeight, val alpha: Float)
 
-    private val roles = listOf(
+    private fun roles(b: TokBoard.Board) = listOf(
         Want("np.artist", Tok.type_npViewArtist_size, FontWeight.Bold, Tok.type_npViewArtist_alpha),
         Want("np.album", Tok.type_npViewAlbum_size, FontWeight.Normal, Tok.type_npViewAlbum_alpha),
         Want("np.title", Tok.type_npViewTitle_size, FontWeight.Normal, Tok.type_npViewTitle_alpha),
-        Want("np.next.0", LayoutTok.type_npViewNext_size, FontWeight.Light, Tok.type_npViewNext_alpha),
+        Want("np.next.0", b.type_npViewNext_size, FontWeight.Light, Tok.type_npViewNext_alpha),
         Want("np.elapsed", Tok.type_npViewTime_size, FontWeight.Bold, Tok.type_npViewTime_alpha),
     )
 
@@ -97,8 +95,8 @@ class NowPlayingRolesTest {
         for (at in listOf("411x960", "sn411x438")) {
             size = SIZES.first { it.name == at }
             settle(1500)
-            val u = ui("np").u
-            for (r in roles) check(at, r, max(Ui.MIN_TEXT_PX, r.size * u).roundToInt().toFloat())
+            val ui = ui("np")
+            for (r in roles(ui.board)) check(at, r, ui.fontPx(r.size))
         }
     }
 
@@ -107,9 +105,8 @@ class NowPlayingRolesTest {
         val tracks = (1..4).map { Library.track("Band", "Long", "track $it", it, 200_000) }
         val key = java.lang.Long.toUnsignedString(tracks.first().id)
         start(listOf(Page.Home, Page.Music, Page.Album(key, "Long", "Band")), Library(tracks))
-        val u = ui("album").u
         val artist = layout("album.artist")
-        assertEquals(max(Ui.MIN_TEXT_PX, Tok.type_npArtist_size * u).roundToInt().toFloat(), px(artist), 0.01f)
+        assertEquals(ui("album").fontPx(Tok.type_npArtist_size), px(artist), 0.01f)
         assertEquals(FontWeight.Bold, artist.layoutInput.style.fontWeight)
     }
 }

@@ -14,8 +14,10 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.round
 import net.seilent.funekit.gen.Tok
 import kotlin.math.roundToInt
 
@@ -32,11 +34,14 @@ class GlowWord {
     internal var layout: TextLayoutResult? = null
     internal var at: LayoutCoordinates? = null
     internal var row: LayoutCoordinates? = null
+    internal var next: GlowWord? = null
+
+    internal fun line(): GlowWord = next ?: GlowWord().also { next = it }
 }
 
-internal data class GlowKey(val text: String, val size: TextUnit, val weight: FontWeight?, val tracking: TextUnit, val box: IntSize, val dilate: Int, val reach: Int)
+internal data class GlowKey(val text: String, val size: TextUnit, val weight: FontWeight?, val tracking: TextUnit, val box: IntSize, val dilate: Int, val reach: Int, val next: GlowKey? = null, val nextAt: IntOffset = IntOffset.Zero)
 
-internal class GlowMask(val key: GlowKey, val image: ImageBitmap, val pad: Int)
+internal class GlowMask(val key: GlowKey, val image: ImageBitmap, val pad: Int, val origin: IntOffset)
 
 internal fun releaseGlow(p: PressState) {
     if (p.mask == null) return
@@ -44,30 +49,41 @@ internal fun releaseGlow(p: PressState) {
     glowMasksLive--
 }
 
-private fun maskOf(p: PressState, layout: TextLayoutResult, d: Int, g: Int): GlowMask {
+private fun keyOf(layout: TextLayoutResult, d: Int, g: Int, next: GlowKey? = null, nextAt: IntOffset = IntOffset.Zero): GlowKey {
     val style = layout.layoutInput.style
-    val key = GlowKey(layout.layoutInput.text.text, style.fontSize, style.fontWeight, style.letterSpacing, layout.size, d, g)
+    return GlowKey(layout.layoutInput.text.text, style.fontSize, style.fontWeight, style.letterSpacing, layout.size, d, g, next, nextAt)
+}
+
+private fun maskOf(p: PressState, layout: TextLayoutResult, d: Int, g: Int, next: TextLayoutResult?, nextAt: IntOffset): GlowMask {
+    val key = keyOf(layout, d, g, next?.let { keyOf(it, d, g) }, nextAt)
     p.mask?.let { if (it.key == key) return it }
     releaseGlow(p)
-    val m = GlowMask(key, textGlow(layout, d, g), 1 + d + g)
+    val lines = listOfNotNull(layout to IntOffset.Zero, next?.let { it to nextAt })
+    val m = GlowMask(key, textGlow(lines, d, g), 1 + d + g, IntOffset(lines.minOf { it.second.x }, lines.minOf { it.second.y }))
     p.mask = m
     glowMasksBuilt++
     glowMasksLive++
     return m
 }
 
-internal fun textGlow(layout: TextLayoutResult, d: Int, g: Int): ImageBitmap {
-    val w = layout.size.width
-    val h = layout.size.height
+internal fun textGlow(lines: List<Pair<TextLayoutResult, IntOffset>>, d: Int, g: Int): ImageBitmap {
+    val left = lines.minOf { it.second.x }
+    val top = lines.minOf { it.second.y }
+    val w = lines.maxOf { it.second.x + it.first.size.width } - left
+    val h = lines.maxOf { it.second.y + it.first.size.height } - top
     val pad = 1 + d + g
     val bw = w + 2 * pad
     val bh = h + 2 * pad
     val b = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(b)
     canvas.drawColor(android.graphics.Color.BLACK)
-    canvas.translate(pad.toFloat(), pad.toFloat())
-    canvas.clipRect(-1f, -1f, w + 1f, h + 1f)
-    layout.multiParagraph.paint(Canvas(canvas), Color.White)
+    for ((layout, at) in lines) {
+        canvas.save()
+        canvas.translate((pad + at.x - left).toFloat(), (pad + at.y - top).toFloat())
+        canvas.clipRect(-1f, -1f, layout.size.width + 1f, layout.size.height + 1f)
+        layout.multiParagraph.paint(Canvas(canvas), Color.White)
+        canvas.restore()
+    }
     val px = IntArray(bw * bh)
     b.getPixels(px, 0, bw, 0, 0, bw, bh)
     val cover = IntArray(bw * bh) { i -> maxOf(px[i] shr 16 and 0xFF, px[i] shr 8 and 0xFF, px[i] and 0xFF) }
@@ -103,9 +119,11 @@ fun Modifier.pressGlow(ui: Ui, word: GlowWord, press: () -> PressState?): Modifi
     val at = word.at
     val row = word.row
     if (p != null && look > 0f && text != null && at != null && row != null && at.isAttached && row.isAttached) {
-        val m = maskOf(p, text, ui.px(Tok.pressGlowDilate).roundToInt(), ui.px(Tok.pressGlow).roundToInt())
+        val n = word.next?.takeIf { it.layout != null && it.at?.isAttached == true }
+        val nextAt = n?.at?.let { at.localPositionOf(it, Offset.Zero).round() } ?: IntOffset.Zero
+        val m = maskOf(p, text, ui.px(Tok.pressGlowDilate).roundToInt(), ui.px(Tok.pressGlow).roundToInt(), n?.layout, nextAt)
         val o = row.localPositionOf(at, Offset.Zero)
-        drawImage(m.image, Offset(o.x - m.pad, o.y - m.pad), alpha = Tok.pressGlowAlpha * look)
+        drawImage(m.image, Offset(o.x + m.origin.x - m.pad, o.y + m.origin.y - m.pad), alpha = Tok.pressGlowAlpha * look)
     }
     drawContent()
 }

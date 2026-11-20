@@ -117,6 +117,16 @@ class VolumeOverlayTouchTest {
 
     private fun ui() = rule.onNodeWithTag("np").fetchSemanticsNode().size.let { Ui.of(it.width.toFloat(), it.height.toFloat()) }
 
+    private fun targets() = listOf("overlay.plus", "overlay.minus", "overlay.prev", "overlay.ring", "overlay.next", "overlay.exit.hit")
+        .mapNotNull { rule.onAllNodesWithTag(it, useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()?.boundsInRoot }
+
+    private fun artTap(): Offset {
+        val art = bounds("np.art")
+        val at = Offset(art.left + art.width / 8, art.top + art.height / 8)
+        assertTrue("$at is under an overlay target", targets().none { it.contains(at) })
+        return at
+    }
+
     @Test
     fun noTwoTargetBoxesCrossOnEveryWindow() {
         start()
@@ -205,7 +215,7 @@ class VolumeOverlayTouchTest {
         start()
         assertFalse(exists("np.lyrics"))
         open()
-        tap(bounds("np.art").center)
+        tap(artTap())
         settle(1000)
         assertFalse(shell.overlay.visible)
         assertFalse(exists("np.lyrics"))
@@ -215,7 +225,7 @@ class VolumeOverlayTouchTest {
     fun anArtLongPressUnderItClosesAtTheUpAndOpensNoSheet() {
         start()
         open()
-        rule.onRoot().performTouchInput { longClick(bounds("np.art").center) }
+        rule.onRoot().performTouchInput { longClick(artTap()) }
         settle(1000)
         assertFalse(shell.overlay.visible)
         assertFalse(shell.sheet.shown)
@@ -238,7 +248,7 @@ class VolumeOverlayTouchTest {
         open()
         settle(OVERLAY_OUT - 400 + 50)
         assertTrue(shell.overlay.visible)
-        tap(bounds("np.art").center)
+        tap(artTap())
         settle(1000)
         assertTrue(exists("np.lyrics"))
     }
@@ -251,7 +261,7 @@ class VolumeOverlayTouchTest {
         rule.waitForIdle()
         rule.mainClock.advanceTimeByFrame()
         rule.waitForIdle()
-        tap(bounds("np.art").center)
+        tap(artTap())
         settle(1000)
         assertTrue(exists("np.lyrics"))
     }
@@ -287,7 +297,7 @@ class VolumeOverlayTouchTest {
         val lit = red(shuffle)
         open()
         settle(1000)
-        tap(bounds("np.art").center)
+        tap(artTap())
         settle(Tok.motion_idle.toLong() - 600)
         assertEquals(lit.toFloat(), red(shuffle).toFloat(), 4f)
         settle(600 + Tok.motion_idleFade.toLong() + 100)

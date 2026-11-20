@@ -4,6 +4,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.platform.app.InstrumentationRegistry
 import net.seilent.funecomp.ui.Role
@@ -38,11 +39,11 @@ class PressGlowBuildTest {
             Triple("pick", Roles.dialogItem, "pick"),
         )
         for ((name, role, text) in sites) {
-            val layout = measurer.measure(shown(text, role.case), style(role), softWrap = false, maxLines = 1)
-            textGlow(layout, d, g)
+            val lines = listOf(measurer.measure(shown(text, role.case), style(role), softWrap = false, maxLines = 1) to IntOffset.Zero)
+            textGlow(lines, d, g)
             val ms = List(RUNS) {
                 val t0 = System.nanoTime()
-                textGlow(layout, d, g)
+                textGlow(lines, d, g)
                 (System.nanoTime() - t0) / 1e6
             }.sorted()[RUNS / 2]
             assertTrue("$name builds in $ms ms", ms < FRAME_120_MS)

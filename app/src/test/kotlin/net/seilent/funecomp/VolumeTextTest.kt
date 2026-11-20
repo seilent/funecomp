@@ -6,6 +6,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -26,13 +27,16 @@ import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.ui.App
-import net.seilent.funecomp.ui.LayoutTok
 import net.seilent.funecomp.ui.LinkView
+import net.seilent.funecomp.ui.LocalUi
 import net.seilent.funecomp.ui.Nav
+import net.seilent.funecomp.ui.Overlay
 import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
+import net.seilent.funecomp.ui.Shape
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
+import net.seilent.funecomp.ui.VolumeOverlay
 import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -53,6 +57,7 @@ class VolumeTextTest {
 
     private var size by mutableStateOf(SIZES.first { it.name == "411x960" })
     private lateinit var c: SimControl
+    private var short: Ui? = null
 
     private fun start(at: String, state: (State) -> State = { it }) {
         c = SimControl("v1")
@@ -69,6 +74,22 @@ class VolumeTextTest {
         settle(400)
     }
 
+    private fun startShort(state: (State) -> State) {
+        c = SimControl("v1")
+        c.device = c.device.withState(state(c.device.playback.state), 0)
+        val s = SIZES.first { it.name == "flip960x411" }
+        val ui = with(rule.density) { s.h.dp.toPx().let { h -> Ui(h / Ui.LANDSCAPE_H, s.w.dp.toPx() * Ui.LANDSCAPE_H / h, Ui.LANDSCAPE_H, Shape.L) } }
+        short = ui
+        val overlay = Overlay()
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            Box(Modifier.requiredSize(s.w.dp, s.h.dp)) { CompositionLocalProvider(LocalUi provides ui) { VolumeOverlay(overlay, c.device, c) } }
+        }
+        settle(1000)
+        overlay.show()
+        settle(400)
+    }
+
     private fun settle(ms: Long) {
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(ms)
@@ -77,7 +98,7 @@ class VolumeTextTest {
 
     private fun root() = rule.onNodeWithTag("overlay").fetchSemanticsNode().boundsInRoot
 
-    private fun ui() = root().let { Ui.of(it.width, it.height) }
+    private fun ui() = short ?: root().let { Ui.of(it.width, it.height) }
 
     private fun node(tag: String): SemanticsNode = rule.onAllNodes(hasTestTag(tag) and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().single()
 
@@ -118,11 +139,11 @@ class VolumeTextTest {
         return Rect(n.positionInRoot.x + r.left, base + r.top, n.positionInRoot.x + r.right, base + r.bottom)
     }
 
-    private fun textY() = root().top + LayoutTok.vol_textY * ui().h / LayoutTok.canvasH * ui().u
+    private fun textY() = root().top + ui().board.vol_textY * ui().u
 
     private fun capsRule(): Float {
         val u = ui().u
-        return max(textY(), caps("overlay.volume") + LayoutTok.vol_textGap * u)
+        return max(textY(), caps("overlay.volume") + ui().board.vol_textGap * u)
     }
 
     @Test
@@ -148,16 +169,16 @@ class VolumeTextTest {
 
     @Test
     fun withNoTitleTheArtistCapsTakeTheLargerOfTextYAndVolumesGap() {
-        start("flip960x411") { it.copy(artist = "Utada Hikaru", title = "") }
-        val u = ui().u
-        val gap = caps("overlay.volume") + LayoutTok.vol_textGap * u
+        startShort { it.copy(artist = "Utada Hikaru", title = "") }
+        val ui = ui()
+        val gap = caps("overlay.volume") + ui.board.vol_textGap * ui.u
         assertTrue("the VOLUME gap wins here", gap > textY() + 2f)
         assertEquals(gap, caps("overlay.artist"), 1f)
     }
 
     @Test
     fun aTitleThatWouldLeaveTheScreenLiftsBothLines() {
-        start("flip960x411") { it.copy(artist = "Utada Hikaru", title = "Gypsy Jaq") }
+        startShort { it.copy(artist = "Utada Hikaru", title = "Gypsy Jaq") }
         val u = ui().u
         val lift = capsRule() - caps("overlay.artist")
         assertTrue("lift $lift", lift > 1f)

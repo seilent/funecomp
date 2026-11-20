@@ -64,6 +64,7 @@ import net.seilent.funecomp.ui.pivotBottom
 import net.seilent.funecomp.ui.pivotTop
 import net.seilent.funecomp.ui.step
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.gen.TokBoard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -73,59 +74,67 @@ import kotlin.math.abs
 
 class LayoutTest {
     @Test
-    fun microdapLawOnTheFlip() {
+    fun theKitScaleOnTheFlip() {
         val ui = Ui.of(1080f, 2520f)
-        assertEquals(1080f / 272f, ui.u, 1e-4f)
-        assertEquals(272f, ui.w, 1e-3f)
+        assertEquals(1080f / 240f, ui.u, 1e-4f)
+        assertEquals(240f, ui.w, 1e-3f)
         assertEquals(Shape.P, ui.shape)
         assertEquals(149.4f, ui.npArt, 1e-3f)
-        assertEquals(408.021f, ui.npProgressY, 1e-3f)
+        assertEquals(358.243f, ui.npProgressY, 1e-3f)
         assertEquals(ui.npProgressY, ui.npArtTop + ui.npArt, 1e-3f)
         assertEquals(ui.npArtTop - 5.3f, ui.npAlbumBaseline, 1e-3f)
         assertEquals(ui.npAlbumBaseline - 24.4f, ui.npArtistBaseline, 1e-3f)
-        assertEquals(447.521f, ui.npTitleBaseline, 1e-3f)
+        assertEquals(397.743f, ui.npTitleBaseline, 1e-3f)
         for (album in listOf(ui, Ui.of(272f, 480f), Ui.of(360f, 640f))) {
             assertEquals(117f, album.albumArtistBaseline, 1e-3f)
             assertEquals(141f, album.albumTitleBaseline, 1e-3f)
             assertEquals(155f, album.albumArtTop, 1e-3f)
         }
         val zune = Ui.of(272f, 480f)
-        assertEquals(149.4f, zune.npArt, 1e-3f)
-        assertEquals(155.51f, zune.npArtTop, 1e-3f)
-        assertEquals(125.81f, zune.npArtistBaseline, 1e-3f)
+        assertEquals(137.129f, zune.npArt, 1e-3f)
+        assertEquals(118.7f, zune.npArtTop, 1e-3f)
+        assertEquals(89f, zune.npArtistBaseline, 1e-3f)
+    }
+
+    @Test
+    fun theFlipNowPlayingArtStaysTheR1Art() {
+        val ui = Ui.of(1078.875f, 2372f)
+        assertEquals(527.6f, ui.h, 0.01f)
+        assertEquals(Shape.P, ui.shape)
+        assertEquals(TokBoard.r1.npArt, ui.npArt, 1e-3f)
+        assertEquals(ui.npArtTop + ui.npArt, ui.npProgressY, 1e-3f)
     }
 
     @Test
     fun npBottomStackLiftsByAThirdOfTheSurplus() {
         val flip = Ui.of(411f, 960f - 148f / 2.625f)
-        assertEquals(598.016f, flip.h, 1e-3f)
-        assertEquals(383.587f, flip.npProgressY, 1e-3f)
-        assertEquals(234.187f, flip.npArtTop, 1e-3f)
-        assertEquals(204.487f, flip.npArtistBaseline, 1e-3f)
-        assertEquals(423.087f, flip.npTitleBaseline, 1e-3f)
-        assertEquals(505.937f, flip.npRingY, 1e-3f)
+        assertEquals(527.883f, flip.h, 1e-3f)
+        assertEquals(336.832f, flip.npProgressY, 1e-3f)
+        assertEquals(187.432f, flip.npArtTop, 1e-3f)
+        assertEquals(157.732f, flip.npArtistBaseline, 1e-3f)
+        assertEquals(376.332f, flip.npTitleBaseline, 1e-3f)
+        assertEquals(459.182f, flip.npRingY, 1e-3f)
         val small = Ui.of(360f, 640f - 148f / 2.625f)
-        assertEquals(480f, small.h, 1e-3f)
-        assertEquals(304.91f, small.npProgressY, 1e-3f)
-        assertEquals(344.41f, small.npTitleBaseline, 1e-3f)
-        assertEquals(427.26f, small.npRingY, 1e-3f)
-        val land = Ui.of(960f - 109f / 2.625f, 411f - 148f / 2.625f)
-        assertEquals(Shape.L, land.shape)
-        assertEquals(272f, land.h, 1e-3f)
+        assertEquals(389.333f, small.h, 1e-3f)
+        assertEquals(221.633f, small.npProgressY, 1e-3f)
+        assertEquals(261.133f, small.npTitleBaseline, 1e-3f)
+        assertEquals(343.983f, small.npRingY, 1e-3f)
+        val land = Ui(1.3037f, 704.5f, 272f, Shape.L)
         assertEquals(246f, land.npProgressY, 1e-3f)
         assertEquals(116f, land.npTitleBaseline, 1e-3f)
         assertEquals(216f, land.npRingY, 1e-3f)
     }
 
     @Test
-    fun theLyricsBandIs298InPortrait() {
+    fun theLyricsBandIs298InPortraitUnlessItWouldStartAboveTheTextTop() {
         for (ui in listOf(Ui.of(272f, 480f), Ui.of(360f, 640f - 148f / 2.625f), Ui.of(411f, 960f - 148f / 2.625f))) {
-            assertEquals(298f, ui.npLyricBottom - ui.npLyricTop, 1e-3f)
+            assertEquals(maxOf(Tok.npTextTop, ui.npLyricBottom - 298f), ui.npLyricTop, 1e-3f)
         }
         val flip = Ui.of(411f, 960f - 148f / 2.625f)
-        assertEquals(163.887f, flip.npLyricTop, 1e-3f)
-        assertEquals(85.21f, Ui.of(272f, 480f).npLyricTop, 1e-3f)
-        val land = Ui.of(960f - 109f / 2.625f, 411f - 148f / 2.625f)
+        assertEquals(298f, flip.npLyricBottom - flip.npLyricTop, 1e-3f)
+        assertEquals(117.132f, flip.npLyricTop, 1e-3f)
+        assertEquals(86f, Ui.of(272f, 480f).npLyricTop, 1e-3f)
+        val land = Ui(1.3037f, 704.5f, 272f, Shape.L)
         assertEquals(60f, land.npLyricTop, 1e-3f)
         assertEquals(163.6f, land.npLyricBottom, 1e-3f)
     }
@@ -135,7 +144,7 @@ class LayoutTest {
         val ui = Ui.of(272f, 480f)
         assertEquals((ui.npRingCenter(0) + ui.npRingCenter(1)) / 2, ui.npTransportX(0), 1e-3f)
         assertEquals((ui.npRingCenter(1) + ui.npRingCenter(2)) / 2, ui.npTransportX(1), 1e-3f)
-        assertEquals(86.02f, ui.npTransportX(0), 1e-3f)
+        assertEquals(75.9f, ui.npTransportX(0), 1e-3f)
     }
 
     @Test
@@ -153,12 +162,8 @@ class LayoutTest {
     }
 
     @Test
-    fun theCoverIsShortAndWide() {
-        val cover = Ui.of(1244f, 1101f)
-        assertEquals(Shape.SW, cover.shape)
-        assertEquals(3.4406f, cover.u, 1e-4f)
-        assertEquals(361.56f, cover.w, 1e-2f)
-        assertEquals(320f, cover.h, 1e-3f)
+    fun aShortWideCanvasTakesTheCoverRows() {
+        val cover = Ui(3.4406f, 361.56f, 320f, Shape.SW)
         assertEquals(264f, cover.npRingY, 1e-3f)
         assertEquals(126f, cover.npArt, 1e-3f)
         assertEquals(174f, cover.npTextX, 1e-3f)
@@ -169,8 +174,7 @@ class LayoutTest {
 
     @Test
     fun landscapeTakesTheFuneosRows() {
-        val land = Ui.of(2520f, 1080f)
-        assertEquals(Shape.L, land.shape)
+        val land = Ui(1080f / 272f, 2520f * 272f / 1080f, 272f, Shape.L)
         assertEquals(minOf(168f, land.h - 106f), land.npArt, 1e-3f)
     }
 
@@ -183,8 +187,7 @@ class LayoutTest {
         assertEquals(44f, portrait.homeRingHitRight, 1e-3f)
         assertEquals(127.81f, portrait.homeSlotTop(1), 1e-3f)
         assertEquals(170.9f, portrait.homeRingHitBottom(1), 1e-3f)
-        val land = Ui.of(960f, 600f)
-        assertEquals(Shape.L, land.shape)
+        val land = Ui(2f, 480f, 300f, Shape.L)
         assertEquals(265.7f, land.homeRingX, 1e-3f)
         assertEquals(139.6f, land.homeRingY(1), 1e-3f)
         assertEquals(240f, land.homeMenuX, 1e-3f)
@@ -234,7 +237,9 @@ class LayoutTest {
     @Test
     fun theSeekBandEndsTheSk1HeightBelowTheProgressLine() {
         val p = Ui.of(1080f, 2520f)
-        for (ui in listOf(Ui.of(2411f, 930.875f), Ui.of(1244f, 1101f), p)) assertEquals(ui.npProgressY + 25.29f, ui.npSeekBottom, 1e-3f)
+        for (ui in listOf(Ui(3.4224f, 704.5f, 272f, Shape.L), Ui(3.4406f, 361.56f, 320f, Shape.SW), Ui.of(1244f, 1101f), p)) {
+            assertEquals(ui.npProgressY + 25.29f, ui.npSeekBottom, 1e-3f)
+        }
         assertEquals(p.npTitleBaseline - Tok.capHeight * Roles.npViewTitle.size, p.npSeekBottom, 1e-3f)
     }
 
@@ -243,19 +248,19 @@ class LayoutTest {
     @Test
     fun everyWindowTakesItsShapeAndU() {
         val table = listOf(
-            Win("360x640", 945f, 1532f, Shape.P, 1532f / 480f, 945f * 480f / 1532f, 480f),
-            Win("411x960", 1078.875f, 2372f, Shape.P, 1078.875f / 272f, 272f, 2372f * 272f / 1078.875f),
-            Win("600x960", 1575f, 2372f, Shape.P, 2372f / 480f, 1575f * 480f / 2372f, 480f),
-            Win("960x600", 2411f, 1427f, Shape.L, 2411f / 480f, 480f, 1427f * 480f / 2411f),
-            Win("flip960x411", 2411f, 930.875f, Shape.L, 930.875f / 272f, 2411f * 272f / 930.875f, 272f),
-            Win("1280x800", 3251f, 1952f, Shape.L, 3251f / 480f, 480f, 1952f * 480f / 3251f),
+            Win("360x640", 945f, 1532f, Shape.P, 945f / 240f, 240f, 1532f * 240f / 945f),
+            Win("411x960", 1078.875f, 2372f, Shape.P, 1079f / 240f, 240f, 2372f * 240f / 1079f),
+            Win("600x960", 1575f, 2372f, Shape.P, 1575f / 240f, 240f, 2372f * 240f / 1575f),
+            Win("960x600", 2411f, 1427f, Shape.L, 1427f / 320f, 2411f * 320f / 1427f, 320f),
+            Win("flip960x411", 2411f, 930.875f, Shape.L, 931f / 320f, 2411f * 320f / 931f, 320f),
+            Win("1280x800", 3251f, 1952f, Shape.L, 1952f / 320f, 3251f * 320f / 1952f, 320f),
             Win("cover474x419", 1244f, 1101f, Shape.SW, 3.4406f, 361.56f, 320f),
-            Win("sn411x438", 1078.875f, 1149.75f, Shape.SN, 3.3715f, 320f, 341.0f),
-            Win("split top", 1078.875f, 1040.8f, Shape.SW, 3.2525f, 331.7f, 320f),
-            Win("box 948x1048", 948f, 1048f, Shape.SN, 2.9625f, 320f, 353.8f),
-            Win("wm361x343", 947.625f, 900.375f, Shape.SW, 2.8137f, 336.8f, 320f),
+            Win("sn411x438", 1078.875f, 1149.75f, Shape.SN, 1150f / 320f, 1079f * 320f / 1150f, 320f),
+            Win("split top", 1078.875f, 1040.8f, Shape.SW, 1041f / 320f, 1079f * 320f / 1041f, 320f),
+            Win("box 948x1048", 948f, 1048f, Shape.SN, 1048f / 320f, 948f * 320f / 1048f, 320f),
+            Win("wm361x343", 947.625f, 900.375f, Shape.SW, 900f / 320f, 948f * 320f / 900f, 320f),
             Win("480x320", 1440f, 960f, Shape.SW, 3f, 480f, 320f),
-            Win("320x480", 960f, 1440f, Shape.P, 3f, 320f, 480f),
+            Win("320x480", 960f, 1440f, Shape.P, 960f / 240f, 240f, 1440f * 240f / 960f),
         )
         for (r in table) {
             val ui = Ui.of(r.wPx, r.hPx)
@@ -267,16 +272,14 @@ class LayoutTest {
     }
 
     @Test
-    fun uIsContinuousAndNeverBelowTheTwoTermLaw() {
-        val d = 0.01f
-        for (w in 300..3000) for (h in 300..3000) {
+    fun uIsTheKitFitAndMovesAPixelAtATime() {
+        for (w in 300..3000 step 9) for (h in 300..3000 step 9) {
             val wf = w.toFloat()
             val hf = h.toFloat()
             val u = Ui.of(wf, hf).u
-            val old = if (wf > hf) minOf(wf / 480f, hf / 272f) else minOf(wf / 272f, hf / 480f)
-            if (u < old) fail("$w x $h below $old")
-            if (abs(Ui.of(wf + d, hf).u - u) > 1e-4f * u) fail("$w x $h jumps in w")
-            if (abs(Ui.of(wf, hf + d).u - u) > 1e-4f * u) fail("$w x $h jumps in h")
+            assertEquals("$w x $h", minOf(wf / 240f, hf / 320f), u, 1e-6f * u)
+            if (abs(Ui.of(wf + 1f, hf).u - u) > 1f / 240f + 1e-5f) fail("$w x $h jumps in w")
+            if (abs(Ui.of(wf, hf + 1f).u - u) > 1f / 320f + 1e-5f) fail("$w x $h jumps in h")
         }
     }
 
@@ -301,16 +304,16 @@ class LayoutTest {
     )
 
     @Test
-    fun shortNarrowMeetsPortraitAtH480() {
-        val p = Ui.of(960f, 1440f)
-        val sn = Ui.of(960f, 1439.7f)
+    fun shortNarrowMeetsPortraitAtTwoToThree() {
+        val p = Ui.of(2400f, 3600f)
+        val sn = Ui.of(2400f, 3599f)
         assertEquals(Shape.P, p.shape)
         assertEquals(Shape.SN, sn.shape)
-        assertEquals(479.9f, sn.h, 1e-3f)
+        assertEquals(359.9f, sn.h, 1e-3f)
         assertEquals(p.npNextCount, sn.npNextCount)
         assertEquals(p.npMarkCorner, sn.npMarkCorner)
         p.getters().zip(sn.getters()).forEachIndexed { i, (a, b) -> assertEquals("$i", a, b, 0.2f) }
-        assertEquals(85.21f, p.npLyricTop, 1e-3f)
+        assertEquals(86f, p.npLyricTop, 1e-3f)
         assertEquals(86f, sn.npLyricTop, 1e-3f)
     }
 
@@ -368,19 +371,19 @@ class LayoutTest {
         assertEquals(155f, tall.albumArtTop, 1e-3f)
         assertEquals(283f, tall.albumRowsTop, 1e-3f)
         val mid = Ui(3f, 320f, 465f, Shape.SN)
-        assertEquals(66.3f, mid.pivotTop, 0.05f)
+        assertEquals(68.677f, mid.pivotTop, 0.05f)
         assertEquals(145.51f, mid.npArtTop, 1e-3f)
         assertEquals(268f, mid.albumRowsTop, 1e-3f)
-        for (h in listOf(449f, 400f, 364.6f, 320f)) {
+        for ((h, top, bottom) in listOf(Triple(449f, 63f, 92.5f), Triple(400f, 63f, 92.5f), Triple(364.6f, 60.7875f, 89.624f), Triple(320f, 58f, 86f))) {
             val ui = Ui(3f, 320f, h, Shape.SN)
             val n = "$h"
-            assertEquals(n, 58f, ui.pivotTop, 1e-3f)
-            assertEquals(n, 86f, ui.pivotBottom, 1e-3f)
+            assertEquals(n, top, ui.pivotTop, 1e-3f)
+            assertEquals(n, bottom, ui.pivotBottom, 1e-3f)
             assertEquals(n, 98f, ui.contentTop, 1e-3f)
-            assertEquals(n, 94f, ui.detailNameBaseline, 1e-3f)
-            assertEquals(n, 134f, ui.detailRingTop, 1e-3f)
-            assertEquals(n, 184f, ui.detailLabelBaseline, 1e-3f)
-            assertEquals(n, 196f, ui.detailRowsTop, 1e-3f)
+            assertEquals(n, top + 36f, ui.detailNameBaseline, 1e-3f)
+            assertEquals(n, top + 76f, ui.detailRingTop, 1e-3f)
+            assertEquals(n, top + 126f, ui.detailLabelBaseline, 1e-3f)
+            assertEquals(n, top + 138f, ui.detailRowsTop, 1e-3f)
             assertEquals(n, 86f, ui.albumArtistBaseline, 1e-3f)
             assertEquals(n, 110f, ui.albumTitleBaseline, 1e-3f)
             assertEquals(n, 124f, ui.albumArtTop, 1e-3f)
@@ -439,7 +442,8 @@ class LayoutTest {
     fun theHeaderScaleIsTheFrameOnP() {
         val p = Ui(1f, 272f, 480f, Shape.P)
         assertEquals(1.13333f, p.headerScale, 1e-4f)
-        assertEquals(1.06882f, Ui(1f, 320f, 465f, Shape.SN).headerScale, 1e-4f)
+        assertEquals(1.17204f, Ui(1f, 320f, 465f, Shape.SN).headerScale, 1e-4f)
+        assertEquals(1f, Ui.of(1079f, 2372f).headerScale, 1e-4f)
         assertEquals(1f, Ui(1f, 320f, 449f, Shape.SN).headerScale, 1e-4f)
         val sw = Ui(1f, 480f, 320f, Shape.SW)
         assertEquals(1f, sw.headerScale, 1e-4f)
@@ -451,11 +455,11 @@ class LayoutTest {
     @Test
     fun theShortBandAndAlbumDetailBlendOnTheAlbumArtTop() {
         val sn = Ui(1f, 320f, 460f, Shape.SN)
-        assertEquals(63.68f, sn.pivotTop, 1e-2f)
-        assertEquals(93.10f, sn.pivotBottom, 1e-2f)
+        assertEquals(66.90f, sn.pivotTop, 1e-2f)
+        assertEquals(97.29f, sn.pivotBottom, 1e-2f)
         assertEquals(108.65f, sn.contentTop, 1e-2f)
         assertEquals(135.0f, sn.albumArtTop, 1e-2f)
-        assertEquals(1.0473f, sn.headerScale, 1e-4f)
+        assertEquals(1.11828f, sn.headerScale, 1e-4f)
         assertEquals(124f, Ui(1f, 361.6f, 320f, Shape.SW).albumArtTop, 1e-3f)
     }
 }

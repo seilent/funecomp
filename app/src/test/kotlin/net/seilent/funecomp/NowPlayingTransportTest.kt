@@ -29,7 +29,6 @@ import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.BackdropArt
 import net.seilent.funecomp.ui.Control
-import net.seilent.funecomp.ui.LayoutTok
 import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.Page
@@ -492,7 +491,7 @@ class NowPlayingTransportTest {
             assertFalse(s.name, shell.sheet.shown)
             assertEquals(s.name, 1, seeks.seeks.size)
             val art = bounds("np.art")
-            rule.onRoot().performTouchInput { longClick(Offset(art.center.x, art.top - ABOVE_ART * ui().u)) }
+            rule.onRoot().performTouchInput { longClick(Offset(art.left + art.width / 8, art.top - ABOVE_ART * ui().u)) }
             settle(500)
             assertTrue(s.name, shell.sheet.shown)
             assertEquals(s.name, 1, seeks.seeks.size)

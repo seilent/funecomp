@@ -3,6 +3,9 @@ package net.seilent.funecomp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -70,6 +73,10 @@ class SaverRowsTest {
         rule.onNode(hasText(text) and hasAnyAncestor(hasTestTag(tag))).assertExists()
     }
 
+    private fun valueLines(tag: String) = rule.onAllNodes(hasAnyAncestor(hasTestTag(tag)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
+        .fetchSemanticsNodes().filter { it.config.getOrNull(SemanticsProperties.TestTag) != "settings.title" }
+        .sortedBy { it.positionInRoot.y }.map { n -> n.config[SemanticsProperties.Text].joinToString("") { it.text } }
+
     private fun screens() = c.device.schema.rows.filter { it.pivot == "screens" }.map { it.key }
 
     @Test
@@ -135,7 +142,7 @@ class SaverRowsTest {
     fun screenOffAfterListsTenAndThirtySeconds() {
         start()
         rule.walkPivots(c.device.schema.rows, "power") { settle(1000) }
-        shows("set.screenOffSeconds", "5 MIN")
+        assertEquals(listOf("5", "MIN"), valueLines("set.screenOffSeconds"))
         tap("set.screenOffSeconds")
         assertEquals("screen off after", shell.sheet.title)
         assertEquals(listOf("OFF", "10 S", "30 S", "1 MIN", "2 MIN", "5 MIN", "10 MIN", "30 MIN"), shell.sheet.items)

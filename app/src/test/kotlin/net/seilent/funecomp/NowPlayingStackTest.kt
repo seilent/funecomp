@@ -1,6 +1,5 @@
 package net.seilent.funecomp
 
-import net.seilent.funecomp.ui.LayoutTok
 import net.seilent.funecomp.ui.Shape
 import net.seilent.funecomp.ui.Ui
 import net.seilent.funecomp.ui.npAlbumBaseline
@@ -31,9 +30,9 @@ class NowPlayingStackTest {
     )
 
     private val rows = listOf(
-        Row("P 360x640", Ui.of(945f, 1532f), 125.81f, 150.21f, 155.51f, 304.91f, 344.41f, listOf(359.61f, 371.41f, 383.21f), 427.26f, 85.21f, 383.21f, 305.79f, 320.81f, 330.2f),
-        Row("P 600x960", Ui.of(1575f, 2372f), 125.81f, 150.21f, 155.51f, 304.91f, 344.41f, listOf(359.61f, 371.41f, 383.21f), 427.26f, 85.21f, 383.21f, 305.79f, 320.81f, 330.2f),
-        Row("P 411x960", Ui.of(1078.875f, 2372f), 204.49f, 228.89f, 234.19f, 383.59f, 423.09f, listOf(438.29f, 450.09f, 461.89f), 505.94f, 163.89f, 461.89f, 384.47f, 399.49f, 408.88f),
+        Row("P 360x640", Ui.of(945f, 1532f), 89f, 113.4f, 118.7f, 221.379f, 260.879f, listOf(276.079f, 287.879f, 299.679f), 343.729f, 86f, 299.679f, 222.259f, 237.279f, 246.669f),
+        Row("P 600x960", Ui.of(1575f, 2372f), 89f, 113.4f, 118.7f, 193.748f, 233.248f, listOf(248.448f, 260.248f, 272.048f), 316.098f, 86f, 272.048f, 194.628f, 209.648f, 219.038f),
+        Row("P 411x960", Ui.of(1078.875f, 2372f), 157.543f, 181.943f, 187.243f, 336.643f, 376.143f, listOf(391.343f, 403.143f, 414.943f), 458.993f, 116.943f, 414.943f, 337.523f, 352.543f, 361.933f),
         Row("SN at H0", Ui(3f, 320f, 457.8294f, Shape.SN), 111.03f, 135.43f, 140.73f, 290.13f, 329.63f, listOf(344.83f, 356.63f, 368.43f), 412.48f, 86f, 368.43f, 291.01f, 306.03f, 315.42f),
         Row("SN 479.9", Ui(3f, 320f, 479.9f, Shape.SN), 125.74f, 150.14f, 155.44f, 304.84f, 344.34f, listOf(359.54f, 371.34f, 383.14f), 427.19f, 86f, 383.14f, 305.72f, 320.74f, 330.13f),
         Row("SN 443.7", Ui(3f, 320f, 443.7f, Shape.SN), 96.9f, 121.3f, 126.6f, 276f, 315.5f, listOf(330.7f, 342.5f, 354.3f), 398.35f, 86f, 354.3f, 276.88f, 291.9f, 301.29f),
@@ -83,7 +82,7 @@ class NowPlayingStackTest {
         val sn = Ui(3f, 320f, 479.9f, Shape.SN)
         val pick = listOf<(Ui) -> Float>({ it.npArtistBaseline }, { it.npAlbumBaseline }, { it.npArtTop }, { it.npArt }, { it.npTitleBaseline }, { it.npNextBaseline }, { it.npRingY }, { it.npLyricBottom })
         pick.forEachIndexed { i, f -> assertEquals("$i", f(p), f(sn), 0.1f) }
-        assertEquals(85.21f, p.npLyricTop, 0.01f)
+        assertEquals(86f, p.npLyricTop, 0.01f)
         assertEquals(86f, sn.npLyricTop, 0.01f)
     }
 
@@ -93,19 +92,19 @@ class NowPlayingStackTest {
         assertEquals(TokBoard.r1.npArt, Ui(3f, 320f, 435.8f, Shape.SN).npArt, 0.01f)
         assertEquals(TokBoard.r1.npArt - 0.1f, Ui(3f, 320f, 435.7f, Shape.SN).npArt, 0.01f)
         val v1 = Ui(3f, 320f, 320f, Shape.SN)
-        assertEquals(LayoutTok.npArtTop, v1.npArtTop, 0.3f)
-        assertEquals(LayoutTok.npArt, v1.npArt, 0.3f)
-        assertEquals(LayoutTok.npAlbumY, v1.npAlbumBaseline, 0.3f)
-        assertEquals(LayoutTok.npTitleY, v1.npTitleBaseline, 0.3f)
-        assertEquals(LayoutTok.npRingY, v1.npRingY, 0.3f)
-        assertEquals(LayoutTok.npArtistY, v1.npArtistBaseline, 1f)
+        assertEquals(TokBoard.v1.npArtTop, v1.npArtTop, 0.3f)
+        assertEquals(TokBoard.v1.npArt, v1.npArt, 0.3f)
+        assertEquals(TokBoard.v1.npAlbumY, v1.npAlbumBaseline, 0.3f)
+        assertEquals(TokBoard.v1.npTitleY, v1.npTitleBaseline, 0.3f)
+        assertEquals(TokBoard.v1.npRingY, v1.npRingY, 0.3f)
+        assertEquals(TokBoard.v1.npArtistY, v1.npArtistBaseline, 1f)
     }
 
     @Test
-    fun theLyricsBandIs298UnlessShortNarrowClampsIt() {
+    fun theLyricsBandIs298UnlessTheTextTopClampsIt() {
         for (r in rows) {
             val ui = r.ui
-            if (ui.npLyricTop > 86f || ui.shape == Shape.P) assertEquals(r.name, 298f, ui.npLyricBottom - ui.npLyricTop, 0.01f)
+            if (ui.npLyricTop > 86f) assertEquals(r.name, 298f, ui.npLyricBottom - ui.npLyricTop, 0.01f)
         }
     }
 }

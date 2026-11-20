@@ -25,6 +25,7 @@ import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
+import net.seilent.funecomp.ui.Shape
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
 import net.seilent.funecomp.ui.homeItems
@@ -140,18 +141,20 @@ class HomeEntryTest {
     }
 
     @Test
-    fun portraitHomeDoesNotScroll() {
+    fun aTallPortraitHomeDoesNotScrollAndAShortOneScrollsToItsLastItem() {
         start(411, 960)
         assertEquals(0f, scrollMax())
         val s = SIZES.first { it.name == "360x640" }
         start(s.w.toInt(), s.h.toInt(), bars = s.bars)
-        assertEquals(s.name, 0f, scrollMax())
+        val ui = ui()
+        assertEquals(s.name, (475.62f - ui.h) * ui.u, scrollMax(), 1f)
     }
 
     @Test
     fun landscapeHomeScrollsToTheLastItem() {
         val shell = start(960, 600)
         val ui = ui()
+        assertEquals(Shape.L, ui.shape)
         assertEquals((433.62f - ui.h) * ui.u, scrollMax(), 1f)
         rule.mainClock.autoAdvance = true
         rule.onNodeWithTag("home.column").performTouchInput { swipeUp() }

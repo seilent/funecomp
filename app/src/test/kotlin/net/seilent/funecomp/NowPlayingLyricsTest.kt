@@ -1459,7 +1459,8 @@ class NowPlayingLyricsTest {
         shell.overlay.show()
         settle(OVERLAY_OUT + 50)
         assertTrue(exists("overlay"))
-        rule.onNodeWithTag("np.art").performClick()
+        val art = rule.onNodeWithTag("np.art").fetchSemanticsNode().boundsInRoot
+        rule.onRoot().performTouchInput { click(Offset(art.left + art.width / 8, art.top + art.height / 8)) }
         assertFalse(shell.overlay.visible)
         settle(100)
         assertTrue(c.mode)
@@ -1474,7 +1475,7 @@ class NowPlayingLyricsTest {
         normal()
         shell.overlay.show()
         settle(OVERLAY_OUT + 50)
-        rule.onNodeWithTag("np.art").performClick()
+        rule.onNodeWithTag("np.art").fetchSemanticsNode().boundsInRoot.let { a -> rule.onRoot().performTouchInput { click(Offset(a.left + a.width / 8, a.top + a.height / 8)) } }
         assertFalse(shell.overlay.visible)
         settle(1000)
         lyricsOn()

@@ -1,7 +1,11 @@
 package net.seilent.funecomp.ui
 
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
@@ -11,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -19,7 +24,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import net.seilent.funecomp.R
+import net.seilent.funekit.Dpi
+import net.seilent.funekit.Insets
+import net.seilent.funekit.Nav as NavMode
+import net.seilent.funekit.Platform
+import net.seilent.funekit.Scale
+import net.seilent.funekit.Surface
+import net.seilent.funekit.Window
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.gen.TokBoard
+import net.seilent.funekit.gen.TokFit
+import net.seilent.funekit.scale
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -27,39 +42,109 @@ import kotlin.math.roundToInt
 enum class Shape { P, SN, SW, L }
 
 @Immutable
-class Ui(val u: Float, val w: Float, val h: Float, val shape: Shape) {
+class Ui(val u: Float, val w: Float, val h: Float, val shape: Shape, val board: TokBoard.Board = TokFit.at(h, u), val scale: Scale = canvasScale(u, w, h, board)) {
     fun px(v: Float) = v * u
 
-    fun fontPx(v: Float) = max(MIN_TEXT_PX, v * u).roundToInt().toFloat()
+    fun fontPx(v: Float) = max(board.minTextPx, v * u).roundToInt().toFloat()
 
     companion object {
-        const val MIN_TEXT_PX = 12f
         const val PORTRAIT_W = 272f
         const val PORTRAIT_H = 480f
         const val LANDSCAPE_W = 480f
         const val LANDSCAPE_H = 272f
-        val SHORT_SIDE = LayoutTok.canvasH
+        val SHORT_SIDE = TokBoard.v1.canvasH
 
-        fun of(widthPx: Float, heightPx: Float): Ui {
-            val portrait = min(widthPx / PORTRAIT_W, heightPx / PORTRAIT_H)
-            val landscape = min(widthPx / LANDSCAPE_W, heightPx / LANDSCAPE_H)
-            val short = min(widthPx / SHORT_SIDE, heightPx / SHORT_SIDE)
-            val shape = when {
+        fun of(s: Scale) = Ui(s.ppu, s.w, s.h, shapeOf(s.w, s.h), s.board, s)
+
+        fun of(widthPx: Float, heightPx: Float) = of(leftEdge(canvas(widthPx.roundToInt(), heightPx.roundToInt(), null), Surface.Page))
+
+        fun shapeOf(w: Float, h: Float): Shape {
+            val portrait = min(w / PORTRAIT_W, h / PORTRAIT_H)
+            val landscape = min(w / LANDSCAPE_W, h / LANDSCAPE_H)
+            val short = min(w / SHORT_SIDE, h / SHORT_SIDE)
+            return when {
                 landscape > portrait && landscape > short -> Shape.L
                 portrait >= short -> Shape.P
-                widthPx <= heightPx -> Shape.SN
+                w <= h -> Shape.SN
                 else -> Shape.SW
             }
-            val u = max(portrait, max(landscape, short))
-            return Ui(u, widthPx / u, heightPx / u, shape)
         }
     }
 }
 
-@Composable
-fun rememberUi(widthPx: Float, heightPx: Float): Ui = remember(widthPx, heightPx) { Ui.of(widthPx, heightPx) }
+private const val NO_SDK = 0
+private val NONE = Insets(0, 0, 0, 0)
 
-val LocalUi = staticCompositionLocalOf { Ui(1f, Tok.canvasW, LayoutTok.canvasH, Shape.SN) }
+private fun canvasScale(u: Float, w: Float, h: Float, board: TokBoard.Board) =
+    Scale(u, u, w, h, h, 0, (w * u).roundToInt(), (h * u).roundToInt(), board, NavMode.None, false, h, true, true, false, 0f, 0f, null, false)
+
+private fun canvas(widthPx: Int, heightPx: Int, dpi: Dpi?) = Window(widthPx, heightPx, NO_SDK, NONE, NONE, NONE, NONE, NONE, dpi)
+
+@Immutable
+class Fit(val scale: Scale, private val canvasW: Int) {
+    val ui = Ui.of(scale)
+
+    fun bleed(b: Bleed) = Bleed(b.left + scale.left, b.top, b.right + canvasW - scale.left - scale.widthPx, b.bottom)
+}
+
+private fun leftEdge(w: Window, surface: Surface): Scale {
+    val s = scale(w, NavMode.None, surface, false)
+    val widthPx = if (surface == Surface.NowPlaying) s.widthPx else w.widthPx
+    if ((s.left == 0) && (s.widthPx == widthPx)) return s
+    return Scale(
+        ppu = s.ppu,
+        stdPpu = s.stdPpu,
+        w = widthPx / s.ppu,
+        h = s.h,
+        stdH = s.stdH,
+        left = 0,
+        widthPx = widthPx,
+        heightPx = s.heightPx,
+        board = s.board,
+        nav = s.nav,
+        navOn = s.navOn,
+        stdContentBottom = s.stdContentBottom,
+        edgeBack = s.edgeBack,
+        bottomSwipe = s.bottomSwipe,
+        statusBar = s.statusBar,
+        stdStatusOverlap = s.stdStatusOverlap,
+        stdNavOverlap = s.stdNavOverlap,
+        stdImeTop = s.stdImeTop,
+        large = s.large,
+        fit = null,
+        coast = s.coast,
+    )
+}
+
+@Immutable
+class Fits(widthPx: Int, heightPx: Int, dpi: Dpi?) {
+    private val window = canvas(widthPx, heightPx, dpi)
+    val home = Fit(leftEdge(window, Surface.Home), widthPx)
+    val page = Fit(leftEdge(window, Surface.Page), widthPx)
+    val np = Fit(leftEdge(window, Surface.NowPlaying), widthPx)
+}
+
+@Composable
+fun rememberFits(widthPx: Int, heightPx: Int): Fits {
+    val activity = LocalActivity.current
+    val config = LocalConfiguration.current
+    val dpi = remember(activity, config) { activity?.let { Platform.dpi(it) } }
+    return remember(widthPx, heightPx, dpi) { Fits(widthPx, heightPx, dpi) }
+}
+
+@Composable
+fun InFit(f: Fit, bleed: Bleed, content: @Composable () -> Unit) {
+    Box(
+        Modifier.fillMaxSize().layout { m, c ->
+            val p = m.measure(Constraints.fixed(f.scale.widthPx, f.scale.heightPx))
+            layout(c.maxWidth, c.maxHeight) { p.place(f.scale.left, 0) }
+        },
+    ) {
+        CompositionLocalProvider(LocalUi provides f.ui, LocalBleed provides f.bleed(bleed), content = content)
+    }
+}
+
+val LocalUi = staticCompositionLocalOf { Ui(1f, Tok.canvasW, TokBoard.v1.canvasH, Shape.SN) }
 
 @Immutable
 data class Bleed(val left: Int = 0, val top: Int = 0, val right: Int = 0, val bottom: Int = 0)
@@ -116,8 +201,8 @@ object Roles {
     val npViewArtist = Role(Tok.type_npViewArtist_size, weight(Tok.type_npViewArtist_style), case(Tok.type_npViewArtist_case), Tok.type_npViewArtist_alpha)
     val npViewAlbum = Role(Tok.type_npViewAlbum_size, weight(Tok.type_npViewAlbum_style), case(Tok.type_npViewAlbum_case), Tok.type_npViewAlbum_alpha)
     val npViewTitle = Role(Tok.type_npViewTitle_size, weight(Tok.type_npViewTitle_style), case(Tok.type_npViewTitle_case), Tok.type_npViewTitle_alpha)
-    val npViewNext = Role(LayoutTok.type_npViewNext_size, weight(Tok.type_npViewNext_style), case(Tok.type_npViewNext_case), Tok.type_npViewNext_alpha)
-    val npRingText = Role(LayoutTok.type_npViewNext_size, weight(Tok.type_npViewTime_style), case(Tok.type_npViewNext_case), Tok.alpha_full)
+    fun npViewNext(b: TokBoard.Board) = Role(b.type_npViewNext_size, weight(Tok.type_npViewNext_style), case(Tok.type_npViewNext_case), Tok.type_npViewNext_alpha)
+    fun npRingText(b: TokBoard.Board) = Role(b.type_npViewNext_size, weight(Tok.type_npViewTime_style), case(Tok.type_npViewNext_case), Tok.alpha_full)
     val npViewTime = Role(Tok.type_npViewTime_size, weight(Tok.type_npViewTime_style), case(Tok.type_npViewTime_case), Tok.type_npViewTime_alpha)
     val npCount = Role(Tok.type_npCount_size, weight(Tok.type_npCount_style), case(Tok.type_npCount_case), Tok.type_npCount_alpha)
     val time = Role(Tok.type_time_size, weight(Tok.type_time_style), case(Tok.type_time_case), Tok.type_time_alpha)

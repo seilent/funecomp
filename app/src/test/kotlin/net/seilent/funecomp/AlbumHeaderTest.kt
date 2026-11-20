@@ -104,21 +104,20 @@ class AlbumHeaderTest {
         start("411x960")
         for ((at, top) in listOf("411x960" to 74f, "sn411x438" to 58f, "wm361x343" to 58f)) {
             if (at != "411x960") resize(at)
-            val s = if (at == "411x960") Ui.PORTRAIT_W / 240f else 1f
             val ui = ui()
             val c = canvas()
             val t = layout("album.header.word")
             val style = t.layoutInput.style
             assertEquals(at, "ALBUMS", t.layoutInput.text.text)
             with(rule.density) {
-                assertEquals("$at size", (143f * s * ui.u).roundToInt().toFloat(), style.fontSize.toPx(), 0.5f)
-                assertEquals("$at tracking", -2.895f * s * ui.u, style.letterSpacing.toPx(), 0.01f * ui.u)
+                assertEquals("$at size", (143f * ui.u).roundToInt().toFloat(), style.fontSize.toPx(), 0.5f)
+                assertEquals("$at tracking", -2.895f * ui.u, style.letterSpacing.toPx(), 0.01f * ui.u)
             }
             assertEquals("$at weight", FontWeight.Bold, style.fontWeight)
             assertEquals("$at alpha", Tok.type_albumHeader_alpha, style.color.alpha, 0.005f)
             val word = rule.onNodeWithTag("album.header.word", useUnmergedTree = true).fetchSemanticsNode().positionInRoot
-            assertEquals("$at x", -28f * s * ui.u, word.x - c.left, 1f)
-            assertEquals("$at baseline", 52f * s * ui.u, word.y - c.top + t.firstBaseline, 1f)
+            assertEquals("$at x", -28f * ui.u, word.x - c.left, 1f)
+            assertEquals("$at baseline", 52f * ui.u, word.y - c.top + t.firstBaseline, 1f)
             assertEquals("$at box", top * ui.u, rule.onNodeWithTag("album.header.clip", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height, 1f)
         }
     }
@@ -161,7 +160,7 @@ class AlbumHeaderTest {
             assertEquals("$at cap top", 20f, artist - Tok.capHeight * size - baseline("album.header.word") / u, 0.5f)
             assertEquals("$at title", 110f, baseline("album.title") / u, 0.3f)
             assertEquals("$at art", 124f, top("album.art") / u, 0.3f)
-            assertEquals("$at rows", 124f, top("row.0") / u, 0.3f)
+            assertEquals("$at rows", 252f, top("row.0") / u, maxOf(0.3f, 1.5f / u))
         }
     }
 

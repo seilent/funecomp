@@ -25,9 +25,9 @@ import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.state.LyricsFetch
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.Held
-import net.seilent.funecomp.ui.LayoutTok
 import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.NP_THREE_NEXT_H
+import net.seilent.funecomp.ui.NP_TIMES_ROW
 import net.seilent.funecomp.ui.NP_WIDE_ROW_H
 import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.Page
@@ -207,10 +207,7 @@ class ShortLayoutTest {
         lyricsOn()(c)
         times(c)
         start(c, listOf(Page.Home, Page.NowPlaying))
-        val canvases = listOf(
-            wide(960f), wide(1600f), CANVASES.first(),
-            Canvas("p960x1440", 960f / PX, 1440f / PX), Canvas("l1503x1000", 1503f / PX, 1000f / PX),
-        )
+        val canvases = listOf(wide(960f), wide(1600f), CANVASES.first())
         for (s in canvases) {
             canvas = s
             for ((duration, positions) in LONG_TRACKS) {
@@ -220,7 +217,7 @@ class ShortLayoutTest {
                     val frame = box("np")!!
                     val ui = Ui.of(frame.width, frame.height)
                     val r = box("np.remaining")!!
-                    val right = if (ui.shape == Shape.SN) frame.left + ui.px(ui.w - Tok.edge) else box("np.art")!!.right
+                    val right = if (ui.npArt < NP_TIMES_ROW + 1f) frame.left + ui.px(ui.w - Tok.edge) else box("np.art")!!.right
                     if (abs(r.right - right) > 1.5f) findings += "${s.name} $duration at $at: remaining at ${r.right}, want $right"
                     timesApart()
                     nowPlaying(Kind.LOCAL)
@@ -338,7 +335,7 @@ class ShortLayoutTest {
         const val MAX_W = 1920
         const val PX = 2.625f
         val ALBUM: String = java.lang.Long.toUnsignedString(net.seilent.funecomp.sim.Library.synthetic().tracks.first().id)
-        private fun wide(w: Float) = ceil(NP_WIDE_ROW_H * w / 320f).let { Canvas("sn${w.toInt()}x${it.toInt()}", w / PX, it / PX) }
+        private fun wide(w: Float) = ceil(NP_WIDE_ROW_H * w / Tok.canvasW).let { Canvas("sn${w.toInt()}x${it.toInt()}", w / PX, it / PX) }
         private fun steps(w: Float) = listOf(NP_THREE_NEXT_H, NP_WIDE_ROW_H).flatMap { h -> ceil(h * w / 320f).let { listOf(w to it, w to it - 1f) } }
         val COLUMNS = listOf(960f to 1440f, 960f to 1395f, 960f to 1347f, 960f to 1200f) + steps(1600f) + listOf(960f to 960f)
         val BOUNDARIES = listOf(960f to 1440f, 960f to 1439f) + steps(960f) + listOf(

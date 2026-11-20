@@ -40,21 +40,20 @@ private val NP_R1_RING_TOP = TokBoard.r1.npRingY - Tok.npRing / 2
 internal val NP_THREE_NEXT_H = TokBoard.v1.npArtTop + NP_TIMES_ROW + NP_RING_MARGIN + Tok.overlayRing + (NP_R1_RING_TOP - NP_R1_ART_BOTTOM)
 internal val NP_WIDE_ROW_H = NP_THREE_NEXT_H - Tok.npNextLinePitch * (NP_NEXT_COUNT - 1)
 
-private fun Ui.shortK(anchor: Float): Float = ((Ui.PORTRAIT_H - h) / (NP_ART_TOP - anchor)).coerceIn(0f, 1f)
+private fun Ui.shortK(anchor: Float): Float = ((Ui.PORTRAIT_H / Ui.SHORT_SIDE * w - h) / ((NP_ART_TOP - anchor) * w / Ui.SHORT_SIDE)).coerceIn(0f, 1f)
 private fun Ui.byK(tall: Float, short: Float, anchor: Float) = tall + (short - tall) * shortK(anchor)
 
 val Ui.pivotTop: Float get() = when (shape) {
     Shape.P -> PIVOT_TOP
-    Shape.SN -> byK(PIVOT_TOP, LayoutTok.pivotTop, Tok.albumArtTop)
-    Shape.SW, Shape.L -> LayoutTok.pivotTop
+    Shape.SN -> byK(PIVOT_TOP, board.pivotTop, Tok.albumArtTop)
+    Shape.SW, Shape.L -> board.pivotTop
 }
 val Ui.pivotBottom: Float get() = when (shape) {
     Shape.P -> PIVOT_BOTTOM
-    Shape.SN -> byK(PIVOT_BOTTOM, LayoutTok.pivotBottom, Tok.albumArtTop)
-    Shape.SW, Shape.L -> LayoutTok.pivotBottom
+    Shape.SN -> byK(PIVOT_BOTTOM, board.pivotBottom, Tok.albumArtTop)
+    Shape.SW, Shape.L -> board.pivotBottom
 }
 val Ui.pivotBaseline get() = pivotTop + PIVOT_BASELINE_DROP
-val LayoutTok = TokBoard.v1
 
 val Ui.contentTop: Float get() = when (shape) {
     Shape.P -> CONTENT_TOP
@@ -63,8 +62,8 @@ val Ui.contentTop: Float get() = when (shape) {
 }
 
 val Ui.headerScale: Float get() = when (shape) {
-    Shape.P -> Ui.PORTRAIT_W / Tok.canvasW
-    Shape.SN -> byK(Ui.PORTRAIT_W / Tok.canvasW, 1f, Tok.albumArtTop)
+    Shape.P -> w / Tok.canvasW
+    Shape.SN -> byK(w / Tok.canvasW, 1f, Tok.albumArtTop)
     Shape.SW, Shape.L -> 1f
 }
 val Ui.headerBaseline get() = Tok.page_headerBaseline * headerScale
@@ -115,7 +114,7 @@ val Ui.npSeekBottom: Float get() = when (shape) {
     Shape.SW, Shape.L -> npProgressY + TokBoard.r1.npSeekBandBottom - TokBoard.r1.npProgressY
 }
 val Ui.npArt: Float get() = when (shape) {
-    Shape.P, Shape.SN -> min(TokBoard.r1.npArt, npArtBottom - LayoutTok.npArtTop)
+    Shape.P, Shape.SN -> min(TokBoard.r1.npArt, npArtBottom - TokBoard.v1.npArtTop)
     Shape.SW -> min(NP_ART_MAX, npRingY - npPlayRing / 2 - NP_ART_LANDSCAPE_STACK)
     Shape.L -> min(NP_ART_MAX, h - NP_ART_LANDSCAPE_STACK)
 }.coerceAtLeast(0f)
@@ -144,8 +143,7 @@ val Ui.npRingY: Float get() = when (shape) {
     Shape.SW, Shape.L -> h - NP_RING_MARGIN_LANDSCAPE - npPlayRing / 2
 }
 val Ui.npLyricTop: Float get() = when (shape) {
-    Shape.P -> npLyricBottom - NP_LYRIC_ROOM
-    Shape.SN -> max(Tok.npTextTop, npLyricBottom - NP_LYRIC_ROOM)
+    Shape.P, Shape.SN -> max(Tok.npTextTop, npLyricBottom - NP_LYRIC_ROOM)
     Shape.SW, Shape.L -> npAlbumBaseline - (Tok.npAlbumBaseline - Tok.npTextTop)
 }
 val Ui.npLyricBottom: Float get() = when (shape) {
@@ -242,14 +240,13 @@ val Ui.albumTextX: Float get() = when (shape) {
     Shape.L -> NP_COLUMN_RIGHT
 }
 
-private fun Ui.volY(y: Float) = y * h / LayoutTok.canvasH
-val Ui.volPlusY get() = volY(LayoutTok.vol_plusY)
-val Ui.volNumberY get() = volY(LayoutTok.vol_numberY)
-val Ui.volRingY get() = volY(LayoutTok.vol_ringY)
-val Ui.volMinusY get() = volY(LayoutTok.vol_minusY)
-val Ui.volLabelY get() = volY(LayoutTok.vol_labelY)
-val Ui.volExitY get() = volY(LayoutTok.vol_exitY)
-val Ui.volTextY get() = volY(LayoutTok.vol_textY)
+val Ui.volPlusY get() = board.vol_plusY
+val Ui.volNumberY get() = board.vol_numberY
+val Ui.volRingY get() = board.vol_ringY
+val Ui.volMinusY get() = board.vol_minusY
+val Ui.volLabelY get() = board.vol_labelY
+val Ui.volExitY get() = board.vol_exitY
+val Ui.volTextY get() = board.vol_textY
 
 val Ui.homePitch: Float get() = when (shape) {
     Shape.P, Shape.SN, Shape.SW -> Tok.homePitch

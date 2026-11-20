@@ -308,8 +308,12 @@ class SelectorUiTest {
     }
 
     @Test
+    @Config(qualifiers = "w362dp-h602dp-420dpi")
+    fun aNarrowBoxRowClearsTheGutterInWholePixels() = rowClearsTheGutterAt((948 / 2.625f).dp, (1580 / 2.625f).dp)
+
+    @Test
     @Config(qualifiers = "w362dp-h400dp-420dpi")
-    fun aShortNarrowBoxRowClearsTheGutterInWholePixels() = rowClearsTheGutterAt((948 / 2.625f).dp, (1048 / 2.625f).dp)
+    fun aShortNarrowBoxSheetTallerThanTheRoomLeavesTheRowInPlace() = rowStaysInPlaceAt((948 / 2.625f).dp, (1048 / 2.625f).dp)
 
     @Test
     @Config(qualifiers = "w474dp-h420dp-420dpi")

@@ -4,12 +4,12 @@ import net.seilent.funecomp.ui.JUMP_EXIT
 import net.seilent.funecomp.ui.JUMP_NONE
 import net.seilent.funecomp.ui.JUMP_SEARCH
 import net.seilent.funecomp.ui.JumpLayout
-import net.seilent.funecomp.ui.LayoutTok
 import net.seilent.funecomp.ui.Roles
 import net.seilent.funecomp.ui.Shape
 import net.seilent.funecomp.ui.Ui
 import net.seilent.funekit.core.Section
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.gen.TokBoard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,7 +17,7 @@ import org.junit.Test
 class JumpLayoutTest {
     private class Row(val name: String, val ui: Ui, val cols: Int, val tile: Float, val rows: Int, val content: Float, val limit: Float)
 
-    private val dap = Ui(1f, Tok.canvasW, LayoutTok.canvasH, Shape.SN)
+    private val dap = Ui(1f, Tok.canvasW, TokBoard.v1.canvasH, Shape.SN)
 
     private val all = (0 until Tok.jumpCells.toInt()).toSet()
 
@@ -27,14 +27,14 @@ class JumpLayoutTest {
 
     private val table = listOf(
         Row("dap", dap, 4, 53f, 10, 603.7f, 283.7f),
-        Row("360x640", Ui.of(945f, 1532f), 4, 67.02f, 10, 743.91f, 263.91f),
-        Row("411x960", Ui.of(1078.875f, 2372f), 4, 61.0f, 10, 683.7f, 85.68f),
-        Row("600x960", Ui.of(1575f, 2372f), 4, 72.68f, 10, 800.5f, 320.5f),
-        Row("960x600", Ui.of(2411f, 1427f), 8, 54.38f, 5, 324.4f, 40.3f),
-        Row("flip960x411", Ui.of(2411f, 930.875f), 12, 53.55f, 4, 262.45f, 0f),
-        Row("1280x800", Ui.of(3251f, 1952f), 8, 54.38f, 5, 324.4f, 36.19f),
+        Row("360x640", Ui.of(945f, 1532f), 4, 53f, 10, 603.7f, 214.62f),
+        Row("411x960", Ui.of(1078.875f, 2372f), 4, 53f, 10, 603.7f, 76.1f),
+        Row("600x960", Ui.of(1575f, 2372f), 4, 53f, 10, 603.7f, 242.25f),
+        Row("960x600", Ui.of(2411f, 1427f), 9, 54.61f, 5, 325.53f, 5.53f),
+        Row("flip960x411", Ui.of(2411f, 930.875f), 14, 54.16f, 3, 206.51f, 0f),
+        Row("1280x800", Ui.of(3251f, 1952f), 9, 53.75f, 5, 321.25f, 1.25f),
         Row("cover474x419", Ui.of(1244f, 1101f), 6, 54.18f, 7, 440.24f, 120.24f),
-        Row("sn411x438", Ui.of(1078.875f, 1149.75f), 4, 73.0f, 10, 803.7f, 462.68f),
+        Row("sn411x438", Ui.of(1078.875f, 1149.75f), 4, 68.06f, 10, 754.31f, 434.31f),
         Row("sw320", Ui(3f, 320f, 320f, Shape.SW), 5, 57.55f, 8, 525.64f, 205.64f),
         Row("sw1001x1000", Ui.of(1001f, 1000f), 5, 57.62f, 8, 526.15f, 206.15f),
     )
@@ -47,10 +47,10 @@ class JumpLayoutTest {
         assertEquals(7.64f, margin, 0.001f)
         listOf(7.64f, 64.88f, 122.12f, 179.36f).forEachIndexed { i, x -> assertEquals("$i", x, g.x(i), 0.01f) }
         assertEquals(53f, g.tile, 0.001f)
-        assertEquals(283.7f, g.limit(LayoutTok.canvasH), 0.01f)
-        for (letter in 0 until 19) assertEquals("$letter", 0f, g.offsetFor(JumpLayout.slot(letter), LayoutTok.canvasH), 0f)
-        for (letter in 19..22) assertEquals("$letter", 54.74f, g.offsetFor(JumpLayout.slot(letter), LayoutTok.canvasH), 0.01f)
-        assertEquals(283.7f, g.offsetFor(JumpLayout.slot(37), LayoutTok.canvasH), 0.01f)
+        assertEquals(283.7f, g.limit(TokBoard.v1.canvasH), 0.01f)
+        for (letter in 0 until 19) assertEquals("$letter", 0f, g.offsetFor(JumpLayout.slot(letter), TokBoard.v1.canvasH), 0f)
+        for (letter in 19..22) assertEquals("$letter", 54.74f, g.offsetFor(JumpLayout.slot(letter), TokBoard.v1.canvasH), 0.01f)
+        assertEquals(283.7f, g.offsetFor(JumpLayout.slot(37), TokBoard.v1.canvasH), 0.01f)
     }
 
     @Test
@@ -133,7 +133,7 @@ class JumpLayoutTest {
 
     @Test
     fun thePartialLastRowHitsNothing() {
-        val ui = Ui.of(2411f, 930.875f)
+        val ui = Ui(930.875f / 272f, 2411f * 272f / 930.875f, 272f, Shape.L)
         val g = JumpLayout.of(ui)
         assertEquals(12, g.cols)
         assertEquals(37, g.hit(center(g, 39).first, center(g, 39).second, 0f, all))

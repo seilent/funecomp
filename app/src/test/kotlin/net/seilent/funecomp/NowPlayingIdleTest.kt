@@ -187,19 +187,19 @@ class NowPlayingIdleTest {
             until(at + RESTORED)
             val st = status()
             val status = luma(st)
-            val repeat = luma("np.repeat")
-            val shuffle = luma("np.shuffle")
+            val repeat = luma("np.repeat.ring")
+            val shuffle = luma("np.shuffle.ring")
             val controls = PLAY_CONTROLS.associateWith { luma(it) }
             until(at + Tok.motion_idle.toLong() - BEFORE_IDLE)
             assertEquals(s.name, status, luma(st))
-            assertEquals(s.name, repeat, luma("np.repeat"))
+            assertEquals(s.name, repeat, luma("np.repeat.ring"))
             until(at + MID_FADE)
             val mid = luma(st).toFloat() / status
             assertTrue("${s.name} mid fade $mid", mid > Tok.motion_idleAlpha + DIM_TOLERANCE && mid < 1f - DIM_TOLERANCE)
             until(at + DIMMED)
             dimmed("${s.name} status", status, luma(st))
-            dimmed("${s.name} repeat", repeat, luma("np.repeat"))
-            dimmed("${s.name} shuffle", shuffle, luma("np.shuffle"))
+            dimmed("${s.name} repeat", repeat, luma("np.repeat.ring"))
+            dimmed("${s.name} shuffle", shuffle, luma("np.shuffle.ring"))
             for ((tag, full) in controls) assertEquals("${s.name} $tag", full, luma(tag))
         }
     }
@@ -238,16 +238,16 @@ class NowPlayingIdleTest {
             until(woke + RESTORED)
             val st = status()
             val status = luma(st)
-            val shuffle = luma("np.shuffle")
+            val shuffle = luma("np.shuffle.ring")
             idle(woke)
-            dimmed("${s.name} idle", shuffle, luma("np.shuffle"))
+            dimmed("${s.name} idle", shuffle, luma("np.shuffle.ring"))
             c.transports.clear()
             val at = rule.mainClock.currentTime
             rule.onNodeWithTag("np.repeat").performTouchInput { click() }
             until(at + RESTORED)
             assertEquals(s.name, listOf(Enums.TransportCmd.repeat), c.transports)
             assertEquals(s.name, status, luma(st))
-            assertEquals(s.name, shuffle, luma("np.shuffle"))
+            assertEquals(s.name, shuffle, luma("np.shuffle.ring"))
         }
     }
 

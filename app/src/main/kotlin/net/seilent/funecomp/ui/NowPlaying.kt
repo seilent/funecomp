@@ -648,7 +648,7 @@ private fun NowPlayingPage(device: DeviceState, control: Control, toast: ToastSt
             BackRing(Tok.npBackRing, Tok.npBackRingStroke, Tok.npBackRingX, Tok.npBackRingY, Tok.npBackGlyph) { back() }
             Box(Modifier.fillMaxSize().alpha(idleAlpha)) { Status(device) }
             if (onPhone) s.phoneName?.let { name ->
-                RoleText("from $name", Roles.sectionLabel, Modifier.atBaseline(textX, ui.px(ui.npArtistBaseline + (LayoutTok.npFromBaseline - LayoutTok.npArtistY)), textW).testTag("np.from"))
+                RoleText("from $name", Roles.sectionLabel, Modifier.atBaseline(textX, ui.px(ui.npArtistBaseline + (ui.board.npFromBaseline - ui.board.npArtistY)), textW).testTag("np.from"))
             }
             if (drawn) {
                 Box(Modifier.fillMaxSize().graphicsLayer { alpha = frame().alpha }) {
@@ -697,7 +697,7 @@ private fun NowPlayingPage(device: DeviceState, control: Control, toast: ToastSt
                             key(SPEED) {
                                 val press = rememberPress()
                                 Box(Modifier.at(hx, hy, 0.5f, 0.5f)) {
-                                    Ring(Tok.npRing, speedWord(speed), Roles.npRingText, Look.Touch, press = press, tag = "np.speed", stroke = Tok.npRingStroke)
+                                    Ring(Tok.npRing, speedWord(speed), Roles.npRingText(ui.board), Look.Touch, press = press, tag = "np.speed", stroke = Tok.npRingStroke)
                                 }
                                 Box(Modifier.at(hx, hy, 0.5f, 0.5f).size(ui.npHeartHitPx.dp()).testTag("np.speed").press({ speedSheet() }, {}, press))
                             }
@@ -750,7 +750,7 @@ private fun NowPlayingPage(device: DeviceState, control: Control, toast: ToastSt
                     RoleText(s.title ?: "", Roles.npViewTitle, Modifier.atBaseline(textX, titleBaseline, textW).testTag("np.title"), glow = titlePress.word)
                     upcoming.forEachIndexed { i, t ->
                         val x = textX + ui.px(Tok.npNextIndent)
-                        RoleText(t, Roles.npViewNext, Modifier.atBaseline(x, nextBaseline + ui.px(Tok.npNextLinePitch) * i, ui.px(ui.w - Tok.edge) - x).testTag("np.next.$i"))
+                        RoleText(t, Roles.npViewNext(ui.board), Modifier.atBaseline(x, nextBaseline + ui.px(Tok.npNextLinePitch) * i, ui.px(ui.w - Tok.edge) - x).testTag("np.next.$i"))
                     }
                     val n = s.phoneTrackNo
                     val m = s.phoneTracks
@@ -804,7 +804,7 @@ private fun NowPlayingPage(device: DeviceState, control: Control, toast: ToastSt
                             when (kind) {
                                 SHUFFLE -> Ring(Tok.npRing, GlyphName.SHUFFLE, Look.Toggle(s.shuffle == true), press = press, tag = "np.shuffle", stroke = Tok.npRingStroke)
                                 REPEAT -> Ring(Tok.npRing, GlyphName.REPEAT, Look.Toggle(repeat != Enums.Repeat.off), press = press, tag = "np.repeat", stroke = Tok.npRingStroke, one = repeat == Enums.Repeat.one)
-                                SKIP_BACK, SKIP_AHEAD -> Ring(Tok.npRing, if (kind == SKIP_BACK) BACK_FACE else AHEAD_FACE, Roles.npRingText, Look.Touch, press = press, tag = tag, stroke = Tok.npRingStroke)
+                                SKIP_BACK, SKIP_AHEAD -> Ring(Tok.npRing, if (kind == SKIP_BACK) BACK_FACE else AHEAD_FACE, Roles.npRingText(ui.board), Look.Touch, press = press, tag = tag, stroke = Tok.npRingStroke)
                                 else -> Ring(ui.npPlayRing, if (playing) GlyphName.PAUSE else GlyphName.PLAY, Look.Touch, Modifier.testTag(if (playing) "np.toggle.pause" else "np.toggle.play"), press = press, tag = "np.toggle")
                             }
                         }
@@ -987,7 +987,7 @@ fun Status(device: DeviceState) {
         val bh = ui.px(Tok.npStatusBatteryH)
         val sk = max(1f, ui.px(Tok.npStatusBatteryH * 2 / 9))
         val nub = max(1f, ui.px(Tok.npStatusBatteryNub))
-        val nh = max(1f, ui.px(LayoutTok.npStatusBatteryNubH))
+        val nh = max(1f, ui.px(ui.board.npStatusBatteryNubH))
         Canvas(Modifier.at(right, top + (ui.px(Tok.npStatusHeight) - bh) / 2, ax = 1f).size(bw.dp(), bh.dp()).testTag("status.battery")) {
             val ny = (bh - nh) / 2
             for (k in 0..(nub / 2).toInt()) drawRect(color, Offset(k.toFloat(), ny - k), Size(nub - k, nh + 2 * k))

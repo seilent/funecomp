@@ -97,6 +97,7 @@ dependencies {
     implementation("net.seilent.funekit:core")
     implementation("net.seilent.funekit:artist")
     implementation("net.seilent.funekit:tokens")
+    implementation("net.seilent.funekit:kit")
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)

@@ -274,7 +274,7 @@ fun Home(items: List<HomeItem>, loaded: Boolean, onShuffle: () -> Unit, onOpen: 
     val margin = Tok.homeFirstBaseline - Tok.homeBarTop
     val column = rememberScrollState()
     val scrolling = remember(column) { { column.isScrollInProgress } }
-    Box(Modifier.fillMaxSize().testTag("home")) {
+    Box(Modifier.fillMaxSize().clipToBounds().testTag("home")) {
         Box(Modifier.fillMaxSize().verticalScroll(column, flingBehavior = rememberFling(Tok.motion_listFlingRetention)).testTag("home.column")) {
             val height = maxOf(ui.h, 2 * margin + items.size * pitch)
             CompositionLocalProvider(LocalScrolling provides scrolling) {
@@ -286,7 +286,7 @@ fun Home(items: List<HomeItem>, loaded: Boolean, onShuffle: () -> Unit, onOpen: 
                         val top = ui.px(ui.homeSlotTop(music))
                         Box(
                             Modifier.at(left, top)
-                                .size((ui.px(ui.homeRingHitRight + fit) - left).dp(), (ui.px(ui.homeRingHitBottom(music)) - top).dp())
+                                .size((ui.px(ui.homeRingHitRight + fit).roundToInt() - left.roundToInt()).toFloat().dp(), (ui.px(ui.homeRingHitBottom(music)) - top).dp())
                                 .graphicsLayer { alpha = homeRingEnter(ringMs()) }
                                 .press({ onShuffle() }, press = ring)
                                 .testTag("home.ring"),

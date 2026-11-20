@@ -38,7 +38,7 @@ class HeldTest {
         val root = generateSequence(File(System.getProperty("user.dir")).absoluteFile) { it.parentFile }.firstOrNull { File(it, "settings.gradle.kts").isFile }
         assertNotNull("no settings.gradle.kts above ${System.getProperty("user.dir")}", root)
         val names = Held.entries.joinToString("|") { it.token }
-        val owner = "(?:Tok|LayoutTok|TokBoard\\.(?:v1|r1|a105))"
+        val owner = "(?:Tok|(?:ui\\.)?board|TokBoard\\.(?:v1|r1|a105))"
         val reads = listOf(
             Regex("(?<![A-Za-z_.])$owner(?:\\.|::)($names)\\b"),
             Regex("^import net\\.seilent\\.funekit\\.gen\\.(?:Tok|TokBoard)\\.(?:\\w+\\.)?(?:\\*|($names)\\b)"),

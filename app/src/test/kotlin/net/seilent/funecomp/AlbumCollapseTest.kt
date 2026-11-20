@@ -107,12 +107,13 @@ class AlbumCollapseTest {
     @Test
     fun theArtCollapsesThenDocksAndTheFirstRowStaysOnTheRowsTop() {
         start()
-        for (name in listOf("cover474x419", "sn411x438")) {
+        for (name in listOf("cover474x419", "sn411x438", "960x600")) {
             size = SIZES.first { it.name == name }
             settle(1000)
             rest()
             val ui = ui()
             val top = bounds("album").top
+            val left = bounds("album").left
             var at = 0
             for (o in listOf(0f, 31.5f, 63f, 72.3f, 89f, 115f, 140f)) {
                 val px = (o * ui.u).roundToInt()
@@ -128,7 +129,7 @@ class AlbumCollapseTest {
                 assertEquals(n, (124f - dock) * ui.u, art.top - top, 1.5f)
                 assertEquals(n, side * ui.u, art.height, 1.5f)
                 val rise = 124f - 110f - titleDescent() / ui.u
-                assertEquals(n, 16f + 61f * min(dock, rise) / rise, bounds("album.title").left / ui.u, 0.5f)
+                assertEquals(n, 16f + 61f * min(dock, rise) / rise, (bounds("album.title").left - left) / ui.u, 0.5f)
                 val first = if (o <= 115f) 0 else 1
                 val rowTop = rowsTop + first * Tok.rowHeight - (held - y)
                 assertEquals(n, rowTop * ui.u, bounds("row.$first").top - top, 1.5f)
@@ -209,9 +210,9 @@ class AlbumCollapseTest {
     }
 
     @Test
-    fun portraitAndLandscapeAlbumPagesDoNotCollapse() {
+    fun aPortraitAlbumPageDoesNotCollapse() {
         start()
-        for (name in listOf("411x960", "960x600")) {
+        for (name in listOf("411x960")) {
             size = SIZES.first { it.name == name }
             settle(1000)
             rest()
