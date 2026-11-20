@@ -121,6 +121,7 @@ private val DAC_TRANSPORT = setOf(Enums.TransportCmd.toggle, Enums.TransportCmd.
 private const val BIND_COOL_MS = 60_000L
 private const val BIND_COOL_MAX_MS = 3_600_000L
 private const val QP_PIN_MAX = 4096
+private const val SHUFFLE_SEED = 7
 private const val SEARCH_KEPT = 4
 private const val FAVORITES = "Playlists/favorites.m3u8"
 private const val FAVORITES_NAME = "favorites"
@@ -284,6 +285,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var bookPlay = faults.bookPlay
     private val spots = HashMap<Pair<String, String>, Pair<Int, Long>>()
     private var shuffle = false
+    private var rowOf: MutableList<Int>? = null
     private var repeat = Enums.Repeat.off
     private var volume = 60
     private val maxVolume: Int get() = percentVolume(prefs["maxVolume"]?.toIntOrNull() ?: 100)
@@ -1467,11 +1469,12 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 val ms = b.long(Tags.Transport.seekMs) ?: return Answer.Fail(Err.badValue, "no seekMs")
                 val t = lib.byId[queue.getOrNull(slot)] ?: return Answer.Fail(Err.busy, "nothing playing")
                 if (ms > t.durationMs) return Answer.Fail(Err.badValue, "seek past end")
-                positionMs = ms
+                if (!stopped) positionMs = ms
             }
             Enums.TransportCmd.shuffle -> {
                 if (bookEntry()) return Answer.Fail(Err.refused, "refused")
-                shuffle = b.bool(Tags.Transport.on) ?: return Answer.Fail(Err.badValue, "no on")
+                val on = b.bool(Tags.Transport.on) ?: return Answer.Fail(Err.badValue, "no on")
+                if (on != shuffle) reorder(on)
             }
             Enums.TransportCmd.repeat -> {
                 if (bookEntry()) return Answer.Fail(Err.refused, "refused")
@@ -1492,6 +1495,38 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         positionAt = now()
         if (playing && faults.cardRun?.start == CardRun.Start.Play && cardArmed) cardStart(now())
         return changed()
+    }
+
+    private fun order(size: Int, first: Int, random: kotlin.random.Random): MutableList<Int> =
+        (listOf(first) + (0 until size).filter { it != first }.shuffled(random)).toMutableList()
+
+    private fun reorder(on: Boolean) {
+        shuffle = on
+        queueRev++
+        if (on) {
+            if (queue.isEmpty()) {
+                rowOf = mutableListOf()
+                return
+            }
+            val o = order(queue.size, slot, kotlin.random.Random(SHUFFLE_SEED))
+            queue = o.mapTo(ArrayList()) { queue[it] }
+            rowOf = o
+            slot = 0
+            return
+        }
+        val o = rowOf ?: return
+        rowOf = null
+        if (queue.isEmpty()) return
+        val rows = MutableList(queue.size) { 0L }
+        o.forEachIndexed { s, r -> rows[r] = queue[s] }
+        slot = o[slot]
+        queue = rows
+    }
+
+    private fun moveSlot(from: Int, to: Int) {
+        queue.add(to, queue.removeAt(from))
+        rowOf?.let { it.add(to, it.removeAt(from)) }
+        if (from == slot) slot = to else if (from < slot && to >= slot) slot-- else if (from > slot && to <= slot) slot++
     }
 
     private fun skip(ms: Int): Boolean {
@@ -1933,6 +1968,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             queue = book.map { it.id }.toMutableList()
             slot = at
             shuffle = false
+            rowOf = null
             repeat = Enums.Repeat.off
             playing = true
             stopped = false
@@ -1946,7 +1982,9 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         bookPlay = false
         val sh = first == null && (b.bool(Tags.Play.shuffle) ?: false)
         val at = if (first == null) start else 0
-        queue = if (sh) (listOf(list[at]) + (list - list[at]).shuffled()).toMutableList() else list.toMutableList()
+        val o = if (sh) order(list.size, at, kotlin.random.Random.Default) else null
+        queue = o?.mapTo(ArrayList()) { list[it] } ?: list.toMutableList()
+        rowOf = o
         slot = if (sh) 0 else at
         shuffle = sh
         playing = true
@@ -2004,33 +2042,49 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 playing = true
                 stopped = false
                 playFresh = true
+                positionAt = now()
+                return changed()
             }
             Enums.QueueCmd.remove -> {
                 if (!inQueue(at)) return Answer.Fail(Err.badValue, "bad slot")
                 queue.removeAt(at!!)
+                rowOf?.let { o ->
+                    val r = o.removeAt(at)
+                    for (i in o.indices) if (o[i] > r) o[i]--
+                }
                 if (at < slot) slot-- else if (at == slot) positionMs = 0
                 slot = slot.coerceIn(0, maxOf(0, queue.size - 1))
             }
             Enums.QueueCmd.move -> {
                 val to = b.long(Tags.QueueOp.to)?.let { n(it, 0) }
                 if (!inQueue(at) || !inQueue(to)) return Answer.Fail(Err.badValue, "bad slot")
-                val cur = queue[slot]
-                queue.add(to!!, queue.removeAt(at!!))
-                slot = queue.indexOf(cur)
+                moveSlot(at!!, to!!)
             }
             Enums.QueueCmd.playNext -> {
-                val (ids, fail) = tracks(b, out)
-                if (fail != null) return fail
-                queue.addAll(minOf(slot + 1, queue.size), ids)
-                positionAt = now()
-                queueRev++
-                return Answer.Ok(if (queueAdd) QueueOpReply(ids.size.toLong(), queueRev).encode() else ByteArray(0), state = true)
+                if (b.longs(Tags.QueueOp.track).isEmpty() && b.int(Tags.QueueOp.view) == null) {
+                    if (!inQueue(at) || at == slot || at == slot + 1) return Answer.Fail(Err.badValue, "bad slot")
+                    moveSlot(at!!, if (at < slot) slot else slot + 1)
+                } else {
+                    val (ids, fail) = tracks(b, out)
+                    if (fail != null) return fail
+                    rowOf?.let { o ->
+                        val row = (o.getOrNull(slot) ?: -1) + 1
+                        for (i in o.indices) if (o[i] >= row) o[i] += ids.size
+                        o.addAll(minOf(slot + 1, o.size), ids.indices.map { row + it })
+                    }
+                    queue.addAll(minOf(slot + 1, queue.size), ids)
+                    positionAt = now()
+                    queueRev++
+                    return Answer.Ok(if (queueAdd) QueueOpReply(ids.size.toLong(), queueRev).encode() else ByteArray(0), state = true)
+                }
             }
             Enums.QueueCmd.clear -> {
                 queue.clear()
                 bookPlay = false
                 sleepEnd = false
                 slot = 0
+                shuffle = false
+                rowOf = null
                 playing = false
                 stopped = true
                 positionMs = 0
@@ -2067,6 +2121,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         mark()
         if (queue.isEmpty() || stopped) {
             queue = ids.toMutableList()
+            rowOf = if (shuffle) ids.indices.toMutableList() else null
             bookPlay = false
             slot = 0
             playing = false
@@ -2074,6 +2129,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             positionMs = 0
             playFresh = true
         } else {
+            rowOf?.addAll(queue.size until queue.size + ids.size)
             queue.addAll(ids)
         }
         positionAt = now()
@@ -2136,7 +2192,9 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 stream.refuse()?.let { return it }
                 dacRefuse()?.let { return it }
                 if (lib.tracks.isEmpty()) return Answer.Fail(Err.noLibrary, "no library")
-                queue = lib.tracks.map { it.id }.shuffled().toMutableList()
+                val o = lib.tracks.indices.shuffled().toMutableList()
+                queue = o.mapTo(ArrayList()) { lib.tracks[it].id }
+                rowOf = o
                 bookPlay = false
                 sleepEnd = false
                 slot = 0
@@ -2220,6 +2278,11 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         mark()
         val cur = queue.getOrNull(slot)
         val before = queue.take(slot).count { it in ids }
+        rowOf?.let { o ->
+            val kept = o.filterIndexed { i, _ -> queue[i] !in ids }
+            val rows = kept.sorted()
+            rowOf = kept.mapTo(ArrayList()) { rows.binarySearch(it) }
+        }
         queue.removeAll { it in ids }
         slot = (slot - before).coerceIn(0, maxOf(0, queue.size - 1))
         if (cur in ids) positionMs = 0
@@ -2349,6 +2412,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         sleepEnd = false
         slot = 0
         shuffle = false
+        rowOf = null
         playing = true
         stopped = false
         playFresh = true
@@ -2484,6 +2548,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             lib = next
             if (requeue) {
                 queue = next.tracks.map { it.id }.toMutableList()
+                rowOf = if (shuffle) queue.indices.toMutableList() else null
                 bookPlay = false
                 slot = 0
                 queueRev++
