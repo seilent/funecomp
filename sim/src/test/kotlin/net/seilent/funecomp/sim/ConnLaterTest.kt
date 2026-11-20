@@ -10,6 +10,7 @@ import net.seilent.funecomp.proto.Req
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.Socket
@@ -31,6 +32,7 @@ class ConnLaterTest {
     private inner class App(port: Int) {
         val sock = Socket("127.0.0.1", port).also { socks += it }
         private val replies = LinkedBlockingQueue<Frame>()
+        val frames = LinkedBlockingQueue<Frame>()
         private var seq = 1
         val hello: HelloReply
 
@@ -42,7 +44,10 @@ class ConnLaterTest {
                     while (true) {
                         val n = sock.getInputStream().read(buf)
                         if (n < 0) break
-                        for (f in r.feed(buf, 0, n)) if (f.isReply) replies += f
+                        for (f in r.feed(buf, 0, n)) {
+                            frames += f
+                            if (f.isReply) replies += f
+                        }
                     }
                 } catch (_: Exception) {
                 }
@@ -115,5 +120,19 @@ class ConnLaterTest {
         sim.device.linked(out, Groups.all, "t")
         val next = Req.libDelete(song, null, null, app.hello.snapRev, token, app.hello.bootId)
         assertTrue(sim.device.request(Msg.LIB_DELETE, Node.decode("LIB_DELETE", next), out) is Answer.Later)
+    }
+
+    @Test(timeout = 30_000)
+    fun aNoStateReplyGoesWithoutItsState() {
+        val sim = Sim(Options(Board.of("v1"), Faults(listOf("no-state=VOLUME")))).also { sims += it }
+        val app = App(sim.listen(0))
+        val step = app.send(Msg.VOLUME, Req.volume(step = 1))
+        val ping = app.send(Msg.PING, ByteArray(0))
+        val seen = ArrayList<Frame>()
+        while (seen.none { it.isReply && it.seq == ping }) seen += app.frames.poll(5, TimeUnit.SECONDS) ?: throw AssertionError("no ping reply")
+        val reply = seen.indexOfFirst { it.isReply && it.seq == step }
+        assertTrue(reply >= 0)
+        val after = seen.drop(reply + 1)
+        assertEquals(emptyList<Frame>(), after.filter { it.type == Msg.STATE })
     }
 }

@@ -585,4 +585,17 @@ class CardRunSimTest {
             }
         }
     }
+
+    @Test
+    fun aCardSetByTheHookRefusesPlaysUntilItIsReady() {
+        val d = device()
+        linked(d)
+        val play = Req.play(tracks = listOf(lib.tracks[0].id))
+        d.card(Enums.Card.out)
+        assertEquals(Enums.Card.out, state(d).card)
+        assertEquals(Err.noCard, code(req(d, Msg.PLAY, play)))
+        d.card(Enums.Card.ready)
+        assertEquals(Enums.Card.ready, state(d).card)
+        assertTrue(req(d, Msg.PLAY, play) is Answer.Ok)
+    }
 }

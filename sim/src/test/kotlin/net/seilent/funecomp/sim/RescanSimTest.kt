@@ -149,4 +149,51 @@ class RescanSimTest {
         assertEquals(4, l.tracks.count { it.album == "Amber Field" })
         assertEquals(listOf("Disc 1", "Disc 2"), l.rows(Enums.View.folders, "Bea/Blue Hours")!!.map { it.name })
     }
+
+    @Test
+    fun aScanOfTicksShowsScanningUntilItsLastTick() {
+        val d = device("scan-ticks=3")
+        val out = link(d)
+        d.change()
+        rescan(d, out)
+        assertTrue(d.lib.tracks.first().title.endsWith("(retag)"))
+        fun word() = d.schemaRows().single { it.key == "rescan" }.words
+        assertEquals(listOf("SCANNING"), word())
+        d.tick(out)
+        d.tick(out)
+        assertEquals(listOf("SCANNING"), word())
+        d.tick(out)
+        assertEquals(listOf("${d.lib.tracks.size} SONGS"), word())
+    }
+
+    @Test
+    fun anEmptyLibraryScanOfTicksPublishesAtItsLastTick() {
+        val d = device("scan-ticks=4", l = Library(emptyList()), rescan = Library.main())
+        val out = link(d)
+        rescan(d, out)
+        assertEquals(0L, state(d, out).scanFound)
+        d.tick(out)
+        d.tick(out)
+        assertEquals(39L, state(d, out).scanFound)
+        d.tick(out)
+        assertTrue(d.lib.tracks.isEmpty())
+        d.tick(out)
+        assertEquals(78, d.lib.tracks.size)
+        assertNull(state(d, out).scanFound)
+    }
+
+    @Test
+    fun aFolderDropRemovesEveryTrackUnderItAndPublishes() {
+        val d = device()
+        val snap = d.lib.snapRev
+        val under = d.lib.tracks.count { it.folder.startsWith("Bea/") }
+        val size = d.lib.tracks.size
+        d.dropSome("Bea")
+        assertEquals(2, under)
+        assertEquals(size - under, d.lib.tracks.size)
+        assertTrue(d.lib.tracks.none { it.folder.startsWith("Bea/") })
+        assertEquals(snap + 1, d.lib.snapRev)
+        d.dropSome("Nobody")
+        assertEquals(snap + 1, d.lib.snapRev)
+    }
 }

@@ -213,6 +213,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var formsShown: Forms? = null
     private val schemaAt = java.util.WeakHashMap<Out, Sent>()
     private var scanUntil = Long.MIN_VALUE
+    private var scanLeft = 0
     private var wallAt = System.currentTimeMillis() - clock()
 
     private val tok = TokBoard.of(board.name)
@@ -839,11 +840,13 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 send(out, Msg.STATE, state(out = out))
             }
         }
+        if (scanLeft > 0) scanLeft--
         scanNext?.let { next ->
-            if (now() >= scanUntil) {
+            if (!scanning()) {
                 scanNext = null
                 replace(next, requeue = queue.any { it !in next.byId })
                 scanUntil = now()
+                scanLeft = 0
                 opts.log("scan done rev=${lib.rev} snapRev=${lib.snapRev}")
                 send(out, Msg.STATE, state(out = out))
             }
@@ -891,9 +894,13 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         follow()
     }
 
+    private fun scanning() = now() < scanUntil || scanLeft > 0
+
     private fun scanFound(): Long? {
-        if (now() >= scanUntil || lib.tracks.isNotEmpty()) return null
+        if (!scanning() || lib.tracks.isNotEmpty()) return null
         val next = scanNext ?: return 0
+        val ticks = faults.scanTicks
+        if (ticks != null) return next.tracks.size.toLong() * (ticks - scanLeft) / ticks
         return next.tracks.size * (now() - scanFrom) / (scanUntil - scanFrom)
     }
 
@@ -1104,7 +1111,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun liveWord(r: Row): String? = if (r.words.isNotEmpty() || r.kind == Enums.RowKind.range) null else when (r.key) {
         "about" -> opts.version ?: "sim.${board.name}"
-        "rescan" -> if (now() < scanUntil) "SCANNING" else if (lib.tracks.size == 1) "1 SONG" else "${lib.tracks.size} SONGS"
+        "rescan" -> if (scanning()) "SCANNING" else if (lib.tracks.size == 1) "1 SONG" else "${lib.tracks.size} SONGS"
         "dateTime" -> wallClock()
         "folders" -> "1 ON"
         "sampleRate" -> "AUTO"
@@ -2540,6 +2547,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun replace(next: Library?, requeue: Boolean) {
         faults.scanMs?.let { scanUntil = now() + it }
+        faults.scanTicks?.let { scanLeft = it }
         val old = lib
         if (next != null) {
             next.rev = old.rev
@@ -2563,10 +2571,11 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun scan() {
         faults.scanMs?.let { scanUntil = now() + it }
+        faults.scanTicks?.let { scanLeft = it }
         if (faults.scanFail) return
         val next = rescanLib ?: return
         rescanLib = null
-        if (lib.tracks.isEmpty() && now() < scanUntil) {
+        if (lib.tracks.isEmpty() && scanning()) {
             scanNext = next
             scanFrom = now()
         } else {
@@ -2579,11 +2588,22 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (base.tracks.isNotEmpty()) rescanLib = base.retagged()
     }
 
-    fun dropSome() = synchronized(lock) {
-        val folder = lib.tracks.lastOrNull()?.folder ?: return@synchronized
-        val gone = lib.tracks.filter { it.folder == folder }.mapTo(HashSet()) { it.id }
-        dropQueued(gone)
-        replace(lib.without(gone), requeue = false)
+    fun dropSome() {
+        synchronized(lock) { lib.tracks.lastOrNull()?.folder?.let { dropSome(it) } }
+    }
+
+    fun dropSome(folder: String) {
+        synchronized(lock) {
+            val gone = lib.tracks.filter { it.folder == folder || it.folder.startsWith("$folder/") }.mapTo(HashSet()) { it.id }
+            if (gone.isEmpty()) return
+            dropQueued(gone)
+            replace(lib.without(gone), requeue = false)
+        }
+    }
+
+    fun card(value: Int) = synchronized(lock) {
+        cardEdges = listOf(CardEdge(now(), value, value == Enums.Card.ready, false))
+        cardEdge()
     }
 
     private fun prune() {

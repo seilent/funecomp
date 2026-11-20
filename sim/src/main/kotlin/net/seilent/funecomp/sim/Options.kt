@@ -109,6 +109,7 @@ class Faults(specs: List<String>) {
     var major = Proto.major
     var slowBps: Long? = null
     val refuse = HashSet<Int>()
+    val noState = HashSet<Int>()
     val fail = HashMap<Int, Int>()
     val failLeft = HashMap<Int, AtomicInteger>()
     val busy = HashMap<Int, AtomicInteger>()
@@ -187,6 +188,7 @@ class Faults(specs: List<String>) {
     val srcFail = HashSet<String>()
     val rowsOff = HashSet<String>()
     var scanMs: Long? = null
+    var scanTicks: Int? = null
     var scanFail = false
     var sigBad: String? = null
     val sigBadLeft = AtomicInteger(0)
@@ -244,6 +246,7 @@ class Faults(specs: List<String>) {
                 "major" -> major = v.toInt()
                 "slow-bps" -> slowBps = v.toLong()
                 "refuse" -> refuse += Msg.byName[v] ?: throw IllegalArgumentException("refuse: unknown msg $v")
+                "no-state" -> noState += Msg.byName[v] ?: throw IllegalArgumentException("no-state: unknown msg $v")
                 "fail" -> {
                     val msg = v.substringBefore(':')
                     val rest = v.substringAfter(':', "")
@@ -359,6 +362,7 @@ class Faults(specs: List<String>) {
                 "phone-art-late" -> phoneArtLate = v.toLong()
                 "rows-off" -> rowsOff += v.split('+').filter { it.isNotEmpty() }
                 "scan-ms" -> scanMs = v.toLong()
+                "scan-ticks" -> scanTicks = v.toInt()
                 "scan-fail" -> scanFail = true
                 "sig-bad" -> {
                     sigBad = v.substringBefore(':').ifEmpty { throw IllegalArgumentException("sig-bad: text missing in $v") }

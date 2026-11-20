@@ -452,7 +452,8 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
         }
 
         fun huge(n: Int = 50_000): Library = Library((0 until n).map { i ->
-            track("Artist %04d".format(i / 50), "Album %05d".format(i / 10), "Song %05d".format(i), i % 10 + 1, 200_000, genre = if (i / 10 % 2 == 0) "Rock" else "Jazz")
+            val lead = Section.letter(i * Section.count / n).let { if (it == "#") "0" else it }
+            track("Artist %04d".format(i / 50), "Album %05d".format(i / 10), "$lead Song %05d".format(i), i % 10 + 1, 200_000, genre = if (i / 10 % 2 == 0) "Rock" else "Jazz")
         })
     }
 }

@@ -145,6 +145,16 @@ class Sim(private val opts: Options, lib: Library = Library.synthetic()) {
         current?.takeIf { it.closed == null }?.let { it.push(Msg.STATE, device.state(out = it)) }
     }
 
+    fun dropSome(folder: String) {
+        device.dropSome(folder)
+        current?.takeIf { it.closed == null }?.let { it.push(Msg.STATE, device.state(out = it)) }
+    }
+
+    fun card(value: Int) {
+        device.card(value)
+        current?.takeIf { it.closed == null }?.let { it.push(Msg.STATE, device.state(out = it)) }
+    }
+
     fun stop() {
         running = false
         server?.close()

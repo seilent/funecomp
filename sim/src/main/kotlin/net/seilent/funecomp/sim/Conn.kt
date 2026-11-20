@@ -160,7 +160,7 @@ class Conn(
             is Answer.Ok -> {
                 val send: () -> Unit = {
                     reply(f, a.payload)
-                    if (a.state) push(Msg.STATE, device.state(at, this))
+                    if (a.state && f.type !in faults.noState) push(Msg.STATE, device.state(at, this))
                     a.then?.invoke(this)
                 }
                 if (a.batch) batched(send) else send()

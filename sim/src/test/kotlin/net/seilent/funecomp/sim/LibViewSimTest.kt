@@ -148,4 +148,11 @@ class LibViewSimTest {
         val s = State.from(Node.decode("STATE", d.state(out = out)))
         assertEquals(50_000L to 49_999L, s.slots to s.slot)
     }
+
+    @Test
+    fun theHugeSetsSongsRunThroughEverySectionInOrder() {
+        val runs = Library.huge().sections(Enums.View.songs, "")!!
+        assertEquals((0 until Section.count).map { Section.letter(it) }, runs.map { it.letter })
+        assertEquals(50_000L, runs.sumOf { it.rows ?: 0L })
+    }
 }
