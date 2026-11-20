@@ -7,7 +7,7 @@ class Field(val tag: Int, val name: String, val base: Base, val ref: String?, va
 class MsgInfo(val id: Int, val name: String, val dir: String, val push: Boolean)
 
 object Pin {
-    const val COMMIT = "088d8a8524312d80f57ce31c04491c1f9ad1596c"
+    const val COMMIT = "cdb3e239a7bb54a07dfef13b96f2e2566cb96dc8"
     const val PROTO_SHA256 = "e39abf87b9de92171792e699f28ff65337b5985fbbab522d634b203618e1d882"
     const val VECTORS_SHA256 = "0b855f72fa0496a5a46b953872bc68f7a8cb646d0d4fce2393e04729c0ec0d8d"
     const val TOKENS_SHA256 = "39f950417ae47ae5fd89bb98f8fa6b7fefb9d6afecc24d7d5ec71d564416cffb"
