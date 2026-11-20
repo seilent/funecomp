@@ -6,7 +6,7 @@ import java.security.MessageDigest
 class GenException(message: String) : Exception(message)
 
 object Gen {
-    val pinned = listOf("proto.txt", "vectors.txt", "tokens.txt", "tokens-v1.txt", "tokens-r1.txt")
+    val pinned = listOf("proto.txt", "vectors.txt")
     private val boards = listOf("ap80" to "tokens.txt", "v1" to "tokens-v1.txt", "r1" to "tokens-r1.txt")
     private val keywords = setOf(
         "as", "break", "class", "continue", "do", "else", "false", "for", "fun", "if", "in", "interface", "is",
@@ -14,26 +14,25 @@ object Gen {
         "val", "var", "when", "while", "enum", "open", "data", "inner", "value", "const",
     )
     const val pkg = "net.seilent.funecomp.proto.gen"
+    const val simPkg = "net.seilent.funecomp.sim.gen"
 
     fun sha256(f: File): String =
         MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
 
-    class Pin(val spec: String, val tokens: String, val sums: Map<String, String>)
+    class Pin(val spec: String, val sums: Map<String, String>)
 
     fun readPin(f: File): Pin {
         var spec: String? = null
-        var tokens: String? = null
         val sums = LinkedHashMap<String, String>()
         f.readLines().filter { it.isNotBlank() }.forEach { line ->
             val p = line.trim().split(Regex("\\s+"))
             if (p.size != 2) throw GenException("PIN: bad line '$line'")
             when (p[0]) {
                 "commit.spec" -> spec = p[1]
-                "commit.tokens" -> tokens = p[1]
                 else -> sums[p[0]] = p[1]
             }
         }
-        return Pin(spec ?: throw GenException("PIN: no commit.spec line"), tokens ?: throw GenException("PIN: no commit.tokens line"), sums)
+        return Pin(spec ?: throw GenException("PIN: no commit.spec line"), sums)
     }
 
     fun checkPin(dir: File, allowDraft: Boolean) {
@@ -45,7 +44,7 @@ object Gen {
             val got = sha256(f)
             if (got != want) throw GenException("checkPin: third_party/funeos/$name sha256 $got does not match PIN $want")
         }
-        if (!allowDraft && (pin.spec == "draft" || pin.tokens == "draft"))
+        if (!allowDraft && pin.spec == "draft")
             throw GenException("checkPin: PIN commit is draft, run tools/pin.sh <funeos commit>")
     }
 
@@ -205,7 +204,7 @@ object Gen {
         return o.toString()
     }
 
-    private class Tokens(val main: List<List<String>>, val boards: List<Pair<String, List<List<String>>>>, val board: Set<String>)
+    private class Tokens(val main: List<List<String>>, val boards: List<Pair<String, List<List<String>>>>)
 
     private val number = Regex("^-?[0-9]+(\\.[0-9]+)?$")
     private val color = Regex("^#[0-9A-Fa-f]{6}$")
@@ -224,51 +223,31 @@ object Gen {
         val main = files.first().third
         for ((_, f, lines) in files.drop(1)) if (main.map { it.second[0] } != lines.map { it.second[0] })
             throw GenException("tokens: tokens.txt and $f name different tokens or order them differently")
-        val board = main.indices.filter { i -> files.any { it.third[i].second != main[i].second } }.map { main[it].second[0] }.toSet()
-        return Tokens(main.map { it.second }, files.map { (b, _, lines) -> b to lines.map { it.second } }, board)
+        return Tokens(main.map { it.second }, files.map { (b, _, lines) -> b to lines.map { it.second } })
     }
-
-    fun boardTokens(dir: File): Set<String> = tokens(dir).board
 
     private fun tokId(name: String) = ident(name.replace('.', '_'))
 
-    fun tokKt(dir: File): String {
-        val t = tokens(dir)
-        val o = StringBuilder()
-        o.append("package $pkg\n\n")
-        o.append("object Tok {\n")
-        for (p in t.main) {
-            if (p[0] in t.board) continue
-            o.append("    const val ${tokId(p[0])} = ${lit(p[1]).text}\n")
-        }
-        o.append("}\n\n")
-        o.append("object TokUnit {\n")
-        for (p in t.main) {
-            if (p[0] in t.board) continue
-            o.append("    const val ${tokId(p[0])} = ${quote(p[2])}\n")
-        }
-        o.append("}\n")
-        return o.toString()
-    }
+    fun names(f: File): List<String> = f.readLines().map { it.trim() }.filter { it.isNotEmpty() }
 
-    fun tokBoardKt(dir: File): String {
+    fun simTokKt(dir: File, names: List<String>): String {
         val t = tokens(dir)
-        val main = t.main.filter { it[0] in t.board }
-        val each = t.boards.map { (b, rows) -> b to rows.filter { it[0] in t.board } }
-        val types = main.indices.map { i -> lit(main[i][1]).type.takeIf { ty -> each.all { lit(it.second[i][1]).type == ty } } ?: "String" }
-        fun board(rows: List<List<String>>) = rows.indices.joinToString("") { i ->
-            val v = rows[i][1]
-            "        override val ${tokId(rows[i][0])}: ${types[i]} = ${if (types[i] == "String") quote(v) else lit(v).text}\n"
+        val index = t.main.indices.associateBy { t.main[it][0] }
+        val rows = names.map { index[it] ?: throw GenException("simtok: $it is no token in tokens.txt") }
+        val types = rows.map { i -> lit(t.main[i][1]).type.takeIf { ty -> t.boards.all { lit(it.second[i][1]).type == ty } } ?: "String" }
+        fun board(lines: List<List<String>>) = rows.indices.joinToString("") { k ->
+            val v = lines[rows[k]][1]
+            "        override val ${tokId(lines[rows[k]][0])}: ${types[k]} = ${if (types[k] == "String") quote(v) else lit(v).text}\n"
         }
         val o = StringBuilder()
-        o.append("package $pkg\n\n")
-        o.append("object TokBoard {\n")
+        o.append("package $simPkg\n\n")
+        o.append("object SimTok {\n")
         o.append("    abstract class Board {\n")
-        for (i in main.indices) o.append("        abstract val ${tokId(main[i][0])}: ${types[i]}\n")
+        for (k in rows.indices) o.append("        abstract val ${tokId(t.main[rows[k]][0])}: ${types[k]}\n")
         o.append("    }\n\n")
-        for ((b, rows) in each) o.append("    object $b : Board() {\n${board(rows)}    }\n\n")
+        for ((b, lines) in t.boards) o.append("    object $b : Board() {\n${board(lines)}    }\n\n")
         o.append("    fun of(board: String): Board = when (board) {\n")
-        for ((b, _) in each) o.append("        \"$b\" -> $b\n")
+        for ((b, _) in t.boards) o.append("        \"$b\" -> $b\n")
         o.append("        else -> throw IllegalArgumentException(\"board \$board\")\n")
         o.append("    }\n")
         o.append("}\n")

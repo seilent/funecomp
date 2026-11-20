@@ -16,7 +16,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
-import net.seilent.funecomp.proto.gen.Tok
+import net.seilent.funekit.gen.Tok
 import kotlin.math.roundToInt
 
 internal var glowsBuilt = 0

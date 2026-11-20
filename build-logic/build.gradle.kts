@@ -8,6 +8,10 @@ gradlePlugin {
             id = "funecomp.gen"
             implementationClass = "net.seilent.funecomp.logic.GenPlugin"
         }
+        create("simtok") {
+            id = "funecomp.simtok"
+            implementationClass = "net.seilent.funecomp.logic.SimTokPlugin"
+        }
     }
 }
 

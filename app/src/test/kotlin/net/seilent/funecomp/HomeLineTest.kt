@@ -17,7 +17,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.unit.dp
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.LayoutTok
 import net.seilent.funecomp.ui.LinkView
@@ -27,6 +26,7 @@ import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.onlinePivots
 import net.seilent.funecomp.ui.settingsPivots
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -79,7 +79,7 @@ class HomeLineTest {
             val l = line(item)
             val words = l.text.lowercase().split(' ')
             val need = ceil(l.layout.multiParagraph.intrinsics.maxIntrinsicWidth)
-            val u = (l.left - l.labelLeft) / LayoutTok.homeSubtitleX
+            val u = (l.left - l.labelLeft) / Tok.homeSubtitleX
             val edge = rule.onNodeWithTag("home.column").fetchSemanticsNode().boundsInRoot.right - Tok.edge * u
             assertTrue("$item at ${s.name}: ${l.text} needs $need of ${l.layout.layoutInput.constraints.maxWidth}", need <= l.layout.layoutInput.constraints.maxWidth)
             assertTrue("$item at ${s.name}: ${l.text} ends at ${l.left + need} past $edge", l.left + need <= edge + 1f)

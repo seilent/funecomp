@@ -13,7 +13,7 @@ class GenProtoTest {
     val tmp = TemporaryFolder()
 
     private fun dir(proto: String): File = tmp.newFolder().also {
-        File(it, "PIN").writeText("commit.spec abc\ncommit.tokens abc\n")
+        File(it, "PIN").writeText("commit.spec abc\n")
         File(it, "proto.txt").writeText(proto)
     }
 

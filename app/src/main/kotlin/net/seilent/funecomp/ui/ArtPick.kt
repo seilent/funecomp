@@ -51,7 +51,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import net.seilent.funecomp.art.Forward
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.push.ArtPusher
 import net.seilent.funecomp.sources.YouTubeArt
 import net.seilent.funekit.artist.BrowseFeed
@@ -60,6 +59,7 @@ import net.seilent.funekit.artist.Names
 import net.seilent.funekit.artist.PickLink
 import net.seilent.funekit.artist.Rect
 import net.seilent.funekit.artist.Sources
+import net.seilent.funekit.gen.Tok
 import kotlin.math.roundToInt
 
 const val PICK_IMAGE = "pick image"
@@ -319,7 +319,7 @@ private sealed interface BrowseItem {
 
 private fun BrowseItem.height() = when (this) {
     is BrowseItem.Head -> BROWSE_HEAD_BASELINE + BROWSE_TILE_DROP
-    is BrowseItem.Gap -> LayoutTok.qpSectionGap - BROWSE_HEAD_BASELINE - (Tok.tileRowPitch - Tok.tileCellH)
+    is BrowseItem.Gap -> Tok.qpSectionGap - BROWSE_HEAD_BASELINE - (Tok.tileRowPitch - Tok.tileCellH)
     is BrowseItem.Row -> Tok.tileRowPitch
     is BrowseItem.Line -> Tok.rowHeight
 }
@@ -466,7 +466,7 @@ fun ArtTile(b: BrowseTile, focused: Boolean, modifier: Modifier = Modifier, onTa
             if (frame > 0f) drawRect(white(Tok.alpha_full), Offset(inset, inset), Size(this.size.width - 2 * inset, this.size.height - 2 * inset), alpha = frame, style = Stroke(band))
         }
         if (focused) Box(Modifier.at(-edge, -edge, unbounded = true).size((side + 2 * edge).dp()).border(edge.dp(), white(Tok.alpha_full)).testTag("pick.focus"))
-        Box(Modifier.at(0f, side).size(side.dp(), ui.px(Tok.tileCaptionBand).dp()).clipToBounds()) {
+        Box(Modifier.at(0f, side).size(side.dp(), ui.px(LayoutTok.tileCaptionBand).dp()).clipToBounds()) {
             RoleText(b.tile.caption, Roles.gridCaption, Modifier.atBaseline(0f, ui.px(Tok.tileCaptionDrop), side), color = c)
         }
     }

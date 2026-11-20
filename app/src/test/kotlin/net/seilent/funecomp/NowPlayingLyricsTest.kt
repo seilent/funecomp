@@ -42,11 +42,11 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.espresso.Espresso
+import net.seilent.funekit.gen.Tok
 import kotlin.math.ln
 import kotlin.math.roundToInt
 import net.seilent.funecomp.proto.LyrLine
 import net.seilent.funecomp.proto.gen.Enums
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.ui.ExpOut6
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.BackdropArt

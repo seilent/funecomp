@@ -25,7 +25,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.BackdropArt
 import net.seilent.funecomp.ui.Control
@@ -41,6 +40,7 @@ import net.seilent.funekit.artist.ArtPicks
 import net.seilent.funekit.artist.Crop
 import net.seilent.funekit.artist.Offer
 import net.seilent.funekit.artist.Sources
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

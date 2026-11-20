@@ -6,9 +6,9 @@ import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.provider.OpenableColumns
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funekit.artist.ArtistArt
 import net.seilent.funekit.artist.Backdrop
+import net.seilent.funekit.gen.Tok
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 

@@ -13,7 +13,6 @@ import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.proto.Band
 import net.seilent.funecomp.proto.Profile
 import net.seilent.funecomp.proto.gen.Enums
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.state.EqSlots
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.LinkView
@@ -22,6 +21,7 @@ import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule

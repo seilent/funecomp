@@ -17,7 +17,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import net.seilent.funecomp.Lyrics
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.sources.YouTubeArt
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funekit.artist.ArtBlocks
@@ -26,6 +25,7 @@ import net.seilent.funekit.artist.ArtPicks
 import net.seilent.funekit.artist.LyricSources
 import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.artist.Wikimedia
+import net.seilent.funekit.gen.Tok
 
 val ONLINE_PIVOTS = listOf("art", "lyrics", "scrobbling")
 

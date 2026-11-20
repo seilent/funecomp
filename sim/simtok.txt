@@ -1,0 +1,3 @@
+settings.brightnessDefault
+settings.maxVolumeSteps
+settings.powerOnSteps

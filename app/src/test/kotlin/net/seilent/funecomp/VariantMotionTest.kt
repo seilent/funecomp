@@ -1,9 +1,9 @@
 package net.seilent.funecomp
 
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.ui.Decel
 import net.seilent.funecomp.ui.VariantMotion
 import net.seilent.funecomp.ui.VariantMotion.Dir
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

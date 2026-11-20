@@ -2,16 +2,17 @@ package net.seilent.funecomp
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import net.seilent.funecomp.proto.gen.Tok
+import net.seilent.funecomp.ui.Ui
+import net.seilent.funekit.gen.Tok
 import kotlin.math.cos
 import kotlin.math.sin
 
 internal fun tiltedPoint(p: Offset, touch: Offset, plate: Rect): Offset {
     val w = plate.width
-    val h = plate.height
-    val r = Math.toRadians(Tok.motion_volumeTiltRate.toDouble())
-    val rx = r * (((touch.y - plate.top) / h).coerceIn(0f, 1f) - 0.5)
-    val ry = -r * (((touch.x - plate.left) / w).coerceIn(0f, 1f) - 0.5)
+    val reach = Tok.vol_tiltReach * Ui.of(w, plate.height).u
+    val r = Math.toRadians(Tok.vol_tilt.toDouble())
+    val rx = r * ((touch.y - plate.center.y) / reach).coerceIn(-1f, 1f)
+    val ry = -r * ((touch.x - plate.center.x) / reach).coerceIn(-1f, 1f)
     val d = Tok.motion_volumeTiltEye * w
     val x = (p.x - plate.center.x).toDouble()
     val y = (p.y - plate.center.y).toDouble()

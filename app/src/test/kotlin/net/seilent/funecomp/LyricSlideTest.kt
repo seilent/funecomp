@@ -2,7 +2,6 @@ package net.seilent.funecomp
 
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.ui.ExpOut6
 import net.seilent.funecomp.ui.LyricRows
 import net.seilent.funecomp.ui.LyricSlide
@@ -10,6 +9,7 @@ import net.seilent.funecomp.ui.LyricSlide.Slide
 import net.seilent.funecomp.ui.Ui
 import net.seilent.funecomp.ui.npLyricBottom
 import net.seilent.funecomp.ui.npLyricTop
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

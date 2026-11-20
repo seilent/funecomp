@@ -6,10 +6,10 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
 import android.util.Log
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funekit.artist.AutoEqIndex
 import net.seilent.funekit.artist.AutoEqList
 import net.seilent.funekit.artist.UrlHttp
+import net.seilent.funekit.gen.Tok
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors

@@ -10,6 +10,7 @@ import org.gradle.api.provider.Property
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.OutputFile
@@ -33,9 +34,6 @@ abstract class GenTask : DefaultTask() {
         o.mkdirs()
         try {
             File(o, "Proto.kt").writeText(Gen.protoKt(dir))
-            File(o, "Tok.kt").writeText(Gen.tokKt(dir))
-            File(o, "TokBoard.kt").writeText(Gen.tokBoardKt(dir))
-            logger.lifecycle("gen: board tokens ${Gen.boardTokens(dir).joinToString(" ")}")
         } catch (e: GenException) {
             throw GradleException(e.message ?: "gen failed")
         }
@@ -60,7 +58,7 @@ abstract class CheckGenTask : DefaultTask() {
         val dir = spec.get().asFile
         val have = committed.get().asFile
         val want = try {
-            mapOf("Proto.kt" to Gen.protoKt(dir), "Tok.kt" to Gen.tokKt(dir), "TokBoard.kt" to Gen.tokBoardKt(dir))
+            mapOf("Proto.kt" to Gen.protoKt(dir))
         } catch (e: GenException) {
             throw GradleException(e.message ?: "gen failed")
         }
@@ -70,6 +68,33 @@ abstract class CheckGenTask : DefaultTask() {
                 throw GradleException("checkGen: ${f.relativeTo(dir.parentFile.parentFile)} is not generated from third_party/funeos and PIN, run ./gradlew :proto:gen")
         }
         stamp.get().asFile.writeText(want.values.joinToString("") { it.hashCode().toString() + "\n" })
+    }
+}
+
+@CacheableTask
+abstract class SimTokTask : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val tokens: DirectoryProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val names: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val out: DirectoryProperty
+
+    @TaskAction
+    fun run() {
+        val text = try {
+            Gen.simTokKt(tokens.get().asFile, Gen.names(names.get().asFile))
+        } catch (e: GenException) {
+            throw GradleException(e.message ?: "simTok failed")
+        }
+        val o = File(out.get().asFile, Gen.simPkg.replace('.', '/'))
+        out.get().asFile.deleteRecursively()
+        o.mkdirs()
+        File(o, "SimTok.kt").writeText(text)
     }
 }
 
@@ -125,5 +150,18 @@ class GenPlugin : Plugin<Project> {
         }
         project.tasks.matching { it.name == "compileKotlin" }.configureEach { dependsOn(checkPinSums, checkGen) }
         project.tasks.matching { it.name == "check" }.configureEach { dependsOn(checkPin, checkGen) }
+    }
+}
+
+class SimTokPlugin : Plugin<Project> {
+    override fun apply(project: Project) {
+        val tokens = project.rootProject.layout.projectDirectory.dir("kit/tokens/funeos/player/ui")
+        val names = project.layout.projectDirectory.file("simtok.txt")
+        project.tasks.register("simTok", SimTokTask::class.java) {
+            group = "funecomp"
+            this.tokens.set(tokens)
+            this.names.set(names)
+            out.set(project.layout.buildDirectory.dir("generated/simtok/kotlin"))
+        }
     }
 }

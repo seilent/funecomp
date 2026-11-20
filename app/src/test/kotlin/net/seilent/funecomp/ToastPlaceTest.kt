@@ -25,10 +25,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import net.seilent.funekit.gen.Tok
 import java.awt.image.BufferedImage
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Msg
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.state.CardView
 import net.seilent.funecomp.state.LibKey
 import net.seilent.funecomp.ui.App

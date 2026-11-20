@@ -41,6 +41,7 @@ import net.seilent.funecomp.ui.Ui
 import net.seilent.funecomp.ui.npArtistBaseline
 import net.seilent.funecomp.ui.npTextX
 import net.seilent.funekit.artist.ArtCache
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -202,15 +203,15 @@ class RxNowPlayingTest {
         val u = ui.u
         val o = np.positionInRoot
         val (count, countText) = layout("np.count")
-        assertEquals(max(Ui.MIN_TEXT_PX, LayoutTok.type_npCount_size * u).roundToInt().toFloat(), with(rule.density) { countText.layoutInput.style.fontSize.toPx() }, 0.01f)
-        assertEquals((ui.npTextX + LayoutTok.npNextIndent) * u, count.positionInRoot.x - o.x, 1f)
+        assertEquals(max(Ui.MIN_TEXT_PX, Tok.type_npCount_size * u).roundToInt().toFloat(), with(rule.density) { countText.layoutInput.style.fontSize.toPx() }, 0.01f)
+        assertEquals((ui.npTextX + Tok.npNextIndent) * u, count.positionInRoot.x - o.x, 1f)
         val (from, fromText) = layout("np.from")
         assertEquals(ui.npTextX * u, from.positionInRoot.x - o.x, 1f)
         assertEquals((ui.npArtistBaseline - 20f) * u, from.positionInRoot.y + fromText.firstBaseline - o.y, 1f)
         local()
         settle(1000)
         val (next, _) = layout("np.next.0")
-        assertEquals((ui.npTextX + LayoutTok.npNextIndent) * u, next.positionInRoot.x - o.x, 1f)
+        assertEquals((ui.npTextX + Tok.npNextIndent) * u, next.positionInRoot.x - o.x, 1f)
     }
 
     @Test

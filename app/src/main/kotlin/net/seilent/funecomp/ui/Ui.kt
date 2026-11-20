@@ -19,7 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import net.seilent.funecomp.R
-import net.seilent.funecomp.proto.gen.Tok
+import net.seilent.funekit.gen.Tok
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -93,11 +93,11 @@ internal fun case(c: String) = when (c) {
 object Roles {
     val pageHeader = Role(Tok.type_pageHeader_size, weight(Tok.type_pageHeader_style), case(Tok.type_pageHeader_case), Tok.type_pageHeader_alpha)
     val albumHeader = Role(Tok.type_albumHeader_size, weight(Tok.type_albumHeader_style), case(Tok.type_albumHeader_case), Tok.type_albumHeader_alpha)
-    val homeItem = Role(LayoutTok.type_homeItem_size, weight(Tok.type_homeItem_style), case(Tok.type_homeItem_case), Tok.type_homeItem_alpha, Tok.type_homeItem_alphaDim)
-    val homeSubtitle = Role(LayoutTok.type_homeSubtitle_size, weight(Tok.type_homeSubtitle_style), case(Tok.type_homeSubtitle_case), Tok.type_homeSubtitle_alpha)
+    val homeItem = Role(Tok.type_homeItem_size, weight(Tok.type_homeItem_style), case(Tok.type_homeItem_case), Tok.type_homeItem_alpha, Tok.type_homeItem_alphaDim)
+    val homeSubtitle = Role(Tok.type_homeSubtitle_size, weight(Tok.type_homeSubtitle_style), case(Tok.type_homeSubtitle_case), Tok.type_homeSubtitle_alpha)
     val pivotActive = Role(Tok.type_pivotActive_size, weight(Tok.type_pivotActive_style), case(Tok.type_pivotActive_case), Tok.type_pivotActive_alpha)
     val pivotInactive = Role(Tok.type_pivotInactive_size, weight(Tok.type_pivotInactive_style), case(Tok.type_pivotInactive_case), Tok.type_pivotInactive_alpha)
-    val quickplayHeader = Role(LayoutTok.type_quickplayHeader_size, weight(Tok.type_quickplayHeader_style), case(Tok.type_quickplayHeader_case), LayoutTok.type_quickplayHeader_alpha)
+    val quickplayHeader = Role(Tok.type_quickplayHeader_size, weight(Tok.type_quickplayHeader_style), case(Tok.type_quickplayHeader_case), Tok.type_quickplayHeader_alpha)
     val quickplayHint = Role(Tok.type_quickplayHint_size, weight(Tok.type_quickplayHint_style), case(Tok.type_quickplayHint_case), Tok.type_quickplayHint_alpha)
     val sectionLabel = Role(Tok.type_sectionLabel_size, weight(Tok.type_sectionLabel_style), case(Tok.type_sectionLabel_case), Tok.type_sectionLabel_alpha)
     val listPrimary = Role(Tok.type_listPrimary_size, weight(Tok.type_listPrimary_style), case(Tok.type_listPrimary_case), Tok.type_listPrimary_alpha, Tok.type_listPrimary_alphaDim)
@@ -113,13 +113,13 @@ object Roles {
     val npAlbum = Role(Tok.type_npAlbum_size, weight(Tok.type_npAlbum_style), case(Tok.type_npAlbum_case), Tok.type_npAlbum_alpha)
     val npTitle = Role(Tok.type_npTitle_size, weight(Tok.type_npTitle_style), case(Tok.type_npTitle_case), Tok.type_npTitle_alpha)
     val npNext = Role(Tok.type_npNext_size, weight(Tok.type_npNext_style), case(Tok.type_npNext_case), Tok.type_npNext_alpha)
-    val npViewArtist = Role(LayoutTok.type_npViewArtist_size, weight(Tok.type_npViewArtist_style), case(Tok.type_npViewArtist_case), Tok.type_npViewArtist_alpha)
-    val npViewAlbum = Role(LayoutTok.type_npViewAlbum_size, weight(LayoutTok.type_npViewAlbum_style), case(Tok.type_npViewAlbum_case), Tok.type_npViewAlbum_alpha)
-    val npViewTitle = Role(LayoutTok.type_npViewTitle_size, weight(LayoutTok.type_npViewTitle_style), case(Tok.type_npViewTitle_case), Tok.type_npViewTitle_alpha)
+    val npViewArtist = Role(Tok.type_npViewArtist_size, weight(Tok.type_npViewArtist_style), case(Tok.type_npViewArtist_case), Tok.type_npViewArtist_alpha)
+    val npViewAlbum = Role(Tok.type_npViewAlbum_size, weight(Tok.type_npViewAlbum_style), case(Tok.type_npViewAlbum_case), Tok.type_npViewAlbum_alpha)
+    val npViewTitle = Role(Tok.type_npViewTitle_size, weight(Tok.type_npViewTitle_style), case(Tok.type_npViewTitle_case), Tok.type_npViewTitle_alpha)
     val npViewNext = Role(LayoutTok.type_npViewNext_size, weight(Tok.type_npViewNext_style), case(Tok.type_npViewNext_case), Tok.type_npViewNext_alpha)
-    val npRingText = Role(LayoutTok.type_npViewNext_size, weight(LayoutTok.type_npViewTime_style), case(Tok.type_npViewNext_case), Tok.alpha_full)
-    val npViewTime = Role(LayoutTok.type_npViewTime_size, weight(LayoutTok.type_npViewTime_style), case(Tok.type_npViewTime_case), Tok.type_npViewTime_alpha)
-    val npCount = Role(LayoutTok.type_npCount_size, weight(Tok.type_npCount_style), case(Tok.type_npCount_case), Tok.type_npCount_alpha)
+    val npRingText = Role(LayoutTok.type_npViewNext_size, weight(Tok.type_npViewTime_style), case(Tok.type_npViewNext_case), Tok.alpha_full)
+    val npViewTime = Role(Tok.type_npViewTime_size, weight(Tok.type_npViewTime_style), case(Tok.type_npViewTime_case), Tok.type_npViewTime_alpha)
+    val npCount = Role(Tok.type_npCount_size, weight(Tok.type_npCount_style), case(Tok.type_npCount_case), Tok.type_npCount_alpha)
     val time = Role(Tok.type_time_size, weight(Tok.type_time_style), case(Tok.type_time_case), Tok.type_time_alpha)
     val volNumber = Role(Tok.vol_number, weight(Tok.type_overlayNumber_style), Case.MIXED, Tok.type_overlayNumber_alpha)
     val volArtist = Role(Tok.type_volArtist_size, weight(Tok.type_volArtist_style), case(Tok.type_volArtist_case), Tok.type_volArtist_alpha)

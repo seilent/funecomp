@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
-import net.seilent.funecomp.proto.gen.Tok
+import net.seilent.funekit.gen.Tok
 import kotlin.coroutines.CoroutineContext
 import kotlin.math.floor
 import kotlin.math.max

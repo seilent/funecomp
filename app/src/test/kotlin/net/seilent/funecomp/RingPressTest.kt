@@ -9,7 +9,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.LayoutTok
 import net.seilent.funecomp.ui.LinkView
@@ -18,6 +17,7 @@ import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -101,13 +101,13 @@ class RingPressTest {
     fun theNowPlayingRingsDrawADiscAndAHaloWhilePressed() {
         start(listOf(Page.Home, Page.NowPlaying), lyricsOn())
         wake()
-        val side = LayoutTok.npRingStroke
+        val side = Tok.npRingStroke
         for (k in listOf(
             Kind("shuffle", "np.shuffle", "np.shuffle.ring", side),
             Kind("repeat", "np.repeat", "np.repeat.ring", side),
             Kind("heart", "np.heart", "np.heart.ring", side),
             Kind("play", "np.toggle", "np.toggle.ring", Tok.ringStrokeIdle),
-            Kind("back", "back", "back.ring", LayoutTok.npBackRingStroke),
+            Kind("back", "back", "back.ring", Tok.npBackRingStroke),
         )) pressed(k)
     }
 
@@ -120,7 +120,7 @@ class RingPressTest {
         val ring = { rule.onNodeWithTag("np.mark.ring", useUnmergedTree = true).fetchSemanticsNode() }
         val at = ring().boundsInRoot
         val side = if (at.center.x < width / 2f) 1f else -1f
-        val stroke = LayoutTok.npRingStroke * u
+        val stroke = Tok.npRingStroke * u
         val inside = Offset(at.center.x + side * (at.width / 2 * Tok.motion_pressScale - stroke - DISC_IN * u), at.center.y)
         val outside = Offset(at.center.x + side * (at.width / 2 + MARK_OUT * u), at.center.y)
         val rest = capture()
@@ -145,11 +145,11 @@ class RingPressTest {
     fun theHomeRingHaloReachesItsScaledGlow() {
         start(listOf(Page.Home))
         val u = u()
-        pressed(Kind("home ring", "home.ring", "home.ring.ring", LayoutTok.homeRingStroke))
+        pressed(Kind("home ring", "home.ring", "home.ring.ring", Tok.homeRingStroke))
         val box = rule.onNodeWithTag("home.ring.ring", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val d = box.width.roundToInt()
         val grow = maxOf(1, (Tok.vol_glowRing * d / Tok.vol_ring).roundToInt())
-        assertEquals("the reach 3.1 x 35 / 76.8", Tok.vol_glowRing * LayoutTok.homeRingSize / Tok.vol_ring, grow / u, 1f / u)
+        assertEquals("the reach 3.1 x 35 / 76.8", Tok.vol_glowRing * Tok.homeRingSize / Tok.vol_ring, grow / u, 1f / u)
         val extent = 3 * maxOf(1, grow / 3)
         val near = Offset(box.center.x, box.top - extent / 2f)
         val past = Offset(box.center.x, box.top - extent - 2f)

@@ -19,7 +19,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.proto.LyrLine
 import net.seilent.funecomp.proto.gen.Enums
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.state.LyricsFetch
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.Decel
@@ -35,6 +34,7 @@ import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
 import net.seilent.funecomp.ui.homeItems
 import net.seilent.funecomp.ui.homeRingEnter
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -108,7 +108,7 @@ class StackTurnTest {
     private fun text(tag: String): Rect {
         val home = bounds("home")!!
         val r = bounds(tag)!!
-        return r.copy(left = r.left + (LayoutTok.homeTextX - LayoutTok.homeBarX) * Ui.of(home.width, home.height).u)
+        return r.copy(left = r.left + (Tok.homeTextX - Tok.homeBarX) * Ui.of(home.width, home.height).u)
     }
 
     private fun crop(img: BufferedImage, r: Rect): List<Int> {

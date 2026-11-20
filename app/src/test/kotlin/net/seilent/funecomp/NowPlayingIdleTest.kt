@@ -22,8 +22,6 @@ import net.seilent.funecomp.proto.Node
 import net.seilent.funecomp.proto.Req
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Msg
-import net.seilent.funecomp.proto.gen.Tok
-import net.seilent.funecomp.proto.gen.TokBoard
 import net.seilent.funecomp.sim.Out
 import net.seilent.funecomp.state.LyricsFetch
 import net.seilent.funecomp.ui.App
@@ -35,6 +33,8 @@ import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
 import net.seilent.funecomp.ui.npProgressY
+import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.gen.TokBoard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

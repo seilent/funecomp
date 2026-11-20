@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import net.seilent.funekit.gen.Tok
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
@@ -83,7 +84,6 @@ import kotlinx.coroutines.withContext
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Proto
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.Heart
 import net.seilent.funecomp.state.LyricsFetch
@@ -566,7 +566,7 @@ private fun NowPlayingPage(device: DeviceState, control: Control, toast: ToastSt
     val titleBaseline = ui.px(ui.npTitleBaseline)
     val titleTop = titleBaseline - ui.px(Tok.capHeight * Roles.npViewTitle.size)
     val nextBaseline = ui.px(ui.npNextBaseline)
-    val titleBottom = nextBaseline + ui.px(LayoutTok.npNextLinePitch) * (ui.npNextCount - 1)
+    val titleBottom = nextBaseline + ui.px(Tok.npNextLinePitch) * (ui.npNextCount - 1)
     val ringY = ui.px(ui.npRingY)
     val measurer = rememberTextMeasurer()
     val duration = s.durationMs ?: 0L
@@ -645,7 +645,7 @@ private fun NowPlayingPage(device: DeviceState, control: Control, toast: ToastSt
                 transformOrigin = TransformOrigin(Tok.motion_nowPlayingOriginX, Tok.motion_nowPlayingOriginY)
             }.testTag("np.layer"),
         ) {
-            BackRing(LayoutTok.npBackRing, LayoutTok.npBackRingStroke, LayoutTok.npBackRingX, LayoutTok.npBackRingY, LayoutTok.npBackGlyph) { back() }
+            BackRing(Tok.npBackRing, Tok.npBackRingStroke, Tok.npBackRingX, Tok.npBackRingY, Tok.npBackGlyph) { back() }
             Box(Modifier.fillMaxSize().alpha(idleAlpha)) { Status(device) }
             if (onPhone) s.phoneName?.let { name ->
                 RoleText("from $name", Roles.sectionLabel, Modifier.atBaseline(textX, ui.px(ui.npArtistBaseline + (LayoutTok.npFromBaseline - LayoutTok.npArtistY)), textW).testTag("np.from"))
@@ -675,7 +675,7 @@ private fun NowPlayingPage(device: DeviceState, control: Control, toast: ToastSt
                             }
                         }
                         val inset = ui.px(Tok.detailRingInset).roundToInt()
-                        val ring = ui.px(LayoutTok.npRing)
+                        val ring = ui.px(Tok.npRing)
                         val hx = artX.roundToInt() + artSide.roundToInt() - inset - ring / 2
                         val hy = ui.npHeartYPx(artY)
                         if (Heart.shown(device.hello, s) && npHeartFits(ui.npArt)) {
@@ -683,7 +683,7 @@ private fun NowPlayingPage(device: DeviceState, control: Control, toast: ToastSt
                                 val on = Heart.lit(s)
                                 val press = rememberPress()
                                 Box(Modifier.at(hx, hy, 0.5f, 0.5f).alpha(idleAlpha).testTag(if (on) "np.heart.on" else "np.heart.off")) {
-                                    Ring(LayoutTok.npRing, GlyphName.HEART, Look.Toggle(on), press = press, tag = "np.heart", stroke = LayoutTok.npRingStroke)
+                                    Ring(Tok.npRing, GlyphName.HEART, Look.Toggle(on), press = press, tag = "np.heart", stroke = Tok.npRingStroke)
                                 }
                                 Box(
                                     Modifier.at(hx, hy, 0.5f, 0.5f).size(ui.npHeartHitPx.dp()).testTag("np.heart").press({
@@ -697,14 +697,14 @@ private fun NowPlayingPage(device: DeviceState, control: Control, toast: ToastSt
                             key(SPEED) {
                                 val press = rememberPress()
                                 Box(Modifier.at(hx, hy, 0.5f, 0.5f)) {
-                                    Ring(LayoutTok.npRing, speedWord(speed), Roles.npRingText, Look.Touch, press = press, tag = "np.speed", stroke = LayoutTok.npRingStroke)
+                                    Ring(Tok.npRing, speedWord(speed), Roles.npRingText, Look.Touch, press = press, tag = "np.speed", stroke = Tok.npRingStroke)
                                 }
                                 Box(Modifier.at(hx, hy, 0.5f, 0.5f).size(ui.npHeartHitPx.dp()).testTag("np.speed").press({ speedSheet() }, {}, press))
                             }
                         }
                     }
                     if (device.playing != Playing.None && (!onPhone || duration > 0)) {
-                        val thick = ui.px(LayoutTok.npBarHeight).dp()
+                        val thick = ui.px(Tok.npBarHeight).dp()
                         val barY = ui.px(ui.npBarY)
                         Box(Modifier.at(artX, barY).size(artSide.dp(), thick).background(white(Tok.npBarTrack)).testTag("np.track"))
                         Box(Modifier.at(artX, barY).size((artSide * fraction).dp(), thick).background(Accent).testTag("np.progress"))
@@ -716,7 +716,7 @@ private fun NowPlayingPage(device: DeviceState, control: Control, toast: ToastSt
                         val remainingRight = if (timesW + TIMES_ROUNDING_PX <= artSide) artX + artSide else ui.px(ui.w - Tok.edge)
                         RoleText(elapsed, Roles.npViewTime, Modifier.atBaseline(artX, timeBaseline).testTag("np.elapsed"))
                         RoleText(remaining, Roles.npViewTime, Modifier.atBaseline(remainingRight, timeBaseline, ax = 1f).testTag("np.remaining"))
-                        val margin = ui.px(LayoutTok.npArtX - LayoutTok.npSeekBandX0).roundToInt().toFloat()
+                        val margin = ui.px(Tok.npArtX - Tok.npSeekBandX0).roundToInt().toFloat()
                         val bandW = artSide + 2 * margin
                         if (!onPhone) Box(
                             Modifier.at(artX - margin, progressY).size(bandW.dp(), (seekBottom.roundToInt() - progressY.roundToInt()).toFloat().dp()).systemGestureExclusion().testTag("np.seek")
@@ -749,23 +749,23 @@ private fun NowPlayingPage(device: DeviceState, control: Control, toast: ToastSt
                     Box(Modifier.at(textX, titleTop).size(textW.dp(), (titleBottom - titleTop).coerceAtLeast(0f).dp()).press({ onQueue() }, press = titlePress).testTag("np.titleBlock"))
                     RoleText(s.title ?: "", Roles.npViewTitle, Modifier.atBaseline(textX, titleBaseline, textW).testTag("np.title"), glow = titlePress.word)
                     upcoming.forEachIndexed { i, t ->
-                        val x = textX + ui.px(LayoutTok.npNextIndent)
-                        RoleText(t, Roles.npViewNext, Modifier.atBaseline(x, nextBaseline + ui.px(LayoutTok.npNextLinePitch) * i, ui.px(ui.w - Tok.edge) - x).testTag("np.next.$i"))
+                        val x = textX + ui.px(Tok.npNextIndent)
+                        RoleText(t, Roles.npViewNext, Modifier.atBaseline(x, nextBaseline + ui.px(Tok.npNextLinePitch) * i, ui.px(ui.w - Tok.edge) - x).testTag("np.next.$i"))
                     }
                     val n = s.phoneTrackNo
                     val m = s.phoneTracks
                     if (onPhone && n != null && m != null) {
-                        val x = textX + ui.px(LayoutTok.npNextIndent)
+                        val x = textX + ui.px(Tok.npNextIndent)
                         RoleText("$n of $m", Roles.npCount, Modifier.atBaseline(x, nextBaseline, ui.px(ui.w - Tok.edge) - x).testTag("np.count"))
                     }
                     val corner = ui.npMarkCorner
                     if (canLyrics && artSide > 0f && npMarkFits(ui.npArt, corner)) {
-                        val ring = ui.px(LayoutTok.npRing)
+                        val ring = ui.px(Tok.npRing)
                         val cx = if (corner) artX + artSide - ui.px(Tok.detailRingInset) - ring / 2 else artX + artSide + ui.px(Tok.tileLGutter) + ring / 2
                         val cy = artY + artSide - (if (corner) ui.px(Tok.detailRingInset) else 0f) - ring / 2
                         val press = rememberPress().also { it.scaled = true }
                         Box(Modifier.at(cx, cy, 0.5f, 0.5f).testTag("np.mark")) {
-                            Ring(LayoutTok.npRing, GlyphName.MIC, Look.Focus(false), press = press, tag = "np.mark", stroke = LayoutTok.npRingStroke)
+                            Ring(Tok.npRing, GlyphName.MIC, Look.Focus(false), press = press, tag = "np.mark", stroke = Tok.npRingStroke)
                         }
                         Box(Modifier.at(cx, cy, 0.5f, 0.5f).size(ring.dp()).press({ lyricsKey() }, longPress, press).testTag("np.mark.hit"))
                     }
@@ -802,9 +802,9 @@ private fun NowPlayingPage(device: DeviceState, control: Control, toast: ToastSt
                         val press = rememberPress()
                         Box(Modifier.at(cx, ringY, 0.5f, 0.5f).alpha(alpha)) {
                             when (kind) {
-                                SHUFFLE -> Ring(LayoutTok.npRing, GlyphName.SHUFFLE, Look.Toggle(s.shuffle == true), press = press, tag = "np.shuffle", stroke = LayoutTok.npRingStroke)
-                                REPEAT -> Ring(LayoutTok.npRing, GlyphName.REPEAT, Look.Toggle(repeat != Enums.Repeat.off), press = press, tag = "np.repeat", stroke = LayoutTok.npRingStroke, one = repeat == Enums.Repeat.one)
-                                SKIP_BACK, SKIP_AHEAD -> Ring(LayoutTok.npRing, if (kind == SKIP_BACK) BACK_FACE else AHEAD_FACE, Roles.npRingText, Look.Touch, press = press, tag = tag, stroke = LayoutTok.npRingStroke)
+                                SHUFFLE -> Ring(Tok.npRing, GlyphName.SHUFFLE, Look.Toggle(s.shuffle == true), press = press, tag = "np.shuffle", stroke = Tok.npRingStroke)
+                                REPEAT -> Ring(Tok.npRing, GlyphName.REPEAT, Look.Toggle(repeat != Enums.Repeat.off), press = press, tag = "np.repeat", stroke = Tok.npRingStroke, one = repeat == Enums.Repeat.one)
+                                SKIP_BACK, SKIP_AHEAD -> Ring(Tok.npRing, if (kind == SKIP_BACK) BACK_FACE else AHEAD_FACE, Roles.npRingText, Look.Touch, press = press, tag = tag, stroke = Tok.npRingStroke)
                                 else -> Ring(ui.npPlayRing, if (playing) GlyphName.PAUSE else GlyphName.PLAY, Look.Touch, Modifier.testTag(if (playing) "np.toggle.pause" else "np.toggle.play"), press = press, tag = "np.toggle")
                             }
                         }
@@ -977,18 +977,18 @@ private fun LyricsColumn(device: DeviceState, lyrics: LyricsFetch.Show, np: NpKe
 fun Status(device: DeviceState) {
     val ui = LocalUi.current
     val s = device.playback.state
-    val top = ui.px(LayoutTok.npStatusTop)
-    var right = ui.px(ui.w - LayoutTok.npStatusRight)
+    val top = ui.px(Tok.npStatusTop)
+    var right = ui.px(ui.w - Tok.npStatusRight)
     val battery = s.battery
     if (battery != null) {
         val low = battery < Tok.batteryLowPercent
         val color = if (low) Accent else white(Tok.alpha_full)
-        val bw = ui.px(LayoutTok.npStatusBatteryW)
-        val bh = ui.px(LayoutTok.npStatusBatteryH)
-        val sk = max(1f, ui.px(LayoutTok.npStatusBatteryH * 2 / 9))
-        val nub = max(1f, ui.px(LayoutTok.npStatusBatteryNub))
+        val bw = ui.px(Tok.npStatusBatteryW)
+        val bh = ui.px(Tok.npStatusBatteryH)
+        val sk = max(1f, ui.px(Tok.npStatusBatteryH * 2 / 9))
+        val nub = max(1f, ui.px(Tok.npStatusBatteryNub))
         val nh = max(1f, ui.px(LayoutTok.npStatusBatteryNubH))
-        Canvas(Modifier.at(right, top + (ui.px(LayoutTok.npStatusHeight) - bh) / 2, ax = 1f).size(bw.dp(), bh.dp()).testTag("status.battery")) {
+        Canvas(Modifier.at(right, top + (ui.px(Tok.npStatusHeight) - bh) / 2, ax = 1f).size(bw.dp(), bh.dp()).testTag("status.battery")) {
             val ny = (bh - nh) / 2
             for (k in 0..(nub / 2).toInt()) drawRect(color, Offset(k.toFloat(), ny - k), Size(nub - k, nh + 2 * k))
             drawRect(color, Offset(nub, 0f), Size(bw - nub, sk))
@@ -1009,7 +1009,7 @@ fun Status(device: DeviceState) {
     if (playing || paused) {
         Glyph(
             if (playing) GlyphName.PLAY else GlyphName.PAUSE,
-            LayoutTok.npStatusHeight,
+            Tok.npStatusHeight,
             white(Tok.alpha_full),
             Modifier.at(right, top, ax = 1f).testTag(if (playing) "status.play" else "status.pause"),
         )

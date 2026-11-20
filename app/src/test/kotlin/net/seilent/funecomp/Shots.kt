@@ -46,7 +46,6 @@ import net.seilent.funecomp.proto.SvcInfo
 import net.seilent.funecomp.proto.SvcLogin
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Proto
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.sim.SvcAcct
 import net.seilent.funecomp.sources.ArtSources
 import net.seilent.funecomp.sources.YouTubeArt
@@ -100,6 +99,7 @@ import net.seilent.funekit.artist.Offer
 import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.artist.Tile
 import net.seilent.funekit.artist.Wikimedia
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Rule

@@ -6,13 +6,13 @@ import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.platform.app.InstrumentationRegistry
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.ui.Role
 import net.seilent.funecomp.ui.Roles
 import net.seilent.funecomp.ui.Selawik
 import net.seilent.funecomp.ui.Ui
 import net.seilent.funecomp.ui.shown
 import net.seilent.funecomp.ui.textGlow
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.roundToInt

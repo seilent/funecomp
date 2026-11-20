@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
+import net.seilent.funekit.gen.Tok
 import java.awt.image.BufferedImage
 import kotlin.math.max
 import net.seilent.funecomp.proto.gen.Enums
@@ -58,12 +59,12 @@ class StatusBatteryTest {
 
     private fun column(x: Int) = (0 until img.height).count { lit(x, it) }
 
-    private val nub get() = max(1f, LayoutTok.npStatusBatteryNub * u)
+    private val nub get() = max(1f, Tok.npStatusBatteryNub * u)
 
     @Test
     fun theNubIsTheDeviceTokensWideAndTall() {
         start()
-        val row = (LayoutTok.npStatusBatteryH / 9 * u).toInt()
+        val row = (Tok.npStatusBatteryH / 9 * u).toInt()
         val first = (0 until img.width).first { lit(it, row) }
         assertEquals(nub, first.toFloat(), 1f)
         assertEquals(max(1f, LayoutTok.npStatusBatteryNubH * u), column(0).toFloat(), 1f)

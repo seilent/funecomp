@@ -22,7 +22,6 @@ import net.seilent.funecomp.proto.LyrLine
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Msg
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.state.LyricsFetch
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.Held
@@ -42,6 +41,7 @@ import net.seilent.funecomp.ui.npMarkCorner
 import net.seilent.funecomp.ui.npMarkFits
 import net.seilent.funecomp.ui.npNextCount
 import net.seilent.funecomp.ui.npPlayRing
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -143,7 +143,7 @@ class ShortLayoutTest {
         val texts = listOf("np.elapsed", "np.remaining", "np.title", "np.artist", "np.album", "np.next.0", "np.next.1", "np.next.2") + extra
         val heartRing = listOf("np.heart.off", "np.heart.on").firstNotNullOfOrNull { box(it) }
         val visuals = texts.map { it to ink(it) } + listOf("np.art" to box("np.art"), "np.mark" to box("np.mark"), "np.heart.ring" to heartRing) +
-            listOf(ring("np.shuffle", LayoutTok.npRing, ui), ring("np.repeat", LayoutTok.npRing, ui), ring("np.toggle", ui.npPlayRing, ui), ring("np.prev", Tok.overlayGlyph, ui), ring("np.nextTrack", Tok.overlayGlyph, ui))
+            listOf(ring("np.shuffle", Tok.npRing, ui), ring("np.repeat", Tok.npRing, ui), ring("np.toggle", ui.npPlayRing, ui), ring("np.prev", Tok.overlayGlyph, ui), ring("np.nextTrack", Tok.overlayGlyph, ui))
         need(visuals, listOf("np.title", "np.artist", "np.album") + next + extra + listOfNotNull("np.elapsed".takeIf { seek }, "np.remaining".takeIf { seek }, "np.art".takeIf { art }, "np.heart.ring".takeIf { heart }, "np.mark".takeIf { mark }))
         val onArt = when (ui.shape) {
             Shape.P, Shape.SN -> HEART_ON_ART

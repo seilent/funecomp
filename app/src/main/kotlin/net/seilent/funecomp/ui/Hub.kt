@@ -41,7 +41,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import net.seilent.funecomp.proto.gen.Tok
+import net.seilent.funekit.gen.Tok
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -271,7 +271,7 @@ fun Home(items: List<HomeItem>, loaded: Boolean, onShuffle: () -> Unit, onOpen: 
     val fit = if (ui.shape == Shape.L) minOf(0f, ui.w - Tok.edge - ui.homeTextX - ink / ui.u) else 0f
     val pitch = ui.homePitch
     val x = ui.px(ui.homeTextX + fit)
-    val margin = LayoutTok.homeFirstBaseline - LayoutTok.homeBarTop
+    val margin = Tok.homeFirstBaseline - Tok.homeBarTop
     val column = rememberScrollState()
     val scrolling = remember(column) { { column.isScrollInProgress } }
     Box(Modifier.fillMaxSize().testTag("home")) {
@@ -279,7 +279,7 @@ fun Home(items: List<HomeItem>, loaded: Boolean, onShuffle: () -> Unit, onOpen: 
             val height = maxOf(ui.h, 2 * margin + items.size * pitch)
             CompositionLocalProvider(LocalScrolling provides scrolling) {
                 Box(Modifier.size(ui.px(ui.w).dp(), ui.px(height).dp())) {
-                    val barX = ui.homeMenuX + LayoutTok.homeBarX + fit
+                    val barX = ui.homeMenuX + Tok.homeBarX + fit
                     val ring = rememberPress()
                     if (music >= 0) {
                         val left = ui.px(ui.homeMenuX + fit)
@@ -291,15 +291,15 @@ fun Home(items: List<HomeItem>, loaded: Boolean, onShuffle: () -> Unit, onOpen: 
                                 .press({ onShuffle() }, press = ring)
                                 .testTag("home.ring"),
                         ) {
-                            Box(Modifier.at(ui.px(ui.homeRingX + fit) - left, ui.px(ui.homeRingY(music)) - top, 0.5f, 0.5f)) { Ring(LayoutTok.homeRingSize, GlyphName.PLAY, Look.Toggle(ring.held || loaded), press = ring, tag = "home.ring", stroke = LayoutTok.homeRingStroke) }
+                            Box(Modifier.at(ui.px(ui.homeRingX + fit) - left, ui.px(ui.homeRingY(music)) - top, 0.5f, 0.5f)) { Ring(Tok.homeRingSize, GlyphName.PLAY, Look.Toggle(ring.held || loaded), press = ring, tag = "home.ring", stroke = Tok.homeRingStroke) }
                         }
                     }
                     items.forEachIndexed { i, item ->
-                        val baseline = ui.px(LayoutTok.homeFirstBaseline + i * pitch)
+                        val baseline = ui.px(Tok.homeFirstBaseline + i * pitch)
                         val on = focus == i
                         val c by animateColorAsState(white(if (on) Roles.homeItem.alpha else Roles.homeItem.dim), tween(Tok.motion_focusAlpha.toInt(), easing = LinearEasing), label = "home")
-                        val subBaseline = baseline + ui.px(LayoutTok.homeSubtitleDrop + Tok.capHeight * Roles.homeSubtitle.size)
-                        val top = baseline - ui.px(LayoutTok.homeBarTop)
+                        val subBaseline = baseline + ui.px(Tok.homeSubtitleDrop + Tok.capHeight * Roles.homeSubtitle.size)
+                        val top = baseline - ui.px(Tok.homeBarTop)
                         val shiftPx = ui.px(Tok.motion_homeEnterShift)
                         Box(
                             Modifier.fillMaxSize().graphicsLayer {
@@ -308,7 +308,7 @@ fun Home(items: List<HomeItem>, loaded: Boolean, onShuffle: () -> Unit, onOpen: 
                                 alpha = p
                             },
                         ) {
-                            val subW = ui.px(ui.w - Tok.edge) - x - ui.px(LayoutTok.homeSubtitleX)
+                            val subW = ui.px(ui.w - Tok.edge) - x - ui.px(Tok.homeSubtitleX)
                             val subStyle = textStyle(Roles.homeSubtitle, white(Roles.homeSubtitle.alpha))
                             val sub = if (item.names.isEmpty()) item.subtitle else remember(item.names, subW, subStyle) { wholeNames(item.names) { measurer.measure(shown(it, Roles.homeSubtitle.case), subStyle, softWrap = false, maxLines = 1).size.width <= subW.roundToInt() } }
                             val press = rememberPress()
@@ -326,13 +326,9 @@ fun Home(items: List<HomeItem>, loaded: Boolean, onShuffle: () -> Unit, onOpen: 
                                 press = press,
                                 step = step,
                             ) {
-                                val word = when {
-                                    i == music && ring.held -> white(Tok.homeRingPressDim)
-                                    step.on -> white(Tok.alpha_full)
-                                    else -> c
-                                }
+                                val word = if (step.on) white(Tok.alpha_full) else c
                                 RoleText(item.name, Roles.homeItem, Modifier.atBaseline(x - ui.px(barX), baseline - top), color = word, glow = press.word)
-                                RoleText(sub, Roles.homeSubtitle, Modifier.atBaseline(x - ui.px(barX) + ui.px(LayoutTok.homeSubtitleX), subBaseline - top, subW))
+                                RoleText(sub, Roles.homeSubtitle, Modifier.atBaseline(x - ui.px(barX) + ui.px(Tok.homeSubtitleX), subBaseline - top, subW))
                             }
                         }
                     }

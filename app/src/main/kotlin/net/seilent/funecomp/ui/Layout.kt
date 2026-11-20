@@ -1,7 +1,7 @@
 package net.seilent.funecomp.ui
 
-import net.seilent.funecomp.proto.gen.Tok
-import net.seilent.funecomp.proto.gen.TokBoard
+import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.gen.TokBoard
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -32,13 +32,13 @@ private const val DETAIL_COLUMN = 200f
 private const val DETAIL_COLUMN_RIGHT = 216f
 private const val HOME_PITCH_LANDSCAPE = 48f
 private const val HOME_MENU_X_LANDSCAPE = 240f
-private val NP_RING_X = listOf(TokBoard.v1.npRingCx0, TokBoard.v1.npRingCx1, TokBoard.v1.npRingCx2).map { it / Tok.canvasW }
+private val NP_RING_X = listOf(Tok.npRingCx0, Tok.npRingCx1, Tok.npRingCx2).map { it / Tok.canvasW }
 private val NP_NEXT_COUNT = TokBoard.r1.npNextCount.toInt()
-private val NP_RING_MARGIN = TokBoard.r1.canvasH - TokBoard.r1.npRingY - TokBoard.r1.npRing / 2
+private val NP_RING_MARGIN = TokBoard.r1.canvasH - TokBoard.r1.npRingY - Tok.npRing / 2
 private val NP_R1_ART_BOTTOM = TokBoard.r1.npArtTop + TokBoard.r1.npArt
-private val NP_R1_RING_TOP = TokBoard.r1.npRingY - TokBoard.r1.npRing / 2
+private val NP_R1_RING_TOP = TokBoard.r1.npRingY - Tok.npRing / 2
 internal val NP_THREE_NEXT_H = TokBoard.v1.npArtTop + NP_TIMES_ROW + NP_RING_MARGIN + Tok.overlayRing + (NP_R1_RING_TOP - NP_R1_ART_BOTTOM)
-internal val NP_WIDE_ROW_H = NP_THREE_NEXT_H - TokBoard.v1.npNextLinePitch * (NP_NEXT_COUNT - 1)
+internal val NP_WIDE_ROW_H = NP_THREE_NEXT_H - Tok.npNextLinePitch * (NP_NEXT_COUNT - 1)
 
 private fun Ui.shortK(anchor: Float): Float = ((Ui.PORTRAIT_H - h) / (NP_ART_TOP - anchor)).coerceIn(0f, 1f)
 private fun Ui.byK(tall: Float, short: Float, anchor: Float) = tall + (short - tall) * shortK(anchor)
@@ -70,16 +70,16 @@ val Ui.headerScale: Float get() = when (shape) {
 val Ui.headerBaseline get() = Tok.page_headerBaseline * headerScale
 
 val Ui.npTextX: Float get() = when (shape) {
-    Shape.P, Shape.SN -> LayoutTok.npTextX
+    Shape.P, Shape.SN -> Tok.npTextX
     Shape.SW -> NP_COLUMN_RIGHT - NP_ART_MAX + npArt
     Shape.L -> NP_COLUMN_RIGHT
 }
 val Ui.npTextRight: Float get() = when (shape) {
-    Shape.P, Shape.SN -> w - (Tok.canvasW - LayoutTok.npTextRight)
+    Shape.P, Shape.SN -> w - (Tok.canvasW - Tok.npTextRight)
     Shape.SW, Shape.L -> w - Tok.edge
 }
 val Ui.npArtX: Float get() = when (shape) {
-    Shape.P, Shape.SN -> LayoutTok.npArtX
+    Shape.P, Shape.SN -> Tok.npArtX
     Shape.SW, Shape.L -> Tok.edge
 }
 val Ui.npArtistBaseline: Float get() = when (shape) {
@@ -107,7 +107,7 @@ val Ui.npBarY: Float get() = when (shape) {
     Shape.SW, Shape.L -> npProgressY
 }
 val Ui.npTimesBaseline: Float get() = when (shape) {
-    Shape.P, Shape.SN -> npArtBottom + LayoutTok.npTimeBaseline
+    Shape.P, Shape.SN -> npArtBottom + Tok.npTimeBaseline
     Shape.SW, Shape.L -> npProgressY + Tok.npTimeDrop
 }
 val Ui.npSeekBottom: Float get() = when (shape) {
@@ -124,7 +124,7 @@ val Ui.npTitleBaseline: Float get() = when (shape) {
     Shape.SW, Shape.L -> NP_TITLE_LANDSCAPE
 }
 val Ui.npNextBaseline: Float get() = when (shape) {
-    Shape.P, Shape.SN -> npTitleBaseline + LayoutTok.npNextDrop
+    Shape.P, Shape.SN -> npTitleBaseline + Tok.npNextDrop
     Shape.SW, Shape.L -> NP_NEXT_LANDSCAPE
 }
 val Ui.npNextCount: Int get() = when (shape) {
@@ -133,11 +133,11 @@ val Ui.npNextCount: Int get() = when (shape) {
 }
 val Ui.npPlayRing: Float get() = when (shape) {
     Shape.P, Shape.SW, Shape.L -> Tok.overlayRing
-    Shape.SN -> if (h >= NP_WIDE_ROW_H) Tok.overlayRing else LayoutTok.npRing
+    Shape.SN -> if (h >= NP_WIDE_ROW_H) Tok.overlayRing else Tok.npRing
 }
 val Ui.npRowHit: Float get() = when (shape) {
     Shape.P, Shape.SW, Shape.L -> Tok.overlayRing
-    Shape.SN -> if (h >= NP_WIDE_ROW_H) Tok.overlayRing else 2 * (npRingY - npNextBaseline - LayoutTok.npNextLinePitch * (npNextCount - 1))
+    Shape.SN -> if (h >= NP_WIDE_ROW_H) Tok.overlayRing else 2 * (npRingY - npNextBaseline - Tok.npNextLinePitch * (npNextCount - 1))
 }
 val Ui.npRingY: Float get() = when (shape) {
     Shape.P, Shape.SN -> h - NP_RING_MARGIN - npPlayRing / 2 - npLift
@@ -149,7 +149,7 @@ val Ui.npLyricTop: Float get() = when (shape) {
     Shape.SW, Shape.L -> npAlbumBaseline - (Tok.npAlbumBaseline - Tok.npTextTop)
 }
 val Ui.npLyricBottom: Float get() = when (shape) {
-    Shape.P, Shape.SN, Shape.L -> npNextBaseline + LayoutTok.npNextLinePitch * (npNextCount - 1)
+    Shape.P, Shape.SN, Shape.L -> npNextBaseline + Tok.npNextLinePitch * (npNextCount - 1)
     Shape.SW -> npRingY - npPlayRing / 2 - Tok.statusGap
 }
 private val Ui.npH0: Float get() = Ui.PORTRAIT_H * Tok.canvasW / Ui.PORTRAIT_W + NP_RING_MARGIN + npPlayRing + NP_R1_RING_TOP - TokBoard.r1.canvasH
@@ -158,7 +158,7 @@ private val Ui.npLift: Float get() = when (shape) {
     Shape.SW, Shape.L -> 0f
 }
 private val Ui.npStackDrop: Float get() = h - npLift - NP_RING_MARGIN - npPlayRing - NP_R1_RING_TOP + npNextDrop
-private val Ui.npNextDrop: Float get() = LayoutTok.npNextLinePitch * (NP_NEXT_COUNT - npNextCount)
+private val Ui.npNextDrop: Float get() = Tok.npNextLinePitch * (NP_NEXT_COUNT - npNextCount)
 
 fun Ui.npRingCenter(index: Int): Float {
     val f = NP_RING_X[index]
@@ -172,17 +172,17 @@ fun Ui.npTransportX(index: Int) = (npRingCenter(index) + npRingCenter(index + 1)
 
 val Ui.npStatusGap get() = TokBoard.r1.npStatusGap
 
-fun npHeartFits(art: Float) = art >= LayoutTok.npRing + 2 * Tok.detailRingInset
+fun npHeartFits(art: Float) = art >= Tok.npRing + 2 * Tok.detailRingInset
 
-fun Ui.npHeartYPx(artY: Float) = artY.roundToInt() + px(Tok.detailRingInset).roundToInt() + px(LayoutTok.npRing) / 2
-val Ui.npHeartHitPx get() = px(LayoutTok.npRing) + px(Tok.detailRingGap)
+fun Ui.npHeartYPx(artY: Float) = artY.roundToInt() + px(Tok.detailRingInset).roundToInt() + px(Tok.npRing) / 2
+val Ui.npHeartHitPx get() = px(Tok.npRing) + px(Tok.detailRingGap)
 
 val Ui.npMarkCorner: Boolean get() = when (shape) {
     Shape.P, Shape.SN -> false
     Shape.SW, Shape.L -> true
 }
 
-fun npMarkFits(art: Float, corner: Boolean) = art >= if (corner) 2 * Tok.detailRingInset + 2 * LayoutTok.npRing + Tok.detailRingGap / 2 else LayoutTok.npRing
+fun npMarkFits(art: Float, corner: Boolean) = art >= if (corner) 2 * Tok.detailRingInset + 2 * Tok.npRing + Tok.detailRingGap / 2 else Tok.npRing
 
 val Ui.detailNameBaseline get() = pivotBaseline + Tok.detailNameDrop
 val Ui.detailRingTop: Float get() = when (shape) {
@@ -259,12 +259,12 @@ val Ui.homeMenuX: Float get() = when (shape) {
     Shape.P, Shape.SN, Shape.SW -> 0f
     Shape.L -> HOME_MENU_X_LANDSCAPE
 }
-val Ui.homeTextX get() = homeMenuX + LayoutTok.homeTextX
+val Ui.homeTextX get() = homeMenuX + Tok.homeTextX
 
-fun Ui.homeSlotTop(index: Int) = LayoutTok.homeFirstBaseline + index * homePitch - LayoutTok.homeBarTop
-val Ui.homeRingX get() = homeMenuX + LayoutTok.homeRingX
-fun Ui.homeRingY(music: Int) = LayoutTok.homeRingY + music * homePitch
-val Ui.homeRingHitRight get() = homeMenuX + LayoutTok.homeBarX
-fun Ui.homeRingHitBottom(music: Int) = music * homePitch + LayoutTok.homeRingHitBottom
+fun Ui.homeSlotTop(index: Int) = Tok.homeFirstBaseline + index * homePitch - Tok.homeBarTop
+val Ui.homeRingX get() = homeMenuX + Tok.homeRingX
+fun Ui.homeRingY(music: Int) = Tok.homeRingY + music * homePitch
+val Ui.homeRingHitRight get() = homeMenuX + Tok.homeBarX
+fun Ui.homeRingHitBottom(music: Int) = music * homePitch + Tok.homeRingHitBottom
 
 fun homeRingEnter(ms: Float) = Decel.transform((ms / Tok.motion_homeEnterPeek).coerceIn(0f, 1f))

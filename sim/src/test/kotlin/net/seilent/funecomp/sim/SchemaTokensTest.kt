@@ -3,8 +3,8 @@ package net.seilent.funecomp.sim
 import net.seilent.funecomp.proto.Node
 import net.seilent.funecomp.proto.Settings
 import net.seilent.funecomp.proto.gen.Msg
-import net.seilent.funecomp.proto.gen.Tok
-import net.seilent.funecomp.proto.gen.TokBoard
+import net.seilent.funecomp.sim.gen.SimTok
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -14,7 +14,7 @@ class SchemaTokensTest {
     @Test
     fun stepRowsAreTheTokenLists() {
         for (b in listOf("ap80", "v1", "r1")) {
-            val tok = TokBoard.of(b)
+            val tok = SimTok.of(b)
             val rows = Device(Options(Board.of(b)), Library.synthetic()) { 0L }.rows.associateBy { it.key }
             val want = mapOf(
                 "volumeStep" to Tok.settings_volumeSteps,

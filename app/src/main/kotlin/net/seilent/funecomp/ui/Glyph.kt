@@ -19,7 +19,7 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.testTag
-import net.seilent.funecomp.proto.gen.Tok
+import net.seilent.funekit.gen.Tok
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -104,8 +104,8 @@ fun Ring(size: Float, glyph: GlyphName, look: Look, modifier: Modifier = Modifie
         if (one) {
             val ui = LocalUi.current
             val a = Math.toRadians(Tok.npRepeatOneAt.toDouble())
-            val r = ui.px(LayoutTok.npRepeatOneR)
-            Glyph(GlyphName.ONE, LayoutTok.npRepeatOne, color, Modifier.at(side / 2 + r * sin(a).toFloat(), side / 2 - r * cos(a).toFloat(), 0.5f, 0.5f).then(if (tag != null) Modifier.testTag("$tag.one") else Modifier))
+            val r = ui.px(Tok.npRepeatOneR)
+            Glyph(GlyphName.ONE, Tok.npRepeatOne, color, Modifier.at(side / 2 + r * sin(a).toFloat(), side / 2 - r * cos(a).toFloat(), 0.5f, 0.5f).then(if (tag != null) Modifier.testTag("$tag.one") else Modifier))
         }
     }
 }

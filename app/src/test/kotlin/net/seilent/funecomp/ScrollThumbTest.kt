@@ -27,7 +27,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.runBlocking
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.ui.Black
 import net.seilent.funecomp.ui.ListRow
 import net.seilent.funecomp.ui.LocalSheet
@@ -38,6 +37,7 @@ import net.seilent.funecomp.ui.ThumbMath
 import net.seilent.funecomp.ui.ThumbSpan
 import net.seilent.funecomp.ui.Ui
 import net.seilent.funecomp.ui.dp
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

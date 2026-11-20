@@ -12,7 +12,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.ui.Black
 import net.seilent.funecomp.ui.Glyph
 import net.seilent.funecomp.ui.GlyphName
@@ -21,6 +20,7 @@ import net.seilent.funecomp.ui.LocalUi
 import net.seilent.funecomp.ui.Ui
 import net.seilent.funecomp.ui.at
 import net.seilent.funecomp.ui.white
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -68,7 +68,7 @@ class RepeatOneTest {
 
     @Test
     fun theOneInkIsFivePointTwoBySevenPointEightAtTheDevicePlace() {
-        alone(GlyphName.ONE, LayoutTok.npRepeatOne)
+        alone(GlyphName.ONE, Tok.npRepeatOne)
         val box = rule.onNodeWithTag("glyph", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val img = capture()
         var left = Int.MAX_VALUE
@@ -92,7 +92,7 @@ class RepeatOneTest {
 
     @Test
     fun theRepeatArrowIsOpenFrom350To30AtRadius12Of32() {
-        alone(GlyphName.REPEAT, LayoutTok.npRing / 2)
+        alone(GlyphName.REPEAT, Tok.npRing / 2)
         val box = rule.onNodeWithTag("glyph", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val k = box.width / Tok.glyphBox
         val img = capture()

@@ -1,6 +1,6 @@
 package net.seilent.funecomp
 
-import net.seilent.funecomp.proto.gen.Tok
+import net.seilent.funekit.gen.Tok
 
 internal val OVERLAY_REST = (Tok.motion_volumeOpenEnd + Tok.motion_volumeRestHold).toLong()
 

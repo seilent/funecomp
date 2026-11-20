@@ -25,7 +25,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.gen.Enums
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.LayoutTok
 import net.seilent.funecomp.ui.LinkView
@@ -34,6 +33,7 @@ import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -132,7 +132,7 @@ class VolumeTextTest {
         val u = ui.u
         val o = root()
         assertEquals(textY(), caps("overlay.artist"), 1f)
-        assertEquals(baseline("overlay.artist") + LayoutTok.vol_textPitch * u, baseline("overlay.title"), 1f)
+        assertEquals(baseline("overlay.artist") + Tok.vol_textPitch * u, baseline("overlay.title"), 1f)
         for (tag in listOf("overlay.artist", "overlay.title")) assertEquals(tag, o.left + Tok.vol_textX * u, node(tag).positionInRoot.x, 1f)
         val a = layout(node("overlay.artist"))
         val t = layout(node("overlay.title"))
@@ -161,7 +161,7 @@ class VolumeTextTest {
         val u = ui().u
         val lift = capsRule() - caps("overlay.artist")
         assertTrue("lift $lift", lift > 1f)
-        assertEquals(baseline("overlay.artist") + LayoutTok.vol_textPitch * u, baseline("overlay.title"), 1f)
+        assertEquals(baseline("overlay.artist") + Tok.vol_textPitch * u, baseline("overlay.title"), 1f)
         val bottom = root().bottom
         val title = ink("overlay.title")
         val room = ink("overlay.artist").top - ink("overlay.volume").bottom

@@ -20,7 +20,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.sim.Library
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.LinkView
@@ -29,6 +28,7 @@ import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -115,7 +115,7 @@ class AlbumHeaderTest {
                 assertEquals("$at tracking", -2.895f * s * ui.u, style.letterSpacing.toPx(), 0.01f * ui.u)
             }
             assertEquals("$at weight", FontWeight.Bold, style.fontWeight)
-            assertEquals("$at alpha", 1.0f, style.color.alpha, 0.005f)
+            assertEquals("$at alpha", Tok.type_albumHeader_alpha, style.color.alpha, 0.005f)
             val word = rule.onNodeWithTag("album.header.word", useUnmergedTree = true).fetchSemanticsNode().positionInRoot
             assertEquals("$at x", -28f * s * ui.u, word.x - c.left, 1f)
             assertEquals("$at baseline", 52f * s * ui.u, word.y - c.top + t.firstBaseline, 1f)

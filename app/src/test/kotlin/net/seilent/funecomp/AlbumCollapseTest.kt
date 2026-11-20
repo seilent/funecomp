@@ -14,7 +14,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.sim.Library
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.LinkView
@@ -26,6 +25,7 @@ import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.ThumbMath
 import net.seilent.funecomp.ui.ThumbSpan
 import net.seilent.funecomp.ui.Ui
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

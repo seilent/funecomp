@@ -6,14 +6,11 @@ dst=$root/third_party/funeos
 funeos=${FUNEOS:-$HOME/pers/funeos}
 
 usage() {
-    echo "usage: tools/pin.sh <funeos rev> | tools/pin.sh --spec <funeos rev> | tools/pin.sh --tokens <funeos rev> | tools/pin.sh draft" >&2
+    echo "usage: tools/pin.sh <funeos rev> | tools/pin.sh --spec <funeos rev> | tools/pin.sh draft" >&2
     exit 2
 }
 
-old() { sed -n "s/^commit\.$1 //p" "$dst/PIN"; }
-
-spec=$(old spec)
-tokens=$(old tokens)
+spec=$(sed -n "s/^commit\.spec //p" "$dst/PIN")
 
 show() { git -C "$funeos" show "$1:$2" > "$dst/$3"; }
 
@@ -33,6 +30,13 @@ lrc_check() {
     esac
 }
 
+pin() {
+    spec=$(git -C "$funeos" rev-parse --verify "$1^{commit}")
+    lrc_check "$spec"
+    show "$spec" player/link/proto.txt proto.txt
+    show "$spec" player/link/vectors.txt vectors.txt
+}
+
 case "${1:-}" in
     draft)
         [ $# -eq 1 ] || usage
@@ -40,38 +44,20 @@ case "${1:-}" in
         ;;
     --spec)
         [ $# -eq 2 ] || usage
-        spec=$(git -C "$funeos" rev-parse --verify "$2^{commit}")
-        lrc_check "$spec"
-        show "$spec" player/link/proto.txt proto.txt
-        show "$spec" player/link/vectors.txt vectors.txt
-        ;;
-    --tokens)
-        [ $# -eq 2 ] || usage
-        tokens=$(git -C "$funeos" rev-parse --verify "$2^{commit}")
-        show "$tokens" player/ui/tokens.txt tokens.txt
-        show "$tokens" player/ui/tokens-v1.txt tokens-v1.txt
-        show "$tokens" player/ui/tokens-r1.txt tokens-r1.txt
+        pin "$2"
         ;;
     "")
         usage
         ;;
     *)
         [ $# -eq 1 ] || usage
-        spec=$(git -C "$funeos" rev-parse --verify "$1^{commit}")
-        lrc_check "$spec"
-        tokens=$spec
-        show "$spec" player/link/proto.txt proto.txt
-        show "$spec" player/link/vectors.txt vectors.txt
-        show "$tokens" player/ui/tokens.txt tokens.txt
-        show "$tokens" player/ui/tokens-v1.txt tokens-v1.txt
-        show "$tokens" player/ui/tokens-r1.txt tokens-r1.txt
+        pin "$1"
         ;;
 esac
 
 {
     echo "commit.spec $spec"
-    echo "commit.tokens $tokens"
-    for f in proto.txt vectors.txt tokens.txt tokens-v1.txt tokens-r1.txt; do
+    for f in proto.txt vectors.txt; do
         echo "$f $(sha256sum "$dst/$f" | cut -d' ' -f1)"
     done
 } > "$dst/PIN.tmp"

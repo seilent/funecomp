@@ -10,9 +10,6 @@ object Pin {
     const val COMMIT = "cdb3e239a7bb54a07dfef13b96f2e2566cb96dc8"
     const val PROTO_SHA256 = "e39abf87b9de92171792e699f28ff65337b5985fbbab522d634b203618e1d882"
     const val VECTORS_SHA256 = "0b855f72fa0496a5a46b953872bc68f7a8cb646d0d4fce2393e04729c0ec0d8d"
-    const val TOKENS_SHA256 = "39f950417ae47ae5fd89bb98f8fa6b7fefb9d6afecc24d7d5ec71d564416cffb"
-    const val TOKENSV1_SHA256 = "32bc09682aa9e40e72dbf872ea90df502e66776e11e1e9b3d92e20753556edd5"
-    const val TOKENSR1_SHA256 = "f80924e3d93cfb155396f9cfc053b320bb71e829ba965f1f3234f31d433ce708"
 }
 
 object Proto {

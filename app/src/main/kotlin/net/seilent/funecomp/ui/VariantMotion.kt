@@ -1,6 +1,6 @@
 package net.seilent.funecomp.ui
 
-import net.seilent.funecomp.proto.gen.Tok
+import net.seilent.funekit.gen.Tok
 
 object VariantMotion {
     enum class Dir { In, Out }

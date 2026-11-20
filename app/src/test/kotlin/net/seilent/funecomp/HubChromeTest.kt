@@ -315,7 +315,7 @@ class HubChromeTest {
         val right = (left("header.word") + word.getBoundingBox(0).right).roundToInt()
         val count = layout("count")
         val size = with(rule.density) { count.layoutInput.style.fontSize.toPx() }
-        val capTop = rule.onNodeWithTag("count", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y + count.firstBaseline - net.seilent.funecomp.proto.gen.Tok.capHeight * size
+        val capTop = rule.onNodeWithTag("count", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y + count.firstBaseline - net.seilent.funekit.gen.Tok.capHeight * size
         val img = rule.onRoot().pixels().also { System.gc() }
         val rows = bounds("header.clip").bottom.roundToInt() until (capTop - u).toInt()
         val cols = c.left.roundToInt().coerceAtLeast(0) until right

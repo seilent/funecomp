@@ -14,7 +14,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.proto.gen.Enums
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.CoverBlur
 import net.seilent.funecomp.ui.GlyphName
@@ -28,6 +27,7 @@ import net.seilent.funecomp.ui.glowsBuilt
 import net.seilent.funecomp.ui.glyphGlow
 import net.seilent.funecomp.ui.path
 import net.seilent.funecomp.ui.ringGlow
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

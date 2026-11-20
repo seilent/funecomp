@@ -3,7 +3,7 @@ package net.seilent.funecomp.state
 import net.seilent.funecomp.proto.Band
 import net.seilent.funecomp.proto.Profile
 import net.seilent.funecomp.proto.gen.Enums
-import net.seilent.funecomp.proto.gen.Tok
+import net.seilent.funekit.gen.Tok
 
 data class EqFilter(val type: Int, val hz: Double, val db: Double, val q: Double)
 

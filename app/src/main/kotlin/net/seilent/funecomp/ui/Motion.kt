@@ -2,7 +2,7 @@ package net.seilent.funecomp.ui
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
-import net.seilent.funecomp.proto.gen.Tok
+import net.seilent.funekit.gen.Tok
 import kotlin.math.exp
 import kotlin.math.pow
 

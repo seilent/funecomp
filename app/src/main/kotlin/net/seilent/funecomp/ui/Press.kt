@@ -18,7 +18,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import net.seilent.funecomp.proto.gen.Tok
+import net.seilent.funekit.gen.Tok
 import kotlin.math.roundToLong
 
 class PressState internal constructor(private val scope: CoroutineScope?, private val slots: PressSlots?) {

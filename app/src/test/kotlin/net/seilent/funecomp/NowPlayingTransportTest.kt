@@ -26,8 +26,6 @@ import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.gen.Enums
-import net.seilent.funecomp.proto.gen.Tok
-import net.seilent.funecomp.proto.gen.TokBoard
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.BackdropArt
 import net.seilent.funecomp.ui.Control
@@ -45,6 +43,8 @@ import net.seilent.funecomp.ui.npArt
 import net.seilent.funecomp.ui.npProgressY
 import net.seilent.funecomp.ui.npTitleBaseline
 import net.seilent.funekit.artist.ArtCache
+import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.gen.TokBoard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -193,7 +193,7 @@ class NowPlayingTransportTest {
             val art = bounds("np.art")
             assertEquals(s.name, Tok.detailRingInset * u, art.right - ring.right, 1f)
             assertEquals(s.name, Tok.detailRingInset * u, ring.top - art.top, 1f)
-            assertEquals(s.name, LayoutTok.npRing * u, ring.width, 1f)
+            assertEquals(s.name, Tok.npRing * u, ring.width, 1f)
         }
     }
 
@@ -203,8 +203,8 @@ class NowPlayingTransportTest {
         val np = rule.onNodeWithTag("np").fetchSemanticsNode()
         val ui = Ui.of(np.size.width.toFloat(), np.size.height.toFloat())
         val left = np.boundsInRoot.left
-        assertEquals(ui.w * LayoutTok.npRingCx0 / Tok.canvasW * ui.u, bounds("np.shuffle").center.x - left, 1f)
-        assertEquals(ui.w * LayoutTok.npRingCx2 / Tok.canvasW * ui.u, bounds("np.repeat").center.x - left, 1f)
+        assertEquals(ui.w * Tok.npRingCx0 / Tok.canvasW * ui.u, bounds("np.shuffle").center.x - left, 1f)
+        assertEquals(ui.w * Tok.npRingCx2 / Tok.canvasW * ui.u, bounds("np.repeat").center.x - left, 1f)
         val file = File.createTempFile("ring", ".png")
         rule.onNodeWithTag("np.shuffle.ring").captureRoboImage(file.path)
         val img = ImageIO.read(file)
@@ -215,8 +215,8 @@ class NowPlayingTransportTest {
         val lit = red.max() / 2
         val first = red.indexOfFirst { it > lit }
         val stroke = red.drop(first).takeWhile { it > lit }.size
-        assertEquals(LayoutTok.npRing, (red.indexOfLast { it > lit } + 1 - first) / ui.u, 0.5f)
-        assertEquals(LayoutTok.npRingStroke, stroke / ui.u, 0.25f)
+        assertEquals(Tok.npRing, (red.indexOfLast { it > lit } + 1 - first) / ui.u, 0.5f)
+        assertEquals(Tok.npRingStroke, stroke / ui.u, 0.25f)
     }
 
     @Test
@@ -237,8 +237,8 @@ class NowPlayingTransportTest {
                 assertEquals(s.name, Tok.tileLGutter * ui.u, ring.left - art.right, 1.5f)
                 assertEquals(s.name, art.bottom, ring.bottom, 1.5f)
             }
-            assertEquals(s.name, LayoutTok.npRing * ui.u, ring.width, 1.5f)
-            assertEquals(s.name, LayoutTok.npRing * ui.u, ring.height, 1.5f)
+            assertEquals(s.name, Tok.npRing * ui.u, ring.width, 1.5f)
+            assertEquals(s.name, Tok.npRing * ui.u, ring.height, 1.5f)
         }
     }
 
@@ -404,7 +404,7 @@ class NowPlayingTransportTest {
             val band = bounds("np.seek")
             val line = bounds("np.progress")
             val art = bounds("np.art")
-            val margin = (LayoutTok.npArtX - LayoutTok.npSeekBandX0) * ui.u
+            val margin = (Tok.npArtX - Tok.npSeekBandX0) * ui.u
             val portrait = ui.shape == Shape.P || ui.shape == Shape.SN
             assertEquals(s.name, if (portrait) art.bottom else line.top, band.top, 1f)
             assertEquals(s.name, (TokBoard.r1.npSeekBandBottom - TokBoard.r1.npProgressY) * ui.u, band.height, 1f)

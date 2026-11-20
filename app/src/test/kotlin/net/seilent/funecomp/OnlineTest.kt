@@ -38,7 +38,6 @@ import net.seilent.funecomp.ui.ScrobbleView
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.TextEntry
 import net.seilent.funecomp.ui.Ui
-import net.seilent.funecomp.proto.gen.Tok
 import android.content.Context
 import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
@@ -48,6 +47,7 @@ import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import net.seilent.funekit.gen.Tok
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import net.seilent.funekit.artist.Accounts

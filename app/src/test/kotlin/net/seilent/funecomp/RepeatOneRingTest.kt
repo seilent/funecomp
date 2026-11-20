@@ -11,7 +11,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.proto.gen.Enums
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.LayoutTok
 import net.seilent.funecomp.ui.LinkView
@@ -20,6 +19,7 @@ import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -77,14 +77,14 @@ class RepeatOneRingTest {
         start(Enums.Repeat.one)
         val u = u()
         val ring = bounds("np.repeat.ring")
-        val r = (ring.width - LayoutTok.npRingStroke * u) / 2
+        val r = (ring.width - Tok.npRingStroke * u) / 2
         val img = rule.onRoot().pixels().also { System.gc() }
         for (deg in 2..268 step 6) at(deg.toFloat(), r, ring).let { (x, y) -> assertTrue("$deg lit", lit(img, x, y)) }
-        val (ox, oy) = at(Tok.npRepeatOneAt, LayoutTok.npRepeatOneR * u, ring)
+        val (ox, oy) = at(Tok.npRepeatOneAt, Tok.npRepeatOneR * u, ring)
         val one = bounds("np.repeat.one")
         assertEquals(ox, one.center.x, 1f)
         assertEquals(oy, one.center.y, 1f)
-        val k = LayoutTok.npRepeatOne * u / Tok.glyphBox
+        val k = Tok.npRepeatOne * u / Tok.glyphBox
         val ink = Rect(one.left + 13.94f * k - 1f, one.top + 9.76f * k - 1f, one.left + 22.2f * k + 1f, one.top + 22.24f * k + 1f)
         for (deg in 280..350 step 5) at(deg.toFloat(), r, ring).let { (x, y) -> if (!ink.contains(Offset(x, y))) assertFalse("$deg dark", lit(img, x, y)) }
         assertTrue("stem", lit(img, one.left + 18.2f * k, one.top + 16f * k))
@@ -99,7 +99,7 @@ class RepeatOneRingTest {
         start(Enums.Repeat.all)
         val u = u()
         val ring = bounds("np.repeat.ring")
-        val r = (ring.width - LayoutTok.npRingStroke * u) / 2
+        val r = (ring.width - Tok.npRingStroke * u) / 2
         val img = rule.onRoot().pixels().also { System.gc() }
         for (deg in 0 until 360 step 10) at(deg.toFloat(), r, ring).let { (x, y) -> assertTrue("$deg lit", lit(img, x, y)) }
         assertTrue(rule.onAllNodesWithTag("np.repeat.one", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())

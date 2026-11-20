@@ -39,7 +39,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import net.seilent.funecomp.proto.gen.Enums
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.sources.ArtSources
 import net.seilent.funecomp.state.DeleteAsk
 import net.seilent.funecomp.state.DeviceState
@@ -52,6 +51,7 @@ import net.seilent.funekit.artist.ArtBlocks
 import net.seilent.funekit.artist.ArtCache
 import net.seilent.funekit.artist.ArtPicks
 import net.seilent.funekit.artist.Sources
+import net.seilent.funekit.gen.Tok
 
 private const val ACCENT_KEY = "accentHue"
 private const val ACCENT_OFF_KEY = "accentOff"

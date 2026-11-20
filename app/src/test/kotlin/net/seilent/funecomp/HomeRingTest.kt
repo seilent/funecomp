@@ -22,7 +22,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.sim.Library
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.LayoutTok
@@ -35,6 +34,7 @@ import net.seilent.funecomp.ui.Ui
 import net.seilent.funecomp.ui.homeItems
 import net.seilent.funecomp.ui.homePitch
 import net.seilent.funecomp.ui.homeSlotTop
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -181,7 +181,7 @@ class HomeRingTest {
         val rest = alphas()
         val width = ringWidth()
         val box = rule.onNodeWithTag("home.ring.ring").fetchSemanticsNode().boundsInWindow
-        val inside = Offset(box.center.x, box.center.y - (box.height / 2 - LayoutTok.homeRingStroke * u) + DISC_IN * u)
+        val inside = Offset(box.center.x, box.center.y - (box.height / 2 - Tok.homeRingStroke * u) + DISC_IN * u)
         val outside = Offset(box.center.x, box.top - HALO_OUT * u)
         val inBase = red(inside)
         val outBase = red(outside)
@@ -190,11 +190,10 @@ class HomeRingTest {
         rule.mainClock.advanceTimeByFrame()
         assertEquals(255f, ringBrightness().toFloat(), 3f)
         assertEquals(255f, glyphBrightness().toFloat(), 3f)
-        val dimmed = rest + ("music" to Tok.homeRingPressDim)
-        assertEquals(dimmed.keys, alphas().keys)
-        alphas().forEach { (k, v) -> assertEquals(k, dimmed.getValue(k), v, 0.005f) }
+        assertEquals(rest.keys, alphas().keys)
+        alphas().forEach { (k, v) -> assertEquals(k, rest.getValue(k), v, 0.005f) }
         rule.mainClock.advanceTimeBy(150)
-        alphas().forEach { (k, v) -> assertEquals("$k at +150", dimmed.getValue(k), v, 0.005f) }
+        alphas().forEach { (k, v) -> assertEquals("$k at +150", rest.getValue(k), v, 0.005f) }
         assertEquals("the disc inside the ring", Tok.vol_discAlpha, (red(inside) - inBase).toFloat() / (255 - inBase), 0.06f)
         assertTrue("the halo outside the ring: $outBase", red(outside) > outBase + 10)
         ring.performTouchInput { up() }

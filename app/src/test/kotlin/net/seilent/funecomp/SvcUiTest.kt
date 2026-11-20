@@ -20,7 +20,6 @@ import net.seilent.funecomp.proto.SvcLoginEnd
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Msg
 import androidx.compose.foundation.layout.WindowInsets
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.state.EqSlots
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.LoginPage
@@ -35,6 +34,7 @@ import net.seilent.funecomp.ui.SvcAsk
 import net.seilent.funecomp.ui.SvcLine
 import net.seilent.funecomp.ui.SvcView
 import net.seilent.funecomp.ui.onlinePivots
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

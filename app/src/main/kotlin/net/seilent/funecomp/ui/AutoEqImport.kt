@@ -34,13 +34,13 @@ import kotlinx.coroutines.launch
 import net.seilent.funecomp.proto.Profile
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.state.AutoEq
 import net.seilent.funecomp.state.AutoEqResult
 import net.seilent.funecomp.state.Clamp
 import net.seilent.funekit.artist.AutoEqList
 import net.seilent.funekit.core.AutoEq as AutoEqName
 import net.seilent.funekit.core.Section
+import net.seilent.funekit.gen.Tok
 import kotlin.math.roundToInt
 
 private const val TITLE = "import autoeq"

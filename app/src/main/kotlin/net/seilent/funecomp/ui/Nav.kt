@@ -25,9 +25,9 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.state.EqSlots
 import net.seilent.funecomp.state.EqStage
+import net.seilent.funekit.gen.Tok
 import kotlin.math.roundToLong
 
 private const val SKIA_CAMERA_UNIT = 72f

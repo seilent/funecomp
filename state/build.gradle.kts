@@ -15,6 +15,7 @@ kotlin {
 
 dependencies {
     api(project(":proto"))
+    implementation("net.seilent.funekit:tokens")
     testImplementation("net.seilent.funekit:core")
     testImplementation(libs.junit)
 }

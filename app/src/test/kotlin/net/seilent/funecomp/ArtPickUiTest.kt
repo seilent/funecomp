@@ -33,7 +33,6 @@ import androidx.test.espresso.Espresso
 import net.seilent.funecomp.proto.Node
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Msg
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.sim.Library
 import net.seilent.funecomp.sim.Track
 import net.seilent.funecomp.sources.ArtSources
@@ -62,6 +61,7 @@ import net.seilent.funekit.artist.Offer
 import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.artist.Tile
 import net.seilent.funekit.artist.Wikimedia
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule

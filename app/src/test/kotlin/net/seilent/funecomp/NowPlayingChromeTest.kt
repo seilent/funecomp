@@ -13,8 +13,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.proto.gen.Enums
-import net.seilent.funecomp.proto.gen.Tok
-import net.seilent.funecomp.proto.gen.TokBoard
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.LayoutTok
 import net.seilent.funecomp.ui.LinkView
@@ -28,6 +26,8 @@ import net.seilent.funecomp.ui.Ui
 import net.seilent.funekit.artist.ArtPicks
 import net.seilent.funekit.artist.Offer
 import net.seilent.funekit.artist.Sources
+import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.gen.TokBoard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -71,8 +71,8 @@ class NowPlayingChromeTest {
         start(listOf(Page.Home, Page.NowPlaying))
         val u = u("np")
         val back = node("back", "np")
-        assertEquals((LayoutTok.npBackRingX + LayoutTok.npBackRing) * u, back.size.width.toFloat(), 1f)
-        assertEquals((LayoutTok.npBackRingY + LayoutTok.npBackRing) * u, back.size.height.toFloat(), 1f)
+        assertEquals((Tok.npBackRingX + Tok.npBackRing) * u, back.size.width.toFloat(), 1f)
+        assertEquals((Tok.npBackRingY + Tok.npBackRing) * u, back.size.height.toFloat(), 1f)
         assertEquals(68.7f * u, node("back.ring", "np").size.width.toFloat(), 1f)
         assertEquals(42.5f * u, node("back.glyph", "np").size.width.toFloat(), 1f)
     }
@@ -83,13 +83,13 @@ class NowPlayingChromeTest {
         val u = u("np")
         val node = rule.onNodeWithTag("status.battery", useUnmergedTree = true)
         val b = node.fetchSemanticsNode()
-        val w = LayoutTok.npStatusBatteryW
-        val h = LayoutTok.npStatusBatteryH
+        val w = Tok.npStatusBatteryW
+        val h = Tok.npStatusBatteryH
         assertEquals(w * u, b.size.width.toFloat(), 1f)
         assertEquals(h * u, b.size.height.toFloat(), 1f)
         val img = node.pixels().also { System.gc() }
         fun lit(x: Float, y: Float) = (img.getRGB((x * u).toInt().coerceIn(0, img.width - 1), (y * u).toInt().coerceIn(0, img.height - 1)) shr 16 and 0xff) > 80
-        val nub = LayoutTok.npStatusBatteryNub
+        val nub = Tok.npStatusBatteryNub
         val sk = h * 2 / 9
         val ix = (w - nub - 2 * sk) / 18
         assertTrue("nub", lit(nub / 2, h / 2))
@@ -127,8 +127,8 @@ class NowPlayingChromeTest {
         val art = rule.onNodeWithTag("np.art").fetchSemanticsNode().boundsInRoot
         val track = rule.onNodeWithTag("np.track").fetchSemanticsNode().boundsInRoot
         val fill = rule.onNodeWithTag("np.progress").fetchSemanticsNode().boundsInRoot
-        assertEquals(LayoutTok.npBarHeight * u, fill.height, 1f)
-        assertEquals(LayoutTok.npBarHeight * u, track.height, 1f)
+        assertEquals(Tok.npBarHeight * u, fill.height, 1f)
+        assertEquals(Tok.npBarHeight * u, track.height, 1f)
         assertEquals(Tok.npBarGap * u, track.top - art.bottom, 1f)
         assertEquals(art.width, track.width, 1f)
         val img = rule.onRoot().pixels().also { System.gc() }
@@ -136,7 +136,7 @@ class NowPlayingChromeTest {
         assertEquals(Tok.npBarTrack * 255f, (p shr 16 and 0xff).toFloat(), 3f)
         val elapsed = rule.onNodeWithTag("np.elapsed", useUnmergedTree = true).fetchSemanticsNode()
         val layout = ArrayList<TextLayoutResult>().also { elapsed.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }.single()
-        assertEquals(LayoutTok.npTimeBaseline * u, elapsed.positionInRoot.y + layout.firstBaseline - art.bottom, 1f)
+        assertEquals(Tok.npTimeBaseline * u, elapsed.positionInRoot.y + layout.firstBaseline - art.bottom, 1f)
     }
 
     @Test

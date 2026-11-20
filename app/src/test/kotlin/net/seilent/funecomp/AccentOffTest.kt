@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
 import com.github.takahirom.roborazzi.captureRoboImage
 import net.seilent.funecomp.proto.gen.Enums
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.sources.ArtSources
 import net.seilent.funecomp.ui.AccentState
 import net.seilent.funecomp.ui.App
@@ -50,6 +49,7 @@ import net.seilent.funecomp.ui.TextEntry
 import net.seilent.funecomp.ui.Ui
 import net.seilent.funecomp.ui.accentFor
 import net.seilent.funecomp.ui.white
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

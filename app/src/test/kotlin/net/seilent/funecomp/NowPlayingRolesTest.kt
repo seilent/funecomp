@@ -16,7 +16,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.proto.gen.Enums
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.sim.Library
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.LayoutTok
@@ -26,6 +25,7 @@ import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -48,11 +48,11 @@ class NowPlayingRolesTest {
     private class Want(val tag: String, val size: Float, val weight: FontWeight, val alpha: Float)
 
     private val roles = listOf(
-        Want("np.artist", LayoutTok.type_npViewArtist_size, FontWeight.Bold, Tok.type_npViewArtist_alpha),
-        Want("np.album", LayoutTok.type_npViewAlbum_size, FontWeight.Normal, Tok.type_npViewAlbum_alpha),
-        Want("np.title", LayoutTok.type_npViewTitle_size, FontWeight.Normal, Tok.type_npViewTitle_alpha),
+        Want("np.artist", Tok.type_npViewArtist_size, FontWeight.Bold, Tok.type_npViewArtist_alpha),
+        Want("np.album", Tok.type_npViewAlbum_size, FontWeight.Normal, Tok.type_npViewAlbum_alpha),
+        Want("np.title", Tok.type_npViewTitle_size, FontWeight.Normal, Tok.type_npViewTitle_alpha),
         Want("np.next.0", LayoutTok.type_npViewNext_size, FontWeight.Light, Tok.type_npViewNext_alpha),
-        Want("np.elapsed", LayoutTok.type_npViewTime_size, FontWeight.Bold, Tok.type_npViewTime_alpha),
+        Want("np.elapsed", Tok.type_npViewTime_size, FontWeight.Bold, Tok.type_npViewTime_alpha),
     )
 
     private fun start(pages: List<Page>, lib: Library = Library.synthetic(), prep: (SimControl) -> Unit = {}) {

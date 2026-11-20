@@ -15,7 +15,6 @@ import net.seilent.funecomp.proto.Node
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Tags
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.state.Heart
 import net.seilent.funecomp.state.QueueMirror
 import net.seilent.funecomp.ui.App
@@ -27,6 +26,7 @@ import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.musicViews
 import net.seilent.funecomp.ui.startRandom
+import net.seilent.funekit.gen.Tok
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

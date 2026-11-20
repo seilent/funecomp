@@ -17,6 +17,7 @@ dependencies {
     api(project(":link"))
     api("net.seilent.funekit:api")
     implementation("net.seilent.funekit:core")
+    implementation("net.seilent.funekit:tokens")
     testImplementation(project(":sim"))
     testImplementation(testFixtures("net.seilent.funekit:api"))
     testImplementation(libs.junit)

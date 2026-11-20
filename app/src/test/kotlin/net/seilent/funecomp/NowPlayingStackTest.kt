@@ -1,7 +1,5 @@
 package net.seilent.funecomp
 
-import net.seilent.funecomp.proto.gen.Tok
-import net.seilent.funecomp.proto.gen.TokBoard
 import net.seilent.funecomp.ui.LayoutTok
 import net.seilent.funecomp.ui.Shape
 import net.seilent.funecomp.ui.Ui
@@ -20,6 +18,8 @@ import net.seilent.funecomp.ui.npRingY
 import net.seilent.funecomp.ui.npSeekBottom
 import net.seilent.funecomp.ui.npTimesBaseline
 import net.seilent.funecomp.ui.npTitleBaseline
+import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.gen.TokBoard
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -52,7 +52,7 @@ class NowPlayingStackTest {
             assertEquals(n, r.artBottom, ui.npArtTop + ui.npArt, 0.01f)
             assertEquals(n, r.title, ui.npTitleBaseline, 0.01f)
             assertEquals(n, r.next.size, ui.npNextCount)
-            r.next.forEachIndexed { i, y -> assertEquals("$n next $i", y, ui.npNextBaseline + LayoutTok.npNextLinePitch * i, 0.01f) }
+            r.next.forEachIndexed { i, y -> assertEquals("$n next $i", y, ui.npNextBaseline + Tok.npNextLinePitch * i, 0.01f) }
             assertEquals(n, r.ring, ui.npRingY, 0.01f)
             assertEquals(n, r.lyricTop, ui.npLyricTop, 0.01f)
             assertEquals(n, r.lyricBottom, ui.npLyricBottom, 0.01f)
@@ -73,7 +73,7 @@ class NowPlayingStackTest {
         assertEquals(r1.npArtTop + d, ui.npArtTop, 0.5f)
         assertEquals(r1.npArt, ui.npArt, 0.5f)
         assertEquals(r1.npArtistY + d, ui.npArtistBaseline, 0.5f)
-        assertEquals((ui.npPlayRing - LayoutTok.npRing) / 2, ui.npRingY - (r1.npRingY + d), 0.01f)
+        assertEquals((ui.npPlayRing - Tok.npRing) / 2, ui.npRingY - (r1.npRingY + d), 0.01f)
         assertEquals(17.15f, ui.npRingY - (r1.npRingY + d), 0.01f)
     }
 

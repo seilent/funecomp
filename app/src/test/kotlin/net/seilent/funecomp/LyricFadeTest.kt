@@ -1,10 +1,10 @@
 package net.seilent.funecomp
 
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.ui.Decel
 import net.seilent.funecomp.ui.LyricFade
 import net.seilent.funecomp.ui.LyricFade.Dir
 import net.seilent.funecomp.ui.LyricFade.Frame
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

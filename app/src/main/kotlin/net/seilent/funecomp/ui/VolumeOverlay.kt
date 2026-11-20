@@ -39,8 +39,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import net.seilent.funecomp.proto.gen.Enums
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.state.DeviceState
+import net.seilent.funekit.gen.Tok
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -250,7 +250,7 @@ fun VolumeOverlay(overlay: Overlay, device: DeviceState, actions: Control) {
             withTransform({ transform(m) }) { this@drawWithContent.drawContent() }
         }
     }
-    val owned = remember(legs, overlay, ui) { OwnedTouch(legs, overlay, ui.px(ui.w), ui.px(ui.h)) }
+    val owned = remember(legs, overlay, ui) { OwnedTouch(legs, overlay, ui.px(ui.w), ui.px(ui.h), ui.u) }
 
     Box(Modifier.fillMaxSize().testTag("overlay")) {
         Box(Modifier.fillMaxSize().bleed(LocalBleed.current).background(Black.copy(alpha = Tok.scrim_overlay_alpha * l.scrim)).testTag("overlay.scrim"))
@@ -334,7 +334,7 @@ fun VolumeOverlay(overlay: Overlay, device: DeviceState, actions: Control) {
     }
 }
 
-private class OwnedTouch(val legs: VolumeLegs, val overlay: Overlay, val w: Float, val h: Float) {
+private class OwnedTouch(val legs: VolumeLegs, val overlay: Overlay, val w: Float, val h: Float, val u: Float) {
     fun live(t: Long) = overlay.open && legs.visible(t) && !legs.closing(t)
 
     fun down(t: Long) {
@@ -357,18 +357,20 @@ private fun Modifier.part(l: VolumeLook, anchor: Offset, ring: Offset, origin: O
 }
 
 private fun Modifier.owns(owned: OwnedTouch, tilt: VolumeTilt?, at: Offset) = pointerInput(owned, tilt, at) {
+    fun dx(p: Offset) = (at.x + p.x - owned.w / 2) / owned.u
+    fun dy(p: Offset) = (at.y + p.y - owned.h / 2) / owned.u
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         if (!owned.live(down.uptimeMillis)) return@awaitEachGesture
         owned.down(down.uptimeMillis)
-        tilt?.down((at.x + down.position.x) / owned.w, (at.y + down.position.y) / owned.h)
+        tilt?.down(dx(down.position), dy(down.position))
         var last = down.uptimeMillis
         try {
             while (true) {
                 val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
                 last = c.uptimeMillis
                 if (!c.pressed) break
-                tilt?.move((at.x + c.position.x) / owned.w, (at.y + c.position.y) / owned.h)
+                tilt?.move(dx(c.position), dy(c.position))
             }
         } finally {
             tilt?.up(last)
@@ -379,9 +381,9 @@ private fun Modifier.owns(owned: OwnedTouch, tilt: VolumeTilt?, at: Offset) = po
 
 internal class TiltPose(val rx: Float, val ry: Float)
 
-internal fun platePose(nx: Float, ny: Float, rateDeg: Float = Tok.motion_volumeTiltRate): TiltPose {
-    val r = Math.toRadians(rateDeg.toDouble()).toFloat()
-    return TiltPose(r * (ny.coerceIn(0f, 1f) - 0.5f), -r * (nx.coerceIn(0f, 1f) - 0.5f))
+internal fun platePose(dx: Float, dy: Float, reach: Float = Tok.vol_tiltReach, maxDeg: Float = Tok.vol_tilt): TiltPose {
+    val r = Math.toRadians(maxDeg.toDouble()).toFloat()
+    return TiltPose(r * (dy / reach).coerceIn(-1f, 1f), -r * (dx / reach).coerceIn(-1f, 1f))
 }
 
 private fun mul3(a: FloatArray, b: FloatArray) = FloatArray(9) { i -> (0 until 3).sumOf { j -> (a[i / 3 * 3 + j] * b[j * 3 + i % 3]).toDouble() }.toFloat() }
@@ -412,16 +414,16 @@ internal class VolumeTilt {
     private var on = false
     private var upAt = -1L
 
-    fun down(nx: Float, ny: Float) {
+    fun down(dx: Float, dy: Float) {
         on = true
         upAt = -1L
-        pose = platePose(nx, ny)
+        pose = platePose(dx, dy)
         drawn = 1f
         downs++
     }
 
-    fun move(nx: Float, ny: Float) {
-        if (on && upAt < 0) pose = platePose(nx, ny)
+    fun move(dx: Float, dy: Float) {
+        if (on && upAt < 0) pose = platePose(dx, dy)
     }
 
     fun up(now: Long) {
@@ -461,7 +463,7 @@ private fun lineBases(artist: String, title: String, labelCaps: Float, labelInk:
     val t = remember(title, ui, resolver) { ink(shown(title, Roles.volTitle.case), Roles.volTitle, ui, resolver) }
     val top = max(ui.px(ui.volTextY), labelCaps + ui.px(LayoutTok.vol_textGap))
     val artistBase = top + Tok.capHeight * ui.fontPx(Roles.volArtist.size) / 2
-    val titleBase = artistBase + ui.px(LayoutTok.vol_textPitch)
+    val titleBase = artistBase + ui.px(Tok.vol_textPitch)
     val need = if (title.isEmpty()) 0f else max(0f, titleBase + t.bottom - ui.px(ui.h))
     val room = max(0f, artistBase + (if (artist.isEmpty()) 0f else a.top) - labelInk)
     val lift = min(need, room)

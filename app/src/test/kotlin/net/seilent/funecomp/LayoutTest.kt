@@ -3,7 +3,6 @@ package net.seilent.funecomp
 import net.seilent.funecomp.proto.Band
 import net.seilent.funecomp.proto.Row
 import net.seilent.funecomp.proto.gen.Enums
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.ui.JumpLayout
 import net.seilent.funecomp.ui.NP_THREE_NEXT_H
 import net.seilent.funecomp.ui.NP_TIMES_ROW
@@ -64,6 +63,7 @@ import net.seilent.funecomp.ui.npTransportX
 import net.seilent.funecomp.ui.pivotBottom
 import net.seilent.funecomp.ui.pivotTop
 import net.seilent.funecomp.ui.step
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -148,8 +148,8 @@ class LayoutTest {
     fun theMarkFitsBesideARingArtAndInTheCornerOfTwoRingsArt() {
         assertFalse(npMarkFits(29.6f, false))
         assertTrue(npMarkFits(29.7f, false))
-        assertFalse(npMarkFits(87.3f, true))
-        assertTrue(npMarkFits(87.4f, true))
+        assertFalse(npMarkFits(87.8f, true))
+        assertTrue(npMarkFits(87.9f, true))
     }
 
     @Test

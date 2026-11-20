@@ -58,13 +58,13 @@ import net.seilent.funecomp.proto.gen.Feature
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.proto.gen.Tags
-import net.seilent.funecomp.proto.gen.Tok
-import net.seilent.funecomp.proto.gen.TokBoard
+import net.seilent.funecomp.sim.gen.SimTok
 import net.seilent.funecomp.state.CardView
 import net.seilent.funecomp.state.EqSlots
 import net.seilent.funekit.core.ArtKey
 import net.seilent.funekit.core.AutoEq
 import net.seilent.funekit.core.Lrc
+import net.seilent.funekit.gen.Tok
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
@@ -216,7 +216,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var scanLeft = 0
     private var wallAt = System.currentTimeMillis() - clock()
 
-    private val tok = TokBoard.of(board.name)
+    private val tok = SimTok.of(board.name)
     private val prefs = linkedMapOf(
         "volumeStep" to whole(Tok.volume_stepDefault),
         "accentHue" to whole(Tok.accent_hueDefault), "accentOff" to "off", "saverMode" to "on",

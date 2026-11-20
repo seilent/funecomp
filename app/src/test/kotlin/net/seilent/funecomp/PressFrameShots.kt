@@ -16,7 +16,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.proto.gen.Enums
-import net.seilent.funecomp.proto.gen.Tok
 import net.seilent.funecomp.sources.ArtSources
 import net.seilent.funecomp.sources.YouTubeArt
 import net.seilent.funecomp.state.EqSlots
@@ -34,6 +33,7 @@ import net.seilent.funecomp.ui.Ui
 import net.seilent.funekit.artist.BrowseFeed
 import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.artist.Tile
+import net.seilent.funekit.gen.Tok
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test

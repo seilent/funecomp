@@ -62,7 +62,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import net.seilent.funecomp.Tap
-import net.seilent.funecomp.proto.gen.Tok
+import net.seilent.funekit.gen.Tok
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max

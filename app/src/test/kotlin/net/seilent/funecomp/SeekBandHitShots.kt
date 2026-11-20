@@ -20,8 +20,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
-import net.seilent.funecomp.proto.gen.Tok
-import net.seilent.funecomp.proto.gen.TokBoard
 import net.seilent.funecomp.sim.Library
 import net.seilent.funecomp.state.LyricsFetch
 import net.seilent.funecomp.ui.App
@@ -30,6 +28,8 @@ import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
 import net.seilent.funecomp.ui.npProgressY
+import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.gen.TokBoard
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
