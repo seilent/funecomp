@@ -91,6 +91,7 @@ android {
 
 dependencies {
     implementation(project(":link"))
+    implementation(project(":linkapi"))
     implementation(project(":push"))
     implementation(project(":sources"))
     implementation("net.seilent.funekit:core")

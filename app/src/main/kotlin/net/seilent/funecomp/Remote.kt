@@ -20,6 +20,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.IntRect
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import net.seilent.funecomp.art.ArtWorker
 import net.seilent.funecomp.art.BitmapCodec
 import net.seilent.funecomp.art.Forward
@@ -34,6 +37,7 @@ import net.seilent.funecomp.link.Responder
 import net.seilent.funecomp.link.Session
 import net.seilent.funecomp.link.TcpTransport
 import net.seilent.funecomp.link.Transport
+import net.seilent.funecomp.linkapi.LinkPort
 import net.seilent.funecomp.proto.AppState
 import net.seilent.funecomp.proto.ArtBlock
 import net.seilent.funecomp.proto.ArtPick
@@ -124,9 +128,12 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
-val LINK_FEATURES = Groups.mask("artBlock", "artPick", "imgOrigin", "playLog", "imgSource", "liveRows", "svcLogin", "svcAccount", "eqSlots", "eqStages", "appPkg", "trackArtist", "libDelete", "cardLog", "books")
+val LINK_FEATURES = Groups.mask(
+    "artBlock", "artPick", "imgOrigin", "playLog", "imgSource", "liveRows", "svcLogin", "svcAccount", "eqSlots", "eqStages", "appPkg", "trackArtist",
+    "libDelete", "cardLog", "books", "libSections", "quickplay", "playlistEdit", "trackInfo", "artistSongs",
+)
 
-object Remote : Control {
+object Remote : Control, LinkPort {
     const val TAG = "Funecomp"
     const val RECEIVER = DeviceState.RECEIVER
     const val USB_DAC = DeviceState.USB_DAC
@@ -149,6 +156,7 @@ object Remote : Control {
     private const val DEVICE_TARGETS = "deviceTargets"
     private const val TRANSITION_PAD_MS = 1_000L
     private const val OPEN_APP = "open the phone app"
+    private const val IDS = "linkapi"
     private val SECRET = Regex("(api_key|key|token|secret)=[^&]*")
     private val artLog: (String) -> Unit = { Log.w(TAG, it.replace(SECRET, "$1=x")) }
     private val ASK_ERRORS = mapOf(
@@ -229,6 +237,10 @@ object Remote : Control {
     private val stateLock = Any()
     @Volatile private var link: Link? = null
     @Volatile private var generation = 0
+    private val _up = MutableStateFlow(0L)
+    override val up: StateFlow<Long> = _up.asStateFlow()
+    @Volatile private var port: LinkPort.Listener? = null
+    private var ported = 0L
     private var spec: String? = null
     internal val linkSpec: String? get() = spec
     private val asked = HashSet<String>()
@@ -252,7 +264,7 @@ object Remote : Control {
     private val breaker = Sweep.Breaker(SystemClock::elapsedRealtime)
     private var wake: Wake? = null
     private var exitLogged = false
-    private val clock = ClockSync()
+    private val clockSync = ClockSync()
     private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "clock").apply { isDaemon = true } }
     private var transition: ScheduledFuture<*>? = null
     @Volatile private var thumbs: ThumbWorker? = null
@@ -1298,6 +1310,7 @@ object Remote : Control {
     private fun drop() {
         generation++
         sessions++
+        portClosed()
         main.post {
             skips.closed()
             lastSent.clear()
@@ -1585,6 +1598,38 @@ object Remote : Control {
 
     private fun forget(key: String) = synchronized(asked) { asked.remove(key) }
 
+    override val store: String? get() = spec?.let { BindTokens.key(it) }
+
+    override val bindToken: ByteArray? get() = store?.let { BindTokens.get(it) }
+
+    override val clock: () -> Long = SystemClock::elapsedRealtime
+
+    override fun request(type: Int, payload: ByteArray, done: (Session.Result) -> Unit) {
+        val s = link?.session
+        if (s == null || _up.value == 0L) return done(Session.Result.Closed)
+        s.request(type, payload) { r ->
+            if (r is Session.Result.Failed) playRefused(r.error.code, r.error.text)
+            done(r)
+        }
+    }
+
+    override fun listen(l: LinkPort.Listener) {
+        port = l
+    }
+
+    override fun after(ms: Long, block: () -> Unit) {
+        timer.schedule(Runnable { block() }, ms, TimeUnit.MILLISECONDS)
+    }
+
+    override fun ids(): File? = app?.let { File(it.filesDir, IDS) }
+
+    private fun portClosed() {
+        val serial = _up.value
+        if (serial == 0L) return
+        _up.value = 0
+        port?.onClosed(serial)
+    }
+
     private fun send(type: Int, payload: ByteArray, what: String, ok: ((Node) -> Unit)? = null, fail: (() -> Unit)? = null, done: ((Int?, String?) -> Unit)? = null) {
         val s = link?.session
         if (s == null) {
@@ -1610,7 +1655,7 @@ object Remote : Control {
     }
 
     fun clockChanged(why: String) {
-        if (phase == Phase.LIVE && synchronized(clock) { clock.armed }) sendClock(why)
+        if (phase == Phase.LIVE && synchronized(clockSync) { clockSync.armed }) sendClock(why)
     }
 
     private fun sendClock(why: String) {
@@ -1619,10 +1664,10 @@ object Remote : Control {
         val zone = ZoneId.systemDefault()
         val (unixS, zoneS) = ClockSync.draft(now, zone)
         s.request(Msg.DRAFT, Req.draft(Enums.DraftKind.clock, unixS = unixS, zoneS = zoneS, automatic = true)) { r ->
-            if (r is Session.Result.Failed) synchronized(clock) { clock.failed(r.error.code) }
+            if (r is Session.Result.Failed) synchronized(clockSync) { clockSync.failed(r.error.code) }
             Log.i(TAG, "clock auto $why unixS=$unixS zoneS=$zoneS -> ${if (r is Session.Result.Failed) "error ${r.error.code}" else r.javaClass.simpleName.lowercase()}")
         }
-        synchronized(clock) {
+        synchronized(clockSync) {
             transition?.cancel(false)
             transition = ClockSync.next(now, zone)?.let { at ->
                 timer.schedule({ clockChanged("transition") }, (at - now).coerceAtLeast(0) + TRANSITION_PAD_MS, TimeUnit.MILLISECONDS)
@@ -1630,8 +1675,8 @@ object Remote : Control {
         }
     }
 
-    private fun clockOff() = synchronized(clock) {
-        clock.closed()
+    private fun clockOff() = synchronized(clockSync) {
+        clockSync.closed()
         transition?.cancel(false)
         transition = null
     }
@@ -1713,12 +1758,15 @@ object Remote : Control {
             Lyrics.session()
             dapLyrics.session()
             Svc.hello(hello, spec)
-            if (synchronized(clock) { clock.hello(hello) }) sendClock("hello")
+            if (synchronized(clockSync) { clockSync.hello(hello) }) sendClock("hello")
             phase(Phase.LIVE)
             apps.hello(hello.board, spec)
             phoneLyrics.retry()
             wake?.drop(ATTEMPT)
             Log.i(TAG, "hello board=${hello.board} version=${hello.version} idle=${hello.idleMs} busy=${hello.busyMs}")
+            val serial = ++ported
+            _up.value = serial
+            port?.onHello(serial, hello)
         }
 
         override fun onPush(type: Int, body: Node) {
@@ -1737,6 +1785,7 @@ object Remote : Control {
                 logins = it.logins
                 it.reduce(type, body, now)
             }
+            _up.value.takeIf { it != 0L }?.let { port?.onPush(it, type, body) }
             if (type == Msg.SVC_LOGIN || type == Msg.SVC_LOGIN_END) svcPush(type, body, logins)
             if (type == Msg.SVC_STATE) Svc.state(device.accounts)
             if (type == Msg.APP_STATE) apps.state(AppState.from(body))
@@ -1825,6 +1874,7 @@ object Remote : Control {
                 skips.closed()
                 lastSent.clear()
             }
+            portClosed()
             Svc.dropped(bye == null || bye == Enums.ByeReason.replaced)
             apps.closed(bye)
             offset?.end(false)
