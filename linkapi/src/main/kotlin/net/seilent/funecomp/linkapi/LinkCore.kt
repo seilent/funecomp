@@ -14,6 +14,7 @@ import net.seilent.funecomp.proto.LibRow
 import net.seilent.funecomp.proto.LibSection
 import net.seilent.funecomp.proto.Live
 import net.seilent.funecomp.proto.Node
+import net.seilent.funecomp.proto.PlEditReply
 import net.seilent.funecomp.proto.Queue
 import net.seilent.funecomp.proto.QueueItem
 import net.seilent.funecomp.proto.State
@@ -101,7 +102,11 @@ internal class Got(val result: Session.Result, val lib: LibWant?, val queue: Que
 
 internal data class Revs(val serial: Long = 0, val snap: Long = 0, val lib: Long = 0, val qp: Long = 0, val queue: Long = 0)
 
-class LinkCore(val port: LinkPort, private val inbox: Executor = Executors.newSingleThreadExecutor { r -> Thread(r, "linkapi").apply { isDaemon = true } }) : LinkPort.Listener {
+class LinkCore(
+    val port: LinkPort,
+    private val inbox: Executor = Executors.newSingleThreadExecutor { r -> Thread(r, "linkapi").apply { isDaemon = true } },
+    internal val log: (String) -> Unit = {},
+) : LinkPort.Listener {
     internal interface Watch {
         fun hello(stepped: Boolean) {}
         fun state(s: State) {}
@@ -146,6 +151,7 @@ class LinkCore(val port: LinkPort, private val inbox: Executor = Executors.newSi
     private val flights = HashMap<String, Flight>()
     private val libWants = ArrayList<LibWant>()
     private val queueWants = ArrayList<QueueWant>()
+    private val stated = ArrayList<(Boolean) -> Unit>()
     private var scanning = false
     private var found: Long? = null
 
@@ -199,12 +205,13 @@ class LinkCore(val port: LinkPort, private val inbox: Executor = Executors.newSi
         search: Boolean = false,
         lib: (() -> LibWant)? = null,
         queue: (() -> QueueWant)? = null,
+        bound: (() -> Unit)? = null,
     ): Reply {
         var waited = 0L
         var tries = 0
         while (true) {
             try {
-                return once(type, payload, serial, edit, lib?.invoke(), queue?.invoke())
+                return once(type, payload, serial, edit, lib?.invoke(), queue?.invoke(), bound)
             } catch (e: Fail) {
                 if (e.code != Err.busy || e.text == CardView.REFUSED) throw e
                 val next = Proto.backoffMs[minOf(tries, Proto.backoffMs.lastIndex)]
@@ -216,11 +223,28 @@ class LinkCore(val port: LinkPort, private val inbox: Executor = Executors.newSi
         }
     }
 
-    private suspend fun once(type: Int, payload: ByteArray, serial: Long, edit: Boolean, lib: LibWant?, queue: QueueWant?): Reply {
+    private suspend fun once(type: Int, payload: ByteArray, serial: Long, edit: Boolean, lib: LibWant?, queue: QueueWant?, bound: (() -> Unit)?): Reply {
         val fast = currentCoroutineContext()[FailFast] != null
         val got = suspendCancellableCoroutine<Got> { c ->
+            var armed: ((Boolean) -> Unit)? = null
+            if (bound != null) c.invokeOnCancellation { post { armed?.let { stated.remove(it) } } }
             post {
-                if (live.value != serial) c.resume(Got(Session.Result.Closed, null, null)) else send(type, payload, edit, lib, queue) { c.resume(it) }
+                if (live.value != serial) {
+                    c.resume(Got(Session.Result.Closed, null, null))
+                } else {
+                    send(type, payload, edit, lib, queue) { g ->
+                        if (bound == null || g.result !is Session.Result.Ok) return@send c.resume(g)
+                        val w: (Boolean) -> Unit = { up -> c.resume(if (up) g else Got(Session.Result.Closed, null, null)) }
+                        armed = w
+                        stated += w
+                        after(Proto.pushGateMs.toLong()) {
+                            if (stated.remove(w)) {
+                                bound()
+                                w(true)
+                            }
+                        }
+                    }
+                }
             }
         }
         return when (val r = got.result) {
@@ -245,7 +269,20 @@ class LinkCore(val port: LinkPort, private val inbox: Executor = Executors.newSi
         key?.let { flights[it] = f }
         lib?.let { libWants += it }
         queue?.let { queueWants += it }
-        port.request(type, payload) { r -> post { finish(f, r) } }
+        port.request(type, payload) { r ->
+            post {
+                landed(type, r)
+                finish(f, r)
+            }
+        }
+    }
+
+    private fun landed(type: Int, r: Session.Result) {
+        if (type != Msg.PL_EDIT || r !is Session.Result.Ok) return
+        val rev = PlEditReply.from(r.body).libRev ?: return
+        if (rev == revs.value.lib) return
+        revs.value = revs.value.copy(lib = rev)
+        revised()
     }
 
     private fun finish(f: Flight, r: Session.Result) {
@@ -304,10 +341,10 @@ class LinkCore(val port: LinkPort, private val inbox: Executor = Executors.newSi
         served[listing]?.takeIf { it.revision == revision }?.rows?.get(index)
     }
 
-    internal suspend fun edit(type: Int, payload: ByteArray): Node {
+    internal suspend fun edit(type: Int, payload: ByteArray, bound: (() -> Unit)? = null): Node {
         val serial = liveNow()
         try {
-            return ask(type, payload, serial, edit = true).body
+            return ask(type, payload, serial, edit = true, bound = bound).body
         } catch (e: Fail) {
             throw outcome(e.code, e.text)
         }
@@ -339,6 +376,7 @@ class LinkCore(val port: LinkPort, private val inbox: Executor = Executors.newSi
         if (serial != live.value) return@post
         live.value = 0
         watches.forEach { it.closed() }
+        settle(false)
     }
 
     private fun state(s: State) {
@@ -347,9 +385,17 @@ class LinkCore(val port: LinkPort, private val inbox: Executor = Executors.newSi
         revs.value = r
         revised()
         card(s.card)
-        s.scanFound?.let { found = it }
+        found = s.scanFound
         scanned()
         watches.forEach { it.state(s) }
+        settle(true)
+    }
+
+    private fun settle(up: Boolean) {
+        if (stated.isEmpty()) return
+        val ws = stated.toList()
+        stated.clear()
+        ws.forEach { it(up) }
     }
 
     private fun revised() {

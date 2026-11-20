@@ -47,7 +47,7 @@ class StepMoveTest {
     }
 
     @Test
-    fun aTwoStepMoveSendsEachStepWithTheLastRepliesLibRev() = runTest {
+    fun aTwoStepMoveSendsEachStepWithTheLastRepliesLibRevAndEndsAtTheLast() = runTest {
         val r = started()
         val page = read(r, Listing.Favorites)
         val m = async { r.favorites.move(0, 2, page.revision) }
@@ -57,6 +57,7 @@ class StepMoveTest {
         step(r, 1, 1, 8, null).ok(PlEditReply(row = 2, libRev = 9).encode())
         runCurrent()
         m.await()
+        assertEquals(r.core.withEpoch(9), r.favorites.revision.value)
         assertEquals(2, r.port.asks.count { it.type == Msg.PL_EDIT })
     }
 

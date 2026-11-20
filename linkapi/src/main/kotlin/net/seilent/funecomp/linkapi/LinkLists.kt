@@ -124,7 +124,7 @@ class LinkFavorites(private val core: LinkCore) : Favorites {
     override suspend fun toggle(track: Long): Boolean {
         val was = has(track)
         try {
-            core.ask(Msg.ACTION, Req.action(Enums.ActionCmd.favorite, track), core.liveNow(), edit = true)
+            core.ask(Msg.ACTION, Req.action(Enums.ActionCmd.favorite, track), core.liveNow(), edit = true) { core.log("favorite $track: no state in ${Proto.pushGateMs} ms") }
         } catch (e: Fail) {
             if (e.code == Err.staleRev) return false
             throw LinkCore.outcome(e.code, e.text)
@@ -179,10 +179,15 @@ class LinkPlaylists(private val core: LinkCore) : Playlists {
     override suspend fun delete(id: Long) {
         val source = source(id) ?: return
         val r = core.revs.value
+        val token = core.port.bindToken
+        val payload = Req.plEdit(Enums.PlOp.drop, source, libRev = r.lib, bindToken = token, bootId = core.hello?.bootId)
         try {
-            core.ask(Msg.PL_EDIT, Req.plEdit(Enums.PlOp.drop, source, libRev = r.lib, bindToken = core.port.bindToken, bootId = core.hello?.bootId), core.liveNow(), edit = true)
+            core.ask(Msg.PL_EDIT, payload, core.liveNow(), edit = true)
         } catch (e: Fail) {
             throw if (e.code == Err.staleRev) Stale(core.withEpoch(r.lib)) else LinkCore.outcome(e.code, e.text)
+        } finally {
+            token?.fill(0)
+            payload.fill(0)
         }
         core.watches.forEach { it.gone(id) }
     }

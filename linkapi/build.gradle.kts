@@ -17,6 +17,8 @@ dependencies {
     api(project(":link"))
     api("net.seilent.funekit:api")
     implementation("net.seilent.funekit:core")
+    testImplementation(project(":sim"))
+    testImplementation(testFixtures("net.seilent.funekit:api"))
     testImplementation(libs.junit)
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
 }

@@ -33,6 +33,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
     private val _events = MutableSharedFlow<EngineEvent>(extraBufferCapacity = EVENTS)
     override val events: SharedFlow<EngineEvent> = _events.asSharedFlow()
     private var last: State? = null
+    private var ended = false
 
     init {
         core.watches += object : LinkCore.Watch {
@@ -55,16 +56,28 @@ class LinkPlayer(private val core: LinkCore) : Player {
     private fun onState(s: State) {
         val was = last
         val now = core.port.clock()
-        val p = playerState(s, now)
         val old = _state.value
-        _state.value = p
+        val fresh = playerState(old, s, now)
+        val at = now * NANOS
+        val moved = fresh.track != old.track || (fresh.index != old.index && fresh.queueRevision == old.queueRevision)
+        val still = !moved && !fresh.playing && fresh.anchor.frame == 0L && fresh.queueRevision == old.queueRevision
+        val end = was != null && still && old.playing && fresh.track != null && old.durationMs > 0 && old.anchor.ms(at) >= old.durationMs - END_MS
+        ended = end || (ended && still)
+        val p = when {
+            end -> fresh.copy(anchor = Anchor(fresh.durationMs, MS, at, false, fresh.durationMs))
+            ended -> fresh.copy(anchor = old.anchor)
+            else -> fresh
+        }
         last = s
-        if (was == null) return
-        if (p.queueRevision != old.queueRevision) _events.tryEmit(EngineEvent.QueueChanged)
-        val moved = p.track != old.track || p.index != old.index
-        if (moved && old.track != null && old.durationMs > 0 && old.anchor.ms(now * NANOS) >= old.durationMs - END_MS) _events.tryEmit(EngineEvent.Ended(old.track!!))
-        val again = !moved && p.repeat == Repeat.One && p.track != null && old.anchor.ms(now * NANOS) > p.anchor.ms(now * NANOS) + END_MS
-        if ((moved || again) && p.track != null) _events.tryEmit(EngineEvent.Started(p.track!!))
+        if (was != null) {
+            if (p.queueRevision != old.queueRevision) _events.tryEmit(EngineEvent.QueueChanged)
+            if ((moved || end) && old.track != null && old.durationMs > 0 && old.anchor.ms(at) >= old.durationMs - END_MS) _events.tryEmit(EngineEvent.Ended(old.track!!))
+            val drop = old.anchor.ms(at) > p.anchor.ms(at) + END_MS
+            val again = !moved && p.repeat == Repeat.One && p.track != null && drop
+            val replayed = !moved && p.playing && p.queueRevision != old.queueRevision && (!old.playing || drop)
+            if ((moved || again || replayed) && p.track != null) _events.tryEmit(EngineEvent.Started(p.track!!))
+        }
+        _state.update { cur -> p.copy(origin = cur.origin) }
     }
 
     private fun onScan(p: ScanProgress) {
@@ -79,7 +92,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
         _state.update { st -> if ((st.origin as? Listing.PlaylistTracks)?.playlist == playlist) st.copy(origin = null) else st }
     }
 
-    private fun playerState(s: State, now: Long): PlayerState {
+    private fun playerState(old: PlayerState, s: State, now: Long): PlayerState {
         val slots = (s.slots ?: 0L).toInt()
         val playing = s.playing == true
         val running = playing && s.positionHeld != true
@@ -90,7 +103,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
             Enums.Repeat.one -> Repeat.One
             else -> Repeat.Off
         }
-        return _state.value.copy(
+        return old.copy(
             queueSize = slots,
             queueRevision = core.withEpoch(core.revs.value.queue),
             index = if (slots > 0) (s.slot ?: 0L).toInt() else -1,
@@ -119,7 +132,11 @@ class LinkPlayer(private val core: LinkCore) : Player {
             throw if (e.code == Err.staleRev) IllegalArgumentException("unknown track") else LinkCore.outcome(e.code, e.text)
         }
         origin(null)
-        if (posMs > 0) seek(posMs)
+        if (posMs > 0) start(posMs)
+    }
+
+    private suspend fun start(posMs: Long) {
+        core.edit(Msg.TRANSPORT, Req.transport(Enums.TransportCmd.seek, seekMs = posMs)) { core.log("seek $posMs after a play: no state in ${Proto.pushGateMs} ms") }
     }
 
     override suspend fun play(listing: Listing, generation: Long, index: Int, posMs: Long, shuffle: Boolean) {
@@ -135,7 +152,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
             Src.Off -> throw UnsupportedOperationException(listing.toString())
         }
         origin(listing)
-        if (posMs > 0) seek(posMs)
+        if (posMs > 0) start(posMs)
     }
 
     private suspend fun listed(listing: Listing, at: Src.At, generation: Long, index: Int, payload: (Src.At, Long?, Long?, Long?) -> ByteArray) {
