@@ -76,19 +76,9 @@ import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import net.seilent.funekit.Fonts
-import net.seilent.funekit.Role as KitRole
-import net.seilent.funekit.Roles as KitRoles
-import net.seilent.funekit.Scale
 import net.seilent.funekit.gen.Tok
-import net.seilent.funekit.kit.Accent as KitAccent
-import net.seilent.funekit.kit.Covers
-import net.seilent.funekit.kit.Ink
-import net.seilent.funekit.kit.SettingMeasure
 import net.seilent.funekit.kit.rememberCovers
-import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.settingMeasure
-import net.seilent.funekit.kit.textWidth
 import net.seilent.funekit.kit.titleLines
 import net.seilent.funekit.kit.valueLines
 import net.seilent.funekit.kit.wideLine
@@ -460,18 +450,6 @@ fun ListRow(
     }
 }
 
-internal fun rowMeasure(s: Scale, title: KitRole, fonts: FontFamily.Resolver, density: Density, covers: Covers?, accentOff: Boolean): SettingMeasure {
-    if (title === KitRoles.pageRowTitle) return settingMeasure(s, fonts, density, covers, accentOff)
-    val vs = roleStyle(KitRoles.settingsValue, s, density, Ink.white)
-    val bs = vs.copy(fontWeight = Fonts.weight(KitAccent.bold(KitRoles.settingsValue.weight, accentOff)))
-    return SettingMeasure(
-        s,
-        textWidth(title, roleStyle(title, s, density, Ink.white), fonts, density, covers),
-        textWidth(KitRoles.settingsValue, vs, fonts, density, covers),
-        textWidth(KitRoles.settingsValue, bs, fonts, density, covers),
-    )
-}
-
 @Composable
 fun SettingsRow(
     title: String,
@@ -480,7 +458,6 @@ fun SettingsRow(
     focused: Boolean = false,
     editing: Boolean = false,
     info: Boolean = false,
-    sub: Boolean = false,
     swatch: Color? = null,
     eqSlot: Boolean = false,
     words: List<String> = emptyList(),
@@ -491,11 +468,7 @@ fun SettingsRow(
     val ui = LocalUi.current
     val rowW = ui.px(ui.w)
     val rowH = ui.px(Tok.settingsPitch)
-    val titleRole = when {
-        sub -> Roles.settingsSub
-        info -> Roles.settingsValue
-        else -> Roles.pageRowTitle
-    }
+    val titleRole = Roles.pageRowTitle
     val tc by animateColorAsState(white(if (focused) Roles.pageRowTitle.alpha else Roles.pageRowTitle.dim), tween(Tok.motion_focusAlpha.toInt()), label = "title")
     val vc by animateColorAsState(
         if (editing) Accent else white(if (focused) Tok.settingsValueFocused else Tok.settingsValueDim),
@@ -532,12 +505,7 @@ fun SettingsRow(
             val density = LocalDensity.current
             val covers = rememberCovers()
             val accentOff = AccentOff
-            val kitTitle = when {
-                sub -> KitRoles.settingsSub
-                info -> KitRoles.settingsValue
-                else -> KitRoles.pageRowTitle
-            }
-            val meas = remember(ui, kitTitle, fonts, density, covers, accentOff) { rowMeasure(ui.scale, kitTitle, fonts, density, covers, accentOff) }
+            val meas = remember(ui, fonts, density, covers, accentOff) { settingMeasure(ui.scale, fonts, density, covers, accentOff) }
             val shownTitle = shown(title, titleRole.case)
             val shownValue = shown(value, valueRole.case)
             val titleRows = remember(meas, shownTitle, shownValue, words, editable, swatch != null) {

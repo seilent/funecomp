@@ -113,7 +113,7 @@ class SettingsRowTitleTest {
     }
 
     @Test
-    fun aSubRowKeepsSettingsSub() {
+    fun aSubRowTitleIsThePageRowTitle() {
         start(Page.Eq(Enums.EqOutput.wired), listOf(Page.Settings)) { c ->
             c.eqSet(EqSlots.HEADPHONES, ints = Profile(-64, (0 until 10).map { i ->
                 val grid = 4 + 6 * i
@@ -126,12 +126,12 @@ class SettingsRowTitleTest {
         val n = rule.onAllNodes(hasText("TYPE"), useUnmergedTree = true).fetchSemanticsNodes().first()
         val out = ArrayList<TextLayoutResult>()
         n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(out)
-        assertEquals((Tok.type_settingsSub_size * u("eq")).roundToInt().toFloat(), size(out.single()), 0.5f)
+        assertEquals((Tok.page_rowTitle * u("eq")).roundToInt().toFloat(), size(out.single()), 0.5f)
     }
 
     @Test
-    fun anInfoRowKeepsSettingsValue() {
+    fun anInfoRowTitleIsThePageRowTitle() {
         start(Page.Settings)
-        assertEquals((Tok.type_settingsValue_size * u("settings")).roundToInt().toFloat(), size(title("set.sampleRate")), 0.5f)
+        assertEquals((Tok.page_rowTitle * u("settings")).roundToInt().toFloat(), size(title("set.sampleRate")), 0.5f)
     }
 }

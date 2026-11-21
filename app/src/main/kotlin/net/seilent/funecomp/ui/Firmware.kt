@@ -132,7 +132,7 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, keep: (Int) -> Keep?): 
     }
 }
 
-internal fun firmwareModel(items: List<FwItem>, st: OwnState) = OwnModel("firmware", items.mapIndexed { i, l -> OwnRow.Setting(l.title, l.value, focused = i == st.focus, info = l.info) })
+internal fun firmwareModel(items: List<FwItem>, st: OwnState) = OwnModel("firmware", items.mapIndexed { i, l -> OwnRow.Setting(l.title, l.value, focused = i == st.focus) })
 
 @Composable
 fun FirmwarePage(ctx: Ctx, view: FirmwareView) {

@@ -102,9 +102,9 @@ fun sourceValue(sources: Sources, id: String) = when {
 internal fun onlineModel(st: OwnState, start: Int, device: DeviceState, sources: Sources, picks: Int, blocked: Int, credits: Int, lyrics: LyricSources, scrobble: List<ScrobItem>): OwnModel {
     val words = onlinePivots(device)
     val pivot = words.indexOf(st.pivot).takeIf { it >= 0 } ?: start.takeIf { it < words.size } ?: ONLINE_ART
-    fun row(i: Int, title: String, value: String, info: Boolean = false) = OwnRow.Setting(title, value, focused = i == st.focus, info = info)
+    fun row(i: Int, title: String, value: String) = OwnRow.Setting(title, value, focused = i == st.focus)
     val rows = when (pivot) {
-        ONLINE_LYRICS -> lyrics.order.mapIndexed { i, id -> row(i, id, if (lyrics.on(id)) ON else OFF) } + OwnRow.Setting(COPYRIGHT, "", info = true)
+        ONLINE_LYRICS -> lyrics.order.mapIndexed { i, id -> row(i, id, if (lyrics.on(id)) ON else OFF) } + OwnRow.Setting(COPYRIGHT, "")
         ONLINE_SCROBBLING -> scrobbleRows(scrobble, st)
         ONLINE_STREAMING -> services(device).mapIndexed { i, s -> row(i, s.name?.takeIf { it.isNotBlank() } ?: s.id.orEmpty(), accountValue(device, s.id.orEmpty())) }
         else -> {

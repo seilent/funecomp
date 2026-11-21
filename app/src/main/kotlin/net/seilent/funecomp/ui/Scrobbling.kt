@@ -66,7 +66,7 @@ internal fun scrobbleItems(device: DeviceState, view: ScrobbleView, labels: Bool
     add(ScrobItem("queued", view.queued.toString(), "queued", info = true))
 }
 
-internal fun scrobbleRows(items: List<ScrobItem>, st: OwnState): List<OwnRow> = items.mapIndexed { i, l -> if (l.label) OwnRow.Label(l.title) else OwnRow.Setting(l.title, l.value, focused = i == st.focus, info = l.info) }
+internal fun scrobbleRows(items: List<ScrobItem>, st: OwnState): List<OwnRow> = items.mapIndexed { i, l -> if (l.label) OwnRow.Label(l.title) else OwnRow.Setting(l.title, l.value, focused = i == st.focus) }
 
 @Composable
 fun ScrobbleRows(ctx: Ctx, view: ScrobbleView, labels: Boolean = true) {

@@ -302,7 +302,7 @@ internal fun DeviceState.settingsModel(st: OwnState): OwnModel {
     val shown = rows.filter { it.pivot == pivots.getOrNull(pivot) }
     val cells = shown.mapIndexed { i, r ->
         val key = r.key ?: ""
-        OwnRow.Setting(r.label ?: key, settingText(r, settings.values[key], SleepLeft.minutes(sleepLeftMs(SystemClock.elapsedRealtime()))), key, focused = i == st.focus, info = infoRow(r), swatch = key == ACCENT_KEY, words = r.titleWords(), editable = r.editable())
+        OwnRow.Setting(r.label ?: key, settingText(r, settings.values[key], SleepLeft.minutes(sleepLeftMs(SystemClock.elapsedRealtime()))), key, focused = i == st.focus, swatch = key == ACCENT_KEY, words = r.titleWords(), editable = r.editable())
     }
     return OwnModel("settings", cells, pivots, pivot, Tok.page_settingsHeaderX, Tok.page_settingsHeaderAlpha)
 }
@@ -638,7 +638,7 @@ internal fun eqModel(page: Page.Eq, device: DeviceState, st: OwnState): OwnModel
     val pivot = pivots.indexOf(st.pivot).takeIf { it >= 0 } ?: slots.indexOf(EqSlots.of(page.stage, page.output)).coerceAtLeast(0)
     val rows = slots.getOrNull(pivot)?.let { slot ->
         eqLines(device, slot, st.open).mapIndexed { i, l ->
-            OwnRow.Setting(if (l.sub) l.title.uppercase() else l.title, l.value, l.id, focused = i == st.focus, sub = l.sub, eqSlot = true)
+            OwnRow.Setting(if (l.sub) l.title.uppercase() else l.title, l.value, l.id, focused = i == st.focus, eqSlot = true)
         }
     }.orEmpty()
     return OwnModel(if (page.stage == EqStage.CORRECTION) "correction eq" else "eq", rows, pivots, pivot, headerAlpha = Tok.page_settingsHeaderAlpha)
@@ -804,7 +804,7 @@ private fun EqRows(ctx: Ctx, slot: String) {
                 else -> "eq.band.${l.id.removePrefix("band")}"
             }
             val m = if (l.sub) Modifier.enterSub() else Modifier.enter()
-            SettingsRow(if (l.sub) l.title.uppercase() else l.title, l.value, m.testTag(tag), focused = focus == l.id, sub = l.sub, eqSlot = true) {
+            SettingsRow(if (l.sub) l.title.uppercase() else l.title, l.value, m.testTag(tag), focused = focus == l.id, eqSlot = true) {
                 focus = l.id
                 l.tap()
             }

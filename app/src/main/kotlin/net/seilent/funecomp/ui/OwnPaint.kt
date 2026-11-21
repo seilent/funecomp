@@ -34,6 +34,7 @@ import net.seilent.funekit.kit.penPx
 import net.seilent.funekit.kit.ring
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.settingInk
+import net.seilent.funekit.kit.settingMeasure
 import net.seilent.funekit.kit.settingTitle
 import net.seilent.funekit.kit.settingValue
 import net.seilent.funekit.kit.stack.DrawRecord
@@ -56,8 +57,6 @@ internal sealed interface OwnRow {
         val value: String,
         val key: String = "",
         val focused: Boolean = false,
-        val info: Boolean = false,
-        val sub: Boolean = false,
         val swatch: Boolean = false,
         val eqSlot: Boolean = false,
         val words: List<String> = emptyList(),
@@ -121,7 +120,7 @@ internal class OwnModel(
 
 internal class OwnInk(private val ui: Ui, private val m: TextMeasurer, private val fonts: FontFamily.Resolver, private val density: Density, private val covers: Covers?, val accentOff: Boolean) {
     private val s = ui.scale
-    private val measures = HashMap<KitRole, SettingMeasure>()
+    private val measure: SettingMeasure by lazy { settingMeasure(s, fonts, density, covers, accentOff) }
 
     fun height(r: OwnRow): Int = when (r) {
         is OwnRow.Setting -> ui.px(Tok.settingsPitch).roundToInt()
@@ -137,14 +136,8 @@ internal class OwnInk(private val ui: Ui, private val m: TextMeasurer, private v
     fun labelAbove(): Float = ui.board.detailLabelBaseline - ui.board.detailRingTop - Tok.detailRing
 
     fun setting(r: OwnRow.Setting): SettingInk {
-        val (kit, role) = when {
-            r.sub -> KitRoles.settingsSub to Roles.settingsSub
-            r.info -> KitRoles.settingsValue to Roles.settingsValue
-            else -> KitRoles.pageRowTitle to Roles.pageRowTitle
-        }
-        val meas = measures.getOrPut(kit) { rowMeasure(s, kit, fonts, density, covers, accentOff) }
         val value = shown(r.value, Roles.settingsValue.case)
-        return settingInk(m, fonts, density, covers, meas, shown(r.title, role.case), value, r.words.map { shown(it, Roles.settingsValue.case) }, null, r.editable)
+        return settingInk(m, fonts, density, covers, measure, shown(r.title, Roles.pageRowTitle.case), value, r.words.map { shown(it, Roles.settingsValue.case) }, null, r.editable)
     }
 
     fun credit(r: OwnRow.Credit): List<TextLayoutResult> {

@@ -98,7 +98,7 @@ internal fun connectionLines(link: LinkView, bonded: List<Bonded>, gated: Boolea
     if (link.phase != Phase.NONE) add("disconnect", "", "disconnect")
 }
 
-internal fun connectionModel(lines: List<ConnLine>, st: OwnState) = OwnModel("connection", lines.mapIndexed { i, l -> OwnRow.Setting(l.title, l.value, focused = i == st.focus, info = l.info) })
+internal fun connectionModel(lines: List<ConnLine>, st: OwnState) = OwnModel("connection", lines.mapIndexed { i, l -> OwnRow.Setting(l.title, l.value, focused = i == st.focus) })
 
 private class Choice(val name: String, val address: String?, val value: String = "", val act: () -> Unit = {})
 

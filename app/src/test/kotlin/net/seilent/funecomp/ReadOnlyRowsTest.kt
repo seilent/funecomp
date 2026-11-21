@@ -95,8 +95,8 @@ class ReadOnlyRowsTest {
 
     private fun assertInfoTitle(tag: String) {
         val style = title(tag).layoutInput.style
-        with(rule.density) { assertEquals(tag, (Tok.type_settingsValue_size * u()).roundToInt().toFloat(), style.fontSize.toPx(), 0.5f) }
-        assertEquals(tag, FontWeight.Light, style.fontWeight)
+        with(rule.density) { assertEquals(tag, (Tok.page_rowTitle * u()).roundToInt().toFloat(), style.fontSize.toPx(), 0.5f) }
+        assertEquals(tag, FontWeight.Bold, style.fontWeight)
     }
 
     private fun assertNoStepAtTheDown(tag: String) {

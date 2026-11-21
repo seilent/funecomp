@@ -70,7 +70,7 @@ internal fun updateItems(ctx: Ctx, view: UpdateView): List<UpdateItem> {
     }
 }
 
-internal fun updateModel(items: List<UpdateItem>, st: OwnState) = OwnModel("update", items.mapIndexed { i, l -> OwnRow.Setting(l.title, l.value, focused = i == st.focus, info = l.info) })
+internal fun updateModel(items: List<UpdateItem>, st: OwnState) = OwnModel("update", items.mapIndexed { i, l -> OwnRow.Setting(l.title, l.value, focused = i == st.focus) })
 
 @Composable
 fun UpdatePage(ctx: Ctx, view: UpdateView) {

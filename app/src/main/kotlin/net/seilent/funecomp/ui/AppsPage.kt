@@ -30,7 +30,7 @@ internal fun appItems(ctx: Ctx, view: AppsView): List<AppItem> {
     }
 }
 
-internal fun appsModel(items: List<AppItem>, st: OwnState) = OwnModel("apps", items.mapIndexed { i, l -> OwnRow.Setting(l.title, l.value, focused = i == st.focus, info = l.info) })
+internal fun appsModel(items: List<AppItem>, st: OwnState) = OwnModel("apps", items.mapIndexed { i, l -> OwnRow.Setting(l.title, l.value, focused = i == st.focus) })
 
 @Composable
 fun AppsPage(ctx: Ctx, view: AppsView) {
