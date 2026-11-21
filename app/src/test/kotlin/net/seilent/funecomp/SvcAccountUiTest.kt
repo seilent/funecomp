@@ -408,6 +408,33 @@ class SvcAccountUiTest {
     }
 
     @Test
+    fun aChangedReplyDuringAPageTurnReopensTheConfirmOnceTheTurnRests() {
+        val (c, shell) = start("tidal:in:Night Owl:3")
+        c.holdSvc = true
+        row()
+        pick(0)
+        pick(0)
+        state(c, "tidal:in:Night Owl:4")
+        assertFalse(shell.sheet.shown)
+        rule.runOnIdle { shell.nav.push(Page.Settings) }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        assertTrue(shell.nav.turning)
+        c.svcReply()
+        settle(16)
+        assertTrue(shell.nav.turning)
+        assertFalse(shell.sheet.shown)
+        assertEquals("tidal", Svc.view.reopen)
+        settle(1000)
+        assertFalse(shell.nav.turning)
+        assertNull(Svc.view.reopen)
+        assertTrue(shell.sheet.shown)
+        assertEquals("sign out?", shell.sheet.title)
+        assertEquals(listOf("Night Owl", "removes 4 downloads on this card"), shell.sheet.info)
+    }
+
+    @Test
     fun aCardSwapAnswersNoCardThenNotCountedThenChanged() {
         val (c, shell) = start("tidal:in:Night Owl:3", faults = listOf("card-seq=busy:800,ready"))
         row()

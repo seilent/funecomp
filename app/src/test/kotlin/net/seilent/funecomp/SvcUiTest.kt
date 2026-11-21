@@ -287,6 +287,27 @@ class SvcUiTest {
     }
 
     @Test
+    fun anAskDuringAPageTurnWaitsAndItsSheetShowsOnceTheTurnRests() {
+        val (c, shell) = start()
+        rule.runOnIdle { shell.nav.push(Page.Settings) }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        assertTrue(shell.nav.turning)
+        svc = ask(7)
+        settle(16)
+        assertTrue(shell.nav.turning)
+        assertTrue(c.svc.isEmpty())
+        assertFalse(shell.sheet.shown)
+        settle(1000)
+        assertFalse(shell.nav.turning)
+        assertEquals(listOf("take tidal 7 ask", "sheet"), c.svc)
+        assertTrue(shell.sheet.shown)
+        assertEquals("TIDAL", shell.sheet.title)
+        assertEquals(listOf("continue", "cancel"), shell.sheet.items)
+    }
+
+    @Test
     fun aFocusedSearchFieldWithTheKeyboardClosedDoesNotWait() {
         val (c, _) = start(listOf(Page.Home, Page.Settings, Page.Eq(0), Page.AutoEq(EqSlots.HEADPHONES)), known = listOf("login.svcdemo.test"))
         rule.onNodeWithTag("aeq.field").performClick()

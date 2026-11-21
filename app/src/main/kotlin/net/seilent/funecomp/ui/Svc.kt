@@ -215,12 +215,12 @@ fun SvcSheets(ctx: Ctx, shell: Shell, svc: SvcView, keyboard: Boolean) {
     val loginOwner = remember { Any() }
     val askOwner = remember { Any() }
     var showing by remember { mutableStateOf<Pair<String, Long>?>(null) }
-    LaunchedEffect(login, ask, shell.gated, shell.sheet.shown, shell.front, shell.pick, keyboard) {
+    LaunchedEffect(login, ask, shell.gated, shell.sheet.shown, shell.front, shell.pick, keyboard, shell.nav.turning) {
         val s = showing
         if (s != null && shell.sheet.owns(loginOwner) && (login == null || login.service to login.seq != s)) shell.sheet.closeIf(loginOwner)
         if (!shell.sheet.owns(loginOwner)) showing = null
         if (ask == null) shell.sheet.closeIf(askOwner)
-        if (shell.gated || !shell.front || shell.pick != null || keyboard) return@LaunchedEffect
+        if (shell.gated || !shell.front || shell.pick != null || keyboard || shell.nav.turning) return@LaunchedEffect
         val waiting = shell.keys.waiting
         if (shell.sheet.shown && !shell.sheet.owns(shell.keys) && waiting?.let { shell.sheet.owns(it) } != true) return@LaunchedEffect
         if (ask == null && login == null) return@LaunchedEffect
@@ -256,8 +256,8 @@ fun SvcSheets(ctx: Ctx, shell: Shell, svc: SvcView, keyboard: Boolean) {
         shell.sheet.closeIf(flow.signOut)
     }
     val reopen = svc.reopen
-    LaunchedEffect(reopen) {
-        if (reopen == null) return@LaunchedEffect
+    LaunchedEffect(reopen, shell.nav.turning) {
+        if (reopen == null || shell.nav.turning) return@LaunchedEffect
         ctx.control.svcReopened()
         if (ctx.device.accounts?.get(reopen)?.signedIn == true) signOutSheet(ctx, flow, reopen, serviceName(ctx.device, reopen))
     }

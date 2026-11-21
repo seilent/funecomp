@@ -185,6 +185,28 @@ class SheetTest {
     }
 
     @Test
+    fun anOpenDuringAPushTurnIsDroppedAndOneAtRestShows() {
+        val (_, shell) = start(411, 960)
+        rule.runOnIdle { shell.nav.push(Page.Settings) }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals(Screen.Own(Page.Settings), shell.nav.pages.turn?.to)
+        assertTrue(shell.nav.turning)
+        rule.runOnIdle { shell.sheet.open("turn", listOf("one")) {} }
+        settle(1000)
+        assertFalse(shell.sheet.shown)
+        assertNull(shell.nav.pages.overlay)
+        assertFalse(shell.nav.turning)
+        assertEquals(listOf(Page.Home, Page.Settings), shell.nav.stack)
+        rule.runOnIdle { shell.sheet.open("rest", listOf("one")) {} }
+        settle(600)
+        assertTrue(shell.sheet.shown)
+        assertEquals("rest", shell.sheet.title)
+        assertNotNull(shell.nav.pages.overlay)
+    }
+
+    @Test
     fun leadLinesStayInPlaceWhileTheItemsScroll() {
         val (_, shell) = start(411, 960)
         shell.sheet.open("long", (1..20).map { "item $it" }, info = listOf("first line", "second line")) {}

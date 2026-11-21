@@ -17,6 +17,7 @@ import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
+import net.seilent.funecomp.ui.PickFor
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay
@@ -141,6 +142,47 @@ class NewBoardPromptTest {
         settle(1_000)
         assertFalse(shell.nav.turning)
         assertTrue(prompted())
+    }
+
+    @Test
+    fun theBackgroundAskRaisedDuringAPageTurnShowsOnceItRests() {
+        start()
+        rule.runOnIdle { shell.nav.push(Page.Settings) }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        assertTrue(shell.nav.turning)
+        link = link.copy(battery = Battery.OPTIMIZED, askBattery = true)
+        settle(16)
+        assertTrue(shell.nav.turning)
+        assertFalse(shell.sheet.shown)
+        settle(1_000)
+        assertFalse(shell.nav.turning)
+        assertTrue(shell.sheet.shown)
+        assertEquals("background", shell.sheet.title)
+        assertEquals(listOf("allow", "not now"), shell.sheet.items)
+    }
+
+    @Test
+    fun aPickAskedDuringAPageTurnIsKeptAndItsSheetShowsOnceItRests() {
+        start()
+        rule.runOnIdle { shell.nav.push(Page.Settings) }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        assertTrue(shell.nav.turning)
+        val target = PickFor("TSUKI")
+        shell.pick = target
+        settle(16)
+        assertTrue(shell.nav.turning)
+        assertSame(target, shell.pick)
+        assertFalse(shell.sheet.shown)
+        settle(1_000)
+        assertFalse(shell.nav.turning)
+        assertNull(shell.pick)
+        assertTrue(shell.sheet.shown)
+        assertEquals("TSUKI", shell.sheet.title)
+        assertEquals(listOf("paste link", "browse", "from gallery"), shell.sheet.items)
     }
 
     @Test

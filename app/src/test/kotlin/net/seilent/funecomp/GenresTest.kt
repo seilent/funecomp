@@ -109,22 +109,6 @@ class GenresTest {
     private fun lastAdd(c: SimControl) = Node.decode("QUEUE_OP", c.adds.last())
 
     @Test
-    fun aSheetOpenedDuringATurnKeepsItsPageOnceTheTurnLands() {
-        start()
-        rule.runOnIdle { shell.nav.push(Page.Playlists) }
-        rule.waitForIdle()
-        rule.mainClock.advanceTimeByFrame()
-        rule.mainClock.advanceTimeByFrame()
-        assertEquals(Screen.Own(Page.Playlists), shell.nav.pages.turn?.to)
-        assertEquals(Page.Music, shell.nav.top)
-        rule.runOnIdle { shell.sheet.open("turn", listOf("one")) {} }
-        settle()
-        assertEquals(Page.Playlists, shell.nav.top)
-        assertTrue(shell.sheet.shown)
-        assertFalse(shell.sheet.pageChanged)
-    }
-
-    @Test
     fun genresShowsOnlyWithBit24AndTheSavedViewIsKeptByView() {
         val c = SimControl("ap80")
         assertEquals(listOf(Enums.View.albums, Enums.View.artists, Enums.View.playlists, Enums.View.songs, Enums.View.genres, Enums.View.folders), musicViews(c.device))

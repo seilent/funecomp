@@ -58,6 +58,7 @@ import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Toast as KitToast
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay as KitOverlay
+import net.seilent.funekit.kit.stack.Phase as StackPhase
 import net.seilent.funekit.screens.host.MusicModels
 import net.seilent.funekit.screens.host.VolumeLevel
 import net.seilent.funekit.screens.host.pageModels
@@ -188,7 +189,7 @@ fun App(
             val nav = shell.nav
             val cutAsk = remember(nav) { intArrayOf(-1) }
             SideEffect {
-                shell.sheet.page = { nav.pages.turn?.let { t -> if (t.to == null) Page.Home else (t.to as? Screen.Own)?.page } ?: if (nav.pages.moving && nav.pages.asked != cutAsk[0]) PENDING else nav.top }
+                shell.sheet.page = { if (nav.pages.moving && nav.pages.asked != cutAsk[0]) PENDING else nav.top }
                 shell.sheet.stacked = { nav.pages.open(KitOverlay(OverKind.Sheet)) }
                 shell.sheet.cut = {
                     val busy = nav.pages.moving
@@ -196,6 +197,7 @@ fun App(
                     cutAsk[0] = if (busy) -1 else nav.pages.asked
                 }
                 shell.sheet.ready = { nav.pages.overlay?.moving(nav.pages.clock) != true }
+                shell.sheet.settled = { nav.pages.phase == StackPhase.Rest }
             }
             LaunchedEffect(nav.pages) {
                 var was: KitOverlay? = null
@@ -243,7 +245,7 @@ fun App(
                     control.refusals(null, sink)
                 }
             }
-            LaunchedEffect(shell.gated, link.phase, link.askBattery, link.askReconnect, shell.sheet.shown, nav.pages.overlay, shell.pick) {
+            LaunchedEffect(shell.gated, link.phase, link.askBattery, link.askReconnect, shell.sheet.shown, nav.pages.overlay, shell.pick, nav.turning) {
                 if (shell.gated && link.phase == Phase.LIVE) {
                     while (nav.pages.moving) withFrameMillis {}
                     shell.gated = false
@@ -265,7 +267,7 @@ fun App(
                     }
                 }
                 val pick = shell.pick
-                if (pick != null && !shell.gated && !shell.sheet.shown && nav.pages.overlay == null) {
+                if (pick != null && !shell.gated && !shell.sheet.shown && nav.pages.overlay == null && !nav.turning) {
                     shell.pick = null
                     control.pickHandled(pick.name)
                     pickSheet(ctx, pick)
