@@ -1,12 +1,16 @@
 package net.seilent.funecomp.ui
 
 import android.os.SystemClock
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.currentRecomposeScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
@@ -14,12 +18,15 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import net.seilent.funekit.kept
 import net.seilent.funekit.kit.Band
 import net.seilent.funekit.kit.Covers
 import net.seilent.funekit.kit.Ink
+import net.seilent.funekit.kit.Play
+import net.seilent.funekit.kit.StatusState
 import net.seilent.funekit.kit.Toast
 import net.seilent.funekit.kit.chromeOf
 import net.seilent.funekit.kit.groundBands
@@ -28,11 +35,16 @@ import net.seilent.funekit.kit.motion.MoveForms
 import net.seilent.funekit.kit.motion.MoveKind
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay
+import net.seilent.funekit.kit.pageStatus
 import net.seilent.funekit.kit.rememberCovers
+import net.seilent.funekit.kit.rememberStatusInk
 import net.seilent.funekit.kit.stack.HomeSide
 import net.seilent.funekit.kit.stack.MovePaint
+import net.seilent.funekit.kit.stack.MoveStatus
 import net.seilent.funekit.kit.stack.PageKind
+import net.seilent.funekit.kit.stack.PageLayer
 import net.seilent.funekit.kit.stack.PageSide
+import net.seilent.funekit.kit.stack.Phase
 import net.seilent.funekit.kit.stack.Turn
 import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.screens.host.MenuHost
@@ -144,7 +156,7 @@ internal class OwnSides(private val measurer: TextMeasurer, private val fonts: F
 }
 
 @Composable
-internal fun MusicFrame(nav: Nav, shell: Shell, fits: Fits, accent: AccentState, volume: VolumeLevel, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, cancel: () -> Unit) {
+internal fun MusicFrame(nav: Nav, shell: Shell, fits: Fits, accent: AccentState, volume: VolumeLevel, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, cancel: () -> Unit, pages: @Composable () -> Unit) {
     val measurer = rememberTextMeasurer()
     val fonts = LocalFontFamilyResolver.current
     val density = LocalDensity.current
@@ -184,4 +196,15 @@ internal fun MusicFrame(nav: Nav, shell: Shell, fits: Fits, accent: AccentState,
         host.applied()
     }
     host.StackClock { MoveKind.T4n }
+    val status = remember { StatusState("", -1, false, Play.None, false, -1, -1) }
+    val homeInk = rememberStatusInk(status, fits.home.scale, pageStatus())
+    val pageInk = rememberStatusInk(status, page, pageStatus())
+    val rest = nav.pages.phase == Phase.Rest
+    Box(Modifier.fillMaxSize()) {
+        PageLayer(visible = rest, frozen = !rest) { pages() }
+        Box(Modifier.offset { IntOffset(page.left, 0) }) {
+            host.MoveCanvas(painter = !rest && nav.pages.turn != null, status = MoveStatus(homeInk, pageInk, accent.hue, accent.off))
+            host.JumpHost({ null }, { _, _ -> })
+        }
+    }
 }
