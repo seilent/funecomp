@@ -73,6 +73,7 @@ import net.seilent.funekit.artist.AutoEqIndex
 import net.seilent.funekit.artist.AutoEqList
 import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.artist.Wikimedia
+import net.seilent.funekit.kit.stack.InputGate
 import java.util.UUID
 import java.util.regex.Pattern
 
@@ -88,7 +89,8 @@ class Main : ComponentActivity() {
     private var lyricsMode by mutableStateOf(false)
     private var spec by mutableStateOf<String?>(null)
     private var sources by mutableStateOf(ArtSources.DEFAULT)
-    internal var shell by mutableStateOf(Shell(Nav(listOf(Page.Connection)), gated = true, front = false))
+    private val gate = InputGate()
+    internal var shell by mutableStateOf(Shell(Nav(listOf(Page.Connection), gate), gated = true, front = false))
         private set
     private var name by mutableStateOf<String?>(null)
     private val companionUuid = UUID.fromString(Proto.uuid)
@@ -375,6 +377,7 @@ class Main : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
+        window.callback = gated(window.callback, gate)
         sources = sources(this)
         init(this)
         windowManager.maximumWindowMetrics.bounds.let { Remote.window(this, it.width(), it.height()) }
@@ -485,6 +488,11 @@ class Main : ComponentActivity() {
         }
     }
 
+    override fun onDestroy() {
+        super.onDestroy()
+        gate.dispose()
+    }
+
     private fun ride(): List<String> {
         if (!scanAsk) return emptyList()
         scanAsk = false
@@ -581,7 +589,7 @@ class Main : ComponentActivity() {
         intent?.getStringExtra(EXTRA_LINK)?.let { store(it) }
         val pages = intent?.getStringExtra(EXTRA_PAGE)?.let { debugPages(it) } ?: return false
         Remote.cancelPick()
-        shell = Shell(Nav(pages), front = false)
+        shell = Shell(Nav(pages, gate), front = false)
         return true
     }
 

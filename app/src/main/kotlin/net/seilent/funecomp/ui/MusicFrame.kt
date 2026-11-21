@@ -1,17 +1,23 @@
 package net.seilent.funecomp.ui
 
 import android.os.SystemClock
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.currentRecomposeScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.text.TextMeasurer
@@ -21,6 +27,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import net.seilent.funecomp.windowCarry
 import net.seilent.funekit.kept
 import net.seilent.funekit.kit.Band
 import net.seilent.funekit.kit.Covers
@@ -46,7 +53,9 @@ import net.seilent.funekit.kit.stack.PageLayer
 import net.seilent.funekit.kit.stack.PageSide
 import net.seilent.funekit.kit.stack.Phase
 import net.seilent.funekit.kit.stack.Turn
+import net.seilent.funekit.kit.stack.watchHeld
 import net.seilent.funekit.kit.touch.Arbiter
+import net.seilent.funekit.kit.touch.Gesture
 import net.seilent.funekit.screens.host.MenuHost
 import net.seilent.funekit.screens.host.MusicApp
 import net.seilent.funekit.screens.host.MusicEntry
@@ -199,8 +208,38 @@ internal fun MusicFrame(nav: Nav, shell: Shell, fits: Fits, accent: AccentState,
     val status = remember { StatusState("", -1, false, Play.None, false, -1, -1) }
     val homeInk = rememberStatusInk(status, fits.home.scale, pageStatus())
     val pageInk = rememberStatusInk(status, page, pageStatus())
+    val heldTarget by rememberUpdatedState { o: Offset -> if (nav.pages.overlay != null || nav.pages.phase != Phase.Exit) false else host.heldTarget(nav.pages.turn?.from, o) ?: false }
+    val heldSlop by rememberUpdatedState(a.slop)
+    SideEffect {
+        nav.gate.carry = { x, y -> windowCarry(page.left, paint.carry(x - page.left, y, nav.pages.clock)) }
+        nav.gate.holds = { ev -> nav.pages.hold(ev.eventTime, heldTarget(Offset(ev.x - page.left, ev.y)), Gesture.Edge.None) }
+    }
+    DisposableEffect(nav.gate) {
+        onDispose {
+            nav.gate.carry = null
+            nav.gate.holds = null
+        }
+    }
     val rest = nav.pages.phase == Phase.Rest
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        Modifier.fillMaxSize().pointerInput(nav.pages, page.left) {
+            awaitEachGesture {
+                val d = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                host.down()
+                var up: Long? = null
+                var upX: Float? = null
+                try {
+                    if (nav.pages.moving || nav.pages.heldTap(d.uptimeMillis)) watchHeld(nav.pages, d, heldSlop, heldTarget(Offset(d.position.x - page.left, d.position.y)), Gesture.Edge.None, host.popKind)
+                    var e = currentEvent
+                    while (e.changes.any { it.pressed }) e = awaitPointerEvent(PointerEventPass.Initial)
+                    up = e.changes.maxOfOrNull { it.uptimeMillis }
+                    upX = e.changes.firstOrNull()?.position?.x?.minus(page.left)
+                } finally {
+                    host.up(up ?: now(), upX)
+                }
+            }
+        },
+    ) {
         PageLayer(visible = rest, frozen = !rest) { pages() }
         Box(Modifier.offset { IntOffset(page.left, 0) }) {
             host.MoveCanvas(painter = !rest && nav.pages.turn != null, status = MoveStatus(homeInk, pageInk, accent.hue, accent.off))

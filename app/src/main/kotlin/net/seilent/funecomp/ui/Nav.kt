@@ -102,10 +102,9 @@ interface NavHooks {
 }
 
 @Stable
-class Nav(start: List<Page> = listOf(Page.Home, Page.NowPlaying)) {
+class Nav(start: List<Page> = listOf(Page.Home, Page.NowPlaying), val gate: InputGate = InputGate()) {
     internal var hooks: NavHooks = object : NavHooks {}
     val move = PageMove()
-    val gate = InputGate()
     val pages = PageStack<Screen>(
         MoveForms.board(TokBoard.v1),
         { hooks.kind(it) },
