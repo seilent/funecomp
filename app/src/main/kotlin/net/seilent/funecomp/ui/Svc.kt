@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -277,10 +278,14 @@ fun StreamingRows(ctx: Ctx, flow: KeysFlow, held: Set<String> = emptySet()) {
     val all = services(ctx.device)
     var focus by rememberSaveable { mutableStateOf(all.firstOrNull()?.id.orEmpty()) }
     val at = all.indexOfFirst { it.id == focus }.coerceAtLeast(0)
+    val own = LocalOwn.current
+    SideEffect { own.focus = at }
+    OwnList(list)
     Rows(ui.contentTop, list) {
         itemsIndexed(all, key = { _, s -> "svc ${s.id}" }) { i, s ->
             val name = s.name?.takeIf { it.isNotBlank() } ?: s.id.orEmpty()
             SettingsRow(name, accountValue(ctx.device, s.id.orEmpty()), Modifier.enter().testTag("svc.${s.id}"), focused = at == i) {
+                own.focus = i
                 focus = s.id.orEmpty()
                 serviceSheet(ctx, flow, s, held)
             }

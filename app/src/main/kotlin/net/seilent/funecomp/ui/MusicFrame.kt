@@ -7,13 +7,21 @@ import androidx.compose.runtime.currentRecomposeScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import net.seilent.funekit.kept
+import net.seilent.funekit.kit.Band
+import net.seilent.funekit.kit.Covers
+import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.Toast
+import net.seilent.funekit.kit.chromeOf
 import net.seilent.funekit.kit.groundBands
 import net.seilent.funekit.kit.motion.MoveEnds
 import net.seilent.funekit.kit.motion.MoveForms
@@ -21,6 +29,7 @@ import net.seilent.funekit.kit.motion.MoveKind
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay
 import net.seilent.funekit.kit.rememberCovers
+import net.seilent.funekit.kit.stack.HomeSide
 import net.seilent.funekit.kit.stack.MovePaint
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PageSide
@@ -62,8 +71,8 @@ class FrameApp(private val homeItem: () -> List<String>, private val cancelled: 
     }
 }
 
-private class HostHooks(private val host: MusicHost<Screen>, private val paint: MovePaint, private val nav: Nav, private val fits: () -> Fits) : NavHooks {
-    override fun kind(s: Screen): PageKind = host.kind(s) ?: PageKind.Plain
+private class HostHooks(private val host: MusicHost<Screen>, private val paint: MovePaint, private val nav: Nav, private val own: OwnSides, private val fits: () -> Fits) : NavHooks {
+    override fun kind(s: Screen): PageKind = host.kind(s) ?: (s as? Screen.Own)?.let { own.kind(it.page) } ?: PageKind.Plain
 
     override fun pageBack(s: Screen, at: Long): Boolean = (s as? Screen.Own)?.root == true || host.pageBack(s)
 
@@ -71,7 +80,10 @@ private class HostHooks(private val host: MusicHost<Screen>, private val paint: 
 
     override fun enter(s: Screen) = host.enter(s)
 
-    override fun drop(s: Screen) = host.drop(s)
+    override fun drop(s: Screen) {
+        host.drop(s)
+        own.states.drop(s)
+    }
 
     override fun started(t: Turn<Screen>) = host.started(t)
 
@@ -89,15 +101,48 @@ private class HostHooks(private val host: MusicHost<Screen>, private val paint: 
 
     override fun ends(t: Turn<Screen>): MoveEnds {
         val f = fits()
-        fun side(s: Screen?) = s?.let { host.side(it) }?.let { PageSide(if (host.isNp(s)) f.np.scale else f.page.scale, it) }
-        return paint.ends(t, null, side(t.from), side(t.to), nav.pages.forms)
+        fun side(s: Screen?, leaving: Boolean): PageSide? = when (s) {
+            null -> null
+            is Screen.Music -> host.side(s)?.let { PageSide(if (host.isNp(s)) f.np.scale else f.page.scale, it) }
+            is Screen.Own -> f.of(s.page).let { fit -> own.paint(s, fit, leaving && !t.popping)?.let { PageSide(fit.scale, it) } }
+        }
+        return paint.ends(t, own.home(f.home), side(t.from, true), side(t.to, false), nav.pages.forms)
     }
 
     override fun popKind(t: Turn<Screen>): MoveKind = host.popKind(t)
 }
 
+internal class OwnSides(private val measurer: TextMeasurer, private val fonts: FontFamily.Resolver, private val density: Density, private val covers: Covers?, val states: OwnStates) {
+    var model: (Page, OwnState) -> OwnModel? = { _, _ -> null }
+    var homeItems: () -> List<HomeItem> = { emptyList() }
+    var bands: List<Band> = emptyList()
+    var accent: Color = Ink.white
+    var accentOff = false
+    var fits: Fits? = null
+
+    fun kind(p: Page): PageKind = ownKind(p)
+
+    fun paint(s: Screen.Own, fit: Fit, lit: Boolean): OwnPaint? {
+        val st = states.of(s)
+        val m = model(s.page, st) ?: return null
+        val chrome = chromeOf(measurer, fonts, fit.scale, density, m.header, m.pivots, covers).also {
+            it.headerPen = m.headerX
+            it.headerAlpha = m.headerAlpha
+            if (m.pivots.isNotEmpty()) it.select(m.pivot)
+        }
+        val item = homeItems().indexOfFirst { it.page == s.page }
+        return OwnPaint(fit.ui, m, ink(fit), chrome, ownKind(s.page), item, bands, accent, st.index, st.offset, if (lit) st.focus else -1)
+    }
+
+    fun paintOf(s: Screen.Own): OwnPaint? = fits?.let { paint(s, it.of(s.page), false) }
+
+    fun home(fit: Fit): HomeSide? = states.home?.let { HomeSide(fit.scale, OwnHome(fit.ui, it, ink(fit)), it.column.value / fit.scale.stdPpu) }
+
+    private fun ink(fit: Fit) = OwnInk(fit.ui, measurer, fonts, density, covers, accentOff)
+}
+
 @Composable
-fun MusicFrame(nav: Nav, shell: Shell, fits: Fits, accent: AccentState, volume: VolumeLevel, homeWords: () -> List<String>, cancel: () -> Unit) {
+internal fun MusicFrame(nav: Nav, shell: Shell, fits: Fits, accent: AccentState, volume: VolumeLevel, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, cancel: () -> Unit) {
     val measurer = rememberTextMeasurer()
     val fonts = LocalFontFamilyResolver.current
     val density = LocalDensity.current
@@ -113,13 +158,24 @@ fun MusicFrame(nav: Nav, shell: Shell, fits: Fits, accent: AccentState, volume: 
     val jump = remember { Overlay(OverKind.Jump) }
     val menuHost = remember { MenuHost() }
     val paint = remember(nav) { MovePaint(nav.move) }
-    val app = remember { FrameApp(homeWords, cancel) }
+    val homeNow by rememberUpdatedState(homeItems)
+    val app = remember { FrameApp({ homeNow().map { it.name } }, cancel) }
+    val own = remember(measurer, fonts, density, covers) { OwnSides(measurer, fonts, density, covers, shell.own) }
+    SideEffect {
+        own.model = model
+        own.homeItems = homeItems
+        own.bands = bands
+        own.accent = accent.hue
+        own.accentOff = accent.off
+        own.fits = fits
+        shell.sides = own
+    }
     val env = MusicEnv(page, fits.np.scale, measurer, fonts, density, covers, bands, accent.hue, accent.off, a, now, poke, grid)
     val host = rememberMusicHost(app, shell.music, shell.models, env, null, null, volume, toast, jump, menuHost, paint)
     val fitsNow by rememberUpdatedState(fits)
-    remember(nav, host) {
+    remember(nav, host, own) {
         host.stack = nav.pages
-        nav.hooks = HostHooks(host, paint, nav) { fitsNow }
+        nav.hooks = HostHooks(host, paint, nav, own) { fitsNow }
     }
     SideEffect {
         nav.pages.forms = MoveForms.board(page.board)

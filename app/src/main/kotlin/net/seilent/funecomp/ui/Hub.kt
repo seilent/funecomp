@@ -274,6 +274,8 @@ fun Home(items: List<HomeItem>, loaded: Boolean, onShuffle: () -> Unit, onOpen: 
     val margin = Tok.homeFirstBaseline - Tok.homeBarTop
     val column = rememberScrollState()
     val scrolling = remember(column) { { column.isScrollInProgress } }
+    val subs = arrayOfNulls<String>(items.size)
+    var ringOn = loaded
     Box(Modifier.fillMaxSize().clipToBounds().testTag("home")) {
         Box(Modifier.fillMaxSize().verticalScroll(column, flingBehavior = rememberFling(Tok.motion_listFlingRetention)).testTag("home.column")) {
             val height = maxOf(ui.h, 2 * margin + items.size * pitch)
@@ -291,6 +293,7 @@ fun Home(items: List<HomeItem>, loaded: Boolean, onShuffle: () -> Unit, onOpen: 
                                 .press({ onShuffle() }, press = ring)
                                 .testTag("home.ring"),
                         ) {
+                            ringOn = ring.held || loaded
                             Box(Modifier.at(ui.px(ui.homeRingX + fit) - left, ui.px(ui.homeRingY(music)) - top, 0.5f, 0.5f)) { Ring(Tok.homeRingSize, GlyphName.PLAY, Look.Toggle(ring.held || loaded), press = ring, tag = "home.ring", stroke = Tok.homeRingStroke) }
                         }
                     }
@@ -311,6 +314,7 @@ fun Home(items: List<HomeItem>, loaded: Boolean, onShuffle: () -> Unit, onOpen: 
                             val subW = ui.px(ui.w - Tok.edge) - x - ui.px(Tok.homeSubtitleX)
                             val subStyle = textStyle(Roles.homeSubtitle, white(Roles.homeSubtitle.alpha))
                             val sub = if (item.names.isEmpty()) item.subtitle else remember(item.names, subW, subStyle) { wholeNames(item.names) { measurer.measure(shown(it, Roles.homeSubtitle.case), subStyle, softWrap = false, maxLines = 1).size.width <= subW.roundToInt() } }
+                            subs[i] = sub
                             val press = rememberPress()
                             val step = rememberStep()
                             Pressable(
@@ -333,6 +337,8 @@ fun Home(items: List<HomeItem>, loaded: Boolean, onShuffle: () -> Unit, onOpen: 
                         }
                     }
                     RoleText("funecomp", Roles.watermark, Modifier.atBaseline(x, ui.px(height - Tok.edge)).testTag("home.watermark"))
+                    val own = LocalOwnStates.current
+                    SideEffect { own?.home = HomeShown(items.mapIndexed { i, it -> it.name to (subs[i] ?: it.subtitle) }, focus, music, ringOn, fit, column, ui.px(height - Tok.edge)) }
                 }
             }
         }

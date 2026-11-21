@@ -460,7 +460,7 @@ fun ListRow(
     }
 }
 
-private fun rowMeasure(s: Scale, title: KitRole, fonts: FontFamily.Resolver, density: Density, covers: Covers?, accentOff: Boolean): SettingMeasure {
+internal fun rowMeasure(s: Scale, title: KitRole, fonts: FontFamily.Resolver, density: Density, covers: Covers?, accentOff: Boolean): SettingMeasure {
     if (title === KitRoles.pageRowTitle) return settingMeasure(s, fonts, density, covers, accentOff)
     val vs = roleStyle(KitRoles.settingsValue, s, density, Ink.white)
     val bs = vs.copy(fontWeight = Fonts.weight(KitAccent.bold(KitRoles.settingsValue.weight, accentOff)))

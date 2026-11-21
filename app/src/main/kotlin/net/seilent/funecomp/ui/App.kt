@@ -94,6 +94,8 @@ class Shell(
     val lists = ListPlays(LIB_PAGE) { stale = it }
     val music = MusicModels()
     val models = PageModels { e, p -> musicModel(e, p as MusicPage, music.hub) }
+    internal val own = OwnStates()
+    internal var sides: OwnSides? = null
 }
 
 private fun deleteKey(p: Page) = when (p) {
@@ -292,12 +294,23 @@ fun App(
                     nav.pop()
                 }
             }
-            MusicFrame(nav, shell, fits, accent, volume, { homeItems(device, link).map { it.name } }) {
+            MusicFrame(nav, shell, fits, accent, volume, { homeItems(device, link) }, { p, st ->
+                when (p) {
+                    Page.Settings -> device.settingsModel(st)
+                    Page.Connection -> connectionModel(connectionLines(link, control.bonded(), shell.gated, PHONE_APP_PATH, update), st)
+                    Page.Firmware -> firmwareModel(firmwareItems(ctx, firmware) { null }, st)
+                    Page.Apps -> appsModel(appItems(ctx, apps), st)
+                    Page.Update -> updateModel(updateItems(ctx, update), st)
+                    is Page.Online -> onlineModel(st, p.pivot, device, sources, picks.size, blocked.size, credits.size, link.lyrics, scrobbleItems(device, scrobble, scrobbleLabels))
+                    Page.ArtPicked, Page.ArtBlocked, Page.ArtCredits, is Page.AutoEq, is Page.Eq, is Page.Browse, is Page.PickPreview -> null
+                    Page.NowPlaying, Page.Home, Page.Music, Page.Queue, Page.Playlists, is Page.Artist, is Page.Album, is Page.List -> null
+                }
+            }) {
                 slots.drop()
                 shell.shuffle.end()
                 shell.lists.end()
             }
-            Pages(nav, browse) { page ->
+            Pages(nav, browse, shell.own) { page ->
                 InFit(fits.of(page), bleed) {
                     when (page) {
                         Page.NowPlaying -> NowPlaying(device, control, shell.toast, shell.overlay, { nav.pop() }, { nav.push(Page.Queue) }, nav.top == Page.NowPlaying, art, lyrics, liveDevice, shell) { held -> artSheet(ctx, held, picks) }

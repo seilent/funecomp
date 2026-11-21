@@ -55,6 +55,10 @@ sealed interface Page {
 
 val LocalEntry = staticCompositionLocalOf { "" }
 
+internal val LocalOwn = staticCompositionLocalOf { OwnState() }
+
+internal val LocalOwnStates = staticCompositionLocalOf<OwnStates?> { null }
+
 class HomeReturn(val outEnd: Long, val frame: Long, val scale: Float)
 
 val LocalHomeReturn = staticCompositionLocalOf<HomeReturn?> { null }
@@ -207,7 +211,7 @@ fun debugPages(name: String): List<Page>? {
 }
 
 @Composable
-fun Pages(nav: Nav, sessions: BrowseSessions, content: @Composable (Page) -> Unit) {
+internal fun Pages(nav: Nav, sessions: BrowseSessions, own: OwnStates, content: @Composable (Page) -> Unit) {
     val top = nav.top
     val shownKey = "${nav.stack.lastIndex}/$top"
     val holder = rememberSaveableStateHolder()
@@ -226,5 +230,6 @@ fun Pages(nav: Nav, sessions: BrowseSessions, content: @Composable (Page) -> Uni
     }
     DisposableEffect(nav, sessions) { onDispose { sessions.stopAll() } }
     LaunchedEffect(top) { slots?.reset() }
-    key(shownKey) { holder.SaveableStateProvider(shownKey) { CompositionLocalProvider(LocalEntry provides shownKey) { content(top) } } }
+    val state = (nav.pages.pages.lastOrNull() as? Screen.Own)?.let { own.of(it) } ?: OwnState()
+    key(shownKey) { holder.SaveableStateProvider(shownKey) { CompositionLocalProvider(LocalEntry provides shownKey, LocalOwn provides state, LocalOwnStates provides own) { content(top) } } }
 }

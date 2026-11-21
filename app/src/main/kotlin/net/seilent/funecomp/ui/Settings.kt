@@ -274,6 +274,39 @@ fun settingsRows(rows: List<Row>): List<Row> {
 
 fun settingsPivots(rows: List<Row>) = settingsRows(rows).mapNotNull { it.pivot }.distinct()
 
+internal fun DeviceState.eqStage(key: String): EqStage? = when {
+    !has("eq") -> null
+    key == EQ_KEY -> EqStage.USER
+    key == EQ_EAR_KEY && eqForm == EqForm.STAGES -> EqStage.CORRECTION
+    else -> null
+}
+
+internal fun DeviceState.settingText(r: Row, v: String?, minutes: Int): String {
+    val key = r.key ?: ""
+    val stage = eqStage(key)
+    val armed = r.sleep() && playback.state.sleepEnd == true
+    return when {
+        stage != null -> EqSlots.value(playingEqSlot(stage)?.let { eq[it] })
+        key == ABOUT_KEY -> hello?.version ?: ""
+        r.sleep() -> sleepText(r, if (armed) 0 else minutes, armed)
+        else -> r.display(v, liveWord(key))
+    }
+}
+
+internal fun DeviceState.infoRow(r: Row): Boolean = (r.kind == Enums.RowKind.info || RowRules.readOnly(r)) && eqStage(r.key ?: "") == null && r.key != ABOUT_KEY
+
+internal fun DeviceState.settingsModel(st: OwnState): OwnModel {
+    val rows = settingsRows(schema.rows)
+    val pivots = rows.mapNotNull { it.pivot }.distinct()
+    val pivot = pivots.indexOf(st.pivot).takeIf { it >= 0 } ?: 0
+    val shown = rows.filter { it.pivot == pivots.getOrNull(pivot) }
+    val cells = shown.mapIndexed { i, r ->
+        val key = r.key ?: ""
+        OwnRow.Setting(r.label ?: key, settingText(r, settings.values[key], SleepLeft.minutes(sleepLeftMs(SystemClock.elapsedRealtime()))), key, focused = i == st.focus, info = infoRow(r), swatch = key == ACCENT_KEY, words = r.titleWords(), editable = r.editable())
+    }
+    return OwnModel("settings", cells, pivots, pivot, Tok.page_settingsHeaderX, Tok.page_settingsHeaderAlpha)
+}
+
 private class AboutItem(val title: String, val value: () -> String = { "" }, val act: () -> Unit)
 
 private fun aboutItems(ctx: Ctx, updater: Boolean?, installer: Boolean?, firmware: () -> FirmwareView) = buildList {
@@ -324,7 +357,6 @@ fun SettingsPage(ctx: Ctx, firmware: FirmwareView = FirmwareView()) {
     val shownPivotName by rememberUpdatedState(pivots.getOrNull(pivot))
     var opened by remember { mutableStateOf<Opened?>(null) }
     var serial by remember { mutableIntStateOf(0) }
-    val eqOn = ctx.device.has("eq")
     LaunchedEffect(ctx.device.schema.rows) {
         edit?.let { e -> if (live.schema.rows.none { it.key == e.key && it.pivot == shownPivotName }) edit = null }
         val o = opened ?: return@LaunchedEffect
@@ -423,39 +455,31 @@ fun SettingsPage(ctx: Ctx, firmware: FirmwareView = FirmwareView()) {
             }
         }
         val list = rememberLazyListState()
+        val own = LocalOwn.current
+        SideEffect {
+            if (name != null) own.pivot = name
+            own.focus = focus
+        }
+        OwnList(list)
         Box(Modifier.fillMaxSize()) {
             Rows(ui.contentTop, list, scroll = edit == null, show = name, tail = if (edit != null) 1 else 0) {
                 itemsIndexed(shownRows, key = { i, r -> r.key ?: "row$i" }) { i, r ->
                     val key = r.key ?: ""
                     val editing = edit?.key == key
                     val v = if (editing) editValue else values[key]
-                    val eqStage = when {
-                        !eqOn -> null
-                        key == EQ_KEY -> EqStage.USER
-                        key == EQ_EAR_KEY && ctx.device.eqForm == EqForm.STAGES -> EqStage.CORRECTION
-                        else -> null
-                    }
-                    val eqRow = eqStage != null
-                    val aboutRow = key == ABOUT_KEY
-                    val sleepRow = r.sleep()
-                    val armed = sleepRow && ctx.device.playback.state.sleepEnd == true
-                    val minutes = if (sleepRow && !armed) sleepMinutes(ctx.device) else 0
+                    val eqStage = ctx.device.eqStage(key)
                     SettingsRow(
                         r.label ?: key,
-                        when {
-                            eqStage != null -> EqSlots.value(ctx.device.playingEqSlot(eqStage)?.let { ctx.device.eq[it] })
-                            aboutRow -> ctx.device.hello?.version ?: ""
-                            sleepRow -> sleepText(r, minutes, armed)
-                            else -> r.display(v, ctx.device.liveWord(key))
-                        },
+                        ctx.device.settingText(r, v, if (r.sleep() && ctx.device.playback.state.sleepEnd != true) sleepMinutes(ctx.device) else 0),
                         Modifier.enter().testTag("set.$key"),
                         focused = focus == i,
                         editing = editing,
-                        info = (r.kind == Enums.RowKind.info || RowRules.readOnly(r)) && !eqRow && !aboutRow,
+                        info = ctx.device.infoRow(r),
                         swatch = if (key != ACCENT_KEY) null else if (editing && v != edit?.original) accentFor(v?.toIntOrNull()) else if (AccentOff) white(Tok.alpha_full) else accentFor(v?.toIntOrNull()),
                         words = r.titleWords(),
                         editable = r.editable(),
                     ) { x ->
+                        own.focus = i
                         if (edit != null && !editing) {
                             confirm()
                             return@SettingsRow
@@ -475,7 +499,7 @@ fun SettingsPage(ctx: Ctx, firmware: FirmwareView = FirmwareView()) {
                                 ctx.control.draft(Enums.DraftKind.clock, unixS = now / MILLI, zoneS = java.util.TimeZone.getDefault().getOffset(now) / MILLI)
                             }
                             r.kind == Enums.RowKind.action -> r.actionCmd()?.let { ctx.control.action(it) }
-                            aboutRow -> aboutSheet(ctx, { live }, { fw })
+                            key == ABOUT_KEY -> aboutSheet(ctx, { live }, { fw })
                             !r.editable() -> {}
                             r.kind == Enums.RowKind.range -> {
                                 edit = Edit(key, values[key])

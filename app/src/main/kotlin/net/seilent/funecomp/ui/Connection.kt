@@ -78,6 +78,28 @@ private const val MIB_PER_GB = 1024.0
 
 private class Line(val title: String, val value: String, val info: Boolean = false, val tag: String, val tap: (Int) -> Unit = {})
 
+internal class ConnLine(val title: String, val value: String, val info: Boolean, val tag: String)
+
+internal fun connectionLines(link: LinkView, bonded: List<Bonded>, gated: Boolean, phoneAppPath: String?, update: UpdateView): List<ConnLine> = buildList {
+    fun add(title: String, value: String, tag: String, info: Boolean = false) = add(ConnLine(title, value, info, tag))
+    add("device", link.device ?: "not set", "device")
+    add("status", statusText(link), "status")
+    if (phoneAppPath != null && link.bye == Enums.ByeReason.companionOff && link.phase != Phase.LIVE) add(phoneAppPath, "", "phoneapp", info = true)
+    val remedy = link.bye == Enums.ByeReason.refused && link.phase != Phase.LIVE
+    val hint = link.permission && link.phase != Phase.LIVE && bonded.none { it.companion || it.name == link.device || it.address == link.device }
+    if (hint) add(PAIR_HINT, "", "pairhint", info = true)
+    if (remedy) add(REMEDY, "", "remedy", info = true) else if (hint) add(REMEDY, "", "pairpath", info = true)
+    if (hint) add("bluetooth settings", "", "btsettings")
+    if (gated) add("online", "", "online")
+    link.battery?.let { add("background", it.word, "background") }
+    add("media controls", if (link.mediaControls) ON else OFF, "media")
+    add("auto reconnect", if (link.reconnect) ON else OFF, "reconnect")
+    add(UPDATE_APP, updateText(update), "update")
+    if (link.phase != Phase.NONE) add("disconnect", "", "disconnect")
+}
+
+internal fun connectionModel(lines: List<ConnLine>, st: OwnState) = OwnModel("connection", lines.mapIndexed { i, l -> OwnRow.Setting(l.title, l.value, focused = i == st.focus, info = l.info) })
+
 private class Choice(val name: String, val address: String?, val value: String = "", val act: () -> Unit = {})
 
 @Composable
@@ -120,35 +142,37 @@ fun ConnectionPage(ctx: Ctx, link: LinkView, gated: Boolean = false, phoneAppPat
         bonded = read()
         if (ctx.sheet.owns(DEVICE_SHEET)) deviceSheet(shownRow, shownAt.getOrNull(ctx.sheet.focus))
     }
-    val lines = buildList {
-        add(Line("device", link.device ?: "not set", tag = "device") { i ->
-            if (!link.permission) {
-                ctx.control.askPermission()
-            } else {
-                bonded = read()
-                val list = choices()
-                if (list.size == 1 && list[0].address == null) ctx.control.pairDevice() else if (list.isNotEmpty()) deviceSheet(i, link.device)
+    val lines = connectionLines(link, bonded, gated, phoneAppPath, update).map { l ->
+        Line(l.title, l.value, l.info, l.tag, when (l.tag) {
+            "device" -> { i ->
+                if (!link.permission) {
+                    ctx.control.askPermission()
+                } else {
+                    bonded = read()
+                    val list = choices()
+                    if (list.size == 1 && list[0].address == null) ctx.control.pairDevice() else if (list.isNotEmpty()) deviceSheet(i, link.device)
+                }
             }
+            "status", "phoneapp", "remedy" -> tryAgain
+            "btsettings" -> { _ -> ctx.control.openBluetoothSettings() }
+            "online" -> { _ -> ctx.nav.push(Page.Online()) }
+            "background" -> { _ -> ctx.control.allowBackground() }
+            "media" -> { i -> onOffSheet(ctx, "phone media controls", link.mediaControls, keep(i)) { ctx.control.mediaControls(it) } }
+            "reconnect" -> { i -> onOffSheet(ctx, "reconnect on update", link.reconnect, keep(i)) { ctx.control.reconnect(it) } }
+            "update" -> { _ -> ctx.nav.push(Page.Update) }
+            "disconnect" -> { _ -> ctx.control.disconnect() }
+            else -> { _ -> }
         })
-        add(Line("status", statusText(link), tag = "status", tap = tryAgain))
-        if (phoneAppPath != null && link.bye == Enums.ByeReason.companionOff && link.phase != Phase.LIVE) add(Line(phoneAppPath, "", info = true, tag = "phoneapp", tap = tryAgain))
-        val remedy = link.bye == Enums.ByeReason.refused && link.phase != Phase.LIVE
-        val hint = link.permission && link.phase != Phase.LIVE && bonded.none { it.companion || it.name == link.device || it.address == link.device }
-        if (hint) add(Line(PAIR_HINT, "", info = true, tag = "pairhint"))
-        if (remedy) add(Line(REMEDY, "", info = true, tag = "remedy", tap = tryAgain)) else if (hint) add(Line(REMEDY, "", info = true, tag = "pairpath"))
-        if (hint) add(Line("bluetooth settings", "", tag = "btsettings") { ctx.control.openBluetoothSettings() })
-        if (gated) add(Line("online", "", tag = "online") { ctx.nav.push(Page.Online()) })
-        link.battery?.let { add(Line("background", it.word, tag = "background") { ctx.control.allowBackground() }) }
-        add(Line("media controls", if (link.mediaControls) ON else OFF, tag = "media") { i -> onOffSheet(ctx, "phone media controls", link.mediaControls, keep(i)) { ctx.control.mediaControls(it) } })
-        add(Line("auto reconnect", if (link.reconnect) ON else OFF, tag = "reconnect") { i -> onOffSheet(ctx, "reconnect on update", link.reconnect, keep(i)) { ctx.control.reconnect(it) } })
-        add(Line(UPDATE_APP, updateText(update), tag = "update") { ctx.nav.push(Page.Update) })
-        if (link.phase != Phase.NONE) add(Line("disconnect", "", tag = "disconnect") { ctx.control.disconnect() })
     }
     val at = lines.indexOfFirst { it.tag == focus }.coerceAtLeast(0)
+    val own = LocalOwn.current
+    SideEffect { own.focus = at }
+    OwnList(scroll)
     HubPage("connection", { ctx.nav.pop() }) {
         Rows(ui.contentTop, scroll) {
             itemsIndexed(lines, key = { _, l -> l.tag }) { i, l ->
                 SettingsRow(l.title, l.value, Modifier.enter().testTag("conn.${l.tag}"), focused = at == i, info = l.info) {
+                    own.focus = i
                     focus = l.tag
                     l.tap(i)
                 }

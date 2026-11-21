@@ -99,6 +99,24 @@ fun sourceValue(sources: Sources, id: String) = when {
     else -> OFF
 }
 
+internal fun onlineModel(st: OwnState, start: Int, device: DeviceState, sources: Sources, picks: Int, blocked: Int, credits: Int, lyrics: LyricSources, scrobble: List<ScrobItem>): OwnModel {
+    val words = onlinePivots(device)
+    val pivot = words.indexOf(st.pivot).takeIf { it >= 0 } ?: start.takeIf { it < words.size } ?: ONLINE_ART
+    fun row(i: Int, title: String, value: String, info: Boolean = false) = OwnRow.Setting(title, value, focused = i == st.focus, info = info)
+    val rows = when (pivot) {
+        ONLINE_LYRICS -> lyrics.order.mapIndexed { i, id -> row(i, id, if (lyrics.on(id)) ON else OFF) } + OwnRow.Setting(COPYRIGHT, "", info = true)
+        ONLINE_SCROBBLING -> scrobbleRows(scrobble, st)
+        ONLINE_STREAMING -> services(device).mapIndexed { i, s -> row(i, s.name?.takeIf { it.isNotBlank() } ?: s.id.orEmpty(), accountValue(device, s.id.orEmpty())) }
+        else -> {
+            val lists = listOf(PICKED to picks, BLOCKED to blocked, CREDITS to credits).filter { it.second > 0 }
+            val n = sources.order.size
+            sources.order.mapIndexed { i, id -> row(i, Sources.label(id), sourceValue(sources, id)) } +
+                lists.mapIndexed { k, (t, c) -> row(n + k, t, "$c") } + row(n + lists.size, CLEAR_CACHE, st.note)
+        }
+    }
+    return OwnModel("online", rows, words, pivot)
+}
+
 @Composable
 fun OnlinePage(
     ctx: Ctx,
@@ -119,6 +137,8 @@ fun OnlinePage(
     val words = onlinePivots(ctx.device)
     val at = pivot.takeIf { it < words.size } ?: ONLINE_ART
     val pivots = rememberSaveableStateHolder()
+    val own = LocalOwn.current
+    SideEffect { own.pivot = words.getOrNull(at) }
     HubPage("online", { ctx.nav.pop() }, words, at, { pivot = it }) { shown ->
         pivots.SaveableStateProvider(shown) {
             when (shown) {
@@ -152,13 +172,22 @@ private fun ArtRows(ctx: Ctx, sources: Sources, onSources: (Sources) -> Unit, cr
         focus = tags[at]
     }
     val list = rememberLazyListState()
+    val own = LocalOwn.current
+    val total = usage?.get(null) ?: usage?.let { ArtCache.Usage(0, 0) }
+    SideEffect {
+        own.focus = at
+        own.note = total?.let { sizeText(it.bytes) } ?: ""
+    }
+    OwnList(list)
     Rows(ui.contentTop, list) {
         itemsIndexed(sources.order, key = { _, id -> "src $id" }) { i, id ->
             val keep = Keep(list, i, ui.px(ui.contentTop))
             SettingsRow(Sources.label(id), sourceValue(sources, id), Modifier.enter().testTag("art.src.$id"), focused = at == i, onLong = {
+                own.focus = i
                 focus = tags[i]
                 usage?.let { u -> clearSheet(ctx, Sources.label(id), u[id], keep) { clear(id) } }
             }) {
+                own.focus = i
                 focus = tags[i]
                 val key = if (id == Sources.FANART_TV) (if (sources.fanartTvKey.isBlank()) "not set" else "set") else null
                 sourceSheet(ctx, Sources.label(id), sources.on(id), i, sources.order.size, key, keep, { on ->
@@ -179,6 +208,7 @@ private fun ArtRows(ctx: Ctx, sources: Sources, onSources: (Sources) -> Unit, cr
             item(key = title) {
                 val i = sources.order.size + k
                 SettingsRow(title, "${entries.size}", Modifier.enter().testTag("art.$title"), focused = at == i) {
+                    own.focus = i
                     focus = title
                     ctx.nav.push(target)
                 }
@@ -186,7 +216,6 @@ private fun ArtRows(ctx: Ctx, sources: Sources, onSources: (Sources) -> Unit, cr
         }
         item(key = CLEAR_CACHE) {
             val i = tags.size - 1
-            val total = usage?.get(null) ?: usage?.let { ArtCache.Usage(0, 0) }
             SettingsRow(CLEAR_CACHE, total?.let { sizeText(it.bytes) } ?: "", Modifier.enter().testTag("art.clear"), focused = at == i) {
                 focus = CLEAR_CACHE
                 val u = total ?: return@SettingsRow
@@ -208,10 +237,14 @@ fun LyricsRows(ctx: Ctx, sources: LyricSources) {
     var focus by rememberSaveable { mutableStateOf(ids.first()) }
     val at = ids.indexOf(focus).coerceAtLeast(0)
     val list = rememberLazyListState()
+    val own = LocalOwn.current
+    SideEffect { own.focus = at }
+    OwnList(list)
     Rows(ui.contentTop, list) {
         itemsIndexed(ids, key = { _, id -> "lyr $id" }) { i, id ->
             val on = sources.on(id)
             SettingsRow(id, if (on) ON else OFF, Modifier.enter().testTag("lyr.src.$id"), focused = at == i) {
+                own.focus = i
                 focus = id
                 sourceSheet(ctx, id, on, i, ids.size, null, Keep(list, i, ui.px(ui.contentTop)), { ctx.control.lyricSource(id, it) }, { ctx.control.lyricMove(id, it) })
             }

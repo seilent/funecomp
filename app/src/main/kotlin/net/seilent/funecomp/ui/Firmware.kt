@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,7 +58,7 @@ fun firmwareText(v: FirmwareView) = when {
     else -> ""
 }
 
-private class FwItem(val title: String, val value: String, val tag: String, val info: Boolean = false, val tap: (Int) -> Unit = {})
+internal class FwItem(val title: String, val value: String, val tag: String, val info: Boolean = false, val tap: (Int) -> Unit = {})
 
 private fun pickFile(ctx: Ctx) = ctx.control.firmwareFile { p ->
     if (ctx.live().updater == false) return@firmwareFile
@@ -72,22 +73,11 @@ private fun pickFile(ctx: Ctx) = ctx.control.firmwareFile { p ->
     }
 }
 
-@Composable
-fun FirmwarePage(ctx: Ctx, view: FirmwareView) {
-    val ui = LocalUi.current
-    var focus by remember { mutableStateOf("check") }
+internal fun firmwareItems(ctx: Ctx, view: FirmwareView, keep: (Int) -> Keep?): List<FwItem> {
     val board = ctx.device.hello?.board
-    val list = rememberLazyListState()
-    LaunchedEffect(Unit) { ctx.control.firmwareOpened() }
-    LaunchedEffect(ctx.device.hello, ctx.device.updater) {
-        if (ctx.device.hello == null || ctx.device.updater != false || ctx.nav.top != Page.Firmware) return@LaunchedEffect
-        ctx.sheet.closeIf(FIRMWARE_SHEET)
-        ctx.nav.pop()
-    }
-    fun keep(i: Int) = Keep(list, i, ui.px(ui.contentTop))
     val signing = ctx.device.has("updSig")
     val waiting = view.ready && signing && !view.signed && view.sigListed
-    val items = buildList {
+    return buildList {
         add(FwItem("check", view.status, "check") { ctx.control.firmwareCheck() })
         val live = view.send.startsWith("firmware ") && PushGate.receiver(ctx.device) && !ctx.device.cardDown
         val line = view.info.ifEmpty { if (live) DeviceState.RECEIVER else "" }
@@ -140,11 +130,32 @@ fun FirmwarePage(ctx: Ctx, view: FirmwareView) {
         add(FwItem("auto check", if (view.checkDaily) ON else OFF, "daily") { i -> onOffSheet(ctx, "auto check", view.checkDaily, keep(i), FIRMWARE_SHEET) { ctx.control.firmwareSettings(it, view.prereleases) } })
         add(FwItem("prereleases", if (view.prereleases) ON else OFF, "pre") { i -> onOffSheet(ctx, "prereleases", view.prereleases, keep(i), FIRMWARE_SHEET) { ctx.control.firmwareSettings(view.checkDaily, it) } })
     }
+}
+
+internal fun firmwareModel(items: List<FwItem>, st: OwnState) = OwnModel("firmware", items.mapIndexed { i, l -> OwnRow.Setting(l.title, l.value, focused = i == st.focus, info = l.info) })
+
+@Composable
+fun FirmwarePage(ctx: Ctx, view: FirmwareView) {
+    val ui = LocalUi.current
+    var focus by remember { mutableStateOf("check") }
+    val list = rememberLazyListState()
+    LaunchedEffect(Unit) { ctx.control.firmwareOpened() }
+    LaunchedEffect(ctx.device.hello, ctx.device.updater) {
+        if (ctx.device.hello == null || ctx.device.updater != false || ctx.nav.top != Page.Firmware) return@LaunchedEffect
+        ctx.sheet.closeIf(FIRMWARE_SHEET)
+        ctx.nav.pop()
+    }
+    fun keep(i: Int) = Keep(list, i, ui.px(ui.contentTop))
+    val items = firmwareItems(ctx, view, ::keep)
     val at = items.indexOfFirst { it.tag == focus }.coerceAtLeast(0)
+    val own = LocalOwn.current
+    SideEffect { own.focus = at }
+    OwnList(list)
     HubPage("firmware", { ctx.nav.pop() }, count = firmwareText(view)) {
         Rows(ui.contentTop, list) {
             itemsIndexed(items, key = { _, l -> l.tag }) { i, l ->
                 SettingsRow(l.title, l.value, Modifier.enter().testTag("fw.${l.tag}"), focused = at == i, info = l.info) {
+                    own.focus = i
                     focus = l.tag
                     l.tap(i)
                 }

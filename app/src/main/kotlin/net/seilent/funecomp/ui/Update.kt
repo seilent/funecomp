@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,15 +50,10 @@ fun updateValue(v: UpdateView) = when {
     else -> ""
 }
 
-private class UpdateItem(val title: String, val value: String, val tag: String, val info: Boolean = false, val tap: () -> Unit = {})
+internal class UpdateItem(val title: String, val value: String, val tag: String, val info: Boolean = false, val tap: () -> Unit = {})
 
-@Composable
-fun UpdatePage(ctx: Ctx, view: UpdateView) {
-    val ui = LocalUi.current
-    var focus by remember { mutableStateOf("check") }
-    val list = rememberLazyListState()
-    LaunchedEffect(Unit) { ctx.control.updateCheck() }
-    val items = buildList {
+internal fun updateItems(ctx: Ctx, view: UpdateView): List<UpdateItem> {
+    return buildList {
         add(UpdateItem("check", view.status, "check") { ctx.control.updateCheck() })
         if (view.info.isNotEmpty()) add(UpdateItem(view.info, "", "info", info = true))
         val tag = view.tag
@@ -72,11 +68,26 @@ fun UpdatePage(ctx: Ctx, view: UpdateView) {
             })
         }
     }
+}
+
+internal fun updateModel(items: List<UpdateItem>, st: OwnState) = OwnModel("update", items.mapIndexed { i, l -> OwnRow.Setting(l.title, l.value, focused = i == st.focus, info = l.info) })
+
+@Composable
+fun UpdatePage(ctx: Ctx, view: UpdateView) {
+    val ui = LocalUi.current
+    var focus by remember { mutableStateOf("check") }
+    val list = rememberLazyListState()
+    LaunchedEffect(Unit) { ctx.control.updateCheck() }
+    val items = updateItems(ctx, view)
     val at = items.indexOfFirst { it.tag == focus }.coerceAtLeast(0)
+    val own = LocalOwn.current
+    SideEffect { own.focus = at }
+    OwnList(list)
     HubPage("update", { ctx.nav.pop() }, count = updateText(view)) {
         Rows(ui.contentTop, list) {
             itemsIndexed(items, key = { _, l -> l.tag }) { i, l ->
                 SettingsRow(l.title, l.value, Modifier.enter().testTag("update.${l.tag}"), focused = at == i, info = l.info) {
+                    own.focus = i
                     focus = l.tag
                     l.tap()
                 }
