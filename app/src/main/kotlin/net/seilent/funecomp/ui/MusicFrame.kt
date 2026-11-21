@@ -34,7 +34,6 @@ import net.seilent.funekit.kit.Covers
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.Play
 import net.seilent.funekit.kit.StatusState
-import net.seilent.funekit.kit.Toast
 import net.seilent.funekit.kit.chromeOf
 import net.seilent.funekit.kit.groundBands
 import net.seilent.funekit.kit.motion.MoveEnds
@@ -92,7 +91,7 @@ class FrameApp(private val homeItem: () -> List<String>, private val cancelled: 
     }
 }
 
-private class HostHooks(private val host: MusicHost<Screen>, private val paint: MovePaint, private val nav: Nav, private val own: OwnSides, private val fits: () -> Fits) : NavHooks {
+private class HostHooks(private val host: MusicHost<Screen>, private val paint: MovePaint, private val nav: Nav, private val own: OwnSides, private val sheet: SheetState, private val fits: () -> Fits) : NavHooks {
     override fun kind(s: Screen): PageKind = host.kind(s) ?: (s as? Screen.Own)?.let { own.kind(it.page) } ?: PageKind.Plain
 
     override fun pageBack(s: Screen, at: Long): Boolean = (s as? Screen.Own)?.root == true || host.pageBack(s)
@@ -112,7 +111,10 @@ private class HostHooks(private val host: MusicHost<Screen>, private val paint: 
 
     override fun swapped(s: Screen, at: Long) = host.swapped(s, at)
 
-    override fun closing(o: Overlay, at: Long) = host.closing(o)
+    override fun closing(o: Overlay, at: Long) {
+        host.closing(o)
+        if (o.kind == OverKind.Sheet && sheet.shown) sheet.closed(dismissed = true)
+    }
 
     override fun dropped(s: Screen, at: Long) = host.dropped(s, at)
 
@@ -177,7 +179,7 @@ internal fun MusicFrame(nav: Nav, shell: Shell, fits: Fits, accent: AccentState,
     val scope = currentRecomposeScope
     val now = remember { { SystemClock.uptimeMillis() } }
     val poke = remember(scope) { { scope.invalidate() } }
-    val toast = remember { Toast() }
+    val toast = shell.hostToast
     val jump = remember { Overlay(OverKind.Jump) }
     val menuHost = remember { MenuHost() }
     val paint = remember(nav) { MovePaint(nav.move) }
@@ -198,7 +200,7 @@ internal fun MusicFrame(nav: Nav, shell: Shell, fits: Fits, accent: AccentState,
     val fitsNow by rememberUpdatedState(fits)
     remember(nav, host, own) {
         host.stack = nav.pages
-        nav.hooks = HostHooks(host, paint, nav, own) { fitsNow }
+        nav.hooks = HostHooks(host, paint, nav, own, shell.sheet) { fitsNow }
     }
     SideEffect {
         nav.pages.forms = MoveForms.board(page.board)
@@ -244,6 +246,7 @@ internal fun MusicFrame(nav: Nav, shell: Shell, fits: Fits, accent: AccentState,
         Box(Modifier.offset { IntOffset(page.left, 0) }) {
             host.MoveCanvas(painter = !rest && nav.pages.turn != null, status = MoveStatus(homeInk, pageInk, accent.hue, accent.off))
             host.JumpHost({ null }, { _, _ -> })
+            host.ToastHost(hidden = shell.overlay.drawn)
         }
     }
 }

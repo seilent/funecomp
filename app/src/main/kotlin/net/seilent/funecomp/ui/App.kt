@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -54,6 +55,9 @@ import net.seilent.funekit.artist.ArtCache
 import net.seilent.funekit.artist.ArtPicks
 import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.Toast as KitToast
+import net.seilent.funekit.kit.motion.OverKind
+import net.seilent.funekit.kit.motion.Overlay as KitOverlay
 import net.seilent.funekit.screens.host.MusicModels
 import net.seilent.funekit.screens.host.VolumeLevel
 import net.seilent.funekit.screens.host.pageModels
@@ -95,6 +99,7 @@ class Shell(
         private set
     val lists = ListPlays(LIB_PAGE) { stale = it }
     val music = MusicModels()
+    val hostToast = KitToast()
     val models = pageModels { e, p -> musicModel(e, p as MusicPage, music.hub) }
     internal val own = OwnStates()
     internal var sides: OwnSides? = null
@@ -181,14 +186,33 @@ fun App(
             LocalSheet provides shell.sheet,
         ) {
             val nav = shell.nav
-            SideEffect { shell.sheet.page = { nav.pages.turn?.let { t -> if (t.to == null) Page.Home else (t.to as? Screen.Own)?.page } ?: if (nav.pages.moving) PENDING else nav.top } }
+            val cutAsk = remember(nav) { intArrayOf(-1) }
+            SideEffect {
+                shell.sheet.page = { nav.pages.turn?.let { t -> if (t.to == null) Page.Home else (t.to as? Screen.Own)?.page } ?: if (nav.pages.moving && nav.pages.asked != cutAsk[0]) PENDING else nav.top }
+                shell.sheet.stacked = { nav.pages.open(KitOverlay(OverKind.Sheet)) }
+                shell.sheet.cut = {
+                    val busy = nav.pages.moving
+                    if (nav.pages.overlay?.moving(nav.pages.clock) == true) nav.pages.close() else nav.pages.cut()
+                    cutAsk[0] = if (busy) -1 else nav.pages.asked
+                }
+                shell.sheet.ready = { nav.pages.overlay?.moving(nav.pages.clock) != true }
+            }
+            LaunchedEffect(nav.pages) {
+                var was: KitOverlay? = null
+                var at = shell.sheet.opened
+                snapshotFlow { nav.pages.overlay to shell.sheet.opened }.collect { (o, n) ->
+                    if (o == null && was != null && n == at && shell.sheet.shown) shell.sheet.closed(dismissed = false)
+                    was = o
+                    at = n
+                }
+            }
             val browse = remember(nav) { BrowseSessions() }
             val current by rememberUpdatedState(device)
             val ctx = Ctx(device, control, nav, shell.sheet, shell.toast, browse, shell.lists) { current }
             val lifecycle = LocalLifecycleOwner.current.lifecycle
             val main = remember { Handler(Looper.getMainLooper()) }
             fun openNowPlaying() {
-                if (nav.top == Page.Home && !shell.sheet.shown && !(shell.overlay.visible || shell.overlay.drawn)) nav.push(Page.NowPlaying)
+                if (nav.top == Page.Home && !shell.sheet.shown && nav.pages.overlay == null && !(shell.overlay.visible || shell.overlay.drawn)) nav.push(Page.NowPlaying)
             }
             LaunchedEffect(shell.overlay.shows) {
                 slots.drop()
@@ -202,8 +226,8 @@ fun App(
             }
             LaunchedEffect(device.playback.state) { if (shell.shuffle.state(device.playback.state)) openNowPlaying() }
             LaunchedEffect(shell.sheet.shown) { if (shell.sheet.shown) slots.drop() }
-            DisposableEffect(control, shell.toast, lifecycle) {
-                val sink: (String, String) -> Unit = { line, title -> shell.toast.show(line, title) }
+            DisposableEffect(control, shell.hostToast, lifecycle) {
+                val sink: (String, String) -> Unit = { line, title -> shell.hostToast.show(SystemClock.uptimeMillis(), line, title) }
                 val started = LifecycleEventObserver { _, e ->
                     if (e == Lifecycle.Event.ON_START) control.refusals(sink)
                     if (e == Lifecycle.Event.ON_STOP) {
@@ -219,7 +243,7 @@ fun App(
                     control.refusals(null, sink)
                 }
             }
-            LaunchedEffect(shell.gated, link.phase, link.askBattery, link.askReconnect, shell.sheet.shown, shell.pick) {
+            LaunchedEffect(shell.gated, link.phase, link.askBattery, link.askReconnect, shell.sheet.shown, nav.pages.overlay, shell.pick) {
                 if (shell.gated && link.phase == Phase.LIVE) {
                     while (nav.pages.moving) withFrameMillis {}
                     shell.gated = false
@@ -230,18 +254,18 @@ fun App(
                         nav.replaceRoot(Page.Home)
                     }
                 }
-                if (link.askBattery && link.phase == Phase.LIVE && !shell.sheet.shown) {
+                if (link.askBattery && link.phase == Phase.LIVE && !shell.sheet.shown && nav.pages.overlay == null) {
                     shell.sheet.open("background", listOf("allow", "not now"), info = listOf(BACKGROUND_INFO), onDismiss = { control.backgroundLater() }) {
                         if (it == 0) control.allowBackground() else control.backgroundLater()
                     }
                 }
-                if (link.askReconnect && link.phase == Phase.LIVE && !shell.sheet.shown) {
+                if (link.askReconnect && link.phase == Phase.LIVE && !shell.sheet.shown && nav.pages.overlay == null) {
                     shell.sheet.open("reconnect after update", listOf("on", "off"), info = listOf(RECONNECT_INFO), onDismiss = { control.reconnect(false) }) {
                         control.reconnect(it == 0)
                     }
                 }
                 val pick = shell.pick
-                if (pick != null && !shell.gated && !shell.sheet.shown) {
+                if (pick != null && !shell.gated && !shell.sheet.shown && nav.pages.overlay == null) {
                     shell.pick = null
                     control.pickHandled(pick.name)
                     pickSheet(ctx, pick)
@@ -251,9 +275,9 @@ fun App(
             LaunchedEffect(detected) {
                 prompted?.takeIf { it != detected }?.let { shell.sheet.closeIf(it) }
             }
-            LaunchedEffect(detected, link.phase, link.askBattery, link.askReconnect, shell.sheet.shown, shell.pick, nav.turning, shell.overlay.until) {
+            LaunchedEffect(detected, link.phase, link.askBattery, link.askReconnect, shell.sheet.shown, nav.pages.overlay, shell.pick, nav.turning, shell.overlay.until) {
                 val d = detected ?: return@LaunchedEffect
-                if (shell.sheet.shown || shell.pick != null || nav.turning) return@LaunchedEffect
+                if (shell.sheet.shown || nav.pages.overlay != null || shell.pick != null || nav.turning) return@LaunchedEffect
                 if ((link.askBattery || link.askReconnect) && link.phase == Phase.LIVE) return@LaunchedEffect
                 val wait = shell.overlay.until - SystemClock.uptimeMillis()
                 if (wait > 0) delay(wait)

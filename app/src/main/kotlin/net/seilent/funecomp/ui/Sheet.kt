@@ -126,6 +126,9 @@ class SheetState {
         private set
     var page: () -> Any? = { null }
     var started: () -> Boolean = { true }
+    var stacked: () -> Unit = {}
+    var cut: () -> Unit = {}
+    var ready: () -> Boolean = { true }
     private var openedOn: Any? = null
     var stoppedClose = false
         private set
@@ -206,6 +209,7 @@ class SheetState {
         this.pick = pick
         this.dismiss = onDismiss
         shown = true
+        stacked()
     }
 
     fun openEntry(title: String, owner: Any? = null, keep: Keep? = null, entry: @Composable () -> Unit) {
@@ -236,6 +240,7 @@ class SheetState {
         this.pick = { _, _ -> }
         this.dismiss = {}
         shown = true
+        stacked()
     }
 
     fun press(i: Int, x: Float) {
@@ -262,6 +267,7 @@ class SheetState {
     }
 
     fun accept(i: Int) {
+        if (!ready()) return
         focus = i
         dismiss = {}
         val p = pick
@@ -276,6 +282,12 @@ class SheetState {
     }
 
     fun close(dismissed: Boolean = true) {
+        if (!shown) return
+        cut()
+        closed(dismissed)
+    }
+
+    fun closed(dismissed: Boolean) {
         if (!shown) return
         stoppedClose = !started()
         shown = false

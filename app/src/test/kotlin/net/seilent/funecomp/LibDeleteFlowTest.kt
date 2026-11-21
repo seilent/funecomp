@@ -132,7 +132,7 @@ class LibDeleteFlowTest {
 
     private fun last(name: String): Node = c.deleteSent.last { it.first == name }.second
 
-    private fun toast() = shell.toast.artist to shell.toast.title
+    private fun toast() = shell.hostToast.artist to shell.hostToast.title
 
     private fun snapMove() {
         rule.runOnUiThread {

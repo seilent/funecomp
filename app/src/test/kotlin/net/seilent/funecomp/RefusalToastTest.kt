@@ -8,7 +8,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import net.seilent.funecomp.ui.App
@@ -21,6 +20,7 @@ import net.seilent.funecomp.ui.Shell
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,16 +64,17 @@ class RefusalToastTest {
         assertNotNull(show)
         rule.runOnUiThread { show!!(Remote.RECEIVER, "") }
         settle(300)
-        assertEquals(1, shell.toast.shows)
-        assertEquals(Remote.RECEIVER, shell.toast.artist)
-        assertEquals("", shell.toast.title)
-        rule.onNodeWithTag("toast").assertExists()
+        assertEquals(1, shell.hostToast.shows)
+        assertEquals(Remote.RECEIVER, shell.hostToast.artist)
+        assertEquals("", shell.hostToast.title)
+        assertTrue(shell.hostToast.visible(rule.mainClock.currentTime))
         rule.runOnUiThread { shell.nav.push(Page.Music) }
         settle()
+        val shows = shell.hostToast.shows
         rule.runOnUiThread { c.show!!(Remote.RECEIVER, "") }
         settle(300)
-        assertEquals(2, shell.toast.shows)
-        rule.onNodeWithTag("toast").assertExists()
+        assertEquals(shows + 1, shell.hostToast.shows)
+        assertTrue(shell.hostToast.visible(rule.mainClock.currentTime))
         on = false
         settle()
         assertNull(c.show)
@@ -98,6 +99,6 @@ class RefusalToastTest {
         assertNotNull(show)
         rule.runOnUiThread { show!!(Remote.RECEIVER, "") }
         settle(300)
-        assertEquals(1, shell.toast.shows)
+        assertEquals(1, shell.hostToast.shows)
     }
 }
