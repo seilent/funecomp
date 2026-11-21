@@ -26,7 +26,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
@@ -246,20 +245,15 @@ fun HubPage(
 fun Home(items: List<HomeItem>, loaded: Boolean, onShuffle: () -> Unit, onOpen: (Page) -> Unit) {
     val ui = LocalUi.current
     var focus by rememberSaveable { mutableIntStateOf(0) }
-    val now = LocalHomeReturn.current
-    val ret = remember { now }
+    val own = LocalOwnStates.current
+    val returned = remember { own?.home != null }
     val enter = remember { Animatable(0f) }
     val ringEnter = remember { Animatable(0f) }
-    var back by remember { mutableFloatStateOf(ret?.let { if (it.scale > 0f) (it.frame - it.outEnd) / it.scale else Float.MAX_VALUE } ?: 0f) }
-    val stagger = if (ret != null) 0f else Tok.motion_homeEnterStagger
-    fun enterMs() = if (ret != null) back else enter.value
-    fun ringMs() = if (ret != null) back else ringEnter.value
+    val stagger = if (returned) 0f else Tok.motion_homeEnterStagger
+    fun enterMs() = if (returned) Float.MAX_VALUE else enter.value
+    fun ringMs() = if (returned) Float.MAX_VALUE else ringEnter.value
     LaunchedEffect(Unit) {
-        if (ret != null) {
-            val end = maxOf(Tok.motion_homeEnter, Tok.motion_homeEnterPeek)
-            if (ret.scale > 0f) while (back < end) withFrameMillis { t -> back = (t - ret.outEnd) / ret.scale }
-            return@LaunchedEffect
-        }
+        if (returned) return@LaunchedEffect
         launch { ringEnter.animateTo(Tok.motion_homeEnterPeek, tween(Tok.motion_homeEnterPeek.toInt(), easing = LinearEasing)) }
         val total = Tok.motion_homeEnter + Tok.motion_homeEnterStagger * items.size
         enter.animateTo(total, tween(total.toInt(), easing = LinearEasing))
@@ -337,7 +331,6 @@ fun Home(items: List<HomeItem>, loaded: Boolean, onShuffle: () -> Unit, onOpen: 
                         }
                     }
                     RoleText("funecomp", Roles.watermark, Modifier.atBaseline(x, ui.px(height - Tok.edge)).testTag("home.watermark"))
-                    val own = LocalOwnStates.current
                     SideEffect { own?.home = HomeShown(items.mapIndexed { i, it -> it.name to (subs[i] ?: it.subtitle) }, focus, music, ringOn, fit, column, ui.px(height - Tok.edge)) }
                 }
             }

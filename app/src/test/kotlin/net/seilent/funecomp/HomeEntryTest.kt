@@ -141,6 +141,22 @@ class HomeEntryTest {
     }
 
     @Test
+    fun aReturnFromAPageShowsHomeSettledWithNoEnter() {
+        val shell = start(411, 960)
+        settle(3000)
+        val at = rule.onNodeWithTag("home.settings").fetchSemanticsNode().positionInRoot
+        rule.onNodeWithTag("home.settings").performClick()
+        settle(1500)
+        assertEquals(Page.Settings, shell.nav.top)
+        rule.runOnIdle { shell.nav.pop() }
+        rule.waitForIdle()
+        repeat(120) { if (shell.nav.turning || shell.nav.top != Page.Home) rule.mainClock.advanceTimeByFrame() }
+        rule.waitForIdle()
+        assertEquals(Page.Home, shell.nav.top)
+        assertEquals(at, rule.onNodeWithTag("home.settings").fetchSemanticsNode().positionInRoot)
+    }
+
+    @Test
     fun aTallPortraitHomeDoesNotScrollAndAShortOneScrollsToItsLastItem() {
         start(411, 960)
         assertEquals(0f, scrollMax())

@@ -59,10 +59,6 @@ internal val LocalOwn = staticCompositionLocalOf { OwnState() }
 
 internal val LocalOwnStates = staticCompositionLocalOf<OwnStates?> { null }
 
-class HomeReturn(val outEnd: Long, val frame: Long, val scale: Float)
-
-val LocalHomeReturn = staticCompositionLocalOf<HomeReturn?> { null }
-
 sealed interface Screen {
     data class Own(val page: Page, val root: Boolean = false) : Screen
 
