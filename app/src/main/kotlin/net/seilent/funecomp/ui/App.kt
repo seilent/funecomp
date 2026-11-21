@@ -307,7 +307,8 @@ fun App(
                     Page.ArtCredits -> creditsModel(credits, st)
                     is Page.AutoEq -> autoEqModel(st)
                     is Page.Browse -> browseModel(p, st)
-                    is Page.Eq, is Page.PickPreview -> null
+                    is Page.Eq -> eqModel(p, device, st)
+                    is Page.PickPreview -> null
                     Page.NowPlaying, Page.Home, Page.Music, Page.Queue, Page.Playlists, is Page.Artist, is Page.Album, is Page.List -> null
                 }
             }) {

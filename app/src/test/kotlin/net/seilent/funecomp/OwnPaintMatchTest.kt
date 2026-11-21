@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.Nav
@@ -152,6 +153,12 @@ class OwnPaintMatchTest {
     }
 
     private fun entry(key: String, name: String, author: String) = ArtCache.Entry("name:$key", name, null, Wikimedia.SOURCE, Credit(author, "cc by-sa 4.0", "https://example.org/$key"), "u", 1)
+
+    @Test
+    fun theEqPaintMatchesItsRows() {
+        start(Page.Eq(Enums.EqOutput.wired))
+        matches("eq.", "hub.eq")
+    }
 
     @Test
     fun theUpdatePaintMatchesItsRows() {

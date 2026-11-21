@@ -30,6 +30,7 @@ import net.seilent.funekit.kit.SettingMeasure
 import net.seilent.funekit.kit.Word
 import net.seilent.funekit.kit.glyph
 import net.seilent.funekit.kit.pageGround
+import net.seilent.funekit.kit.penPx
 import net.seilent.funekit.kit.ring
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.settingInk
@@ -56,7 +57,9 @@ internal sealed interface OwnRow {
         val key: String = "",
         val focused: Boolean = false,
         val info: Boolean = false,
+        val sub: Boolean = false,
         val swatch: Boolean = false,
+        val eqSlot: Boolean = false,
         val words: List<String> = emptyList(),
         val editable: Boolean = false,
     ) : OwnRow
@@ -79,8 +82,8 @@ internal sealed interface OwnRow {
 }
 
 internal fun ownKind(p: Page): PageKind = when (p) {
-    Page.Settings, Page.Connection, is Page.Online, Page.Firmware, Page.Apps, Page.Update, Page.ArtPicked, Page.ArtBlocked, Page.ArtCredits, is Page.AutoEq, is Page.Browse -> PageKind.Hub
-    is Page.Eq, is Page.PickPreview -> PageKind.Plain
+    Page.Settings, Page.Connection, is Page.Online, Page.Firmware, Page.Apps, Page.Update, Page.ArtPicked, Page.ArtBlocked, Page.ArtCredits, is Page.AutoEq, is Page.Browse, is Page.Eq -> PageKind.Hub
+    is Page.PickPreview -> PageKind.Plain
     Page.NowPlaying, Page.Home, Page.Music, Page.Queue, Page.Playlists, is Page.Artist, is Page.Album, is Page.List -> PageKind.Plain
 }
 
@@ -90,6 +93,7 @@ internal class OwnState {
     var index = 0
     var offset = 0
     var note = ""
+    var open = -1
     var rows: (() -> List<OwnRow>)? = null
 }
 
@@ -130,7 +134,11 @@ internal class OwnInk(private val ui: Ui, private val m: TextMeasurer, private v
     fun labelAbove(): Float = ui.board.detailLabelBaseline - ui.board.detailRingTop - Tok.detailRing
 
     fun setting(r: OwnRow.Setting): SettingInk {
-        val (kit, role) = if (r.info) KitRoles.settingsValue to Roles.settingsValue else KitRoles.pageRowTitle to Roles.pageRowTitle
+        val (kit, role) = when {
+            r.sub -> KitRoles.settingsSub to Roles.settingsSub
+            r.info -> KitRoles.settingsValue to Roles.settingsValue
+            else -> KitRoles.pageRowTitle to Roles.pageRowTitle
+        }
         val meas = measures.getOrPut(kit) { rowMeasure(s, kit, fonts, density, covers, accentOff) }
         val value = shown(r.value, Roles.settingsValue.case)
         return settingInk(m, fonts, density, covers, meas, shown(r.title, role.case), value, r.words.map { shown(it, Roles.settingsValue.case) }, null, r.editable)
@@ -248,6 +256,9 @@ internal class OwnPaint(
             val sw = ui.px(Tok.settingsSwatch)
             val right = ui.px(ui.w) - ui.px(Tok.hubEdge)
             drawRect(if (ink.accentOff) Ink.white else accent, Offset(right - sw, (ui.px(Tok.settingsPitch) - sw) / 2f), Size(sw, sw), alpha = valueA / Tok.settingsValueFocused)
+        } else if (r.eqSlot) {
+            val slot = penPx(k.titleX64) + (k.title.firstOrNull()?.width ?: 0f) + ui.px(Tok.eqValueGap)
+            clipRect(slot, 0f, k.right.toFloat(), k.size.px.toFloat()) { settingValue(k, valueA) }
         } else {
             settingValue(k, valueA)
         }

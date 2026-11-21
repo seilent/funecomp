@@ -553,21 +553,116 @@ private const val KEEP_PRESET = "keep preset"
 private const val NOT_DELETED = "preset not deleted"
 private const val NOT_RENAMED = "preset not renamed"
 
-private class EqLine(val id: String, val title: String, val value: String, val sub: Boolean, val tap: () -> Unit)
+internal class EqLine(val id: String, val title: String, val value: String, val sub: Boolean, val tap: () -> Unit)
 
-@Composable
-fun EqPage(ctx: Ctx, page: Page.Eq) {
-    val slots = ctx.device.eqSlots.filter { EqSlots.stage(it) == page.stage }
-    val labels = ctx.device.hello?.eqSlots.orEmpty().associate { it.key to it.label }
-    val pivots = slots.map { s ->
+internal fun eqLines(device: DeviceState, slot: String, open: Int, taps: (String) -> () -> Unit = { {} }): List<EqLine> {
+    val eq = device.eq[slot]
+    val graphics = device.has("eqGraphic") && device.eqForm != EqForm.OUTPUT
+    val graphic = graphics && eq?.graphic == true
+    val key = eq?.key ?: "off"
+    val ints = eq?.ints ?: Profile(0, emptyList())
+    val bands = ints.bands
+    val lines = ArrayList<EqLine>()
+    if (device.eqForm == EqForm.STAGES) {
+        val title = if (EqSlots.stage(slot) == EqStage.CORRECTION) "correction eq" else "eq"
+        val on = eq?.on != false
+        lines += EqLine("enable", title, if (on) "on" else "off", false, taps("enable"))
+    }
+    if (graphics) {
+        lines += EqLine("mode", "mode", if (graphic) "graphic" else "parametric", false, taps("mode"))
+    }
+    val presets = device.has("eqPresets")
+    if (graphic) {
+        val gkey = eq?.graphicKey ?: "off"
+        val gnames = eq?.graphicNames.orEmpty()
+        lines += EqLine("preset", "preset", EqSlots.presetText(eq), false, taps("preset"))
+        val gentry = gnames.firstOrNull { it.key == gkey }
+        if (presets && gkey == "custom") {
+            lines += EqLine("save", SAVE_PRESET, "", false, taps("save"))
+        }
+        if (presets && gentry?.preset == true) {
+            lines += EqLine("delete", DELETE_PRESET, "", false, taps("delete"))
+            lines += EqLine("rename", RENAME_PRESET, "", false, taps("rename"))
+        }
+        val gains = eq?.gains
+        val shown = gains != null && gkey != "off" && gentry != null && (gkey != EqSlots.DEFAULT || eq.defaultForm() == EqDefault.GRAPHIC)
+        if (shown) {
+            lines += EqLine("gpreamp", "preamp", signed(gains!!.preamp10 / 10f, false) + " db", false, taps("gpreamp"))
+            gains.bands.forEachIndexed { i, b ->
+                lines += EqLine("gband$i", freqText(gridHz(b.grid)), signed(b.gain10 / 10f, true) + " db", false, taps("gband$i"))
+            }
+        }
+    } else {
+        lines += EqLine("profile", "profile", EqSlots.profileText(eq), false, taps("profile"))
+        val entry = eq?.names?.firstOrNull { it.key == key }
+        if (presets && key == "custom") {
+            lines += EqLine("save", SAVE_PRESET, "", false, taps("save"))
+        }
+        if (presets && entry?.preset == true) {
+            lines += EqLine("delete", DELETE_PRESET, "", false, taps("delete"))
+            lines += EqLine("rename", RENAME_PRESET, "", false, taps("rename"))
+        }
+        lines += EqLine("import", "import autoeq", "", false, taps("import"))
+        val listed = if (key == EqSlots.DEFAULT) eq?.defaultForm() == EqDefault.CUSTOM else key == "custom" || entry != null && key != "off"
+        if (listed) {
+            lines += EqLine("preamp", "preamp", signed(ints.preamp10 / 10f, false) + " db", false, taps("preamp"))
+            bands.forEachIndexed { i, band ->
+                lines += EqLine("band$i", "${i + 1}", bandText(band), false, taps("band$i"))
+                if (open == i) {
+                    FIELDS.indices.forEach { f ->
+                        val id = "band$i.$f"
+                        val value = when (f) {
+                            FIELD_TYPE -> TYPE_LONG.firstOrNull { it.first == band.type }?.second ?: "off"
+                            FIELD_FREQ -> freqText(band.hz())
+                            FIELD_GAIN -> signed(band.gain10 / 10f, true) + " db"
+                            else -> qText(band.q100)
+                        }
+                        lines += EqLine(id, FIELDS[f], value, true, taps(id))
+                    }
+                }
+            }
+            if (bands.size < Tok.eq_bands.toInt()) {
+                lines += EqLine("add", "add band", "", false, taps("add"))
+            }
+            if (bands.size > 1) {
+                lines += EqLine("remove", "remove band", "${bands.size}", false, taps("remove"))
+            }
+        }
+    }
+    return lines
+}
+
+internal fun eqModel(page: Page.Eq, device: DeviceState, st: OwnState): OwnModel {
+    val slots = device.eqSlots.filter { EqSlots.stage(it) == page.stage }
+    val pivots = eqPivots(device, slots)
+    val pivot = pivots.indexOf(st.pivot).takeIf { it >= 0 } ?: slots.indexOf(EqSlots.of(page.stage, page.output)).coerceAtLeast(0)
+    val rows = slots.getOrNull(pivot)?.let { slot ->
+        eqLines(device, slot, st.open).mapIndexed { i, l ->
+            OwnRow.Setting(if (l.sub) l.title.uppercase() else l.title, l.value, l.id, focused = i == st.focus, sub = l.sub, eqSlot = true)
+        }
+    }.orEmpty()
+    return OwnModel(if (page.stage == EqStage.CORRECTION) "correction eq" else "eq", rows, pivots, pivot, headerAlpha = Tok.page_settingsHeaderAlpha)
+}
+
+private fun eqPivots(device: DeviceState, slots: List<String>): List<String> {
+    val labels = device.hello?.eqSlots.orEmpty().associate { it.key to it.label }
+    return slots.map { s ->
         when (s) {
             EqSlots.HEADPHONES, EqSlots.EAR_HEADPHONES -> "headphones"
             EqSlots.BLUETOOTH, EqSlots.EAR_BLUETOOTH -> "bluetooth"
             else -> (labels[s] ?: s).lowercase()
         }
     }
+}
+
+@Composable
+fun EqPage(ctx: Ctx, page: Page.Eq) {
+    val slots = ctx.device.eqSlots.filter { EqSlots.stage(it) == page.stage }
+    val pivots = eqPivots(ctx.device, slots)
     var pivot by rememberSaveable { mutableIntStateOf(slots.indexOf(EqSlots.of(page.stage, page.output)).coerceAtLeast(0)) }
+    val own = LocalOwn.current
     HubPage(if (page.stage == EqStage.CORRECTION) "correction eq" else "eq", { ctx.nav.pop() }, pivots, pivot, { pivot = it }, headerAlpha = Tok.page_settingsHeaderAlpha, headerCase = Roles.settingsItem.case) { shown ->
+        SideEffect { pivots.getOrNull(shown)?.let { own.pivot = it } }
         slots.getOrNull(shown)?.let { EqRows(ctx, it) }
     }
 }
@@ -581,154 +676,124 @@ private fun EqRows(ctx: Ctx, slot: String) {
     val graphic = graphics && eq?.graphic == true
     val key = eq?.key ?: "off"
     val ints = eq?.ints ?: Profile(0, emptyList())
+    val gkey = eq?.graphicKey ?: "off"
+    val gnames = eq?.graphicNames.orEmpty()
+    val gentry = gnames.firstOrNull { it.key == gkey }
+    val gains = eq?.gains
+    val entry = eq?.names?.firstOrNull { it.key == key }
     val token = remember(slot) { Any() }
     CloseOnNewTarget(ctx, slot, token)
     var open by rememberSaveable(slot) { mutableIntStateOf(-1) }
     var focus by rememberSaveable(slot) { mutableStateOf(if (device.eqForm == EqForm.STAGES) "enable" else if (graphics) "mode" else "profile") }
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val own = LocalOwn.current
     val headset = eq?.headset?.takeIf { slot == EqSlots.EAR_BLUETOOTH }
     val pickTitle = if (headset != null) "profile $headset" else null
     val bands = ints.bands
     fun send(p: Profile) = ctx.control.eqSet(slot, ints = p)
     fun setBand(i: Int, b: Band) = send(Profile(ints.preamp10, bands.mapIndexed { j, x -> if (j == i) b else x }))
-    val lines = ArrayList<EqLine>()
+    lateinit var lines: List<EqLine>
     fun keep(id: String) = Keep(state, lines.indexOfFirst { it.id == id }, ui.px(ui.contentTop))
     fun typedAt(id: String, title: String, start: String, min: Float, max: Float, unit: String, done: (Float) -> Unit) {
         val index = lines.indexOfFirst { it.id == id }
         if (index >= 0) scope.launch { state.animateScrollToItem(index) }
         typed(ctx, title, start, min, max, unit, token, done)
     }
-    if (device.eqForm == EqForm.STAGES) {
-        val title = if (EqSlots.stage(slot) == EqStage.CORRECTION) "correction eq" else "eq"
-        val on = eq?.on != false
-        lines += EqLine("enable", title, if (on) "on" else "off", false) {
-            ctx.sheet.open(title, listOf(ON, OFF), if (on) 0 else 1, owner = token, keep = keep("enable")) { if ((it == 0) != on) ctx.control.eqSet(slot, on = it == 0) }
-        }
-    }
-    if (graphics) {
-        lines += EqLine("mode", "mode", if (graphic) "graphic" else "parametric", false) {
-            ctx.sheet.open("mode", listOf("PARAMETRIC", "GRAPHIC"), if (graphic) 1 else 0, owner = token, keep = keep("mode")) {
+    fun tap(id: String) {
+        when (id) {
+            "enable" -> {
+                val title = if (EqSlots.stage(slot) == EqStage.CORRECTION) "correction eq" else "eq"
+                val on = eq?.on != false
+                ctx.sheet.open(title, listOf(ON, OFF), if (on) 0 else 1, owner = token, keep = keep("enable")) { if ((it == 0) != on) ctx.control.eqSet(slot, on = it == 0) }
+            }
+            "mode" -> ctx.sheet.open("mode", listOf("PARAMETRIC", "GRAPHIC"), if (graphic) 1 else 0, owner = token, keep = keep("mode")) {
                 ctx.control.eqSet(slot, mode = if (it == 1) Enums.EqMode.graphic else Enums.EqMode.parametric)
             }
-        }
-    }
-    val presets = device.has("eqPresets")
-    if (graphic) {
-        val gkey = eq?.graphicKey ?: "off"
-        val gnames = eq?.graphicNames.orEmpty()
-        lines += EqLine("preset", "preset", EqSlots.presetText(eq), false) {
-            val keys = gnames.map { it.key }
-            ctx.sheet.open(pickTitle ?: "preset", gnames.map { it.name ?: it.key }, keys.indexOf(gkey).coerceAtLeast(0), owner = token, keep = keep("preset"), itemMixed = { keys.map { '/' in it } }) {
-                ctx.control.eqSet(slot, mode = Enums.EqMode.graphic, graphicKey = keys[it])
-            }
-        }
-        val gentry = gnames.firstOrNull { it.key == gkey }
-        if (presets && gkey == "custom") {
-            lines += EqLine("save", SAVE_PRESET, "", false) {
-                ctx.control.eqPreset(Enums.EqPresetOp.save, slot, null, null, null, false, Enums.EqMode.graphic) { code, _ ->
-                    when (code) {
-                        null -> focus = "delete"
-                        Err.staleRev -> {}
-                        Err.noSpace -> ctx.toast.show(TOO_MANY, "")
-                        else -> ctx.toast.show(NOT_SAVED, "")
-                    }
+            "preset" -> {
+                val keys = gnames.map { it.key }
+                ctx.sheet.open(pickTitle ?: "preset", gnames.map { it.name ?: it.key }, keys.indexOf(gkey).coerceAtLeast(0), owner = token, keep = keep("preset"), itemMixed = { keys.map { '/' in it } }) {
+                    ctx.control.eqSet(slot, mode = Enums.EqMode.graphic, graphicKey = keys[it])
                 }
             }
-        }
-        if (presets && gentry?.preset == true) presetRows(ctx, lines, token, gkey, gentry.name ?: gkey, Enums.EqMode.graphic) { focus = it }
-        val gains = eq?.gains
-        val shown = gains != null && gkey != "off" && gentry != null && (gkey != EqSlots.DEFAULT || eq.defaultForm() == EqDefault.GRAPHIC)
-        if (shown) {
-            lines += EqLine("gpreamp", "preamp", signed(gains!!.preamp10 / 10f, false) + " db", false) {}
-            gains.bands.forEachIndexed { i, b ->
-                lines += EqLine("gband$i", freqText(gridHz(b.grid)), signed(b.gain10 / 10f, true) + " db", false) {
-                    typedAt("gband$i", freqText(gridHz(b.grid)), signed(b.gain10 / 10f, true), Tok.eq_gainMin, Tok.eq_gainMax, "db") { v ->
-                        val edited = gains.bands.mapIndexed { j, x -> if (j == i) x.copy(gain10 = (v * 10).roundToInt()) else x }
+            "save" -> ctx.control.eqPreset(Enums.EqPresetOp.save, slot, null, null, null, false, if (graphic) Enums.EqMode.graphic else null) { code, _ ->
+                when (code) {
+                    null -> focus = "delete"
+                    Err.staleRev -> {}
+                    Err.noSpace -> ctx.toast.show(TOO_MANY, "")
+                    else -> ctx.toast.show(NOT_SAVED, "")
+                }
+            }
+            "delete", "rename" ->
+                if (graphic) presetTap(ctx, id, token, gkey, gentry?.name ?: gkey, Enums.EqMode.graphic) { focus = it }
+                else presetTap(ctx, id, token, key, entry?.name ?: key, null) { focus = it }
+            "profile" -> {
+                val names = eq?.names.orEmpty()
+                val keys = names.map { it.key }
+                ctx.sheet.open(pickTitle ?: "profile", names.map { it.name ?: it.key }, keys.indexOf(key).coerceAtLeast(0), owner = token, keep = keep("profile"), itemMixed = { keys.map { '/' in it } }) {
+                    ctx.control.eqSet(slot, key = keys[it])
+                }
+            }
+            "import" -> autoEqImport(ctx, slot, token)
+            "preamp" -> typedAt("preamp", "preamp", signed(ints.preamp10 / 10f, false), Tok.eq_preampMin, Tok.eq_preampMax, "db") { v ->
+                send(Profile((v * 10).roundToInt(), bands))
+            }
+            "add" -> {
+                open = bands.size
+                focus = "band${bands.size}"
+                send(Profile(ints.preamp10, bands + ADDED_BAND))
+            }
+            "remove" -> {
+                if (open == bands.lastIndex) open = -1
+                if (bands.size == 2) focus = "add"
+                send(Profile(ints.preamp10, bands.dropLast(1)))
+            }
+            else -> when {
+                id.startsWith("gband") -> {
+                    val g = gains ?: return
+                    val i = id.removePrefix("gband").toInt()
+                    val b = g.bands[i]
+                    typedAt(id, freqText(gridHz(b.grid)), signed(b.gain10 / 10f, true), Tok.eq_gainMin, Tok.eq_gainMax, "db") { v ->
+                        val edited = g.bands.mapIndexed { j, x -> if (j == i) x.copy(gain10 = (v * 10).roundToInt()) else x }
                         ctx.control.eqSet(slot, mode = Enums.EqMode.graphic, gains = edited)
                     }
                 }
-            }
-        }
-    } else {
-        lines += EqLine("profile", "profile", EqSlots.profileText(eq), false) {
-            val names = eq?.names.orEmpty()
-            val keys = names.map { it.key }
-            ctx.sheet.open(pickTitle ?: "profile", names.map { it.name ?: it.key }, keys.indexOf(key).coerceAtLeast(0), owner = token, keep = keep("profile"), itemMixed = { keys.map { '/' in it } }) {
-                ctx.control.eqSet(slot, key = keys[it])
-            }
-        }
-        val entry = eq?.names?.firstOrNull { it.key == key }
-        if (presets && key == "custom") {
-            lines += EqLine("save", SAVE_PRESET, "", false) {
-                ctx.control.eqPreset(Enums.EqPresetOp.save, slot, null, null, null, false) { code, _ ->
-                    when (code) {
-                        null -> focus = "delete"
-                        Err.staleRev -> {}
-                        Err.noSpace -> ctx.toast.show(TOO_MANY, "")
-                        else -> ctx.toast.show(NOT_SAVED, "")
-                    }
-                }
-            }
-        }
-        if (presets && entry?.preset == true) presetRows(ctx, lines, token, key, entry.name ?: key, null) { focus = it }
-        lines += EqLine("import", "import autoeq", "", false) { autoEqImport(ctx, slot, token) }
-        val listed = if (key == EqSlots.DEFAULT) eq?.defaultForm() == EqDefault.CUSTOM else key == "custom" || entry != null && key != "off"
-        if (listed) {
-            lines += EqLine("preamp", "preamp", signed(ints.preamp10 / 10f, false) + " db", false) {
-                typedAt("preamp", "preamp", signed(ints.preamp10 / 10f, false), Tok.eq_preampMin, Tok.eq_preampMax, "db") { v ->
-                    send(Profile((v * 10).roundToInt(), bands))
-                }
-            }
-            bands.forEachIndexed { i, band ->
-                lines += EqLine("band$i", "${i + 1}", bandText(band), false) { open = if (open == i) -1 else i }
-                if (open == i) {
-                    FIELDS.indices.forEach { f ->
-                        val id = "band$i.$f"
-                        val value = when (f) {
-                            FIELD_TYPE -> TYPE_LONG.firstOrNull { it.first == band.type }?.second ?: "off"
-                            FIELD_FREQ -> freqText(band.hz())
-                            FIELD_GAIN -> signed(band.gain10 / 10f, true) + " db"
-                            else -> qText(band.q100)
-                        }
-                        lines += EqLine(id, FIELDS[f], value, true) {
-                            when (f) {
-                                FIELD_TYPE -> {
-                                    val types = TYPE_LONG.filter { t -> device.hello?.bandTypes.orEmpty().let { it.isEmpty() || t.first in it } }
-                                    ctx.sheet.open("type", types.map { it.second }, types.indexOfFirst { it.first == band.type }.coerceAtLeast(0), owner = token, keep = keep(id)) {
-                                        setBand(i, band.copy(type = types[it].first))
-                                    }
-                                }
-                                FIELD_FREQ -> typedAt(id, "frequency", band.hz().roundToInt().toString(), Tok.eq_freqMin, Tok.eq_freqMax, "hz") { v ->
-                                    setBand(i, band.copy(grid = -1, milliHz = (v * MILLI).roundToInt()))
-                                }
-                                FIELD_GAIN -> typedAt(id, "gain", signed(band.gain10 / 10f, true), Tok.eq_gainMin, Tok.eq_gainMax, "db") { v ->
-                                    setBand(i, band.copy(gain10 = (v * 10).roundToInt()))
-                                }
-                                else -> typedAt(id, "q", qText(band.q100), Tok.eq_qMin, Tok.eq_qMax, "") { v ->
-                                    setBand(i, band.copy(q100 = (v * 100).roundToInt()))
-                                }
+                id.startsWith("band") && '.' in id -> {
+                    val i = id.removePrefix("band").substringBefore('.').toInt()
+                    val f = id.substringAfter('.').toInt()
+                    val band = bands[i]
+                    when (f) {
+                        FIELD_TYPE -> {
+                            val types = TYPE_LONG.filter { t -> device.hello?.bandTypes.orEmpty().let { it.isEmpty() || t.first in it } }
+                            ctx.sheet.open("type", types.map { it.second }, types.indexOfFirst { it.first == band.type }.coerceAtLeast(0), owner = token, keep = keep(id)) {
+                                setBand(i, band.copy(type = types[it].first))
                             }
                         }
+                        FIELD_FREQ -> typedAt(id, "frequency", band.hz().roundToInt().toString(), Tok.eq_freqMin, Tok.eq_freqMax, "hz") { v ->
+                            setBand(i, band.copy(grid = -1, milliHz = (v * MILLI).roundToInt()))
+                        }
+                        FIELD_GAIN -> typedAt(id, "gain", signed(band.gain10 / 10f, true), Tok.eq_gainMin, Tok.eq_gainMax, "db") { v ->
+                            setBand(i, band.copy(gain10 = (v * 10).roundToInt()))
+                        }
+                        else -> typedAt(id, "q", qText(band.q100), Tok.eq_qMin, Tok.eq_qMax, "") { v ->
+                            setBand(i, band.copy(q100 = (v * 100).roundToInt()))
+                        }
                     }
                 }
-            }
-            if (bands.size < Tok.eq_bands.toInt()) {
-                lines += EqLine("add", "add band", "", false) {
-                    open = bands.size
-                    focus = "band${bands.size}"
-                    send(Profile(ints.preamp10, bands + ADDED_BAND))
-                }
-            }
-            if (bands.size > 1) {
-                lines += EqLine("remove", "remove band", "${bands.size}", false) {
-                    if (open == bands.lastIndex) open = -1
-                    if (bands.size == 2) focus = "add"
-                    send(Profile(ints.preamp10, bands.dropLast(1)))
+                id.startsWith("band") -> {
+                    val i = id.removePrefix("band").toInt()
+                    open = if (open == i) -1 else i
                 }
             }
         }
     }
+    val taps: (String) -> () -> Unit = { id -> { tap(id) } }
+    lines = eqLines(device, slot, open, taps)
+    SideEffect {
+        own.focus = lines.indexOfFirst { it.id == focus }
+        own.open = open
+    }
+    OwnList(state)
     val fieldTags = listOf("type", "frequency", "gain", "q")
     Rows(ui.contentTop, state, show = slot) {
         itemsIndexed(lines, key = { _, l -> l.id }) { i, l ->
@@ -759,14 +824,7 @@ fun CloseOnNewTarget(ctx: Ctx, slot: String, token: Any) {
     }
 }
 
-private fun presetRows(ctx: Ctx, lines: MutableList<EqLine>, token: Any, key: String, name: String, mode: Int?, focus: (String) -> Unit) {
-    lines += EqLine("delete", DELETE_PRESET, "", false) {
-        ctx.sheet.open("$DELETE_PRESET?", listOf(DELETE_PRESET, KEEP_PRESET), 1, owner = token) {
-            if (it == 0) ctx.control.eqPreset(Enums.EqPresetOp.remove, null, key, null, null, false, mode) { code, _ ->
-                if (code == null) focus(if (mode == null) "profile" else "preset") else ctx.toast.show(NOT_DELETED, name)
-            }
-        }
-    }
+private fun presetTap(ctx: Ctx, id: String, token: Any, key: String, name: String, mode: Int?, focus: (String) -> Unit) {
     fun rename(start: String) {
         ctx.sheet.openEntry(RENAME_PRESET, token) {
             TextEntry(start) { text ->
@@ -790,7 +848,15 @@ private fun presetRows(ctx: Ctx, lines: MutableList<EqLine>, token: Any, key: St
             }
         }
     }
-    lines += EqLine("rename", RENAME_PRESET, "", false) { rename(name) }
+    if (id == "delete") {
+        ctx.sheet.open("$DELETE_PRESET?", listOf(DELETE_PRESET, KEEP_PRESET), 1, owner = token) {
+            if (it == 0) ctx.control.eqPreset(Enums.EqPresetOp.remove, null, key, null, null, false, mode) { code, _ ->
+                if (code == null) focus(if (mode == null) "profile" else "preset") else ctx.toast.show(NOT_DELETED, name)
+            }
+        }
+    } else {
+        rename(name)
+    }
 }
 
 @Composable
