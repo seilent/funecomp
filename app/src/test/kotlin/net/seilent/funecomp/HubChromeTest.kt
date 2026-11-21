@@ -222,28 +222,6 @@ class HubChromeTest {
     }
 
     @Test
-    fun theSettingsHeaderWordStartsAtTheSettingsPenX() {
-        for (at in listOf("411x960", "sn411x438", "960x600")) {
-            if (at == "411x960") start(Page.Settings, at = at) else {
-                size = SIZES.first { it.name == at }
-                settle(1500)
-            }
-            assertPenX(at, "settings", at, -17.3f)
-        }
-        pivotTo("settings", "system")
-        assertPenX("system", "settings", "960x600", -17.3f)
-    }
-
-    @Test
-    fun theSettingsWordEndsAtItsIOnPortrait() {
-        start(Page.Settings, off = true)
-        val u = ui("settings").u
-        val img = rule.onNodeWithTag("header.clip", useUnmergedTree = true).pixels().also { System.gc() }
-        val right = (img.width - 1 downTo 0).first { lit(img, it) }
-        assertEquals("i ink right ${right / u}", 220.45f, (right + 0.5f) / u, 0.8f)
-    }
-
-    @Test
     fun theEqHeaderWordStartsAtThePenX() {
         start(Page.Eq(Enums.EqOutput.wired), under = listOf(Page.Settings))
         assertPenX("eq", "eq", "411x960")
@@ -279,7 +257,6 @@ class HubChromeTest {
     @Test
     fun everyHubPageDrawsThePageHeader() {
         val pages = listOf(
-            Triple(Page.Settings, "settings", 0.64f),
             Triple(Page.Eq(Enums.EqOutput.wired), "eq", 0.64f),
             Triple(Page.Eq(Enums.EqOutput.wired, EqStage.CORRECTION), "correction eq", 0.64f),
             Triple(Page.Online(), "online", 0.27f),
@@ -324,14 +301,14 @@ class HubChromeTest {
 
     @Test
     fun theHeaderBackBoxIsTheBand() {
-        start(Page.Settings)
+        start(Page.Online())
         rule.runOnIdle { shell.nav.push(Page.Connection) }
         settle(1500)
         tap("connection", ui("connection").w / 2, 72f)
         assertEquals(Page.Connection, shell.nav.top)
         tap("connection", ui("connection").w / 2, 30f)
-        assertEquals(Page.Settings, shell.nav.top)
-        tap("settings", ui("settings").w / 2, 30f)
+        assertEquals(Page.Online(), shell.nav.top)
+        tap("online", ui("online").w / 2, 30f)
         assertEquals(Page.Home, shell.nav.top)
     }
 
@@ -407,7 +384,7 @@ class HubChromeTest {
 
     @Test
     fun aPageThatPassesNoStatusDrawsNoStatusLine() {
-        start(Page.Settings)
+        start(Page.Firmware)
         assertEquals(0, rule.onAllNodesWithTag("status", useUnmergedTree = true).fetchSemanticsNodes().size)
         for (p in listOf(Page.Online(), Page.Connection)) {
             shell.nav.push(p)

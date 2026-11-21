@@ -26,6 +26,23 @@ private fun halfDb(h: Int): String {
     return (if (h < 0) "-" else "") + (n / 2) + (if (n % 2 == 1) ".5" else ".0")
 }
 
+internal const val BALANCE_UNIT = "db"
+
+internal fun balanceTitle(side: Int) = if (side == 0) LEFT_DB else RIGHT_DB
+
+internal fun balanceStart(level: Int, side: Int) = halfDb(if (side == 0) (if (level > 0) -level else 0) else (if (level < 0) level else 0))
+
+internal fun balanceRange(lim: Int) = "${-lim / 2} to 0 $BALANCE_UNIT"
+
+internal fun balanceTyped(text: String, side: Int, level: Int, lim: Int): Int? {
+    val t = text.trim()
+    if (t.isEmpty() || t.any { it !in "0123456789.-" }) return null
+    val v = t.toDoubleOrNull() ?: return null
+    if (v > 0 || v < -lim / 2.0) return null
+    val h = Math.round(v * 2).toInt()
+    return if (side == 0) (if (h < 0) -h else if (level > 0) 0 else level) else (if (h < 0) h else if (level < 0) 0 else level)
+}
+
 class DeviceRows(
     private val device: () -> DeviceState,
     private val control: Control,

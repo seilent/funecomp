@@ -47,13 +47,18 @@ class SettingsRowTitleTest {
     @get:Rule
     val rule = createComposeRule()
 
+    private lateinit var shell: Shell
+
+    private val kit = KitSettings(rule) { shell }
+
     private fun start(page: Page, under: List<Page> = emptyList(), prep: (SimControl) -> Unit = {}) {
         val c = SimControl("v1")
         prep(c)
+        shell = Shell(Nav(listOf(Page.Home) + under + page))
         rule.mainClock.autoAdvance = false
         rule.setContent {
             Box(Modifier.requiredSize(411.dp, 960.dp)) {
-                App(c.device, LinkView(Phase.LIVE, "V1", everLive = true), c, Shell(Nav(listOf(Page.Home) + under + page)))
+                App(c.device, LinkView(Phase.LIVE, "V1", everLive = true), c, shell)
             }
         }
         settle()
@@ -90,15 +95,6 @@ class SettingsRowTitleTest {
     }
 
     @Test
-    fun settingsRowTitlesAreThePageRowTitle() {
-        start(Page.Settings)
-        val u = u("settings")
-        val tags = rows("set.").take(2)
-        assertEquals(2, tags.size)
-        for (tag in tags) assertTitle(tag, u)
-    }
-
-    @Test
     fun onlineRowTitlesAreThePageRowTitle() {
         start(Page.Online())
         assertTitle(rows("art.").first(), u("online"))
@@ -107,9 +103,9 @@ class SettingsRowTitleTest {
     @Test
     fun theFocusedRowIsFullAndTheOthersDim() {
         start(Page.Settings)
-        val tags = rows("set.").take(2)
-        assertEquals(1.0f, title(tags[0]).layoutInput.style.color.alpha, 0.005f)
-        assertEquals(0.6f, title(tags[1]).layoutInput.style.color.alpha, 0.005f)
+        val keys = kit.shown().take(2).map { it.key }
+        assertEquals(1.0f, kit.look(keys[0]).title, 0.005f)
+        assertEquals(0.6f, kit.look(keys[1]).title, 0.005f)
     }
 
     @Test
@@ -127,11 +123,5 @@ class SettingsRowTitleTest {
         val out = ArrayList<TextLayoutResult>()
         n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(out)
         assertEquals((Tok.page_rowTitle * u("eq")).roundToInt().toFloat(), size(out.single()), 0.5f)
-    }
-
-    @Test
-    fun anInfoRowTitleIsThePageRowTitle() {
-        start(Page.Settings)
-        assertEquals((Tok.page_rowTitle * u("settings")).roundToInt().toFloat(), size(title("set.sampleRate")), 0.5f)
     }
 }

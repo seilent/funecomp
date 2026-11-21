@@ -6,11 +6,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Looper
-import androidx.compose.ui.test.hasTestTag
+import android.os.SystemClock
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
 import net.seilent.funecomp.sim.Board
 import net.seilent.funecomp.sim.Faults
 import net.seilent.funecomp.sim.Options
@@ -19,6 +18,7 @@ import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funekit.artist.Http
 import net.seilent.funekit.artist.Response
+import net.seilent.funekit.screens.settings.AimKind
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -33,6 +33,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -70,9 +71,9 @@ class SupportLinkTest {
         val end = System.currentTimeMillis() + ms
         while (!cond()) {
             check(System.currentTimeMillis() < end) { "timed out" }
-            shadowOf(Looper.getMainLooper()).idle()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(STEP_MS))
             rule.waitForIdle()
-            Thread.sleep(20)
+            Thread.sleep(STEP_MS)
         }
         shadowOf(Looper.getMainLooper()).idle()
         rule.waitForIdle()
@@ -94,11 +95,13 @@ class SupportLinkTest {
     @Test
     fun theSupportItemOpensKofiInABrowser() {
         val a = main()
+        val kit = KitSettings(rule) { a.get().shell }
         a.get().shell.nav.push(Page.Settings)
-        waitFor { rule.onAllNodes(hasTestTag("pivot.library")).fetchSemanticsNodes().isNotEmpty() }
-        rule.walkPivots(Remote.device.schema.rows, "system") { waitFor { true } }
-        rule.onNodeWithTag("rows").performScrollToNode(hasTestTag("set.about"))
-        rule.onNodeWithTag("set.about").performClick()
+        waitFor { a.get().shell.nav.top == Page.Settings && !a.get().shell.nav.turning }
+        waitFor { "library" in kit.model.names }
+        kit.show("about")
+        waitFor { kit.model.let { m -> SystemClock.uptimeMillis().let { t -> !m.switching(t) && !m.motionActive(t) } && m.aimKind == AimKind.None } }
+        kit.tap("about")
         waitFor { a.get().shell.sheet.shown && a.get().shell.sheet.items == listOf("update firmware", "install app", "support me") }
         rule.onNodeWithTag("sheet.item.${a.get().shell.sheet.items.indexOf("support me")}").performClick()
         waitFor { shadowOf(a.get()).peekNextStartedActivity() != null }
@@ -106,5 +109,9 @@ class SupportLinkTest {
         assertEquals(Intent.ACTION_VIEW, started.action)
         assertEquals(Uri.parse(Main.SUPPORT_URL), started.data)
         assertEquals("https://ko-fi.com/seilent", Main.SUPPORT_URL)
+    }
+
+    private companion object {
+        const val STEP_MS = 20L
     }
 }

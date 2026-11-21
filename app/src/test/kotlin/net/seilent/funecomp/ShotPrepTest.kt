@@ -3,13 +3,10 @@ package net.seilent.funecomp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.proto.Groups
 import net.seilent.funecomp.proto.LyrLine
@@ -21,6 +18,7 @@ import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.Shell
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -76,12 +74,7 @@ class ShotPrepTest {
         rule.mainClock.autoAdvance = false
         rule.setContent { Box(Modifier.requiredSize(411.dp, 960.dp)) { App(c.device, LinkView(Phase.LIVE), c, shell) } }
         settle(1000)
-        rule.walkPivots(c.device.schema.rows, "system") { settle(1000) }
-        rule.mainClock.autoAdvance = true
-        rule.onNodeWithTag("rows").performScrollToNode(hasTestTag("set.dateTime"))
-        rule.mainClock.autoAdvance = false
-        settle(600)
-        rule.onNode(hasText("2026-10-21 12:00") and hasAnyAncestor(hasTestTag("set.dateTime"))).assertExists()
+        assertEquals("2026-10-21 12:00", KitSettings(rule) { shell }.value("dateTime"))
     }
 
     @Test

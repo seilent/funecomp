@@ -122,10 +122,12 @@ class EqStageTest {
     @Test
     fun eachStagePageOpensFromItsRowOnThePlayingPivot() {
         val (c, shell) = start(listOf(Page.Home, Page.Settings), prep = { it.eqSet(EqSlots.BLUETOOTH, key = "custom") })
-        tap("pivot.effects")
+        val kit = KitSettings(rule) { shell }
+        kit.pivot("effects")
         settle(500)
-        assertTrue(shows("set.eqEar", "off"))
-        tap("set.eqEar")
+        assertEquals("off", kit.value("eqEar"))
+        kit.tap("eqEar")
+        settle()
         assertEquals(Page.Eq(wired, EqStage.CORRECTION), shell.nav.top)
         assertTrue(exists("hub.correction eq"))
         Espresso.pressBack()
@@ -133,7 +135,8 @@ class EqStageTest {
         val s = c.device.playback.state
         c.device = c.device.withState(s.copy(output = Enums.Output.btHeadset, eqSlot = EqSlots.BLUETOOTH, eqEarSlot = EqSlots.EAR_BLUETOOTH), 0)
         settle()
-        tap("set.eq")
+        kit.tap("eq")
+        settle()
         assertEquals(Page.Eq(bt, EqStage.USER), shell.nav.top)
         assertTrue(exists("hub.eq"))
         assertTrue(shows("eq.profile", "custom"))
@@ -460,11 +463,14 @@ class EqStageTest {
     @Test
     fun aTwoSlotSessionHasOneEqPageAndSendsSlotWithoutTarget() {
         val (c, shell) = start(listOf(Page.Home, Page.Settings), minor = 14, prep = { it.eqSet(EqSlots.HEADPHONES, ints = ints) })
-        tap("pivot.effects")
+        val kit = KitSettings(rule) { shell }
+        kit.pivot("effects")
         settle(500)
-        tap("set.eqEar")
+        kit.tap("eqEar")
+        settle()
         assertEquals(Page.Settings, shell.nav.top)
-        tap("set.eq")
+        kit.tap("eq")
+        settle()
         assertEquals(Page.Eq(wired, EqStage.USER), shell.nav.top)
         assertFalse(exists("eq.enable"))
         assertTrue(exists("eq.mode"))

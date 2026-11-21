@@ -7,6 +7,8 @@ import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Screen
 import net.seilent.funekit.kit.motion.MoveKind
 import net.seilent.funekit.kit.stack.PlayOpen
+import net.seilent.funekit.screens.settings.SETTINGS
+import net.seilent.funekit.screens.settings.SettingsId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -22,7 +24,7 @@ class NavTest {
     fun aHomeRootIsTheKitHomeUnderThePages() {
         val nav = Nav(listOf(Page.Home, Page.Settings, Page.ArtCredits))
         assertEquals(listOf(Page.Home, Page.Settings, Page.ArtCredits), nav.stack)
-        assertEquals(listOf(Screen.Own(Page.Settings), Screen.Own(Page.ArtCredits)), nav.pages.pages.toList())
+        assertEquals(listOf(SettingsId(SETTINGS), Page.ArtCredits), nav.pages.pages.map { (it as? Screen.Settings)?.id ?: (it as Screen.Own).page })
         assertEquals(Page.ArtCredits, nav.top)
     }
 

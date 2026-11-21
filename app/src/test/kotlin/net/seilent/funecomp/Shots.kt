@@ -246,7 +246,10 @@ private fun lowBattery(c: SimControl) {
     c.push(Msg.STATE, c.device.playback.state.copy(battery = Tok.batteryLowPercent.toInt() - 1).encode())
 }
 
-private fun Shots.walk(to: String) = rule.walkPivots(control!!.device.schema.rows, to) { settle(1000) }
+private fun Shots.walk(to: String) {
+    kit.pivot(to)
+    settle(1000)
+}
 
 private fun favorite(c: SimControl) {
     playing(c)
@@ -668,8 +671,11 @@ private fun cached(c: SimControl) {
 
 private fun Shots.insertAbove(shell: Shell) {
     walk("display")
-    tapRow("set.clock")
-    shell.sheet.close()
+    kit.show("clock")
+    settle(600)
+    kit.tap("clock")
+    settle(600)
+    rule.runOnIdle { shell.nav.pages.close() }
     settle(600)
     val c = control ?: return
     val rows = c.device.schema.rows
@@ -695,7 +701,10 @@ private val ONE_GENRE = net.seilent.funecomp.sim.Library(net.seilent.funecomp.si
 
 private fun Shots.about() {
     walk("system")
-    tapRow("set.about")
+    kit.show("about")
+    settle(600)
+    kit.tap("about")
+    settle(600)
 }
 
 private fun state(edit: (net.seilent.funecomp.proto.State) -> net.seilent.funecomp.proto.State): (SimControl) -> Unit = { c ->
@@ -915,7 +924,7 @@ val SHOTS = listOf(
         holdRow("artists", "row.0")
         rule.onNodeWithTag("sheet.item.1", useUnmergedTree = true).performTouchInput { down(center) }
     },
-    Shot("settings-row-held", pages = HOME + Page.Settings, held = true, after = HELD_AT) { rule.onNodeWithTag("set.volumeStep").performTouchInput { down(center) } },
+    Shot("settings-row-held", pages = HOME + Page.Settings, held = true, after = HELD_AT) { kit.press("volumeStep") },
     Shot("music-albums", pages = HOME + Page.Music),
     Shot("music-songs", pages = HOME + Page.Music, prep = ::playing) { pivotTo("songs") },
     Shot("cardtoast-list", pages = HOME + Page.Music, prep = cardBusy(), after = 300) {
@@ -979,52 +988,55 @@ val SHOTS = listOf(
     },
     Shot("settings-output", pages = HOME + Page.Settings),
     Shot("settings-output-v1", board = "v1", pages = HOME + Page.Settings),
-    Shot("settings-effects", pages = HOME + Page.Settings) {
-        rule.onNodeWithTag("pivot.effects").performClick()
-        settle(1000)
-    },
+    Shot("settings-effects", pages = HOME + Page.Settings) { walk("effects") },
     Shot("settings-crossfeed", pages = HOME + Page.Settings) {
-        rule.onNodeWithTag("pivot.effects").performClick()
-        settle(1000)
-        scrollTo("set.crossfeed")
+        walk("effects")
+        kit.show("crossfeed")
     },
     Shot("settings-edit", pages = HOME + Page.Settings) {
-        scrollTo("set.balance")
-        rule.onNodeWithTag("set.balance").performClick()
-        settle(300)
-        rule.onNodeWithTag("set.balance").performTouchInput { click(centerRight) }
+        kit.show("balance")
+        settle(600)
+        kit.tap("balance")
+        settle(600)
+        kit.step(1, true)
     },
     Shot("settings-pick-volumestep", pages = HOME + Page.Settings) {
-        scrollTo("set.volumeStep")
-        rule.onNodeWithTag("set.volumeStep").performClick()
+        kit.show("volumeStep")
+        settle(600)
+        kit.tap("volumeStep")
     },
     Shot("settings-pick-maxvolume", pages = HOME + Page.Settings) {
-        scrollTo("set.maxVolume")
-        rule.onNodeWithTag("set.maxVolume").performClick()
+        kit.show("maxVolume")
+        settle(600)
+        kit.tap("maxVolume")
     },
     Shot("settings-pick-poweron", pages = HOME + Page.Settings, prep = { it.set("powerOnScale", "70") }) {
-        scrollTo("set.powerOnScale")
-        rule.onNodeWithTag("set.powerOnScale").performClick()
+        kit.show("powerOnScale")
+        settle(600)
+        kit.tap("powerOnScale")
     },
     Shot("settings-pick-crossfeed", pages = HOME + Page.Settings) {
-        rule.onNodeWithTag("pivot.effects").performClick()
-        settle(1000)
-        scrollTo("set.crossfeed")
-        rule.onNodeWithTag("set.crossfeed").performClick()
+        walk("effects")
+        kit.show("crossfeed")
+        settle(600)
+        kit.tap("crossfeed")
     },
     Shot("settings-pick-filter-v1", board = "v1", pages = HOME + Page.Settings, prep = { it.set("digitalFilter", "3") }) {
-        scrollTo("set.digitalFilter")
-        rule.onNodeWithTag("set.digitalFilter").performClick()
+        kit.show("digitalFilter")
+        settle(600)
+        kit.tap("digitalFilter")
     },
     Shot("settings-pick-usbmode", pages = HOME + Page.Settings) {
         walk("connect")
-        scrollTo("set.usbMode")
-        rule.onNodeWithTag("set.usbMode").performClick()
+        kit.show("usbMode")
+        settle(600)
+        kit.tap("usbMode")
     },
     Shot("settings-toggle", pages = HOME + Page.Settings) {
         walk("screens")
-        scrollTo("set.quickplay")
-        rule.onNodeWithTag("set.quickplay").performClick()
+        kit.show("quickplay")
+        settle(600)
+        kit.tap("quickplay")
     },
     Shot("settings-display", pages = HOME + Page.Settings) { walk("display") },
     Shot("accentoff-album", pages = HOME + Page.Music + Page.Album(ALBUM_KEY, "First Love", "Utada Hikaru"), prep = accentOff(::playing)),
@@ -1032,13 +1044,15 @@ val SHOTS = listOf(
     Shot("accentoff-np", pages = NP, prep = accentOff { opened(it); lowBattery(it) }),
     Shot("accentoff-display", pages = HOME + Page.Settings, prep = accentOff()) { walk("display") },
     Shot("accentoff-edit", pages = HOME + Page.Settings, prep = accentOff()) {
-        rule.onNodeWithTag("set.balance").performClick()
+        kit.show("balance")
+        settle(600)
+        kit.tap("balance")
         settle(600)
     },
     Shot("accentoff-sheet", pages = NP, prep = accentOff(offsets(500)), artEntry = HELD, lyrics = shifted(stamped(SUNG))) { offsetEdit() },
     Shot("accentoff-entry", pages = HOME + Page.Settings, prep = accentOff(sleep(45, 61_000)), ime = AEQ_IME) {
         power(this)
-        rule.onNodeWithTag("set.sleep").performClick()
+        kit.tap("sleep")
         settle(600)
         it.sheet.accept(it.sheet.items.lastIndex)
     },
@@ -1049,42 +1063,44 @@ val SHOTS = listOf(
     Shot("settings-display-v1", board = "v1", pages = HOME + Page.Settings) { walk("display") },
     Shot("accent-edit", board = "v1", pages = HOME + Page.Settings) {
         walk("display")
-        tapRow("set.accentHue")
-        tapRow("set.accentHue")
+        kit.show("accentHue")
+        settle(600)
+        kit.tap("accentHue")
     },
     Shot("accent-edit-off", board = "v1", pages = HOME + Page.Settings, prep = { it.set("accentOff", "on") }) {
         walk("display")
-        tapRow("set.accentHue")
-        tapRow("set.accentHue")
+        kit.show("accentHue")
+        settle(600)
+        kit.tap("accentHue")
     },
     Shot("settings-artistphoto-v1", board = "v1", pages = HOME + Page.Settings) {
         walk("screens")
-        scrollTo("set.artistPhoto")
+        kit.show("artistPhoto")
     },
     Shot("settings-power", pages = HOME + Page.Settings) { walk("power") },
     Shot("settings-power-r1", board = "r1", pages = HOME + Page.Settings) {
         walk("power")
-        scrollTo("set.fourthKey")
+        kit.show("fourthKey")
     },
     Shot("settings-sleep", pages = HOME + Page.Settings, prep = sleep(45, 61_000)) { power(this) },
     Shot("settings-sleep-v1", board = "v1", pages = HOME + Page.Settings, prep = sleep(45, 61_000)) { power(this) },
     Shot("settings-pick-sleep", pages = HOME + Page.Settings, prep = sleep(45, 61_000)) {
         power(this)
-        rule.onNodeWithTag("set.sleep").performClick()
+        kit.tap("sleep")
     },
     Shot("settings-pick-sleep-v1", board = "v1", pages = HOME + Page.Settings, prep = sleep(45, 61_000)) {
         power(this)
-        rule.onNodeWithTag("set.sleep").performClick()
+        kit.tap("sleep")
     },
     Shot("settings-sleep-entry", pages = HOME + Page.Settings, prep = sleep(45, 61_000), ime = AEQ_IME) {
         power(this)
-        rule.onNodeWithTag("set.sleep").performClick()
+        kit.tap("sleep")
         settle(600)
         it.sheet.accept(it.sheet.items.lastIndex)
     },
     Shot("settings-sleep-refused", pages = HOME + Page.Settings, prep = sleep(45, 61_000), ime = AEQ_IME) {
         power(this)
-        rule.onNodeWithTag("set.sleep").performClick()
+        kit.tap("sleep")
         settle(600)
         it.sheet.accept(it.sheet.items.lastIndex)
         settle(600)
@@ -1093,16 +1109,19 @@ val SHOTS = listOf(
     },
     Shot("settings-bootlogo-refused", board = "v1", pages = HOME + Page.Settings) {
         walk("display")
-        scrollTo("set.bootLogo")
-        rule.onNodeWithTag("set.bootLogo").performClick()
+        kit.show("bootLogo")
         settle(600)
-        it.sheet.accept(2)
+        kit.tap("bootLogo")
+        settle(600)
+        kit.pick(2)
     },
     Shot("settings-codec-headphones", board = "v1", pages = HOME + Page.Settings, btRole = Enums.BtRole.headphones) {
         walk("bluetooth")
-        rule.onNodeWithTag("set.btCodecHeadphones").performClick()
+        kit.show("btCodecHeadphones")
         settle(600)
-        it.sheet.accept(1)
+        kit.tap("btCodecHeadphones")
+        settle(600)
+        kit.pick(1)
     },
     Shot("settings-sleep-wide", pages = HOME + Page.Settings, prep = sleep(120, 0)) { power(this) },
     Shot("settings-sleep-wide-v1", board = "v1", pages = HOME + Page.Settings, prep = sleep(120, 0)) { power(this) },
@@ -1630,6 +1649,7 @@ class Shots {
     private var shell by mutableStateOf(Shell())
     private var board by mutableStateOf<Detected?>(null)
     private var sources by mutableStateOf(ArtSources.DEFAULT)
+    internal val kit = KitSettings(rule, { rule.frameOrigin(checkNotNull(frame).second.bars) }) { shell }
 
     fun settle(ms: Long) {
         rule.waitForIdle()

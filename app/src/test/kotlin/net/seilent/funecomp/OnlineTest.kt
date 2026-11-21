@@ -623,16 +623,16 @@ class OnlineTest {
     @Test
     fun anEntryAfterAValueSheetOnAnotherPageStillRises() {
         val (_, shell) = start(listOf(Page.Home, Page.Settings), w = 960.dp, h = 411.dp)
-        rule.onNodeWithTag("pivot.library").performClick()
+        val kit = KitSettings(rule) { shell }
+        kit.pivot("library")
         settle(1000)
         rule.mainClock.autoAdvance = true
-        rule.onNodeWithTag("rows").performScrollToNode(hasTestTag("set.resume"))
+        kit.tap("resume")
         rule.mainClock.autoAdvance = false
-        settle(300)
-        rule.onNodeWithTag("set.resume").performClick()
         settle(600)
-        assertTrue(shell.sheet.shown)
-        shell.sheet.close()
+        assertTrue(kit.sheet)
+        assertFalse(shell.sheet.shown)
+        rule.runOnIdle { shell.nav.pages.close() }
         settle(600)
         shell.nav.pop()
         settle(1000)

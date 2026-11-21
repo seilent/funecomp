@@ -59,6 +59,7 @@ import net.seilent.funekit.kit.Toast as KitToast
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay as KitOverlay
 import net.seilent.funekit.kit.stack.Phase as StackPhase
+import net.seilent.funekit.screens.host.MenuHost
 import net.seilent.funekit.screens.host.MusicModels
 import net.seilent.funekit.screens.host.VolumeLevel
 import net.seilent.funekit.screens.host.pageModels
@@ -101,6 +102,7 @@ class Shell(
     val lists = ListPlays(LIB_PAGE) { stale = it }
     val music = MusicModels()
     val hostToast = KitToast()
+    val menuHost = MenuHost()
     val models = pageModels { e, p -> musicModel(e, p as MusicPage, music.hub) }
     internal val own = OwnStates()
     internal var sides: OwnSides? = null
@@ -316,9 +318,9 @@ fun App(
                 delay(ListPlays.BOUND_MS)
                 listStep(ctx, shell.lists.timeout(t))
             }
-            MusicFrame(nav, shell, fits, accent, volume, { homeItems(device, link) }, { p, st ->
+            val settingRows = rememberSettingsRows(ctx, firmware, liveDevice)
+            MusicFrame(nav, shell, fits, accent, volume, settingRows, { homeItems(device, link) }, { p, st ->
                 when (p) {
-                    Page.Settings -> device.settingsModel(st)
                     Page.Connection -> connectionModel(connectionLines(link, control.bonded(), shell.gated, PHONE_APP_PATH, update), st)
                     Page.Firmware -> firmwareModel(firmwareItems(ctx, firmware) { null }, st)
                     Page.Apps -> appsModel(appItems(ctx, apps), st)
@@ -331,7 +333,7 @@ fun App(
                     is Page.Browse -> browseModel(p, st)
                     is Page.Eq -> eqModel(p, device, st)
                     is Page.PickPreview -> previewModel(fits.of(p).ui, p, st)
-                    Page.NowPlaying, Page.Home, Page.Music, Page.Queue, Page.Playlists, is Page.Artist, is Page.Album, is Page.List -> null
+                    Page.NowPlaying, Page.Home, Page.Music, Page.Queue, Page.Playlists, Page.Settings, is Page.Artist, is Page.Album, is Page.List -> null
                 }
             }, device.playback.state.battery ?: -1, {
                 slots.drop()
@@ -361,7 +363,7 @@ fun App(
                             Page.Music -> Music(ctx)
                             Page.Queue -> Queue(ctx)
                             Page.Playlists -> Playlists(ctx)
-                            Page.Settings -> SettingsPage(ctx, firmware)
+                            Page.Settings -> {}
                             Page.Connection -> ConnectionPage(ctx, link, gated = shell.gated, phoneAppPath = PHONE_APP_PATH, update = update)
                             is Page.Online -> OnlinePage(ctx, page, sources, onSources, credits, onCredit, blocked, picks, scrobble, link.lyrics, scrobbleLabels, shell.keys, svc.held)
                             Page.ArtPicked -> ArtPickedPage(ctx, picks, galleryMissing)

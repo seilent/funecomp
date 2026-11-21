@@ -8,19 +8,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
-import kotlin.math.abs
 import net.seilent.funecomp.proto.SvcInfo
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.LinkView
@@ -72,25 +65,6 @@ class PhoneTitleFitTest {
         }.filter { it.layoutInput.constraints.hasBoundedWidth }
         assertTrue("$leg has no bounded title", titles.isNotEmpty())
         return titles.filter { it.multiParagraph.intrinsics.maxIntrinsicWidth > it.layoutInput.constraints.maxWidth + 0.5f }.map { "$leg: ${it.layoutInput.text.text}" }
-    }
-
-    private fun tag(n: SemanticsNode) = n.config[SemanticsProperties.TestTag]
-
-    private fun settingsLegs(): List<String> {
-        val found = ArrayList<String>()
-        repeat(16) {
-            val hub = rule.onNodeWithTag("hub.settings").fetchSemanticsNode()
-            val u = Ui.of(hub.size.width.toFloat(), hub.size.height.toFloat()).u
-            val ns = rule.onAllNodes(SemanticsMatcher("pivot") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("pivot.") == true }, useUnmergedTree = true)
-                .fetchSemanticsNodes().sortedBy { it.positionInRoot.x }
-            val active = ns.indexOfFirst { abs(it.positionInRoot.x - hub.positionInRoot.x - 20f * u) < 1f }
-            if (active < 0) error("no active settings pivot")
-            found += cut("settings ${tag(ns[active])}")
-            val next = ns.getOrNull(active + 1) ?: return found
-            rule.onNodeWithTag(tag(next), useUnmergedTree = true).performClick()
-            settle()
-        }
-        error("settings pivots did not end")
     }
 
     private val infoLines = listOf(
@@ -147,7 +121,6 @@ class PhoneTitleFitTest {
             Page.Online(ONLINE_SCROBBLING) to "online scrobbling",
             Page.Online(ONLINE_STREAMING) to "online streaming",
             Page.Firmware to "firmware",
-            Page.Settings to "settings",
         )
         for ((page, leg) in pages) {
             rule.runOnIdle {
@@ -156,7 +129,7 @@ class PhoneTitleFitTest {
             }
             settle()
             if (page == Page.Online(ONLINE_STREAMING)) assertTrue(leg, rule.onAllNodesWithTag("svc.tidal", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
-            found += if (page == Page.Settings) settingsLegs() else cut(leg)
+            found += cut(leg)
         }
         assertEquals(emptyList<String>(), found)
     }

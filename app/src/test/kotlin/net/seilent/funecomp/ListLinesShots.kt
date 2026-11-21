@@ -11,13 +11,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -53,6 +51,7 @@ class ListLinesShots {
     private var shell by mutableStateOf(Shell())
     private var link by mutableStateOf(LIVE)
     private lateinit var c: SimControl
+    private val kit = KitSettings(rule, { rule.frameOrigin(checkNotNull(size).bars) }) { shell }
 
     private fun settle(ms: Long) {
         rule.waitForIdle()
@@ -119,10 +118,11 @@ class ListLinesShots {
             sheet("row.0", 1)
             shoot(dir, "added-songs")
             load(sz, HOME + Page.Settings, faults = listOf("draftpending"))
-            rule.walkPivots(c.device.schema.rows, "connect") { settle(1000) }
-            rule.onNodeWithTag("set.usbMode").performClick()
+            kit.pivot("connect")
+            settle(1000)
+            kit.tap("usbMode")
             settle(600)
-            rule.onNodeWithTag("sheet.item.2").performClick()
+            kit.pick(2)
             settle(600)
             shoot(dir, "pending")
         }
@@ -168,22 +168,19 @@ class ListLinesShots {
         s.device = d.copy(settings = d.settings.copy(text = d.settings.text + "\ncompanion=on\n"))
     }
 
-    private fun scrollTo(tag: String) {
-        rule.mainClock.autoAdvance = true
-        rule.onNodeWithTag("rows").performScrollToNode(hasTestTag(tag))
-        rule.mainClock.autoAdvance = false
-        settle(600)
-    }
-
     @Test
     fun readonly() = shots("readonly") { dir ->
         for (sz in SHAPES) {
             load(sz, HOME + Page.Settings, prep = ::phoneAppOn)
-            rule.walkPivots(c.device.schema.rows, "display") { settle(1000) }
-            scrollTo("set.size")
+            kit.pivot("display")
+            settle(1000)
+            kit.show("size")
+            settle(600)
             shoot(dir, "display-size")
-            rule.walkPivots(c.device.schema.rows, "system", "display") { settle(1000) }
-            scrollTo("set.companion")
+            kit.pivot("system")
+            settle(1000)
+            kit.show("companion")
+            settle(600)
             shoot(dir, "system-phoneapp")
         }
     }

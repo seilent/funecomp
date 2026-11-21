@@ -7,7 +7,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -89,11 +88,6 @@ class PressedStepTest {
 
     private fun word(item: String) = texts("home.$item").single { it.config[SemanticsProperties.Text].joinToString("") == item }
 
-    private fun title(row: String) = texts(row).single { it.config.getOrNull(SemanticsProperties.TestTag) == "settings.title" }
-
-    private fun settingsRows() = rule.onAllNodes(SemanticsMatcher("set row") { n -> n.config.getOrNull(SemanticsProperties.TestTag).let { it != null && it.startsWith("set.") && it != "set.confirm" } }, useUnmergedTree = true)
-        .fetchSemanticsNodes().sortedBy { it.positionInRoot.y }.map { it.config[SemanticsProperties.TestTag] }
-
     private fun litThrough(name: String, ms: Long, read: () -> Float?) {
         val from = rule.mainClock.currentTime
         while (rule.mainClock.currentTime < from + ms) {
@@ -138,23 +132,27 @@ class PressedStepTest {
     }
 
     @Test
-    fun aSettingsTitleStepsAtOnceRestsAtTheCancelAndHoldsThroughTheFocusFadeOfItsTap() {
+    fun aSettingsTitleStepsAtOnceStaysFocusedAtTheCancelAndHoldsThroughTheFocusFadeOfItsTap() {
         start(listOf(Page.Home, Page.Settings))
-        val row = settingsRows()[1]
-        assertEquals("at rest", Roles.pageRowTitle.dim, alpha(title(row)), 0.005f)
-        rule.onNodeWithTag(row, useUnmergedTree = true).performTouchInput { down(center) }
+        val kit = KitSettings(rule, now = { rule.mainClock.currentTime }) { shell }
+        val row = kit.shown()[1].key
+        assertEquals("at rest", Roles.pageRowTitle.dim, kit.look(row).title, 0.005f)
+        kit.press(row)
         frame()
-        assertEquals("the frame after the down", Tok.alpha_full, alpha(title(row)), 0.005f)
+        assertEquals("the frame after the down", Tok.alpha_full, kit.look(row).title, 0.005f)
         settle(Tok.motion_focusAlpha.toLong() / 2)
-        assertEquals("not the lerp at +100", Tok.alpha_full, alpha(title(row)), 0.005f)
-        rule.onNodeWithTag(row, useUnmergedTree = true).performTouchInput { cancel() }
+        assertEquals("not the lerp at +100", Tok.alpha_full, kit.look(row).title, 0.005f)
+        rule.onRoot().performTouchInput { cancel() }
         frame()
-        assertEquals("at rest at the cancel", Roles.pageRowTitle.dim, alpha(title(row)), 0.005f)
+        assertEquals("focused at the cancel", Tok.alpha_full, kit.look(row).title, 0.005f)
         settle(500)
-        rule.onNodeWithTag(row, useUnmergedTree = true).performTouchInput { down(center) }
+        assertEquals("focused after the cancel", Tok.alpha_full, kit.look(row).title, 0.005f)
+        val next = kit.shown()[2].key
+        assertEquals("the tap row at rest", Roles.pageRowTitle.dim, kit.look(next).title, 0.005f)
+        kit.press(next)
         frame()
-        rule.onNodeWithTag(row, useUnmergedTree = true).performTouchInput { up() }
-        litThrough("through the focus fade of its tap", Tok.motion_focusAlpha.toLong() + FRAME) { alpha(title(row)) }
+        rule.onRoot().performTouchInput { up() }
+        litThrough("through the focus fade of its tap", Tok.motion_focusAlpha.toLong() + FRAME) { kit.look(next).title }
         settle(1000)
     }
 
@@ -194,19 +192,21 @@ class PressedStepTest {
     @Test
     fun aSettingsRowWhoseTapPushesDrawsLitThroughTheOutLeg() {
         start(listOf(Page.Home, Page.Settings), board = "v1")
-        rule.walkPivots(c.device.schema.rows, "effects") { settle(500) }
-        assertTrue(rule.onAllNodes(hasTestTag("set.eq"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
-        rule.onNodeWithTag("set.eq", useUnmergedTree = true).performTouchInput { down(center) }
+        val kit = KitSettings(rule, now = { rule.mainClock.currentTime }) { shell }
+        kit.pivot("effects")
+        settle(500)
+        assertTrue(kit.shown().any { it.key == "eq" })
+        kit.press("eq")
         settle(FRAME * 3)
-        rule.onNodeWithTag("set.eq", useUnmergedTree = true).performTouchInput { up() }
-        litThrough("settings title on the leaving page", Tok.motion_leave.toLong() - FRAME) { texts("set.eq").firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == "settings.title" }?.let { alpha(it) } }
+        rule.onRoot().performTouchInput { up() }
+        litThrough("settings title on the leaving page", Tok.motion_leave.toLong() - FRAME) { kit.look("eq").title }
         settle(1000)
         assertTrue("pushes the EQ page", shell.nav.top is Page.Eq)
     }
 
     @Test
     fun aSheetItemHoldsThroughTheClose() {
-        start(listOf(Page.Home, Page.Settings))
+        start(listOf(Page.Home, Page.Connection))
         shell.sheet.open("confirm", listOf("apply", "cancel")) {}
         settle(1000)
         val item = "sheet.item.1"

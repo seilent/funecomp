@@ -5,7 +5,6 @@ import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.ui.End
 import net.seilent.funecomp.ui.Send
 import net.seilent.funecomp.ui.picked
-import net.seilent.funecomp.ui.selects
 import net.seilent.funecomp.ui.selector
 import net.seilent.funecomp.ui.sleepText
 import net.seilent.funecomp.ui.typedMinutes
@@ -22,9 +21,6 @@ class SelectorTest {
     private val codec = Row("btCodec", "BLUETOOTH CODEC", "output", Enums.RowKind.draft, listOf("auto", "aptx", "aac", "sbc"), words = listOf("AUTO", "APTX", "AAC", "SBC"), flags = listOf(Enums.RowFlag.restart))
     private val codecHeadphones = Row("btCodecHeadphones", "CODEC", "bluetooth", Enums.RowKind.draft, listOf("auto", "ldac", "aptx", "aac", "sbc"), words = listOf("AUTO", "LDAC", "APTX", "AAC", "SBC"), flags = listOf(Enums.RowFlag.restart))
     private val quickplay = Row("quickplay", "QUICKPLAY", "display", Enums.RowKind.toggle, listOf("off", "on"), words = listOf("OFF", "ON"))
-    private val phone = Row("companion", "PHONE APP", "system", Enums.RowKind.toggle, listOf("off", "on"), words = listOf("OFF", "ON"), flags = listOf(Enums.RowFlag.readOnly))
-    private val balance = Row("balance", "BALANCE", "output", Enums.RowKind.range, min = -20, max = 20, step = 1)
-    private val clock = Row("dateTime", "DATE/TIME", "system", Enums.RowKind.draft)
     private val steps = listOf("0", "15", "30", "45", "60", "90", "120")
     private val words = listOf("OFF", "15 MIN", "30 MIN", "45 MIN", "60 MIN", "90 MIN", "120 MIN")
     private val sleep = Row("sleep", "SLEEP TIMER", "power", Enums.RowKind.draft, steps, min = 0, max = 999, words = words)
@@ -50,20 +46,6 @@ class SelectorTest {
     fun wordsLongerThanTheValuesAreIgnored() {
         val r = volumeStep.copy(words = listOf("2%", "5%", "10%", "20%"))
         assertEquals(listOf("2%", "5%", "10%"), r.selector("5", 0).items)
-    }
-
-    @Test
-    fun whichRowsSelect() {
-        assertTrue(volumeStep.selects())
-        assertTrue(crossfeed.selects())
-        assertTrue(usb.selects())
-        assertTrue(codec.selects())
-        assertTrue(sleep.selects())
-        assertTrue(quickplay.selects())
-        assertFalse(phone.selects())
-        assertFalse(balance.selects())
-        assertFalse(clock.selects())
-        assertFalse(volumeStep.copy(flags = listOf(Enums.RowFlag.readOnly)).selects())
     }
 
     @Test
@@ -96,7 +78,6 @@ class SelectorTest {
         assertEquals(1, sel.focus)
         assertEquals(Send.Set("quickplay", "off"), quickplay.picked(0, "on", 0))
         assertNull(quickplay.picked(1, "on", 0))
-        assertFalse(phone.selects())
     }
 
     @Test

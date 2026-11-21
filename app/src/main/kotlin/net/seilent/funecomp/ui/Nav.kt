@@ -24,6 +24,8 @@ import net.seilent.funekit.kit.stack.PageStack
 import net.seilent.funekit.kit.stack.Phase
 import net.seilent.funekit.kit.stack.Turn
 import net.seilent.funekit.screens.host.MusicEntry
+import net.seilent.funekit.screens.settings.SETTINGS
+import net.seilent.funekit.screens.settings.SettingsId
 const val ONLINE_ART = 0
 const val ONLINE_LYRICS = 1
 const val ONLINE_SCROBBLING = 2
@@ -63,6 +65,8 @@ sealed interface Screen {
     data class Own(val page: Page, val root: Boolean = false) : Screen
 
     data class Music(val music: MusicEntry) : Screen
+
+    data class Settings(val entry: Long, val id: SettingsId, val pivot: String? = null) : Screen
 }
 
 interface NavHooks {
@@ -100,6 +104,10 @@ interface NavHooks {
 @Stable
 class Nav(start: List<Page> = listOf(Page.Home, Page.NowPlaying), val gate: InputGate = InputGate()) {
     internal var hooks: NavHooks = object : NavHooks {}
+        set(v) {
+            field = v
+            pages.pages.forEach(v::enter)
+        }
     val move = PageMove()
     val pages = PageStack<Screen>(
         MoveForms.board(TokBoard.v1),
@@ -128,7 +136,7 @@ class Nav(start: List<Page> = listOf(Page.Home, Page.NowPlaying), val gate: Inpu
         get() {
             val kit = pages.pages
             val root = (kit.firstOrNull() as? Screen.Own)?.root == true
-            return (if (root) emptyList() else listOf(Page.Home)) + kit.mapNotNull { (it as? Screen.Own)?.page }
+            return (if (root) emptyList() else listOf(Page.Home)) + kit.mapNotNull { pageOf(it) }
         }
 
     val turning: Boolean get() = pages.phase != Phase.Rest
@@ -138,7 +146,7 @@ class Nav(start: List<Page> = listOf(Page.Home, Page.NowPlaying), val gate: Inpu
     fun push(p: Page) {
         if (top == p && !pages.moving) return
         pages.touch()
-        pages.push(Screen.Own(p), MoveKind.T2)
+        pages.push(screen(p), MoveKind.T2)
     }
 
     fun pop(): Boolean {
@@ -155,7 +163,7 @@ class Nav(start: List<Page> = listOf(Page.Home, Page.NowPlaying), val gate: Inpu
     }
 
     fun reset(list: List<Page>) {
-        pages.reset(screens(list))
+        pages.reset(screens(list, pages.pages.filterIsInstance<Screen.Settings>()))
     }
 
     fun replaceRoot(p: Page) {
@@ -172,10 +180,20 @@ class Nav(start: List<Page> = listOf(Page.Home, Page.NowPlaying), val gate: Inpu
         reset(stack.take(i + 1))
     }
 
-    private fun screens(list: List<Page>): List<Screen> {
+    private fun screens(list: List<Page>, kept: List<Screen.Settings> = emptyList()): List<Screen> {
+        val left = kept.toMutableList()
+        fun at(p: Page): Screen = (if (p == Page.Settings) left.removeFirstOrNull() else null) ?: screen(p)
         val first = list.firstOrNull() ?: return emptyList()
-        if (first == Page.Home) return list.drop(1).map { Screen.Own(it) }
-        return listOf(Screen.Own(first, root = true)) + list.drop(1).map { Screen.Own(it) }
+        if (first == Page.Home) return list.drop(1).map(::at)
+        return listOf(Screen.Own(first, root = true)) + list.drop(1).map(::at)
+    }
+
+    private fun screen(p: Page): Screen = if (p == Page.Settings) Screen.Settings(pages.entry(), SettingsId(SETTINGS)) else Screen.Own(p)
+
+    private fun pageOf(s: Screen): Page? = when (s) {
+        is Screen.Own -> s.page
+        is Screen.Settings -> Page.Settings
+        is Screen.Music -> null
     }
 }
 

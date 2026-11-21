@@ -56,9 +56,11 @@ import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
+import net.seilent.funecomp.ui.Roles
 import net.seilent.funecomp.ui.Screen
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
+import net.seilent.funecomp.ui.shown
 import net.seilent.funecomp.ui.statusText
 import net.seilent.funekit.artist.AutoEqList
 import net.seilent.funekit.core.Section
@@ -147,9 +149,9 @@ class BehaviorTest {
         settle(1000)
         assertEquals(root, shell.nav.pages.pages.toList())
         assertEquals(listOf(Page.Connection), shell.nav.stack)
-        shell.nav.push(Page.Settings)
+        shell.nav.push(Page.Online())
         settle(1000)
-        assertEquals(listOf(Page.Connection, Page.Settings), shell.nav.stack)
+        assertEquals(listOf(Page.Connection, Page.Online()), shell.nav.stack)
         Espresso.pressBack()
         settle(1000)
         assertEquals(root, shell.nav.pages.pages.toList())
@@ -450,39 +452,33 @@ class BehaviorTest {
         rule.onNodeWithTag("hub.music").assertIsDisplayed()
     }
 
-    private fun row(tag: String, vararg texts: String) {
-        for (t in texts) rule.onNode(hasText(t) and hasAnyAncestor(hasTestTag(tag))).assertExists()
+    private fun row(kit: KitSettings, key: String, vararg texts: String) {
+        val r = kit.shown().single { it.key == key }
+        assertEquals(key, texts.toList(), listOf(shown(r.title, Roles.pageRowTitle.case), shown(r.value, Roles.settingsValue.case)).take(texts.size))
     }
 
     private fun deviceRows(board: String, brightness: String) {
-        val (c, shell) = start(listOf(Page.Home, Page.Settings), board = board)
-        val rows = c.device.schema.rows
-        rule.walkPivots(rows, "effects") { settle(1000) }
-        rule.mainClock.autoAdvance = true
-        rule.onNodeWithTag("rows").performScrollToNode(hasTestTag("set.crossfeed"))
-        rule.mainClock.autoAdvance = false
+        val (_, shell) = start(listOf(Page.Home, Page.Settings), board = board)
+        val kit = KitSettings(rule) { shell }
+        kit.pivot("effects")
         settle(1000)
-        row("set.crossfeed", "CROSSFEED", "OFF")
-        rule.walkPivots(rows, "display", "effects") { settle(1000) }
-        row("set.brightness", "BRIGHTNESS", brightness)
-        if (board == "v1") row("set.size", "SIZE", "STANDARD") else row("set.scale", "SCALE", "1.5")
-        rule.walkPivots(rows, "screens", "display") { settle(1000) }
-        row("set.screenLock", "LOCKSCREEN", "OFF")
-        row("set.saverBlur", "SAVER BLUR", "OFF")
-        rule.mainClock.autoAdvance = true
-        rule.onNodeWithTag("rows").performScrollToNode(hasTestTag("set.artistPhoto"))
-        rule.mainClock.autoAdvance = false
+        row(kit, "crossfeed", "CROSSFEED", "OFF")
+        kit.pivot("display")
         settle(1000)
-        row("set.artistPhoto", "ARTIST PHOTO", "ON")
-        rule.walkPivots(rows, "connect", "screens") { settle(1000) }
-        assertEquals(board == "v1", rule.onAllNodesWithTag("set.wifi").fetchSemanticsNodes().isNotEmpty())
-        if (board == "v1") row("set.wifi", "WI-FI")
-        rule.walkPivots(rows, "system", "connect") { settle(1000) }
-        rule.mainClock.autoAdvance = true
-        rule.onNodeWithTag("rows").performScrollToNode(hasTestTag("set.about"))
-        rule.mainClock.autoAdvance = false
+        row(kit, "brightness", "BRIGHTNESS", brightness)
+        if (board == "v1") row(kit, "size", "SIZE", "STANDARD") else row(kit, "scale", "SCALE", "1.5")
+        kit.pivot("screens")
         settle(1000)
-        rule.onNodeWithTag("set.about").performClick()
+        row(kit, "screenLock", "LOCKSCREEN", "OFF")
+        row(kit, "saverBlur", "SAVER BLUR", "OFF")
+        row(kit, "artistPhoto", "ARTIST PHOTO", "ON")
+        kit.pivot("connect")
+        settle(1000)
+        assertEquals(board == "v1", kit.shown().any { it.key == "wifi" })
+        if (board == "v1") row(kit, "wifi", "WI-FI")
+        kit.pivot("system")
+        settle(1000)
+        kit.tap("about")
         settle(600)
         assertEquals("about", shell.sheet.title)
     }

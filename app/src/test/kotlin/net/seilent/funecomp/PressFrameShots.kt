@@ -57,10 +57,11 @@ class PressFrameShots {
 
     private lateinit var c: SimControl
     private lateinit var shell: Shell
+    private val kit = KitSettings(rule) { shell }
 
     private fun node(tag: String) = if (tag.startsWith(TEXT)) rule.onNode(hasText(tag.removePrefix(TEXT), ignoreCase = true)) else rule.onNodeWithTag(tag)
 
-    private fun bounds(tag: String) = node(tag).fetchSemanticsNode().boundsInRoot
+    private fun bounds(tag: String) = if (tag.startsWith(SET)) kit.bounds(tag.removePrefix(SET)) else node(tag).fetchSemanticsNode().boundsInRoot
 
     private fun settle(ms: Long) {
         rule.waitForIdle()
@@ -76,6 +77,14 @@ class PressFrameShots {
         if (rule.mainClock.currentTime == t0) node(tag).performTouchInput { down(center) }
         if (rule.mainClock.currentTime >= t0 + upAt && !upDone) {
             node(tag).performTouchInput { up() }
+            upDone = true
+        }
+    }
+
+    private fun press(key: String, upAt: Long): PressFrameShots.(Long) -> Unit = { t0 ->
+        if (rule.mainClock.currentTime == t0) kit.press(key)
+        if (rule.mainClock.currentTime >= t0 + upAt && !upDone) {
+            rule.onRoot().performTouchInput { up() }
             upDone = true
         }
     }
@@ -250,7 +259,7 @@ class PressFrameShots {
             node("row.0").performTouchInput { longClick() }
             settle(600)
         }, act = tap("sheet.item.1", 50)),
-        Case("settings-tap", listOf(Page.Home, Page.Settings), "set.volumeStep", act = tap("set.volumeStep", 50)),
+        Case("settings-tap", listOf(Page.Home, Page.Settings), "${SET}volumeStep", act = press("volumeStep", 50)),
         Case("tile-tap", listOf(Page.Home, Page.NowPlaying, Page.Browse(PickFor("TSUKI"))), "pick.tile.deezer.0", tiles = true, act = tap("pick.tile.deezer.0", 50)),
     )
 
@@ -317,6 +326,7 @@ class PressFrameShots {
 
     private companion object {
         const val TEXT = "text:"
+        const val SET = "set:"
         const val STEP = 25L
         const val FRAMES = 20
         const val ZOOM = 4

@@ -10,10 +10,8 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.ui.App
@@ -66,13 +64,15 @@ class AboutTest {
         rule.waitForIdle()
     }
 
-    private fun system() = rule.walkPivots(sim!!.device.schema.rows, "system") { settle(1000) }
+    private val kit = KitSettings(rule) { shell }
+
+    private fun system() {
+        kit.pivot("system")
+        settle(1000)
+    }
 
     private fun tapAbout() {
-        rule.mainClock.autoAdvance = true
-        rule.onNodeWithTag("rows").performScrollToNode(hasTestTag("set.about"))
-        rule.mainClock.autoAdvance = false
-        rule.onNodeWithTag("set.about").performClick()
+        kit.tap("about")
         settle(600)
     }
 
@@ -85,7 +85,7 @@ class AboutTest {
         val st = c.device.playback.state
         system()
         tapAbout()
-        rule.onNode(hasText(h.version!!.uppercase()) and hasAnyAncestor(hasTestTag("set.about")), useUnmergedTree = true).assertExists()
+        assertEquals(h.version!!.uppercase(), kit.value("about").uppercase())
         assertEquals("about", shell.sheet.title)
         assertEquals(listOf("funeOS ${h.version}", "seilent", "board", "dap battery", "card"), shell.sheet.info)
         assertEquals(listOf("", "", h.board, if (st.battery != null) batteryText(st) else "", cardText(st) ?: ""), shell.sheet.infoValues)
@@ -143,8 +143,8 @@ class AboutTest {
     @Test
     fun anEmptySchemaHasNoSystemPivotAndNoAboutRow() {
         start { d -> d.copy(schema = d.schema.copy(rows = emptyList())) }
-        assertEquals(0, rule.onAllNodesWithTag("pivot.system").fetchSemanticsNodes().size)
-        assertEquals(0, rule.onAllNodesWithTag("set.about").fetchSemanticsNodes().size)
+        assertFalse("system" in kit.model.names)
+        assertTrue(kit.rows().none { it.key == "about" })
     }
 
     @Test

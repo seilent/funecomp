@@ -1,5 +1,6 @@
 package net.seilent.funecomp
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.getValue
@@ -11,7 +12,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.sim.Library
@@ -22,6 +22,7 @@ import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.Roles
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.debugPages
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -95,16 +96,18 @@ class FocusBarGoneTest {
     @Test
     fun settingsAndAnOpenSheetMarkTheirFocusByTheTitleAlphaOnly() {
         val s = show("settings")
-        rule.onNodeWithTag("set.digitalFilter").performClick()
+        val kit = KitSettings(rule) { s }
+        kit.tap("digitalFilter")
         settle(1000)
-        assertTrue(s.sheet.shown)
+        assertTrue(kit.sheet)
         assertEquals(0, bars())
-        assertEquals(Roles.pageRowTitle.alpha, rule.titleAlpha("set.digitalFilter"), 0.005f)
-        assertEquals(Roles.pageRowTitle.dim, rule.titleAlpha("set.dsdOutput"), 0.005f)
-        val focus = s.sheet.focus
+        assertEquals(Roles.pageRowTitle.alpha, kit.look("digitalFilter").title, 0.005f)
+        assertEquals(Roles.pageRowTitle.dim, kit.look("dsdOutput").title, 0.005f)
+        val focus = kit.menu.focus.row
         val other = if (focus == 0) 1 else 0
-        assertEquals(Roles.dialogItem.alpha, rule.titleAlpha("sheet.item.$focus"), 0.005f)
-        assertEquals(Roles.dialogItem.dim, rule.titleAlpha("sheet.item.$other"), 0.005f)
+        val now = SystemClock.uptimeMillis()
+        assertEquals(Roles.dialogItem.alpha, kit.menu.focus.rowAlpha(focus, now, Tok.type_dialogItem_alpha, Tok.type_dialogItem_alphaDim), 0.005f)
+        assertEquals(Roles.dialogItem.dim, kit.menu.focus.rowAlpha(other, now, Tok.type_dialogItem_alpha, Tok.type_dialogItem_alphaDim), 0.005f)
     }
 
     @Test

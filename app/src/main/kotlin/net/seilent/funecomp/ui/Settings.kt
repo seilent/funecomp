@@ -12,7 +12,6 @@ import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Row as HRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.width
@@ -23,7 +22,6 @@ import kotlinx.coroutines.launch
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -37,7 +35,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -180,23 +177,12 @@ fun Row.editable() = !RowRules.readOnly(this) && when (kind) {
     else -> false
 }
 
-fun Row.step(v: String?, dir: Int): String {
-    val lo = min ?: 0
-    val st = (step ?: 1).coerceAtLeast(1)
-    val at = (((v?.toIntOrNull() ?: lo) - lo).toFloat() / st).roundToInt()
-    val count = max?.let { (it - lo) / st + 1 }
-    val next = if (key == ACCENT_KEY && count != null) ((at + dir) % count + count) % count else at + dir
-    return (lo + next * st).coerceIn(lo, max ?: Int.MAX_VALUE).toString()
-}
-
 fun draftKind(key: String?): Pair<Int, Int?>? = when (key) {
     CLOCK_KEY -> Enums.DraftKind.clock to null
     BT_CODEC_KEY -> Enums.DraftKind.btCodec to Enums.BtRole.receiver
     BT_CODEC_HEADPHONES_KEY -> Enums.DraftKind.btCodec to Enums.BtRole.headphones
     else -> Enums.DraftKind.names.entries.firstOrNull { it.value == key }?.let { it.key to null }
 }
-
-private class Edit(val key: String, val original: String?)
 
 class Selector(val items: List<String>, val focus: Int, val info: List<String>, val typed: Boolean, val end: Int? = null)
 
@@ -211,8 +197,6 @@ sealed class Send {
 }
 
 private fun Row.sleep() = key == SLEEP_KEY && kind == Enums.RowKind.draft
-
-fun Row.selects() = editable() && kind != Enums.RowKind.range
 
 fun Row.selector(live: String?, minutes: Int, end: End? = null): Selector {
     val items = values.map { word(it) }
@@ -258,17 +242,6 @@ fun Row.typedMinutes(text: String, minutes: Int, books: Boolean = false): Send? 
 
 fun Row.actionCmd(): Int? = Enums.ActionCmd.names.entries.firstOrNull { it.value == key }?.key
 
-private class Opened(val token: Any, val row: Row)
-
-private data class Spot(val key: String?, val index: Int)
-
-private class Drawn(var pivot: String? = null, var rows: List<Row> = emptyList())
-
-private val SpotsSaver = listSaver<Map<String, Spot>, Any>(
-    save = { m -> m.flatMap { (p, s) -> listOf(p, s.key ?: "", s.index) } },
-    restore = { l -> l.chunked(3).associate { (p, k, i) -> p as String to Spot((k as String).ifEmpty { null }, i as Int) } },
-)
-
 private fun Row.same(o: Row) = values == o.values && words == o.words && flags == o.flags && kind == o.kind && min == o.min && max == o.max
 
 fun settingsRows(rows: List<Row>): List<Row> {
@@ -296,20 +269,6 @@ internal fun DeviceState.settingText(r: Row, v: String?, minutes: Int): String {
         r.sleep() -> sleepText(r, if (armed) 0 else minutes, armed)
         else -> r.display(v, liveWord(key))
     }
-}
-
-internal fun DeviceState.infoRow(r: Row): Boolean = (r.kind == Enums.RowKind.info || RowRules.readOnly(r)) && eqStage(r.key ?: "") == null && r.key != ABOUT_KEY
-
-internal fun DeviceState.settingsModel(st: OwnState): OwnModel {
-    val rows = settingsRows(schema.rows)
-    val pivots = rows.mapNotNull { it.pivot }.distinct()
-    val pivot = pivots.indexOf(st.pivot).takeIf { it >= 0 } ?: 0
-    val shown = rows.filter { it.pivot == pivots.getOrNull(pivot) }
-    val cells = shown.mapIndexed { i, r ->
-        val key = r.key ?: ""
-        OwnRow.Setting(r.label ?: key, settingText(r, settings.values[key], SleepLeft.minutes(sleepLeftMs(SystemClock.elapsedRealtime()))), key, focused = i == st.focus, swatch = key == ACCENT_KEY, words = r.titleWords(), editable = r.editable())
-    }
-    return OwnModel("settings", cells, pivots, pivot, Tok.page_settingsHeaderX, Tok.page_settingsHeaderAlpha)
 }
 
 private val KINDS = mapOf(
@@ -399,182 +358,96 @@ fun aboutSheet(ctx: Ctx, device: () -> DeviceState, firmware: () -> FirmwareView
     ) { items[it].act() }
 }
 
+private class SleepOpen(val row: Row)
+
+private fun sleepEnd(d: DeviceState): End? {
+    val s = d.playback.state
+    val local = s.receiver != true && s.source != Enums.Source.phone && s.output != Enums.Output.usbDac && d.playing != Playing.None
+    return if (d.books && local) End(armed = s.sleepEnd == true) else null
+}
+
+private fun minutesLeft(ctx: Ctx) = SleepLeft.minutes(ctx.live().sleepLeftMs(SystemClock.elapsedRealtime()))
+
+private fun sleepSend(ctx: Ctx, s: Send?, row: Row) {
+    when (s) {
+        is Send.Minutes -> ctx.control.draft(Enums.DraftKind.sleep, minutes = s.minutes) { code, _ ->
+            if (code == Err.badValue) row.refusal().let { ctx.toast.show(it.field, it.range) }
+        }
+        is Send.Refuse -> ctx.toast.show(s.field, s.range)
+        Send.End -> ctx.control.endOfTrack { code, _ ->
+            if (code == Err.refused || code == Err.badValue) ctx.toast.show((row.label ?: row.key ?: "").lowercase(), REFUSED_ON_DAP)
+        }
+        is Send.Set, is Send.Draft, null -> {}
+    }
+}
+
+private fun typeMinutes(ctx: Ctx, r: Row, token: Any) {
+    val hint = minutesLeft(ctx).toString()
+    ctx.sheet.openEntry((r.label ?: r.key ?: "").lowercase(), owner = token) {
+        Entry("", unit = r.words.lastOrNull()?.substringAfterLast(' ', "")?.lowercase().orEmpty(), keyboard = KeyboardType.Number, hint = hint) { text ->
+            val s = r.typedMinutes(text, minutesLeft(ctx), ctx.live().books)
+            if (s !is Send.Refuse) ctx.sheet.close()
+            sleepSend(ctx, s, r)
+        }
+    }
+}
+
+private fun sleepSheet(ctx: Ctx, r: Row) {
+    val key = r.key ?: return
+    val token = SleepOpen(r)
+    val d = ctx.live()
+    val sel = r.selector(d.settings.values[key], minutesLeft(ctx), sleepEnd(d))
+    ctx.sheet.open((r.label ?: key).lowercase(), sel.items, sel.focus, sel.info, owner = token) { i ->
+        if (sel.typed && i == sel.items.lastIndex) typeMinutes(ctx, r, token) else sleepSend(ctx, r.picked(i, ctx.live().settings.values[key], minutesLeft(ctx), sel.end, ctx.live().books), r)
+    }
+}
+
+private fun balanceSheet(ctx: Ctx, row: SettingRow, side: Int) {
+    val title = balanceTitle(side)
+    fun level() = ctx.live().settings.values[row.key]?.toIntOrNull() ?: 0
+    ctx.sheet.openEntry(title) {
+        Entry(balanceStart(level(), side), unit = BALANCE_UNIT, keyboard = KeyboardType.Decimal) { text ->
+            val b = balanceTyped(text, side, level(), row.max)
+            if (b == null) {
+                ctx.toast.show(title, balanceRange(row.max))
+                return@Entry
+            }
+            ctx.sheet.close()
+            ctx.control.set(row.key, b.toString()) { code -> ctx.live().schema.rows.firstOrNull { it.key == row.key }?.refused(code)?.let { ctx.toast.show(it.field, it.range) } }
+        }
+    }
+}
+
+private fun settingOpen(ctx: Ctx, key: String, firmware: () -> FirmwareView) {
+    val d = ctx.live()
+    val stage = d.eqStage(key)
+    when {
+        stage != null -> ctx.nav.push(Page.Eq(d.playingEqSlot(stage)?.let { EqSlots.output(it) } ?: d.playingEqOutput, stage))
+        key == CLOCK_KEY -> ctx.sheet.open("date/time", listOf("set from phone")) {
+            val now = System.currentTimeMillis()
+            ctx.control.draft(Enums.DraftKind.clock, unixS = now / MILLI, zoneS = java.util.TimeZone.getDefault().getOffset(now) / MILLI)
+        }
+        key == ABOUT_KEY -> aboutSheet(ctx, ctx.live, firmware)
+        key == SLEEP_KEY -> d.schema.rows.firstOrNull { it.key == key }?.let { sleepSheet(ctx, it) }
+    }
+}
+
 @Composable
-fun SettingsPage(ctx: Ctx, firmware: FirmwareView = FirmwareView()) {
-    val ui = LocalUi.current
-    val rows = settingsRows(ctx.device.schema.rows)
-    val pivots = rows.mapNotNull { it.pivot }.distinct()
+internal fun rememberSettingsRows(ctx: Ctx, firmware: FirmwareView, live: () -> DeviceState): DeviceRows {
+    val now by rememberUpdatedState(ctx)
     val fw by rememberUpdatedState(firmware)
-    var pivotName by rememberSaveable { mutableStateOf<String?>(null) }
-    var pivotIndex by rememberSaveable { mutableIntStateOf(0) }
-    val pivot = pivots.indexOf(pivotName).takeIf { it >= 0 } ?: pivotIndex.coerceIn(0, maxOf(0, pivots.lastIndex))
-    SideEffect {
-        pivots.getOrNull(pivot)?.let { if (it != pivotName) pivotName = it }
-        if (pivots.isNotEmpty() && pivot != pivotIndex) pivotIndex = pivot
-    }
-    var spots by rememberSaveable(stateSaver = SpotsSaver) { mutableStateOf(emptyMap<String, Spot>()) }
-    val values = ctx.device.settings.values
-    var edit by remember { mutableStateOf<Edit?>(null) }
-    var editValue by remember { mutableStateOf<String?>(null) }
-    val live by rememberUpdatedState(ctx.device)
-    val shownPivotName by rememberUpdatedState(pivots.getOrNull(pivot))
-    var opened by remember { mutableStateOf<Opened?>(null) }
-    var serial by remember { mutableIntStateOf(0) }
+    val liveNow by rememberUpdatedState(live)
+    val minutes = sleepMinutes(ctx.device)
+    val minutesNow by rememberUpdatedState(minutes)
     LaunchedEffect(ctx.device.schema.rows) {
-        edit?.let { e -> if (live.schema.rows.none { it.key == e.key && it.pivot == shownPivotName }) edit = null }
-        val o = opened ?: return@LaunchedEffect
-        val now = live.schema.rows.firstOrNull { it.key == o.row.key }
-        if (now == null || !now.same(o.row)) {
-            ctx.sheet.closeIf(o.token)
-            opened = null
-        }
+        val o = now.sheet.owner as? SleepOpen ?: return@LaunchedEffect
+        val r = liveNow().schema.rows.firstOrNull { it.key == o.row.key }
+        if (r == null || !r.same(o.row)) now.sheet.closeIf(o)
     }
-    LaunchedEffect(ctx.device.updater, ctx.device.installer) { if (ctx.sheet.items != aboutItems(ctx, live.updater, live.installer, { fw }).map { it.title }) ctx.sheet.closeIf(ABOUT_SHEET) }
-    fun minutesLeft() = SleepLeft.minutes(live.sleepLeftMs(SystemClock.elapsedRealtime()))
-    fun endFor(): End? {
-        val s = live.playback.state
-        val local = s.receiver != true && s.source != Enums.Source.phone && s.output != Enums.Output.usbDac && live.playing != Playing.None
-        return if (live.books && local) End(armed = s.sleepEnd == true) else null
-    }
-    LaunchedEffect(ctx.device.playback.state.sleepEnd == true) {
-        val o = opened ?: return@LaunchedEffect
-        if (o.row.sleep()) {
-            ctx.sheet.closeIf(o.token)
-            opened = null
-        }
-    }
-    fun send(s: Send?, row: Row) {
-        when (s) {
-            is Send.Set -> ctx.control.set(s.key, s.value) { code -> send(row.refused(code), row) }
-            is Send.Draft -> ctx.control.draft(s.kind, value = s.value, role = s.role, pending = { ctx.toast.show((row.label ?: row.key ?: "").lowercase(), DeviceState.CONFIRM) }) { code, _ -> send(row.refused(code), row) }
-            is Send.Minutes -> ctx.control.draft(Enums.DraftKind.sleep, minutes = s.minutes) { code, _ ->
-                if (code == Err.badValue) row.refusal().let { ctx.toast.show(it.field, it.range) }
-            }
-            is Send.Refuse -> ctx.toast.show(s.field, s.range)
-            Send.End -> ctx.control.endOfTrack { code, _ ->
-                if (code == Err.refused || code == Err.badValue) send(Send.Refuse((row.label ?: row.key ?: "").lowercase(), REFUSED_ON_DAP), row)
-            }
-            null -> {}
-        }
-    }
-    fun typeMinutes(r: Row, token: Any, keep: Keep) {
-        val hint = minutesLeft().toString()
-        ctx.sheet.openEntry((r.label ?: r.key ?: "").lowercase(), owner = token, keep = keep) {
-            Entry("", unit = r.words.lastOrNull()?.substringAfterLast(' ', "")?.lowercase().orEmpty(), keyboard = KeyboardType.Number, hint = hint) { text ->
-                val s = r.typedMinutes(text, minutesLeft(), live.books)
-                if (s !is Send.Refuse) ctx.sheet.close()
-                send(s, r)
-            }
-        }
-    }
-    fun select(r: Row, keep: Keep) {
-        val key = r.key ?: return
-        val token = key to ++serial
-        val sel = r.selector(values[key], minutesLeft(), if (r.sleep()) endFor() else null)
-        opened = Opened(token, r)
-        ctx.sheet.open((r.label ?: key).lowercase(), sel.items, sel.focus, sel.info, owner = token, keep = keep) { i ->
-            if (sel.typed && i == sel.items.lastIndex) typeMinutes(r, token, keep) else send(r.picked(i, live.settings.values[key], minutesLeft(), sel.end, live.books), r)
-        }
-    }
-    fun confirm() {
-        val e = edit
-        val v = editValue
-        if (e != null && e.key == ACCENT_KEY && v != null && v != e.original) {
-            if (live.settings.values[ACCENT_OFF_KEY] == "on") ctx.control.set(listOf(e.key to v, ACCENT_OFF_KEY to "off")) else ctx.control.set(e.key, v)
-        }
-        edit = null
-    }
-    fun revert() {
-        val e = edit ?: return
-        if (e.key != ACCENT_KEY && e.original != null && editValue != e.original) ctx.control.set(e.key, e.original)
-        edit = null
-    }
-    BackHandler(edit != null) { if (edit?.key == ACCENT_KEY) revert() else confirm() }
-    val back = {
-        if (edit != null) revert() else ctx.nav.pop()
-        Unit
-    }
-    HubPage("settings", back, pivots, pivot, {
-        revert()
-        pivotName = pivots.getOrNull(it)
-        pivotIndex = it
-    }, headerX = Tok.page_settingsHeaderX, headerAlpha = Tok.page_settingsHeaderAlpha) { shown ->
-        val drawn = remember { Drawn() }
-        val name = pivots.getOrNull(shown)
-        val active = name ?: drawn.pivot
-        val shownRows = if (name != null) rows.filter { it.pivot == name } else if (shown < 0) drawn.rows else emptyList()
-        val spot = active?.let { spots[it] }
-        val byKey = spot?.key?.let { k -> shownRows.indexOfFirst { it.key == k } } ?: -1
-        val focus = when {
-            byKey >= 0 -> byKey
-            shownRows.isEmpty() -> -1
-            else -> (spot?.index ?: 0).coerceIn(0, shownRows.lastIndex)
-        }
-        SideEffect {
-            if (name != null) {
-                drawn.pivot = name
-                drawn.rows = shownRows
-                if (focus >= 0) Spot(shownRows[focus].key, focus).let { if (spots[name] != it) spots = spots + (name to it) }
-            }
-        }
-        val list = rememberLazyListState()
-        val own = LocalOwn.current
-        SideEffect {
-            if (name != null) own.pivot = name
-            own.focus = focus
-        }
-        OwnList(list)
-        Box(Modifier.fillMaxSize()) {
-            Rows(ui.contentTop, list, scroll = edit == null, show = name, tail = if (edit != null) 1 else 0) {
-                itemsIndexed(shownRows, key = { i, r -> r.key ?: "row$i" }) { i, r ->
-                    val key = r.key ?: ""
-                    val editing = edit?.key == key
-                    val v = if (editing) editValue else values[key]
-                    val eqStage = ctx.device.eqStage(key)
-                    SettingsRow(
-                        r.label ?: key,
-                        ctx.device.settingText(r, v, if (r.sleep() && ctx.device.playback.state.sleepEnd != true) sleepMinutes(ctx.device) else 0),
-                        Modifier.enter().testTag("set.$key"),
-                        focused = focus == i,
-                        editing = editing,
-                        info = ctx.device.infoRow(r),
-                        swatch = if (key != ACCENT_KEY) null else if (editing && v != edit?.original) accentFor(v?.toIntOrNull()) else if (AccentOff) white(Tok.alpha_full) else accentFor(v?.toIntOrNull()),
-                        words = r.titleWords(),
-                        editable = r.editable(),
-                    ) { x ->
-                        own.focus = i
-                        if (edit != null && !editing) {
-                            confirm()
-                            return@SettingsRow
-                        }
-                        active?.let { spots = spots + (it to Spot(r.key, i)) }
-                        when {
-                            editing -> {
-                                val next = r.step(editValue, if (x < 0.5f) -1 else 1)
-                                if (next != editValue) {
-                                    editValue = next
-                                    if (key != ACCENT_KEY) ctx.control.set(key, next)
-                                }
-                            }
-                            eqStage != null -> ctx.nav.push(Page.Eq(ctx.device.playingEqSlot(eqStage)?.let { EqSlots.output(it) } ?: ctx.device.playingEqOutput, eqStage))
-                            key == CLOCK_KEY -> ctx.sheet.open("date/time", listOf("set from phone")) {
-                                val now = System.currentTimeMillis()
-                                ctx.control.draft(Enums.DraftKind.clock, unixS = now / MILLI, zoneS = java.util.TimeZone.getDefault().getOffset(now) / MILLI)
-                            }
-                            r.kind == Enums.RowKind.action -> r.actionCmd()?.let { ctx.control.action(it) }
-                            key == ABOUT_KEY -> aboutSheet(ctx, { live }, { fw })
-                            !r.editable() -> {}
-                            r.kind == Enums.RowKind.range -> {
-                                edit = Edit(key, values[key])
-                                editValue = values[key]
-                            }
-                            r.selects() -> select(r, Keep(list, i, ui.px(ui.contentTop)))
-                        }
-                    }
-                }
-                if (edit != null) item(key = "confirm") { Box(Modifier.fillParentMaxSize().press({ confirm() }).testTag("set.confirm")) }
-            }
-        }
+    LaunchedEffect(ctx.device.playback.state.sleepEnd == true) { (now.sheet.owner as? SleepOpen)?.let { now.sheet.closeIf(it) } }
+    LaunchedEffect(ctx.device.updater, ctx.device.installer) { if (now.sheet.items != aboutItems(now, liveNow().updater, liveNow().installer, { fw }).map { it.title }) now.sheet.closeIf(ABOUT_SHEET) }
+    return remember(ctx.control) {
+        DeviceRows({ liveNow() }, ctx.control, { minutesNow }, opens = { settingOpen(now, it) { fw } }, typed = { r, side -> balanceSheet(now, r, side) }, toast = { a, b -> now.toast.show(a, b) })
     }
 }
 

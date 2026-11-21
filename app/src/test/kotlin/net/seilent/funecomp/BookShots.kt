@@ -51,6 +51,7 @@ class BookShots {
     private var frame by mutableStateOf<Pair<Size, Shell>?>(null)
     private var control by mutableStateOf<SimControl?>(null)
     private val root = File(System.getProperty("shots.dir") ?: "build/shots", "books/final")
+    private val kit = KitSettings(rule, { rule.frameOrigin(checkNotNull(frame).first.bars) }) { checkNotNull(frame).second }
 
     fun settle(ms: Long) {
         rule.waitForIdle()
@@ -166,39 +167,42 @@ class BookShots {
         SIZES + NP_SIZES,
     )
 
-    private fun power(c: SimControl) = rule.walkPivots(c.device.schema.rows, "power") { settle(1000) }
+    private fun power() {
+        kit.pivot("power")
+        settle(1000)
+    }
 
     private fun tapSleep() {
-        rule.onNodeWithTag("set.sleep").performClick()
+        kit.tap("sleep")
         settle(1000)
     }
 
     @Test
     fun sleepTimer() = shoot(
         listOf(
-            Case("sleep-sheet", pages = SETTINGS, act = { c, _ ->
-                power(c)
+            Case("sleep-sheet", pages = SETTINGS, act = { _, _ ->
+                power()
                 tapSleep()
             }),
-            Case("sleep-armed-sheet", pages = SETTINGS, prep = { c -> c.endOfTrack() }, act = { c, _ ->
-                power(c)
+            Case("sleep-armed-sheet", pages = SETTINGS, prep = { c -> c.endOfTrack() }, act = { _, _ ->
+                power()
                 tapSleep()
             }),
-            Case("sleep-timed-sheet", pages = SETTINGS, prep = { c -> c.draft(Enums.DraftKind.sleep, minutes = 45) }, act = { c, _ ->
-                power(c)
+            Case("sleep-timed-sheet", pages = SETTINGS, prep = { c -> c.draft(Enums.DraftKind.sleep, minutes = 45) }, act = { _, _ ->
+                power()
                 tapSleep()
             }),
-            Case("sleep-typed-sheet", pages = SETTINGS, prep = { c -> c.draft(Enums.DraftKind.sleep, minutes = 37) }, act = { c, _ ->
-                power(c)
+            Case("sleep-typed-sheet", pages = SETTINGS, prep = { c -> c.draft(Enums.DraftKind.sleep, minutes = 37) }, act = { _, _ ->
+                power()
                 tapSleep()
             }),
-            Case("sleep-armed-row", pages = SETTINGS, prep = { c -> c.endOfTrack() }, act = { c, _ -> power(c) }),
+            Case("sleep-armed-row", pages = SETTINGS, prep = { c -> c.endOfTrack() }, act = { _, _ -> power() }),
             Case("sleep-fired-row", pages = SETTINGS, prep = { c ->
                 c.endOfTrack()
                 c.restate { it.copy(sleepEnd = null, sleepLeftS = 0) }
-            }, act = { c, _ -> power(c) }),
-            Case("sleep-nobit-sheet", faults = listOf("bookplay", "nobooks"), pages = SETTINGS, act = { c, _ ->
-                power(c)
+            }, act = { _, _ -> power() }),
+            Case("sleep-nobit-sheet", faults = listOf("bookplay", "nobooks"), pages = SETTINGS, act = { _, _ ->
+                power()
                 tapSleep()
             }),
         ),

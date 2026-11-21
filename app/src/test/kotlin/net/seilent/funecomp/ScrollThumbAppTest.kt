@@ -7,13 +7,10 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.Fits
@@ -92,26 +89,22 @@ class ScrollThumbAppTest {
 
     @Test
     fun aSettingsEditLeavesTheThumbLengthAlone() {
-        val (c, _) = start(960, 411, listOf(Page.Home, Page.Settings))
-        rule.mainClock.autoAdvance = true
-        rule.onNodeWithTag("rows").performScrollToNode(hasTestTag("set.balance"))
-        rule.mainClock.autoAdvance = false
+        val (c, shell) = start(960, 411, listOf(Page.Home, Page.Settings))
+        val kit = KitSettings(rule, { bounds("box").topLeft }) { shell }
+        kit.show("balance")
         settle(100)
-        val img = shot()
-        val ui = Ui.of(img.width.toFloat(), img.height.toFloat())
-        val col = Fits(img.width, img.height, null).page.scale
-        val x = col.left + col.widthPx - ui.px(Tok.scrollbar_width).roundToInt() / 2
-        val from = ui.px(ui.contentTop).roundToInt()
-        val before = thumbRun(img, x, ui.px(3f).roundToInt(), from)
-        assertNotNull(before)
-        rule.onNodeWithTag("set.balance").performClick()
+        val m = kit.model
+        val before = m.content(m.pivot)
+        assertTrue("the page has a thumb", before > m.view)
+        kit.tap("balance")
         settle(600)
-        rule.onNodeWithTag("set.balance").performTouchInput { click(centerRight) }
+        assertTrue(kit.adjust)
+        kit.step(0, false)
         settle(300)
+        kit.exitAdjust()
+        settle(600)
         assertEquals("1", c.device.settings.values["balance"])
-        val after = thumbRun(shot(), x, ui.px(3f).roundToInt(), from)
-        assertNotNull(after)
-        assertEquals(before!!.last - before.first, after!!.last - after.first)
+        assertEquals(before, m.content(m.pivot))
     }
 
     @Test

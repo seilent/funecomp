@@ -14,7 +14,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -22,9 +21,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -50,6 +47,7 @@ import net.seilent.funecomp.ui.Ui
 import net.seilent.funecomp.ui.accentFor
 import net.seilent.funecomp.ui.white
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.px
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -98,22 +96,16 @@ class AccentOffTest {
         settle(1000)
     }
 
+    private val kit = KitSettings(rule) { shell }
+
     private fun settings(off: Boolean, pivot: String, faults: List<String> = emptyList()) {
         start(off, listOf(Page.Home, Page.Settings), faults)
-        rule.walkPivots(c.device.schema.rows, pivot) { settle(1000) }
+        kit.pivot(pivot)
+        settle(1000)
     }
 
-    private fun tap(tag: String, x: Float = 0.5f) {
-        if (SemanticsActions.ScrollToIndex in rule.onNodeWithTag("rows").fetchSemanticsNode().config) {
-            rule.mainClock.autoAdvance = true
-            rule.onNodeWithTag("rows").performScrollToNode(hasTestTag(tag))
-            rule.mainClock.autoAdvance = false
-        }
-        step(tag, x)
-    }
-
-    private fun step(tag: String, x: Float) {
-        rule.onNodeWithTag(tag).performTouchInput { click(Offset(width * x, height / 2f)) }
+    private fun tap(key: String) {
+        kit.tap(key)
         settle(600)
     }
 
@@ -215,25 +207,10 @@ class AccentOffTest {
     @Test
     fun theLowBatteryGlyphIsTheAccentWithOffOff() = battery(false)
 
-    private fun editedValue(off: Boolean) {
-        settings(off, "output")
-        tap("set.balance")
-        text(rule.onNode(hasText("CENTER") and hasAnyAncestor(hasTestTag("set.balance")), useUnmergedTree = true), off, FontWeight.Light)
-    }
-
-    @Test
-    fun anEditedValueIsWhiteAndBoldUnderOff() = editedValue(true)
-
-    @Test
-    fun anEditedValueIsTheAccentWithOffOff() = editedValue(false)
-
     private fun swatch(off: Boolean) {
         settings(off, "display")
-        rule.mainClock.autoAdvance = true
-        rule.onNodeWithTag("rows").performScrollToNode(hasTestTag("set.accentHue"))
-        rule.mainClock.autoAdvance = false
-        settle(600)
-        assertEquals(off.toString(), !off, chroma(shot(rule.onNodeWithTag("set.accentHue"))))
+        val s = checkNotNull(kit.row("accentHue").swatch)
+        assertTrue("$off $s", near(s, if (off) full else hue))
     }
 
     @Test
@@ -248,6 +225,20 @@ class AccentOffTest {
         settle(1000)
         text(rule.onNode(hasText("+100 MS"), useUnmergedTree = true), off, FontWeight.Light)
     }
+
+    private fun kitValueSheet(off: Boolean) {
+        settings(off, "library")
+        tap("resume")
+        assertTrue(kit.sheet)
+        assertTrue(kit.menu.mark >= 0)
+        assertEquals(!off, chroma(shot(rule.onRoot())))
+    }
+
+    @Test
+    fun aKitValueSheetMarksItsValueWhiteUnderOff() = kitValueSheet(true)
+
+    @Test
+    fun aKitValueSheetMarksItsValueInTheAccentWithOffOff() = kitValueSheet(false)
 
     @Test
     fun theMarkedSheetValueIsWhiteAndBoldUnderOff() = markedItem(true)
@@ -331,52 +322,52 @@ class AccentOffTest {
 
     private val second = (next + Tok.accent_hueStep.toInt()) % ring
 
-    private fun stepped(off: Boolean, faults: List<String> = emptyList(), steps: Int = 1) {
+    private val hues = (0 until ring step Tok.accent_hueStep.toInt()).map { "$it" }
+
+    private fun opened(off: Boolean, faults: List<String> = emptyList()) {
         settings(off, "display", faults)
-        tap("set.accentHue")
-        repeat(steps) { step("set.accentHue", 0.9f) }
+        tap("accentHue")
+        assertTrue(kit.sheet)
+    }
+
+    private fun pick(word: String) {
+        kit.pick(word)
+        settle(600)
     }
 
     @Test
-    fun aHueStepSendsNothingAndTheApplySendsOneSetTurningOffOff() {
-        stepped(true, steps = 2)
+    fun aHuePickUnderOffSendsOneSetTurningOffOff() {
+        opened(true)
         assertEquals(emptyList<String>(), c.setTexts)
         assertEquals("on", c.device.settings.values["accentOff"])
-        tap("set.confirm")
+        pick("$second")
         assertEquals(listOf("accentHue=$second\naccentOff=off\n"), c.setTexts)
         assertEquals("off", c.device.settings.values["accentOff"])
+        assertFalse(kit.sheet)
     }
 
     @Test
-    fun aHueStepWithOffOffAppliesTheHueOnly() {
-        stepped(false)
+    fun aHuePickWithOffOffSendsTheHueOnly() {
+        opened(false)
         assertEquals(emptyList<String>(), c.setTexts)
-        tap("set.confirm")
+        pick("$next")
         assertEquals(listOf("accentHue=$next\n"), c.setTexts)
     }
 
     @Test
-    fun anUnchangedApplySendsNothing() {
-        stepped(true)
-        step("set.accentHue", 0.1f)
-        assertFalse(chroma(shot(rule.onNodeWithTag("set.accentHue"))))
-        tap("set.confirm")
-        assertEquals(emptyList<String>(), c.setTexts)
-    }
-
-    @Test
-    fun aTapOnAnotherRowAppliesTheHue() {
-        stepped(true)
-        assertEquals(emptyList<String>(), c.setTexts)
-        tap("set.accentOff")
-        assertEquals(listOf("accentHue=$next\naccentOff=off\n"), c.setTexts)
-        assertFalse(shell.sheet.shown)
+    fun anOffPickSendsAccentOffOnly() {
+        opened(false)
+        pick("off")
+        assertEquals(listOf("accentOff=on\n"), c.setTexts)
+        assertEquals("$first", c.device.settings.values["accentHue"])
+        assertEquals("on", c.device.settings.values["accentOff"])
     }
 
     @Test
     fun theBackRingSendsNothingAndKeepsTheOpenedValue() {
-        stepped(true)
-        rule.onNodeWithTag("header").performClick()
+        opened(true)
+        val s = kit.scale
+        kit.tapAt(Offset((s.left + s.widthPx / 2).toFloat(), (px(s.board.page_contentTop, s.ppu) / 2).toFloat()))
         settle(600)
         assertEquals(emptyList<String>(), c.setTexts)
         assertEquals("$first", c.device.settings.values["accentHue"])
@@ -385,7 +376,7 @@ class AccentOffTest {
 
     @Test
     fun systemBackSendsNothingAndKeepsTheOpenedValue() {
-        stepped(true)
+        opened(true)
         Espresso.pressBack()
         settle(600)
         assertEquals(emptyList<String>(), c.setTexts)
@@ -395,7 +386,7 @@ class AccentOffTest {
 
     @Test
     fun aPageChangeDuringTheEditSendsNothing() {
-        stepped(false)
+        opened(false)
         rule.runOnIdle { shell.nav.push(Page.Connection) }
         settle(1000)
         assertEquals(emptyList<String>(), c.setTexts)
@@ -403,24 +394,31 @@ class AccentOffTest {
 
     @Test
     fun aPeerWithNoAccentOffRowNeverGetsTheKey() {
-        stepped(false, listOf("rows-off=accentOff"))
+        opened(false, listOf("rows-off=accentOff"))
         assertFalse("accentOff" in c.device.settings.values)
         assertEquals(emptyList<String>(), c.setTexts)
-        tap("set.confirm")
+        pick("$next")
         assertEquals(listOf("accentHue=$next\n"), c.setTexts)
     }
 
     @Test
-    fun aStepPreviewsTheHueUnderOffAndLeavesTheAppAccent() {
-        stepped(true)
-        assertTrue(chroma(shot(rule.onNodeWithTag("set.accentHue"))))
+    fun theAccentSheetListsOffThenEachHueWithItsSwatch() {
+        opened(true)
+        val m = kit.menu
+        assertEquals("accent", m.title)
+        assertEquals(listOf("off") + hues, m.items)
+        assertEquals(0, m.mark)
+        assertEquals(m.items.size, m.swatches.size)
+        assertTrue(near(m.swatches[0], full))
+        hues.forEachIndexed { i, h -> assertTrue(h, near(m.swatches[i + 1], accentFor(h.toInt()))) }
         assertEquals("on", c.device.settings.values["accentOff"])
         assertEquals(emptyList<String>(), c.setTexts)
     }
 
     @Test
-    fun aStepWithOffOffLeavesTheAppAccent() {
-        stepped(false)
+    fun theSheetWithOffOffMarksTheHueAndLeavesTheAppAccent() {
+        opened(false)
+        assertEquals(kit.menu.items.indexOf("$first"), kit.menu.mark)
         assertEquals("$first", c.device.settings.values["accentHue"])
         assertEquals(emptyList<String>(), c.setTexts)
     }
@@ -429,11 +427,13 @@ class AccentOffTest {
     fun balanceKeepsItsSetPerStepAndItsRevertSet() {
         settings(false, "output")
         val opened = c.device.settings.values["balance"]
-        tap("set.balance")
-        step("set.balance", 0.9f)
+        tap("balance")
+        assertTrue(kit.adjust)
+        kit.step(0, false)
+        settle(600)
         assertEquals(1, c.setTexts.size)
         assertTrue(c.setTexts.single().startsWith("balance="))
-        rule.onNodeWithTag("header").performClick()
+        Espresso.pressBack()
         settle(600)
         assertEquals(2, c.setTexts.size)
         assertEquals("balance=$opened\n", c.setTexts.last())

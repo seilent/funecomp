@@ -91,12 +91,12 @@ class SheetTest {
         val o = shell.nav.pages.overlay
         assertNotNull(o)
         assertFalse(o!!.moving(shell.nav.pages.clock))
-        rule.runOnIdle { shell.nav.pages.cutPush(Screen.Own(Page.Settings), MoveKind.T2) }
+        rule.runOnIdle { shell.nav.pages.cutPush(Screen.Own(Page.Connection), MoveKind.T2) }
         settle(1000)
         assertFalse(shell.sheet.shown)
         assertNull(shell.nav.pages.overlay)
         assertEquals(0, dismissed)
-        assertEquals(listOf(Page.Home, Page.Settings), shell.nav.stack)
+        assertEquals(listOf(Page.Home, Page.Connection), shell.nav.stack)
     }
 
     @Test
@@ -164,15 +164,15 @@ class SheetTest {
         assertFalse(shell.sheet.shown)
         assertNull(shell.nav.pages.overlay)
         assertEquals(0, dismissed)
-        rule.runOnIdle { shell.nav.push(Page.Settings) }
+        rule.runOnIdle { shell.nav.push(Page.Connection) }
         settle(1000)
-        assertEquals(listOf(Page.Home, Page.Settings), shell.nav.stack)
+        assertEquals(listOf(Page.Home, Page.Connection), shell.nav.stack)
     }
 
     @Test
     fun aDismissStoreThatPushesAPageRunsAfterTheCut() {
         val (_, shell) = start(411, 960)
-        rule.runOnIdle { shell.sheet.open("store", listOf("one"), onDismiss = { shell.nav.push(Page.Settings) }) {} }
+        rule.runOnIdle { shell.sheet.open("store", listOf("one"), onDismiss = { shell.nav.push(Page.Connection) }) {} }
         settle(600)
         val o = shell.nav.pages.overlay
         assertNotNull(o)
@@ -181,24 +181,24 @@ class SheetTest {
         settle(1000)
         assertFalse(shell.sheet.shown)
         assertNull(shell.nav.pages.overlay)
-        assertEquals(listOf(Page.Home, Page.Settings), shell.nav.stack)
+        assertEquals(listOf(Page.Home, Page.Connection), shell.nav.stack)
     }
 
     @Test
     fun anOpenDuringAPushTurnIsDroppedAndOneAtRestShows() {
         val (_, shell) = start(411, 960)
-        rule.runOnIdle { shell.nav.push(Page.Settings) }
+        rule.runOnIdle { shell.nav.push(Page.Connection) }
         rule.waitForIdle()
         rule.mainClock.advanceTimeByFrame()
         rule.mainClock.advanceTimeByFrame()
-        assertEquals(Screen.Own(Page.Settings), shell.nav.pages.turn?.to)
+        assertEquals(Screen.Own(Page.Connection), shell.nav.pages.turn?.to)
         assertTrue(shell.nav.turning)
         rule.runOnIdle { shell.sheet.open("turn", listOf("one")) {} }
         settle(1000)
         assertFalse(shell.sheet.shown)
         assertNull(shell.nav.pages.overlay)
         assertFalse(shell.nav.turning)
-        assertEquals(listOf(Page.Home, Page.Settings), shell.nav.stack)
+        assertEquals(listOf(Page.Home, Page.Connection), shell.nav.stack)
         rule.runOnIdle { shell.sheet.open("rest", listOf("one")) {} }
         settle(600)
         assertTrue(shell.sheet.shown)

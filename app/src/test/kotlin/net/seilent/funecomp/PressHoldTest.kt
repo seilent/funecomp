@@ -5,12 +5,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -129,15 +124,16 @@ class PressHoldTest {
         held(Item("artist row", "${TEXT}Utada Hikaru", "${TEXT}Utada Hikaru"))
         shell.nav.reset(listOf(Page.Home, Page.Settings))
         settle(1000)
-        val row = rule.onAllNodes(SemanticsMatcher("set row") { n -> n.config.getOrNull(SemanticsProperties.TestTag).let { it != null && it.startsWith("set.") && it != "set.confirm" } }, useUnmergedTree = true).fetchSemanticsNodes().first().config[SemanticsProperties.TestTag]
-        val title = rule.onAllNodes(hasAnyAncestor(hasTestTag(row)) and hasTestTag("settings.title"), useUnmergedTree = true).fetchSemanticsNodes().single().boundsInRoot
+        val kit = KitSettings(rule, now = { rule.mainClock.currentTime }) { shell }
+        val row = kit.shown().first().key
+        val title = kit.bounds(row)
         val t0 = rule.mainClock.currentTime
-        node(row).performTouchInput { down(center) }
+        kit.press(row)
         for (at in HELD) {
             until(t0 + at)
-            same("settings title held +$at", title, rule.onAllNodes(hasAnyAncestor(hasTestTag(row)) and hasTestTag("settings.title"), useUnmergedTree = true).fetchSemanticsNodes().single().boundsInRoot)
+            same("settings title held +$at", title, kit.bounds(row))
         }
-        node(row).performTouchInput { cancel() }
+        rule.onRoot().performTouchInput { cancel() }
         settle(600)
     }
 

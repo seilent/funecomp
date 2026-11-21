@@ -1,29 +1,23 @@
 package net.seilent.funecomp
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.LifecycleRegistry
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.espresso.Espresso
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Tags
@@ -33,12 +27,13 @@ import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.Shell
-import net.seilent.funecomp.ui.Ui
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.px
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -46,7 +41,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import kotlin.math.roundToInt
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -57,53 +53,64 @@ class SelectorUiTest {
 
     private val shell = Shell(Nav(listOf(Page.Home, Page.Settings)))
 
+    private val kit = KitSettings(rule, { rule.onNodeWithTag("frame").fetchSemanticsNode().positionInRoot }, { rule.mainClock.currentTime }) { shell }
+
     private var role = Enums.BtRole.receiver
+
+    private var link by mutableStateOf(LinkView(Phase.LIVE))
 
     private fun start(board: String = "ap80", to: String? = null): SimControl = startAt(411, 960, board, to)
 
     private fun startAt(w: Int, h: Int, board: String = "ap80", to: String? = null): SimControl = startAt(w.dp, h.dp, board, to)
 
-    private class Owner : LifecycleOwner {
-        val registry = LifecycleRegistry(this).apply { currentState = Lifecycle.State.RESUMED }
-        override val lifecycle: Lifecycle get() = registry
-    }
-
-    private val owner = Owner()
-
     private fun startAt(w: Dp, h: Dp, board: String = "ap80", to: String? = null): SimControl {
         val c = SimControl(board, btRole = role)
         rule.mainClock.autoAdvance = false
-        rule.setContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                Box(Modifier.requiredSize(w, h)) { App(c.device, LinkView(Phase.LIVE), c, shell) }
-            }
+        rule.setUptimeContent {
+            Box(Modifier.requiredSize(w, h).testTag("frame")) { App(c.device, link, c, shell) }
         }
         settle(1000)
-        to?.let { rule.walkPivots(c.device.schema.rows, it) { settle(1000) } }
+        to?.let {
+            kit.pivot(it)
+            settle(1000)
+        }
         return c
     }
 
     private fun settle(ms: Long) {
         rule.waitForIdle()
-        rule.mainClock.advanceTimeBy(ms)
+        var left = ms
+        while (left > 0) {
+            val step = minOf(16L, left)
+            val target = SystemClock.elapsedRealtime() + step
+            rule.mainClock.advanceTimeBy(step)
+            val now = SystemClock.elapsedRealtime()
+            if (now < target) ShadowSystemClock.advanceBy(Duration.ofMillis(target - now))
+            left -= step
+        }
         rule.waitForIdle()
     }
 
     private fun tap(key: String) {
         rule.mainClock.autoAdvance = true
-        rule.onNodeWithTag("rows").performScrollToNode(hasTestTag("set.$key"))
+        kit.show(key)
         rule.mainClock.autoAdvance = false
-        rule.onNodeWithTag("set.$key").performClick()
+        kit.tap(key)
         settle(600)
     }
 
-    private fun pick(i: Int) {
-        rule.onNodeWithTag("sheet.item.$i").performClick()
+    private fun pick(word: String) {
+        kit.pick(word)
+        settle(600)
+    }
+
+    private fun close() {
+        rule.runOnIdle { shell.nav.pages.close() }
         settle(600)
     }
 
     private fun shows(key: String, text: String) {
-        rule.onNode(hasText(text) and hasAnyAncestor(hasTestTag("set.$key"))).assertExists()
+        assertEquals(text, kit.value(key).uppercase())
     }
 
     private fun writes(c: SimControl) = c.sent.filter { it == "SET" || it == "DRAFT" }
@@ -111,6 +118,30 @@ class SelectorUiTest {
     private fun sets(c: SimControl) = c.sent.count { it == "SET" }
 
     private fun drafts(c: SimControl) = c.sent.count { it == "DRAFT" }
+
+    private fun contentTop() = px(kit.scale.board.page_contentTop, kit.scale.ppu)
+
+    private fun gutter() = px(Tok.gutter, kit.scale.ppu)
+
+    private fun index(key: String) = kit.model.let { m -> m.rows(m.pivot).indexOfFirst { it.key == key } }
+
+    private fun height(key: String) = kit.model.let { m -> m.heights(m.pivot)[index(key)] }
+
+    private fun top(key: String): Float = kit.model.let { m -> (contentTop() + m.tops(m.pivot)[index(key)] - m.pane(m.pivot).px).toFloat() }
+
+    private fun scrolledTo(key: String): Float {
+        rule.mainClock.autoAdvance = true
+        kit.show(key)
+        rule.mainClock.autoAdvance = false
+        settle(300)
+        return top(key)
+    }
+
+    private fun clearsThePanel(key: String) {
+        val bottom = top(key) + height(key)
+        val panel = kit.menu.panelTop
+        assertTrue("$bottom $panel ${gutter()}", bottom <= panel - gutter())
+    }
 
     @Test
     fun volumeStepPickAp80() = volumeStepPick("ap80")
@@ -121,237 +152,85 @@ class SelectorUiTest {
     private fun volumeStepPick(board: String) {
         val c = start(board)
         tap("volumeStep")
-        assertTrue(shell.sheet.shown)
-        assertEquals("volume step", shell.sheet.title)
-        assertEquals(listOf("2%", "5%", "10%"), shell.sheet.items)
-        assertEquals(1, shell.sheet.focus)
+        assertTrue(kit.sheet)
+        assertEquals("volume step", kit.menu.title)
+        assertEquals(listOf("10%", "5%", "2%"), kit.menu.items)
+        assertEquals(1, kit.menu.focus.row)
         assertEquals(emptyList<String>(), writes(c))
-        pick(2)
-        assertFalse(shell.sheet.shown)
+        pick("10%")
+        assertFalse(kit.sheet)
         assertEquals(listOf("SET"), writes(c))
         assertEquals("10", c.device.settings.values["volumeStep"])
         shows("volumeStep", "10%")
-    }
-
-    private fun clearsThePanel(key: String, w: Int, h: Int) {
-        val d = rule.density.density
-        clearsThePanelPx(key, (w * d).roundToInt().toFloat(), (h * d).roundToInt().toFloat())
-    }
-
-    private fun clearsThePanelPx(key: String, w: Float, h: Float) {
-        val gutter = Ui.of(w, h).px(Tok.gutter)
-        val row = rule.onNodeWithTag("set.$key").fetchSemanticsNode().boundsInRoot
-        val panel = rule.onNodeWithTag("sheet.panel").fetchSemanticsNode().boundsInRoot
-        assertTrue("${row.bottom} ${panel.top} $gutter", row.bottom <= panel.top - gutter)
-    }
-
-    private fun top(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.top
-
-    private fun scrolledTo(key: String): Float {
-        rule.mainClock.autoAdvance = true
-        rule.onNodeWithTag("rows").performScrollToNode(hasTestTag("set.$key"))
-        rule.mainClock.autoAdvance = false
-        settle(300)
-        return top("set.$key")
     }
 
     @Test
     fun theLastValueRowScrollsPastTheEndAndBack() {
         val c = startAt(411, 640, "ap80", "screens")
         val before = scrolledTo("navBar")
-        rule.onNodeWithTag("set.navBar").performClick()
+        kit.tap("navBar")
         settle(600)
-        assertTrue(shell.sheet.shown)
-        assertTrue(top("set.navBar") < before)
-        clearsThePanel("navBar", 411, 640)
-        val open = top("set.navBar")
-        shell.sheet.close()
-        rule.waitForIdle()
-        rule.mainClock.advanceTimeBy(Tok.motion_scroll.toLong() / 2)
-        val half = top("set.navBar")
+        assertTrue(kit.sheet)
+        val sheet = checkNotNull(shell.nav.pages.overlay)
+        assertTrue("premise: the sheet opened on the stack clock, ${sheet.start} against ${shell.nav.pages.clock}", sheet.start <= shell.nav.pages.clock)
+        assertTrue(top("navBar") < before)
+        clearsThePanel("navBar")
+        val open = top("navBar")
+        rule.runOnIdle { shell.nav.pages.close() }
+        settle(Tok.motion_scroll.toLong() / 2)
+        val half = top("navBar")
         assertTrue("$open $half $before", half - open > (before - open) / 2)
-        rule.mainClock.advanceTimeBy(Tok.motion_scroll.toLong())
-        assertEquals(before, top("set.navBar"), 1.5f)
-        assertTrue(rule.onAllNodesWithTag("sheet.panel").fetchSemanticsNodes().isNotEmpty())
+        settle(Tok.motion_scroll.toLong())
+        assertEquals(before, top("navBar"), 1.5f)
+        assertNotNull(shell.nav.pages.overlay)
         settle(1000)
-        assertEquals(before, top("set.navBar"), 1.5f)
+        assertEquals(before, top("navBar"), 1.5f)
         assertEquals(emptyList<String>(), writes(c))
     }
 
-    private fun pastTheEnd(): Float {
-        startAt(411, 640, "ap80", "screens")
-        val before = scrolledTo("navBar")
-        rule.onNodeWithTag("set.navBar").performClick()
-        settle(600)
-        assertTrue(shell.sheet.shown)
-        assertTrue(shell.sheet.pastList != null)
-        return before
-    }
-
-    private fun atItsEnd(before: Float) {
-        assertEquals(0f, shell.sheet.past)
-        assertNull(shell.sheet.pastList)
-        assertEquals(before, top("set.navBar"), 1.5f)
-    }
-
-    @Test
-    fun aBackDuringThePreScrollPutsTheListAtItsEndAtOnce() {
-        startAt(411, 640, "ap80", "screens")
-        val before = scrolledTo("navBar")
-        rule.onNodeWithTag("set.navBar").performClick()
-        val end = rule.mainClock.currentTime + Tok.motion_scroll.toLong()
-        while (top("set.navBar") >= before && rule.mainClock.currentTime < end) rule.mainClock.advanceTimeByFrame()
-        assertTrue(shell.sheet.pastList != null)
-        assertTrue(top("set.navBar") < before)
-        rule.runOnIdle { shell.sheet.close() }
-        rule.waitForIdle()
-        rule.mainClock.advanceTimeByFrame()
-        rule.mainClock.advanceTimeByFrame()
-        atItsEnd(before)
-    }
-
-    @Test
-    fun aSyntheticKeeplessSwapPutsTheListAtItsEndAtOnce() {
-        val before = pastTheEnd()
-        rule.runOnIdle { shell.sheet.openEntry("minutes") {} }
-        rule.waitForIdle()
-        rule.mainClock.advanceTimeByFrame()
-        rule.mainClock.advanceTimeByFrame()
-        atItsEnd(before)
-    }
-
-    @Test
-    fun aSheetReplacedByAnotherWithAKeepKeepsItsRowAbovePanel() {
-        val before = pastTheEnd()
-        val keep = shell.sheet.keep
-        rule.runOnIdle { shell.sheet.open("again", listOf("a", "b"), keep = keep) {} }
-        settle(600)
-        assertTrue(shell.sheet.shown)
-        assertTrue(top("set.navBar") < before)
-        clearsThePanel("navBar", 411, 640)
-    }
-
-    @Test
-    fun aSheetReplacedByAShorterOneOnTheSameListLandsTheRowJustAboveIt() {
-        val before = pastTheEnd()
-        val keep = shell.sheet.keep
-        val first = rule.onNodeWithTag("sheet.panel").fetchSemanticsNode().boundsInRoot.top
-        rule.runOnIdle { shell.sheet.open("again", listOf("a"), keep = keep) {} }
-        settle(600)
-        val panel = rule.onNodeWithTag("sheet.panel").fetchSemanticsNode().boundsInRoot
-        assertTrue("${panel.top} $first", panel.top > first)
-        val d = rule.density.density
-        val gutter = Ui.of((411 * d).roundToInt().toFloat(), (640 * d).roundToInt().toFloat()).px(Tok.gutter)
-        val row = rule.onNodeWithTag("set.navBar").fetchSemanticsNode().boundsInRoot
-        assertTrue("${row.top} $before", row.top < before)
-        assertEquals(panel.top - gutter, row.bottom, 1.5f)
-    }
-
-    @Test
-    fun aCloseAfterAPageChangePutsTheListAtItsEndAtOnce() {
-        pastTheEnd()
-        rule.runOnIdle {
-            shell.nav.reset(listOf(Page.Home, Page.NowPlaying))
-            shell.sheet.close()
-        }
-        rule.waitForIdle()
-        rule.mainClock.advanceTimeByFrame()
-        rule.mainClock.advanceTimeByFrame()
-        assertEquals(0f, shell.sheet.past)
-        assertNull(shell.sheet.pastList)
-    }
-
-    @Test
-    fun aCloseWhileStoppedPutsTheListAtItsEndAtOnce() {
-        val before = pastTheEnd()
-        rule.runOnIdle {
-            owner.registry.currentState = Lifecycle.State.CREATED
-            shell.sheet.close()
-            owner.registry.currentState = Lifecycle.State.RESUMED
-        }
-        rule.waitForIdle()
-        rule.mainClock.advanceTimeByFrame()
-        rule.mainClock.advanceTimeByFrame()
-        atItsEnd(before)
-    }
-
-    @Test
-    fun aCloseOnItsPageReturnsWithTheClose() {
-        val before = pastTheEnd()
-        rule.runOnIdle { shell.sheet.close() }
-        rule.waitForIdle()
-        rule.mainClock.advanceTimeByFrame()
-        rule.mainClock.advanceTimeByFrame()
-        assertTrue(shell.sheet.pastList != null)
-        settle(1000)
-        atItsEnd(before)
-    }
-
-    @Test
-    fun aCloseAtRestOnItsPageAsksTheCutWithNoPageChange() {
-        val before = pastTheEnd()
-        assertTrue(shell.sheet.past > 0f)
-        assertFalse(shell.nav.pages.moving)
-        rule.runOnIdle {
-            shell.sheet.close()
-            assertTrue(shell.nav.pages.moving)
-            assertNull(shell.nav.pages.turn)
-            assertFalse(shell.sheet.pageChanged)
-        }
-        rule.waitForIdle()
-        rule.mainClock.advanceTimeByFrame()
-        rule.mainClock.advanceTimeByFrame()
-        assertFalse(shell.sheet.pageChanged)
-        assertTrue(shell.sheet.past > 0f)
-        settle(1000)
-        atItsEnd(before)
-    }
-
-    private fun scrolled() = rule.onNodeWithTag("rows").fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
-
     @Test
     fun aRowTapAndARowsDragPassTheFrameTouch() {
-        startAt(411, 640, "ap80", "screens")
+        startAt(411, 480, "ap80", "screens")
         scrolledTo("navBar")
         assertFalse(shell.nav.pages.moving)
         assertNull(shell.nav.pages.overlay)
-        assertFalse(shell.sheet.shown)
+        assertFalse(kit.sheet)
         assertEquals(Page.Settings, shell.nav.top)
-        rule.onNodeWithTag("set.navBar").performTouchInput { click() }
+        kit.tap("navBar")
         settle(600)
-        assertTrue(shell.sheet.shown)
-        rule.runOnIdle { shell.sheet.close() }
-        settle(1000)
-        val end = scrolled()
-        assertTrue(end > 0f)
+        assertTrue(kit.sheet)
+        close()
+        settle(400)
+        val m = kit.model
+        val end = m.pane(m.pivot).px
+        assertTrue(end > 0)
+        val x = (kit.scale.left + kit.scale.widthPx / 2).toFloat()
+        val y = (contentTop() + height("navBar")).toFloat()
         rule.mainClock.autoAdvance = true
-        rule.onNodeWithTag("rows").performTouchInput { swipeDown() }
+        rule.onRoot().performTouchInput { swipe(Offset(x, y), Offset(x, y + 4 * height("navBar"))) }
         rule.mainClock.autoAdvance = false
         settle(1000)
-        assertTrue("${scrolled()} $end", scrolled() < end)
+        assertTrue("${m.pane(m.pivot).px} $end", m.pane(m.pivot).px < end)
     }
 
     private fun rowClearsTheGutterAt(w: Dp, h: Dp) {
         startAt(w, h, "ap80", "library")
         scrolledTo("resume")
-        rule.onNodeWithTag("set.resume").performClick()
+        kit.tap("resume")
         settle(600)
-        assertTrue(shell.sheet.shown)
-        val d = rule.density.density
-        clearsThePanelPx("resume", (w.value * d).roundToInt().toFloat(), (h.value * d).roundToInt().toFloat())
+        assertTrue(kit.sheet)
+        clearsThePanel("resume")
     }
 
     private fun rowStaysInPlaceAt(w: Dp, h: Dp) {
         startAt(w, h, "ap80", "library")
         val before = scrolledTo("resume")
-        rule.onNodeWithTag("set.resume").performClick()
+        kit.tap("resume")
         settle(600)
-        assertTrue(shell.sheet.shown)
-        val d = rule.density.density
-        val ui = Ui.of((w.value * d).roundToInt().toFloat(), (h.value * d).roundToInt().toFloat())
-        val room = rule.onNodeWithTag("sheet.panel").fetchSemanticsNode().boundsInRoot.top - ui.px(Tok.gutter) - rule.onNodeWithTag("rows").fetchSemanticsNode().boundsInRoot.top
-        assertTrue("$room", room < ui.px(Tok.rowHeight))
-        assertEquals(before, top("set.resume"), 1.5f)
+        assertTrue(kit.sheet)
+        val room = kit.menu.panelTop - gutter() - contentTop()
+        assertTrue("$room", room < height("resume"))
+        assertEquals(before, top("resume"), 1.5f)
     }
 
     @Test
@@ -374,24 +253,22 @@ class SelectorUiTest {
     fun aLandscapeSheetTallerThanTheRoomLeavesTheLastRowInPlace() {
         startAt(960, 411, "ap80", "library")
         val before = scrolledTo("resume")
-        rule.onNodeWithTag("set.resume").performClick()
+        kit.tap("resume")
         settle(600)
-        assertTrue(shell.sheet.shown)
-        assertEquals(before, top("set.resume"), 1.5f)
+        assertTrue(kit.sheet)
+        assertEquals(before, top("resume"), 1.5f)
     }
 
     @Test
     fun aValueSheetScrollsItsRowAboveThePanel() {
         val c = startAt(411, 640, "ap80", "screens")
-        val before = top("set.artistPhoto")
+        val before = top("artistPhoto")
         tap("artistPhoto")
-        assertTrue(shell.sheet.shown)
-        assertTrue(top("set.artistPhoto") < before)
-        clearsThePanel("artistPhoto", 411, 640)
-        val row = rule.onNodeWithTag("set.artistPhoto").fetchSemanticsNode().boundsInRoot
-        assertTrue(row.top >= rule.onNodeWithTag("rows").fetchSemanticsNode().boundsInRoot.top)
-        shell.sheet.close()
-        settle(600)
+        assertTrue(kit.sheet)
+        assertTrue(top("artistPhoto") < before)
+        clearsThePanel("artistPhoto")
+        assertTrue(top("artistPhoto") >= contentTop())
+        close()
         assertEquals(emptyList<String>(), writes(c))
     }
 
@@ -399,7 +276,7 @@ class SelectorUiTest {
     fun pickOfTheLiveValueSendsNothing() {
         val c = start()
         tap("volumeStep")
-        pick(1)
+        pick("5%")
         assertEquals(emptyList<String>(), writes(c))
         shows("volumeStep", "5%")
     }
@@ -410,12 +287,12 @@ class SelectorUiTest {
         tap("volumeStep")
         rule.onRoot().performTouchInput { click(topCenter.copy(y = top + 10f)) }
         settle(600)
-        assertFalse(shell.sheet.shown)
+        assertFalse(kit.sheet)
         tap("volumeStep")
-        assertTrue(shell.sheet.shown)
+        assertTrue(kit.sheet)
         Espresso.pressBack()
         settle(600)
-        assertFalse(shell.sheet.shown)
+        assertFalse(kit.sheet)
         assertEquals(listOf(Page.Home, Page.Settings), shell.nav.stack.toList())
         assertEquals(emptyList<String>(), writes(c))
     }
@@ -424,11 +301,11 @@ class SelectorUiTest {
     fun backClosesTheOpenSheetFirstAndTheNextBackPopsThePage() {
         start()
         tap("volumeStep")
-        assertTrue(shell.sheet.shown)
+        assertTrue(kit.sheet)
         assertNotNull(shell.nav.pages.overlay)
         Espresso.pressBack()
         settle(600)
-        assertFalse(shell.sheet.shown)
+        assertFalse(kit.sheet)
         assertNull(shell.nav.pages.overlay)
         assertEquals(listOf(Page.Home, Page.Settings), shell.nav.stack.toList())
         Espresso.pressBack()
@@ -440,17 +317,17 @@ class SelectorUiTest {
     fun aLocalChangeWhileOpenIsReadAtPick() {
         val c = start()
         tap("volumeStep")
-        assertEquals(1, shell.sheet.focus)
+        assertEquals(1, kit.menu.focus.row)
         c.set("volumeStep", "10")
         settle(300)
-        assertTrue(shell.sheet.shown)
-        pick(1)
+        assertTrue(kit.sheet)
+        pick("5%")
         assertEquals(2, sets(c))
         assertEquals("5", c.device.settings.values["volumeStep"])
         tap("volumeStep")
         c.set("volumeStep", "2")
         settle(300)
-        pick(0)
+        pick("2%")
         assertEquals(3, sets(c))
     }
 
@@ -458,14 +335,14 @@ class SelectorUiTest {
     fun usbModePickSendsOneDraft() {
         val c = start("ap80", "connect")
         tap("usbMode")
-        assertEquals(listOf("PROMPT", "STORAGE", "DOCK", "AUDIO"), shell.sheet.items)
-        assertEquals(0, shell.sheet.focus)
-        pick(2)
+        assertEquals(listOf("PROMPT", "STORAGE", "DOCK", "AUDIO"), kit.menu.items)
+        assertEquals(0, kit.menu.focus.row)
+        pick("DOCK")
         assertEquals(listOf("DRAFT"), writes(c))
         assertEquals("dock", c.device.settings.values["usbMode"])
         tap("usbMode")
-        assertEquals(2, shell.sheet.focus)
-        pick(2)
+        assertEquals(2, kit.menu.focus.row)
+        pick("DOCK")
         assertEquals(1, drafts(c))
         shows("usbMode", "DOCK")
     }
@@ -479,9 +356,9 @@ class SelectorUiTest {
     private fun codecPick(board: String) {
         val c = start(board, "bluetooth")
         tap("btCodec")
-        assertEquals("codec", shell.sheet.title)
-        assertEquals(listOf("AUTO", "APTX", "AAC", "SBC"), shell.sheet.items)
-        pick(2)
+        assertEquals("codec", kit.menu.title)
+        assertEquals(listOf("AUTO", "APTX", "AAC", "SBC"), kit.menu.items)
+        pick("AAC")
         assertEquals(listOf("DRAFT"), writes(c))
         assertEquals(Enums.BtRole.receiver, c.draftBodies.single().int(Tags.Draft.role))
         assertEquals("aac", c.device.settings.values["btCodec"])
@@ -492,9 +369,9 @@ class SelectorUiTest {
         role = Enums.BtRole.headphones
         val c = start("v1", "bluetooth")
         tap("btCodecHeadphones")
-        assertEquals("codec", shell.sheet.title)
-        assertEquals(listOf("AUTO", "LDAC", "APTX", "AAC", "SBC"), shell.sheet.items)
-        pick(1)
+        assertEquals("codec", kit.menu.title)
+        assertEquals(listOf("AUTO", "LDAC", "APTX", "AAC", "SBC"), kit.menu.items)
+        pick("LDAC")
         assertEquals(listOf("DRAFT"), writes(c))
         assertEquals(Enums.BtRole.headphones, c.draftBodies.single().int(Tags.Draft.role))
         assertEquals("ldac", c.device.settings.values["btCodecHeadphones"])
@@ -506,20 +383,19 @@ class SelectorUiTest {
         val c = start("ap80", "screens")
         assertEquals("on", c.device.settings.values["quickplay"])
         tap("quickplay")
-        assertTrue(shell.sheet.shown)
-        assertEquals("quickplay", shell.sheet.title)
-        assertEquals(listOf("OFF", "ON"), shell.sheet.items)
-        assertEquals(1, shell.sheet.focus)
+        assertTrue(kit.sheet)
+        assertEquals("quickplay", kit.menu.title)
+        assertEquals(listOf("OFF", "ON"), kit.menu.items)
+        assertEquals(1, kit.menu.focus.row)
         assertEquals(emptyList<String>(), writes(c))
         assertEquals("on", c.device.settings.values["quickplay"])
-        shell.sheet.close()
-        settle(600)
+        close()
         assertEquals(emptyList<String>(), writes(c))
         tap("quickplay")
-        pick(1)
+        pick("ON")
         assertEquals(emptyList<String>(), writes(c))
         tap("quickplay")
-        pick(0)
+        pick("OFF")
         assertEquals(listOf("SET"), writes(c))
         assertEquals("off", c.device.settings.values["quickplay"])
         shows("quickplay", "OFF")
@@ -529,38 +405,40 @@ class SelectorUiTest {
     fun aReadOnlyToggleDoesNothing() {
         val c = start("ap80", "system")
         tap("companion")
+        assertFalse(kit.sheet)
         assertFalse(shell.sheet.shown)
         assertEquals(emptyList<String>(), writes(c))
     }
 
     @Test
-    fun balanceStepsAndTheHeaderReverts() {
+    fun balanceStepsAndBackReverts() {
         val c = start()
         tap("balance")
-        assertFalse(shell.sheet.shown)
-        rule.onNodeWithTag("set.balance").performTouchInput { click(centerRight) }
+        assertFalse(kit.sheet)
+        assertTrue(kit.adjust)
+        kit.step(0, false)
         settle(300)
         assertEquals("1", c.device.settings.values["balance"])
-        rule.onNodeWithTag("header").performClick()
-        settle(300)
+        Espresso.pressBack()
+        settle(600)
+        assertFalse(kit.adjust)
         assertEquals("0", c.device.settings.values["balance"])
         assertEquals(2, sets(c))
         assertEquals(listOf(Page.Home, Page.Settings), shell.nav.stack.toList())
     }
 
     @Test
-    fun tapBelowTheRowsConfirmsARangeEdit() {
+    fun theAdjustExitKeepsTheBalanceStep() {
         val c = start()
         tap("balance")
-        rule.onNodeWithTag("set.balance").performTouchInput { click(centerRight) }
+        kit.step(0, false)
         settle(300)
-        rule.onRoot().performTouchInput { click(bottomCenter.copy(y = bottom - 10f)) }
-        settle(300)
+        kit.exitAdjust()
+        settle(600)
+        assertFalse(kit.adjust)
         assertEquals(1, sets(c))
         assertEquals("1", c.device.settings.values["balance"])
-        rule.onNodeWithTag("set.balance").performTouchInput { click(centerRight) }
-        settle(300)
-        assertEquals(1, sets(c))
+        assertEquals(listOf(Page.Home, Page.Settings), shell.nav.stack.toList())
     }
 
     @Test
@@ -570,7 +448,7 @@ class SelectorUiTest {
         val s = c.device.schema
         c.device = c.device.copy(schema = s.copy(rows = s.rows.filter { it.key != "volumeStep" }))
         settle(600)
-        assertFalse(shell.sheet.shown)
+        assertFalse(kit.sheet)
         assertEquals(emptyList<String>(), writes(c))
     }
 
@@ -578,33 +456,33 @@ class SelectorUiTest {
     fun aSchemaTurningAToggleReadOnlyClosesItsSheet() {
         val c = start("ap80", "screens")
         tap("quickplay")
-        assertTrue(shell.sheet.shown)
+        assertTrue(kit.sheet)
         val s = c.device.schema
         c.device = c.device.copy(schema = s.copy(rows = s.rows.map { if (it.key == "quickplay") it.copy(flags = listOf(Enums.RowFlag.readOnly)) else it }))
         settle(600)
-        assertFalse(shell.sheet.shown)
+        assertFalse(kit.sheet)
         assertEquals(emptyList<String>(), writes(c))
     }
 
     @Test
-    fun aSchemaWithOtherValuesClosesItsSelector() {
+    fun aSchemaWithOtherValuesKeepsItsSelector() {
         val c = start()
         tap("volumeStep")
         val s = c.device.schema
         c.device = c.device.copy(schema = s.copy(rows = s.rows.map { if (it.key == "volumeStep") it.copy(values = listOf("1", "5", "10"), words = listOf("1%", "5%", "10%")) else it }))
         settle(600)
-        assertFalse(shell.sheet.shown)
+        assertTrue(kit.sheet)
         assertEquals(emptyList<String>(), writes(c))
     }
 
     @Test
-    fun aSchemaWithOtherWordsClosesItsSelector() {
+    fun aSchemaWithOtherWordsKeepsItsSelector() {
         val c = start()
         tap("volumeStep")
         val s = c.device.schema
         c.device = c.device.copy(schema = s.copy(rows = s.rows.map { if (it.key == "volumeStep") it.copy(words = listOf("2 %", "5 %", "10 %")) else it }))
         settle(600)
-        assertFalse(shell.sheet.shown)
+        assertTrue(kit.sheet)
         assertEquals(emptyList<String>(), writes(c))
     }
 
@@ -615,7 +493,7 @@ class SelectorUiTest {
         val s = c.device.schema
         c.device = c.device.copy(schema = s.copy(rows = s.rows.map { if (it.key == "volumeStep") it.copy(flags = listOf(Enums.RowFlag.readOnly)) else it }))
         settle(600)
-        assertFalse(shell.sheet.shown)
+        assertFalse(kit.sheet)
         assertEquals(emptyList<String>(), writes(c))
     }
 
@@ -634,18 +512,22 @@ class SelectorUiTest {
     }
 
     @Test
-    fun aSchemaChangeLeavesAnotherSheetOpen() {
+    fun aPromptDueUnderTheSelectorWaitsAndOpensOnceItCloses() {
         val c = start()
         tap("volumeStep")
-        var later = 0
-        shell.sheet.open("background", listOf("allow", "not now"), onDismiss = { later++ }) {}
-        settle(300)
+        assertTrue(kit.sheet)
+        link = LinkView(Phase.LIVE, askBattery = true)
+        settle(600)
+        assertTrue(kit.sheet)
+        assertFalse(shell.sheet.shown)
         val s = c.device.schema
         c.device = c.device.copy(schema = s.copy(rows = s.rows.filter { it.key != "volumeStep" }))
         settle(600)
+        assertFalse(kit.sheet)
         assertTrue(shell.sheet.shown)
+        assertSame(shell.sheet.kit, shell.nav.pages.overlay)
         assertEquals("background", shell.sheet.title)
-        assertEquals(0, later)
+        assertEquals(0, c.laters)
     }
 
     @Test
@@ -655,8 +537,8 @@ class SelectorUiTest {
         val s = c.device.schema
         c.device = c.device.copy(schema = s.copy(rows = s.rows.map { if (it.key == "volumeStep") it.copy(label = "STEP") else it }, rev = (s.rev ?: 0) + 1))
         settle(600)
-        assertTrue(shell.sheet.shown)
-        pick(2)
+        assertTrue(kit.sheet)
+        pick("10%")
         assertEquals(listOf("SET"), writes(c))
     }
 }

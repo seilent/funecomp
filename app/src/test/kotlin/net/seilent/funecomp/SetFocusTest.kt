@@ -1,22 +1,12 @@
 package net.seilent.funecomp
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
 import net.seilent.funecomp.proto.Row
@@ -26,7 +16,6 @@ import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
-import net.seilent.funecomp.ui.Roles
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
@@ -39,6 +28,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
@@ -49,6 +40,8 @@ class SetFocusTest {
     val rule = createComposeRule()
 
     private val shell = Shell(Nav(listOf(Page.Home, Page.Settings)))
+
+    private val kit = KitSettings(rule) { shell }
 
     private var sim: SimControl? = null
 
@@ -63,20 +56,41 @@ class SetFocusTest {
 
     private fun settle(ms: Long) {
         rule.waitForIdle()
-        rule.mainClock.advanceTimeBy(ms)
+        var left = ms
+        while (left > 0) {
+            val step = minOf(16L, left)
+            val target = SystemClock.elapsedRealtime() + step
+            rule.mainClock.advanceTimeBy(step)
+            val now = SystemClock.elapsedRealtime()
+            if (now < target) ShadowSystemClock.advanceBy(Duration.ofMillis(target - now))
+            left -= step
+        }
         rule.waitForIdle()
     }
 
-    private fun frame() {
-        rule.mainClock.advanceTimeByFrame()
-        rule.waitForIdle()
+    private fun frame() = settle(16)
+
+    private fun now() = SystemClock.uptimeMillis()
+
+    private fun walk(to: String) {
+        kit.pivot(to)
+        settle(1000)
     }
 
-    private fun walk(to: String) = rule.walkPivots(sim!!.device.schema.rows, to) { settle(1000) }
+    private fun tap(key: String) {
+        rule.mainClock.autoAdvance = true
+        kit.show(key)
+        rule.mainClock.autoAdvance = false
+        kit.tap(key)
+        settle(600)
+    }
 
     private fun focusOn(key: String) {
-        rule.onNodeWithTag("set.$key").performClick()
-        settle(600)
+        tap(key)
+        if (kit.sheet) {
+            rule.runOnIdle { shell.nav.pages.close() }
+            settle(600)
+        }
         if (shell.sheet.shown) {
             shell.sheet.close()
             settle(600)
@@ -97,16 +111,31 @@ class SetFocusTest {
 
     private fun drop(c: SimControl, vararg keys: String) = schema(c) { rows -> rows.filter { it.key !in keys } }
 
-    private fun bounds(tag: String): Rect = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+    private fun exists(key: String) = kit.shown().any { it.key == key }
 
-    private fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+    private fun top(key: String): Int {
+        val m = kit.model
+        val p = m.pivot
+        return m.tops(p)[m.rows(p).indexOfFirst { it.key == key }] - m.pane(p).px
+    }
 
-    private fun titled() = rule.onAllNodes(SemanticsMatcher("set row") { n -> n.config.getOrNull(SemanticsProperties.TestTag).let { it != null && it.startsWith("set.") && it != "set.confirm" } }, useUnmergedTree = true)
-        .fetchSemanticsNodes().map { it.config[SemanticsProperties.TestTag] }
+    private fun title(key: String): Float {
+        val m = kit.model
+        val p = m.pivot
+        return m.look(p, m.rows(p).indexOfFirst { it.key == key }, now()).title
+    }
 
     private fun focused(key: String): Boolean {
-        val tags = titled()
-        return "set.$key" in tags && tags.all { abs(rule.titleAlpha(it) - if (it == "set.$key") Roles.pageRowTitle.alpha else Roles.pageRowTitle.dim) < 0.005f }
+        val m = kit.model
+        val p = m.pivot
+        val rows = m.rows(p)
+        val i = rows.indexOfFirst { it.key == key }
+        return i >= 0 && m.focusRow(p) == i && rows.indices.all { abs(m.look(p, it, now()).title - if (it == i) Tok.type_settingsItem_alpha else Tok.type_settingsItem_alphaDim) < 0.005f }
+    }
+
+    private fun still(): Boolean {
+        val m = kit.model
+        return !m.switching(now()) && !m.motionActive(now())
     }
 
     @Test
@@ -115,24 +144,24 @@ class SetFocusTest {
         walk("display")
         focusOn("batteryPercent")
         assertTrue(focused("batteryPercent"))
-        val before = bounds("set.batteryPercent").top
+        val before = top("batteryPercent")
         insertBefore(c, "clock", row("navOrder", "display"), row("navButton", "display"))
         repeat(8) {
             frame()
-            assertEquals(Roles.pageRowTitle.alpha, rule.titleAlpha("set.batteryPercent"), 0.005f)
+            assertEquals(Tok.type_settingsItem_alpha, title("batteryPercent"), 0.005f)
         }
-        assertTrue(bounds("set.batteryPercent").top > before)
+        assertTrue(top("batteryPercent") > before)
         assertTrue(focused("batteryPercent"))
         settle(600)
         assertTrue(focused("batteryPercent"))
-        rule.onNodeWithTag("set.clock").performClick()
+        kit.tap("clock")
         val seen = (1..4).map {
             frame()
-            rule.titleAlpha("set.clock")
+            title("clock")
         }
-        assertTrue("the tapped title steps and holds through its fade: $seen", seen.all { abs(it - Roles.pageRowTitle.alpha) < 0.005f })
+        assertTrue("the tapped title steps and holds through its fade: $seen", seen.all { abs(it - Tok.type_settingsItem_alpha) < 0.005f })
         settle(600)
-        if (shell.sheet.shown) shell.sheet.close()
+        if (kit.sheet) rule.runOnIdle { shell.nav.pages.close() }
         settle(600)
         assertTrue(focused("clock"))
     }
@@ -177,46 +206,38 @@ class SetFocusTest {
     fun aPivotInsertedBeforeKeepsTheShownPivotWithNoMotion() {
         val c = start()
         walk("power")
-        val left = bounds("set.lockKnob").left
         schema(c) { rows -> listOf(row("extraRow", "extra")) + rows }
         repeat(20) {
             frame()
-            assertTrue(exists("set.lockKnob"))
-            assertEquals(left, bounds("set.lockKnob").left, 0.5f)
+            assertTrue(exists("lockKnob"))
+            assertTrue(still())
         }
-        assertFalse(exists("set.extraRow"))
+        assertFalse(exists("extraRow"))
     }
 
     @Test
-    fun aRemovedPivotSlidesTheOldRowsOutThenShowsItsNeighbour() {
+    fun aRemovedPivotShowsItsNeighbour() {
         val c = start()
         walk("bluetooth")
-        val left = bounds("set.btCodec").left
         drop(c, "btCodec")
-        rule.waitForIdle()
-        rule.mainClock.advanceTimeBy((Tok.motion_pivotOut / 2).toLong())
-        rule.waitForIdle()
-        assertTrue(exists("set.btCodec"))
-        assertTrue(bounds("set.btCodec").left > left + 1f)
         settle(1000)
-        assertFalse(exists("set.btCodec"))
-        assertTrue(exists("set.about"))
+        assertFalse(exists("btCodec"))
+        assertTrue(exists("about"))
     }
 
     @Test
     fun eachPivotKeepsItsOwnFocus() {
         start()
-        val top = bounds("set.outputPriority").top
+        val at = top("outputPriority")
         focusOn("powerOnScale")
         walk("display")
         focusOn("scale")
         assertTrue(focused("scale"))
-        repeat(3) {
-            rule.onNodeWithTag("hub.settings").performTouchInput { swipeRight() }
-            settle(1000)
-        }
+        walk("library")
+        walk("effects")
+        walk("output")
         assertTrue(focused("powerOnScale"))
-        assertEquals(top, bounds("set.outputPriority").top, 0.5f)
+        assertEquals(at, top("outputPriority"))
         walk("display")
         assertTrue(focused("scale"))
     }
@@ -225,9 +246,9 @@ class SetFocusTest {
     fun aRangeEditWhoseRowLeavesEndsKeepingItsValue() {
         val c = start()
         val was = c.device.settings.values["balance"]
-        rule.onNodeWithTag("set.balance").performClick()
-        settle(600)
-        rule.onNodeWithTag("set.balance").performTouchInput { click(Offset(width * 0.9f, height / 2f)) }
+        tap("balance")
+        assertTrue(kit.adjust)
+        kit.step(0, false)
         settle(600)
         val stepped = c.device.settings.values["balance"]
         assertNotEquals(was, stepped)
@@ -236,7 +257,7 @@ class SetFocusTest {
         settle(600)
         assertEquals(sets, c.sent.count { it == "SET" })
         assertEquals(stepped, c.device.settings.values["balance"])
-        assertFalse(exists("set.confirm"))
+        assertFalse(kit.adjust)
         Espresso.pressBack()
         settle(1000)
         assertEquals(Page.Home, shell.nav.top)
@@ -250,7 +271,7 @@ class SetFocusTest {
         focusOn("artistPhoto")
         restore.emulateSavedInstanceStateRestore()
         settle(1000)
-        assertTrue(exists("set.artistPhoto"))
+        assertTrue(exists("artistPhoto"))
         insertBefore(c, "saverMode", row("navOrder", "screens"))
         settle(600)
         assertTrue(focused("artistPhoto"))
@@ -260,14 +281,14 @@ class SetFocusTest {
     fun aClearedSchemaDrawsNoStaleRows() {
         val c = start()
         walk("display")
-        assertTrue(exists("set.brightness"))
+        assertTrue(exists("brightness"))
         schema(c) { emptyList() }
         settle(600)
-        assertFalse(exists("set.brightness"))
+        assertFalse(exists("brightness"))
     }
 
     @Test
-    fun anEmptySchemaKeepsThePivotIndexForTheFallback() {
+    fun aRefillWithoutTheHeldPivotShowsTheFirstPivot() {
         val c = start()
         walk("power")
         val all = c.device.schema.rows
@@ -275,15 +296,28 @@ class SetFocusTest {
         settle(600)
         schema(c) { all.filter { it.pivot != "power" } }
         settle(1000)
-        assertTrue(exists("set.usbMode"))
+        assertEquals(0, kit.model.pivot)
+        assertTrue(exists("outputPriority"))
+    }
+
+    @Test
+    fun aRefillThatNamesTheHeldPivotShowsIt() {
+        val c = start()
+        walk("power")
+        val all = c.device.schema.rows
+        schema(c) { emptyList() }
+        settle(600)
+        schema(c) { all }
+        settle(1000)
+        assertEquals("power", kit.model.names[kit.model.pivot])
+        assertTrue(exists("lockKnob"))
     }
 
     @Test
     fun aRangeEditWhoseRowMovesToAnotherPivotEnds() {
         val c = start()
-        rule.onNodeWithTag("set.balance").performClick()
-        settle(600)
-        rule.onNodeWithTag("set.balance").performTouchInput { click(Offset(width * 0.9f, height / 2f)) }
+        tap("balance")
+        kit.step(0, false)
         settle(600)
         val sets = c.sent.count { it == "SET" }
         schema(c) { rows -> rows.map { if (it.key == "balance") it.copy(pivot = "display") else it } }
@@ -310,17 +344,16 @@ class SetFocusTest {
         val c = start(restore)
         walk("power")
         val all = c.device.schema.rows
-        val left = bounds("set.lockKnob").left
         schema(c) { emptyList() }
         restore.emulateSavedInstanceStateRestore()
         settle(1000)
         schema(c) { all }
         val seen = (1..30).mapNotNull {
             frame()
-            assertFalse(exists("set.outputPriority") || exists("set.brightness") || exists("set.usbMode"))
-            if (exists("set.lockKnob")) bounds("set.lockKnob").left else null
+            assertFalse(exists("outputPriority") || exists("brightness") || exists("usbMode"))
+            if (exists("lockKnob")) still() else null
         }
         assertTrue(seen.size >= 29)
-        assertTrue(seen.all { abs(it - left) < 0.5f })
+        assertTrue(seen.all { it })
     }
 }

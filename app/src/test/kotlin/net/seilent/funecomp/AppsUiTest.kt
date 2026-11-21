@@ -12,7 +12,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.ui.App
@@ -43,6 +42,7 @@ class AppsUiTest {
     private var view by mutableStateOf(AppsView())
     private val calls = CopyOnWriteArrayList<String>()
     private lateinit var shell: Shell
+    private val kit = KitSettings(rule) { shell }
 
     private fun start() {
         val c = SimControl("v1")
@@ -95,11 +95,10 @@ class AppsUiTest {
             }
         }
         settle()
-        rule.walkPivots(c.device.schema.rows, "system") { settle() }
         rule.mainClock.autoAdvance = true
-        rule.onNodeWithTag("rows").performScrollToNode(hasTestTag("set.about"))
+        kit.tap("about")
         rule.mainClock.autoAdvance = false
-        tap("set.about")
+        settle()
         assertEquals("about", shell.sheet.title)
         val install = "sheet.item.${shell.sheet.items.indexOf("install app")}"
         rule.onNode(hasText("INSTALL APP") and hasAnyAncestor(hasTestTag(install)), useUnmergedTree = true).assertExists()

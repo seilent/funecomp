@@ -95,8 +95,7 @@ class PressGlowTest {
 
     private fun tagged(tag: String) = rule.onAllNodes(hasTestTag(tag) and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().first()
 
-    private fun ink(word: SemanticsNode, img: BufferedImage): Rect {
-        val b = word.boundsInRoot
+    private fun ink(b: Rect, img: BufferedImage): Rect {
         val x0 = b.left.roundToInt().coerceAtLeast(0)
         val x1 = b.right.roundToInt().coerceAtMost(img.width)
         val y0 = b.top.roundToInt().coerceAtLeast(0)
@@ -116,7 +115,7 @@ class PressGlowTest {
         return Rect(l.toFloat(), t.toFloat(), r.toFloat(), bottom.toFloat())
     }
 
-    private fun probe(word: SemanticsNode, rest: BufferedImage): Probe {
+    private fun probe(word: Rect, rest: BufferedImage): Probe {
         val ui = ui()
         val above = ui.px(Tok.pressGlowDilate).roundToInt() + ui.px(Tok.pressGlow).roundToInt() / 2f
         val box = ink(word, rest)
@@ -130,7 +129,7 @@ class PressGlowTest {
 
     private fun glows(name: String, hit: String, word: () -> SemanticsNode) {
         val rest = capture()
-        val p = probe(word(), rest)
+        val p = probe(word().boundsInRoot, rest)
         rule.onNodeWithTag(hit, useUnmergedTree = true).performTouchInput { down(center) }
         settle(Tok.motion_pressGlow.toLong() + FRAME)
         val held = capture()
@@ -146,8 +145,8 @@ class PressGlowTest {
         val word = textIn("row.0") { ns -> ns.first { it.config.getOrNull(SemanticsProperties.TestTag) == "primary" } }
         assertEquals("the focused row's title at 1.0", 1f, layout(word).layoutInput.style.color.alpha, 0.005f)
         val rest = capture()
-        val p = probe(word, rest)
-        val box = ink(word, rest)
+        val p = probe(word.boundsInRoot, rest)
+        val box = ink(word.boundsInRoot, rest)
         val solid = (box.top.roundToInt() until box.bottom.roundToInt()).flatMap { y -> (box.left.roundToInt() until box.right.roundToInt()).map { x -> x to y } }.filter { (x, y) -> white(rest, x, y) >= SOLID }
         assertTrue("solid word pixels", solid.isNotEmpty())
         val empty = (box.top.roundToInt() until box.bottom.roundToInt()).flatMap { y -> (box.left.roundToInt() until box.right.roundToInt()).map { x -> x to y } }.filter { (x, y) -> white(rest, x, y) < EMPTY }
@@ -206,7 +205,7 @@ class PressGlowTest {
         val ui = ui()
         val reach = ui.px(Tok.pressGlowDilate).roundToInt() + ui.px(Tok.pressGlow).roundToInt() + FAR_PAD
         val rest = capture()
-        val p = probe(word, rest)
+        val p = probe(word.boundsInRoot, rest)
         val b = word.boundsInRoot
         val x0 = (b.left.roundToInt() - reach).coerceAtLeast(0)
         val x1 = (b.right.roundToInt() + reach).coerceAtMost(rest.width)
@@ -227,22 +226,21 @@ class PressGlowTest {
     }
 
     @Test
-    fun aRangeRowTapThatEditsInPlaceDrawsNoGlowOnTheActFrame() {
+    fun aBalanceRowTapGlowsWhileHeldAndOpensTheAdjustHud() {
         start(listOf(Page.Home, Page.Settings))
-        val row = "set.balance"
-        val word = textIn(row) { ns -> ns.first { it.config.getOrNull(SemanticsProperties.TestTag) == "settings.title" } }
+        val kit = KitSettings(rule, now = { rule.mainClock.currentTime }) { shell }
+        kit.show("balance")
+        settle(1000)
         val rest = capture()
-        val p = probe(word, rest)
-        rule.onNodeWithTag(row, useUnmergedTree = true).performTouchInput { down(center) }
+        val p = probe(kit.bounds("balance").let { it.copy(right = it.center.x) }, rest)
+        kit.press("balance")
         settle(Tok.motion_pressGlow.toLong() + FRAME)
         assertTrue("lit while held: ${lift(p, rest, capture())}", lift(p, rest, capture()) > LIFT)
-        rule.onNodeWithTag(row, useUnmergedTree = true).performTouchInput { up() }
-        rule.mainClock.advanceTimeByFrame()
-        rule.waitForIdle()
-        assertTrue("dark on the act frame: ${lift(p, rest, capture())}", lift(p, rest, capture()) <= REST)
-        assertEquals("the tap edits in place", Page.Settings, shell.nav.top)
-        assertTrue("no sheet", !shell.sheet.shown)
+        rule.onRoot().performTouchInput { up() }
         settle(1000)
+        assertTrue("the adjust HUD", kit.adjust)
+        assertEquals(Page.Settings, shell.nav.top)
+        assertTrue("no sheet", !shell.sheet.shown)
     }
 
     private fun playingRowLift(off: Boolean): Int {
@@ -253,7 +251,7 @@ class PressGlowTest {
         }
         val word = textIn("row.1") { ns -> ns.first { it.config.getOrNull(SemanticsProperties.TestTag) == "primary" } }
         val rest = capture()
-        val p = probe(word, rest)
+        val p = probe(word.boundsInRoot, rest)
         rule.onNodeWithTag("row.1").performTouchInput { down(center) }
         settle(Tok.motion_pressGlow.toLong() + FRAME)
         val l = lift(p, rest, capture())
@@ -277,13 +275,21 @@ class PressGlowTest {
     @Test
     fun aSettingsTitleGlows() {
         start(listOf(Page.Home, Page.Settings))
-        val row = rule.onAllNodes(SemanticsMatcher("set row") { n -> n.config.getOrNull(SemanticsProperties.TestTag).let { it != null && it.startsWith("set.") && it != "set.confirm" } }, useUnmergedTree = true).fetchSemanticsNodes().first().config[SemanticsProperties.TestTag]
-        glows("settings title", row, { textIn(row) { ns -> ns.first { it.config.getOrNull(SemanticsProperties.TestTag) == "settings.title" } } })
+        val kit = KitSettings(rule, now = { rule.mainClock.currentTime }) { shell }
+        val key = kit.shown().first().key
+        val rest = capture()
+        val p = probe(kit.bounds(key).let { it.copy(right = it.center.x) }, rest)
+        kit.press(key)
+        settle(Tok.motion_pressGlow.toLong() + FRAME)
+        val held = capture()
+        assertTrue("settings title glows above its ink: ${lift(p, rest, held)}", lift(p, rest, held) > LIFT)
+        rule.onRoot().performTouchInput { cancel() }
+        settle(1000)
     }
 
     @Test
     fun aSheetItemGlows() {
-        start(listOf(Page.Home, Page.Settings))
+        start(listOf(Page.Home, Page.Connection))
         shell.sheet.open("confirm", listOf("apply", "cancel")) {}
         settle(1000)
         glows("sheet item", "sheet.item.1", { textIn("sheet.item.1") })

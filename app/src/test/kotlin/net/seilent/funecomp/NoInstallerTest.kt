@@ -6,11 +6,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.proto.HelloReply
 import net.seilent.funecomp.proto.gen.Proto
@@ -44,6 +42,7 @@ class NoInstallerTest {
     private var link by mutableStateOf(LinkView(Phase.LIVE, "V1", everLive = true))
     private lateinit var c: SimControl
     private lateinit var shell: Shell
+    private val kit = KitSettings(rule) { shell }
 
     private fun start(pages: List<Page>, faults: List<String> = emptyList(), board: String = "v1", minor: Int = Proto.minor) {
         c = SimControl(board, minor = minor, faults = faults)
@@ -75,13 +74,15 @@ class NoInstallerTest {
         settle(1000)
     }
 
-    private fun system() = rule.walkPivots(c.device.schema.rows, "system") { settle(1000) }
+    private fun system() {
+        kit.pivot("system")
+        settle(1000)
+    }
 
     private fun tapAbout() {
         rule.mainClock.autoAdvance = true
-        rule.onNodeWithTag("rows").performScrollToNode(hasTestTag("set.about"))
+        kit.tap("about")
         rule.mainClock.autoAdvance = false
-        rule.onNodeWithTag("set.about").performClick()
         settle(600)
     }
 

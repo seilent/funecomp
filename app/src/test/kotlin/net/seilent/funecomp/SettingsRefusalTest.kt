@@ -1,15 +1,12 @@
 package net.seilent.funecomp
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
@@ -30,6 +27,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -39,6 +38,7 @@ class SettingsRefusalTest {
     val rule = createComposeRule()
 
     private lateinit var shell: Shell
+    private val kit = KitSettings(rule) { shell }
     private var held: (() -> Unit)? = null
 
     private fun start(page: Page, vararg faults: String, through: String? = null, hold: Boolean = false): SimControl {
@@ -59,31 +59,45 @@ class SettingsRefusalTest {
 
     private fun settings(to: String, faults: List<String> = emptyList(), through: String? = null, hold: Boolean = false): SimControl {
         val c = start(Page.Settings, *faults.toTypedArray(), through = through, hold = hold)
-        rule.walkPivots(c.device.schema.rows, to) { settle(1000) }
+        kit.pivot(to)
+        settle(1000)
         return c
     }
 
     private fun settle(ms: Long) {
         rule.waitForIdle()
-        rule.mainClock.advanceTimeBy(ms)
+        var left = ms
+        while (left > 0) {
+            val step = minOf(16L, left)
+            val target = SystemClock.elapsedRealtime() + step
+            rule.mainClock.advanceTimeBy(step)
+            val now = SystemClock.elapsedRealtime()
+            if (now < target) ShadowSystemClock.advanceBy(Duration.ofMillis(target - now))
+            left -= step
+        }
         rule.waitForIdle()
     }
 
-    private fun tap(tag: String) {
+    private fun tap(key: String) {
         rule.mainClock.autoAdvance = true
-        rule.onNodeWithTag("rows").performScrollToNode(hasTestTag(tag))
+        kit.show(key)
         rule.mainClock.autoAdvance = false
-        rule.onNodeWithTag(tag).performClick()
+        kit.tap(key)
         settle(600)
     }
 
     private fun pick(i: Int) {
+        kit.pick(i)
+        settle(600)
+    }
+
+    private fun sheetPick(i: Int) {
         rule.onNodeWithTag("sheet.item.$i").performClick()
         settle(600)
     }
 
-    private fun shows(tag: String, text: String) {
-        rule.onNode(hasText(text) and hasAnyAncestor(hasTestTag(tag))).assertExists()
+    private fun shows(key: String, text: String) {
+        assertEquals(text, kit.value(key).uppercase())
     }
 
     private fun toast() = shell.toast.artist to shell.toast.title
@@ -91,35 +105,35 @@ class SettingsRefusalTest {
     @Test
     fun aBootLogoPictureIsListedAndItsPickIsRefusedWithTheRowLabel() {
         val c = settings("display")
-        tap("set.bootLogo")
-        assertEquals("boot logo", shell.sheet.title)
-        assertEquals(listOf("FUNE", "STOCK", "PICTURE"), shell.sheet.items)
+        tap("bootLogo")
+        assertEquals("boot logo", kit.menu.title)
+        assertEquals(listOf("FUNE", "STOCK", "PICTURE"), kit.menu.items)
         pick(2)
-        assertFalse(shell.sheet.shown)
+        assertFalse(kit.sheet)
         assertEquals(listOf(Err.refused), c.failed)
         assertEquals(1, shell.toast.shows)
         assertEquals("boot logo" to "refused on the dap", toast())
         assertEquals("fune", c.device.settings.values["bootLogo"])
-        shows("set.bootLogo", "FUNE")
+        shows("bootLogo", "FUNE")
     }
 
     @Test
     fun aPlayThroughPlaylistWithoutTheCardsPickIsRefusedWithTheRowLabel() {
         val c = settings("library")
-        tap("set.playThrough")
-        assertEquals("play through", shell.sheet.title)
-        assertEquals(listOf("OFF", "FOLDERS", "ALBUMS", "PLAYLIST", "LIBRARY"), shell.sheet.items)
+        tap("playThrough")
+        assertEquals("play through", kit.menu.title)
+        assertEquals(listOf("OFF", "FOLDERS", "ALBUMS", "PLAYLIST", "LIBRARY"), kit.menu.items)
         pick(3)
-        assertFalse(shell.sheet.shown)
+        assertFalse(kit.sheet)
         assertEquals(listOf(Err.refused), c.failed)
         assertEquals(1, shell.toast.shows)
         assertEquals("play through" to "refused on the dap", toast())
         assertEquals("off", c.device.settings.values["playThrough"])
-        shows("set.playThrough", "OFF")
-        tap("set.playThrough")
+        shows("playThrough", "OFF")
+        tap("playThrough")
         pick(4)
         assertEquals("library", c.device.settings.values["playThrough"])
-        shows("set.playThrough", "LIBRARY")
+        shows("playThrough", "LIBRARY")
         assertEquals(listOf(Err.refused), c.failed)
         assertEquals(1, shell.toast.shows)
     }
@@ -127,10 +141,10 @@ class SettingsRefusalTest {
     @Test
     fun aPlayThroughPlaylistWithTheCardsPickShowsNoToast() {
         val c = settings("library", through = "favorites")
-        tap("set.playThrough")
+        tap("playThrough")
         pick(3)
         assertEquals("playlist", c.device.settings.values["playThrough"])
-        shows("set.playThrough", "PLAYLIST")
+        shows("playThrough", "PLAYLIST")
         assertTrue(c.failed.isEmpty())
         assertEquals(0, shell.toast.shows)
     }
@@ -138,10 +152,10 @@ class SettingsRefusalTest {
     @Test
     fun aBootLogoPickTheDapTakesShowsNoToast() {
         val c = settings("display")
-        tap("set.bootLogo")
+        tap("bootLogo")
         pick(1)
         assertEquals("stock", c.device.settings.values["bootLogo"])
-        tap("set.bootLogo")
+        tap("bootLogo")
         pick(0)
         assertEquals("fune", c.device.settings.values["bootLogo"])
         assertEquals(2, c.sent.count { it == "SET" })
@@ -152,7 +166,7 @@ class SettingsRefusalTest {
     @Test
     fun aBadValueSetShowsNoToast() {
         val c = settings("display", faults = listOf("fail=SET:${Err.badValue}:1"))
-        tap("set.bootLogo")
+        tap("bootLogo")
         pick(1)
         assertEquals(listOf(Err.badValue), c.failed)
         assertEquals("fune", c.device.settings.values["bootLogo"])
@@ -162,8 +176,8 @@ class SettingsRefusalTest {
     @Test
     fun aCodecPickForARoleTheDapLeftIsRefusedWithTheRowLabel() {
         val c = settings("bluetooth")
-        tap("set.btCodec")
-        assertEquals("codec", shell.sheet.title)
+        tap("btCodec")
+        assertEquals("codec", kit.menu.title)
         c.sim.btRole = Enums.BtRole.headphones
         pick(2)
         assertEquals(listOf("DRAFT"), c.sent.filter { it == "SET" || it == "DRAFT" })
@@ -175,8 +189,8 @@ class SettingsRefusalTest {
     @Test
     fun aUsbModePickTheDapRefusesIsToastedWithTheRowLabel() {
         val c = settings("connect", faults = listOf("fail=DRAFT:${Err.refused}:1"))
-        tap("set.usbMode")
-        assertEquals("usb mode", shell.sheet.title)
+        tap("usbMode")
+        assertEquals("usb mode", kit.menu.title)
         pick(2)
         assertEquals(listOf("DRAFT"), c.sent.filter { it == "SET" || it == "DRAFT" })
         assertEquals(listOf(Err.refused), c.failed)
@@ -187,7 +201,7 @@ class SettingsRefusalTest {
     @Test
     fun aUsbModePickTheDapHoldsForItsConfirmToastsTheRowOverTheConfirmLine() {
         val c = settings("connect", faults = listOf("draftpending"))
-        tap("set.usbMode")
+        tap("usbMode")
         pick(2)
         assertEquals(listOf("DRAFT"), c.sent.filter { it == "SET" || it == "DRAFT" })
         assertEquals(emptyList<Int>(), c.failed)
@@ -199,7 +213,7 @@ class SettingsRefusalTest {
     @Test
     fun aUsbModePickTheDapTakesShowsNoToast() {
         val c = settings("connect")
-        tap("set.usbMode")
+        tap("usbMode")
         pick(2)
         assertEquals(0, shell.toast.shows)
         assertEquals("dock", c.device.settings.values["usbMode"])
@@ -208,7 +222,7 @@ class SettingsRefusalTest {
     @Test
     fun aPendingReplyAfterSettingsWasLeftToastsOnThePageShown() {
         settings("connect", faults = listOf("draftpending"), hold = true)
-        tap("set.usbMode")
+        tap("usbMode")
         pick(2)
         rule.runOnIdle { shell.nav.pop() }
         settle(1000)
@@ -226,13 +240,13 @@ class SettingsRefusalTest {
         rule.onNodeWithTag("scrobble.dap").performClick()
         settle(600)
         assertEquals("scrobble", shell.sheet.title)
-        pick(0)
+        sheetPick(0)
         assertEquals(listOf(Err.refused), c.failed)
         assertEquals("scrobble" to "refused on the dap", toast())
         assertEquals("card", c.device.settings.values["scrobble"])
         rule.onNodeWithTag("scrobble.dap").performClick()
         settle(600)
-        pick(0)
+        sheetPick(0)
         assertEquals("phone", c.device.settings.values["scrobble"])
         assertEquals(1, shell.toast.shows)
     }

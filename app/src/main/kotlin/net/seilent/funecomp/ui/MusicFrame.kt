@@ -1,6 +1,5 @@
 package net.seilent.funecomp.ui
 
-import android.os.SystemClock
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -55,21 +54,33 @@ import net.seilent.funekit.kit.stack.Turn
 import net.seilent.funekit.kit.stack.watchHeld
 import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.kit.touch.Gesture
-import net.seilent.funekit.screens.host.MenuHost
+import net.seilent.funekit.kit.touch.Swipe
+import net.seilent.funekit.kit.touch.Swipes
+import net.seilent.funekit.kit.touch.arbiter
 import net.seilent.funekit.screens.host.MusicApp
 import net.seilent.funekit.screens.host.MusicEntry
 import net.seilent.funekit.screens.host.MusicEnv
 import net.seilent.funekit.screens.host.MusicHost
 import net.seilent.funekit.screens.host.PhoneSession
+import net.seilent.funekit.screens.host.Shown
 import net.seilent.funekit.screens.host.VolumeLevel
 import net.seilent.funekit.screens.host.rememberMusicHost
+import net.seilent.funekit.screens.music.pivotBy
+import net.seilent.funekit.screens.music.pivotPan
+import net.seilent.funekit.screens.music.pivotSwitch
+import net.seilent.funekit.screens.settings.HeaderLook
+import net.seilent.funekit.screens.settings.SETTINGS
+import net.seilent.funekit.screens.settings.SettingsId
+import net.seilent.funekit.screens.settings.SettingsPage
+import net.seilent.funekit.screens.settings.SettingsRows
+import net.seilent.funekit.screens.settings.SettingsScreen
 
-class FrameApp(private val homeItem: () -> List<String>, private val cancelled: () -> Unit) : MusicApp<Screen> {
+class FrameApp(private val homeItem: () -> List<String>, private val cancelled: () -> Unit, override val settingsPages: List<SettingsPage> = emptyList()) : MusicApp<Screen> {
     override fun music(s: Screen): MusicEntry? = (s as? Screen.Music)?.music
 
     override fun screen(e: MusicEntry): Screen = Screen.Music(e)
 
-    override fun homeHas(word: String): Boolean = word == MUSIC || word == PLAYLISTS
+    override fun homeHas(word: String): Boolean = word == MUSIC || word == PLAYLISTS || word == SETTINGS
 
     override fun homeItem(word: String): Int = homeItem().indexOf(word)
 
@@ -84,6 +95,8 @@ class FrameApp(private val homeItem: () -> List<String>, private val cancelled: 
     override fun cancel(top: Screen?) = cancelled()
 
     override val phone: StateFlow<PhoneSession?> = MutableStateFlow(null)
+
+    override fun settings(s: Screen): SettingsScreen? = (s as? Screen.Settings)?.let { SettingsScreen(it.entry, it.id, it.pivot) }
 
     private companion object {
         const val MUSIC = "music"
@@ -128,7 +141,7 @@ private class HostHooks(private val host: MusicHost<Screen>, private val paint: 
         val f = fits()
         fun side(s: Screen?, leaving: Boolean): PageSide? = when (s) {
             null -> null
-            is Screen.Music -> host.side(s)?.let { PageSide(if (host.isNp(s)) f.np.scale else f.page.scale, it) }
+            is Screen.Music, is Screen.Settings -> host.side(s)?.let { PageSide(if (host.isNp(s)) f.np.scale else f.page.scale, it) }
             is Screen.Own -> f.of(s.page).let { fit -> own.paint(s, fit, leaving && !t.popping)?.let { PageSide(fit.scale, it) } }
         }
         return paint.ends(t, own.home(f.home), side(t.from, true), side(t.to, false), nav.pages.forms)
@@ -167,7 +180,7 @@ internal class OwnSides(private val measurer: TextMeasurer, private val fonts: F
 }
 
 @Composable
-internal fun MusicFrame(nav: Nav, shell: Shell, fits: Fits, accent: AccentState, volume: VolumeLevel, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, cancel: () -> Unit, over: @Composable () -> Unit, pages: @Composable () -> Unit) {
+internal fun MusicFrame(nav: Nav, shell: Shell, fits: Fits, accent: AccentState, volume: VolumeLevel, settings: SettingsRows, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, cancel: () -> Unit, over: @Composable () -> Unit, pages: @Composable () -> Unit) {
     val measurer = rememberTextMeasurer()
     val fonts = LocalFontFamilyResolver.current
     val density = LocalDensity.current
@@ -177,14 +190,14 @@ internal fun MusicFrame(nav: Nav, shell: Shell, fits: Fits, accent: AccentState,
     val bands = remember(page.heightPx, accent.off) { groundBands(page.heightPx, accent.off) }
     val grid = remember(page) { page.kept() }
     val scope = currentRecomposeScope
-    val now = remember { { SystemClock.uptimeMillis() } }
+    val now = LocalUptime.current
     val poke = remember(scope) { { scope.invalidate() } }
     val toast = shell.hostToast
     val jump = remember { Overlay(OverKind.Jump) }
-    val menuHost = remember { MenuHost() }
+    val menuHost = shell.menuHost
     val paint = remember(nav) { MovePaint(nav.move) }
     val homeNow by rememberUpdatedState(homeItems)
-    val app = remember { FrameApp({ homeNow().map { it.name } }, cancel) }
+    val app = remember(settings) { FrameApp({ homeNow().map { it.name } }, cancel, listOf(SettingsPage(SettingsId(SETTINGS), settings, HeaderLook.Settings))) }
     val own = remember(measurer, fonts, density, covers) { OwnSides(measurer, fonts, density, covers, shell.own) }
     SideEffect {
         own.model = model
@@ -195,7 +208,8 @@ internal fun MusicFrame(nav: Nav, shell: Shell, fits: Fits, accent: AccentState,
         own.fits = fits
         shell.sides = own
     }
-    val env = MusicEnv(page, fits.np.scale, measurer, fonts, density, covers, bands, accent.hue, accent.off, a, now, poke, grid)
+    val ink = if (accent.off) Ink.white else accent.hue
+    val env = MusicEnv(page, fits.np.scale, measurer, fonts, density, covers, bands, ink, accent.off, a, now, poke, grid)
     val host = rememberMusicHost(app, shell.music, shell.models, env, null, null, volume, toast, jump, menuHost, paint)
     val fitsNow by rememberUpdatedState(fits)
     remember(nav, host, own) {
@@ -223,6 +237,17 @@ internal fun MusicFrame(nav: Nav, shell: Shell, fits: Fits, accent: AccentState,
         }
     }
     val rest = nav.pages.phase == Phase.Rest
+    val pivotTop = host.pivot(nav.pages.top)
+    val swipes = Swipes(
+        edges = false,
+        bottom = false,
+        turn = pivotTop != null,
+        acts = { s -> pivotTop != null && (s == Swipe.Left || s == Swipe.Right) && pivotTop.first.canSwitch(pivotBy(s)) },
+        pan = pivotTop?.let { (pm, c) -> pivotPan(pm, c, { page.ppu }, now) { nav.pages.phase == Phase.Rest && nav.pages.overlay == null } },
+        onSwipe = { s, _ ->
+            if (pivotTop != null && nav.pages.phase == Phase.Rest && pivotBy(s) != 0 && pivotTop.first.canSwitch(pivotBy(s))) pivotSwitch(pivotTop.first, pivotTop.second, pivotTop.first.pivot + pivotBy(s), now())
+        },
+    )
     Box(
         Modifier.fillMaxSize().pointerInput(nav.pages, page.left) {
             awaitEachGesture {
@@ -243,9 +268,14 @@ internal fun MusicFrame(nav: Nav, shell: Shell, fits: Fits, accent: AccentState,
         },
     ) {
         PageLayer(visible = rest, frozen = !rest) { pages() }
-        Box(Modifier.offset { IntOffset(page.left, 0) }) {
-            host.MoveCanvas(painter = !rest && nav.pages.turn != null, status = MoveStatus(homeInk, pageInk, accent.hue, accent.off))
+        Box(Modifier.offset { IntOffset(page.left, 0) }.then(if (nav.pages.top is Screen.Settings) Modifier.arbiter(a, swipes) else Modifier)) {
+            val kit = nav.pages.pages
+            val modal = nav.pages.overlay?.let { it.kind == OverKind.Sheet || it.kind == OverKind.Dlg } == true
+            val turn = nav.pages.turn
+            host.SettingsPages(listOfNotNull(kit.lastOrNull(), turn?.from, turn?.to).distinct().filterIsInstance<Screen.Settings>().associateWith { s -> (rest && s === kit.lastOrNull()).let { Shown(it, !it || modal) } })
+            host.MoveCanvas(painter = !rest && nav.pages.turn != null, status = MoveStatus(homeInk, pageInk, ink, accent.off))
             host.JumpHost({ null }, { _, _ -> })
+            host.MenuOverlayHost()
         }
         over()
         Box(Modifier.offset { IntOffset(page.left, 0) }) { host.ToastHost(hidden = shell.overlay.drawn) }

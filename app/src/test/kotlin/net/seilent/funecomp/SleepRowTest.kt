@@ -61,6 +61,8 @@ class SleepRowTest {
 
     private val shell = Shell(Nav(listOf(Page.Home, Page.Settings)))
 
+    private val kit = KitSettings(rule) { shell }
+
     private val books = LINK_FEATURES
     private val noBooks = LINK_FEATURES and Groups.mask("books").inv()
 
@@ -71,7 +73,8 @@ class SleepRowTest {
             Box(Modifier.requiredSize(w.dp, h.dp)) { App(c.device, LinkView(Phase.LIVE), c, shell) }
         }
         settle(1000)
-        rule.walkPivots(c.device.schema.rows, to) { settle(1000) }
+        kit.pivot(to)
+        settle(1000)
         return c
     }
 
@@ -93,11 +96,11 @@ class SleepRowTest {
 
     private fun shows(text: String) {
         settle(1000)
-        rule.onNode(hasText(text) and hasAnyAncestor(hasTestTag("set.sleep"))).assertExists()
+        assertEquals(text, kit.value("sleep").uppercase())
     }
 
     private fun tap() {
-        rule.onNodeWithTag("set.sleep").performClick()
+        kit.tap("sleep")
         settle(300)
     }
 
@@ -407,6 +410,7 @@ class SleepRowTest {
     fun theTimeLeftLineShowsWhenTheFocusFitsLandscape() {
         val c = start(w = 960, h = 411)
         c.draft(Enums.DraftKind.sleep, minutes = 45)
+        shows("45 MIN LEFT")
         tap()
         assertEquals(3, shell.sheet.focus)
         rule.onNodeWithTag("sheet.info").assertIsDisplayed()

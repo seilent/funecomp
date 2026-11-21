@@ -62,7 +62,6 @@ import net.seilent.funecomp.ui.npTitleBaseline
 import net.seilent.funecomp.ui.npTransportX
 import net.seilent.funecomp.ui.pivotBottom
 import net.seilent.funecomp.ui.pivotTop
-import net.seilent.funecomp.ui.step
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.gen.TokBoard
 import org.junit.Assert.assertEquals
@@ -209,14 +208,8 @@ class LayoutTest {
     fun rangeRows() {
         val accent = Row("accentHue", "ACCENT", "display", Enums.RowKind.range, min = 0, max = 350, step = 10)
         assertEquals("", accent.display("230"))
-        assertEquals("240", accent.step("230", 1))
-        assertEquals("0", accent.step("350", 1))
-        assertEquals("350", accent.step("0", -1))
-        assertEquals("250", accent.step("237", 1))
         val balance = Row("balance", "BALANCE", "output", Enums.RowKind.range, min = -20, max = 20, step = 1)
         assertEquals("r 1.5 db", balance.display("3"))
-        assertEquals("20", balance.step("20", 1))
-        assertEquals("-20", balance.step("-20", -1))
     }
 
     @Test

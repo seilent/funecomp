@@ -57,10 +57,7 @@ internal sealed interface OwnRow {
         val value: String,
         val key: String = "",
         val focused: Boolean = false,
-        val swatch: Boolean = false,
         val eqSlot: Boolean = false,
-        val words: List<String> = emptyList(),
-        val editable: Boolean = false,
     ) : OwnRow
 
     data class Label(val text: String) : OwnRow
@@ -137,7 +134,7 @@ internal class OwnInk(private val ui: Ui, private val m: TextMeasurer, private v
 
     fun setting(r: OwnRow.Setting): SettingInk {
         val value = shown(r.value, Roles.settingsValue.case)
-        return settingInk(m, fonts, density, covers, measure, shown(r.title, Roles.pageRowTitle.case), value, r.words.map { shown(it, Roles.settingsValue.case) }, null, r.editable)
+        return settingInk(m, fonts, density, covers, measure, shown(r.title, Roles.pageRowTitle.case), value, emptyList(), null, false)
     }
 
     fun credit(r: OwnRow.Credit): List<TextLayoutResult> {
@@ -251,11 +248,7 @@ internal class OwnPaint(
         val k = settings.getOrPut(i) { ink.setting(r) }
         val titleA = if (i == lit) Tok.alpha_full else if (r.focused) Roles.pageRowTitle.alpha else Roles.pageRowTitle.dim
         val valueA = if (r.focused) Tok.settingsValueFocused else Tok.settingsValueDim
-        if (r.swatch) {
-            val sw = ui.px(Tok.settingsSwatch)
-            val right = ui.px(ui.w) - ui.px(Tok.hubEdge)
-            drawRect(if (ink.accentOff) Ink.white else accent, Offset(right - sw, (ui.px(Tok.settingsPitch) - sw) / 2f), Size(sw, sw), alpha = valueA / Tok.settingsValueFocused)
-        } else if (r.eqSlot) {
+        if (r.eqSlot) {
             val slot = penPx(k.titleX64) + (k.title.firstOrNull()?.width ?: 0f) + ui.px(Tok.eqValueGap)
             clipRect(slot, 0f, k.right.toFloat(), k.size.px.toFloat()) { settingValue(k, valueA) }
         } else {

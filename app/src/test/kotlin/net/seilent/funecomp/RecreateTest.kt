@@ -53,7 +53,7 @@ class RecreateTest {
     }
 
     private fun main(): ActivityController<Main> {
-        val a = Robolectric.buildActivity(Main::class.java, Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN).putExtra(Main.EXTRA_PAGE, "settings")).create().start().resume().visible()
+        val a = Robolectric.buildActivity(Main::class.java, Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN).putExtra(Main.EXTRA_PAGE, "online")).create().start().resume().visible()
         open += a
         shadowOf(Looper.getMainLooper()).idle()
         rule.waitForIdle()
