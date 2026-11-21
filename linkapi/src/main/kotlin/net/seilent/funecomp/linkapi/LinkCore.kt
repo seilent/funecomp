@@ -173,11 +173,14 @@ class LinkCore(
 
     internal suspend fun awaitLive(): Long {
         live.value.takeIf { it != 0L }?.let { return it }
-        if (currentCoroutineContext()[FailFast] != null) throw Disconnected()
+        if (currentCoroutineContext()[FailFast] != null) return liveNow()
         return live.first { it != 0L }
     }
 
-    internal fun liveNow(): Long = live.value.takeIf { it != 0L } ?: throw Disconnected()
+    internal suspend fun liveNow(): Long {
+        val now = live.value.takeIf { it != 0L } ?: suspendCancellableCoroutine { c -> post { c.resume(live.value) } }
+        return now.takeIf { it != 0L } ?: throw Disconnected()
+    }
 
     internal suspend fun <T> read(block: suspend (Long) -> T): T {
         while (true) {

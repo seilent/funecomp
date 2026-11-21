@@ -5,8 +5,11 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import net.seilent.funecomp.linkapi.LinkCore
 import net.seilent.funecomp.linkapi.LinkLibrary
 import net.seilent.funecomp.linkapi.LinkPlayer
@@ -29,6 +32,7 @@ import net.seilent.funekit.artist.Http
 import net.seilent.funekit.artist.Response
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -39,6 +43,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 
@@ -140,19 +145,46 @@ class RemotePortTest {
         val hold = CountDownLatch(1)
         inbox.execute { hold.await() }
         live("card-seq=busy:60000,ready")
-        waitFor { Remote.up.value != 0L }
-        val early = runBlocking { withTimeout(WAIT_MS) { runCatching { playlists.create(TrackSet.Ids(listOf(1L))) }.exceptionOrNull() } }
-        assertTrue("an edit before the core has the hello: $early", early is Disconnected)
-        hold.countDown()
-        waitFor { library.state.value.card == Card.Held }
-        val e = runBlocking { withTimeout(WAIT_MS) { runCatching { playlists.create(TrackSet.Ids(listOf(1L))) }.exceptionOrNull() } }
+        val e = runBlocking {
+            val edit = async(Dispatchers.Default) { runCatching { playlists.create(TrackSet.Ids(listOf(1L))) }.exceptionOrNull() }
+            withTimeoutOrNull(HELD_MS) { edit.join() }
+            assertFalse("an edit made on LIVE waits for the hello the core has queued", edit.isCompleted)
+            hold.countDown()
+            withTimeout(WAIT_MS) { edit.await() }
+        }
         assertTrue("$e", e is NoCard)
+        waitFor { library.state.value.card == Card.Held }
         waitFor { toasts.isNotEmpty() }
         assertEquals(listOf(CardView.REFUSED), toasts)
     }
 
+    @Test
+    fun thePortHearsTheHelloBeforeLive() {
+        val phases = CopyOnWriteArrayList<Phase>()
+        Remote.listen(object : LinkPort.Listener {
+            override fun onHello(serial: Long, hello: HelloReply) {
+                phases += Remote.phase
+            }
+
+            override fun onPush(serial: Long, type: Int, body: Node) {}
+
+            override fun onClosed(serial: Long) {}
+        })
+        live()
+        assertEquals(1, phases.size)
+        assertTrue("${phases.single()}", phases.single() != Phase.LIVE)
+    }
+
+    @Test
+    fun anEditWithNoSessionThrowsDisconnected() {
+        val playlists = LinkPlaylists(LinkCore(Remote, inbox))
+        val e = runBlocking { withTimeout(WAIT_MS) { runCatching { playlists.create(TrackSet.Ids(listOf(1L))) }.exceptionOrNull() } }
+        assertTrue("$e", e is Disconnected)
+    }
+
     private companion object {
         const val WAIT_MS = 10_000L
+        const val HELD_MS = 200L
         val NONE = object : LinkPort.Listener {
             override fun onHello(serial: Long, hello: HelloReply) {}
 

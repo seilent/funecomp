@@ -117,7 +117,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
 
     private fun origin(o: Listing?) = _state.update { it.copy(origin = o) }
 
-    private suspend fun edit(type: Int, payload: ByteArray, serial: Long = core.liveNow()) = core.ask(type, payload, serial, edit = true)
+    private suspend fun edit(type: Int, payload: ByteArray, serial: Long? = null) = core.ask(type, payload, serial ?: core.liveNow(), edit = true)
 
     private suspend fun transport(cmd: Int, seekMs: Long? = null, on: Boolean? = null, repeat: Int? = null) {
         core.edit(Msg.TRANSPORT, Req.transport(cmd, seekMs = seekMs, on = on, repeat = repeat))
@@ -270,7 +270,8 @@ class LinkPlayer(private val core: LinkCore) : Player {
         }
     }
 
-    private suspend fun queued(revised: Boolean, serial: Long = core.liveNow(), payload: (Long?) -> ByteArray) {
+    private suspend fun queued(revised: Boolean, at: Long? = null, payload: (Long?) -> ByteArray) {
+        val serial = at ?: core.liveNow()
         var sent = core.revs.value.queue
         repeat(QUEUE_TRIES) { i ->
             try {

@@ -1759,14 +1759,14 @@ object Remote : Control, LinkPort {
             dapLyrics.session()
             Svc.hello(hello, spec)
             if (synchronized(clockSync) { clockSync.hello(hello) }) sendClock("hello")
+            val serial = ++ported
+            _up.value = serial
+            port?.onHello(serial, hello)
             phase(Phase.LIVE)
             apps.hello(hello.board, spec)
             phoneLyrics.retry()
             wake?.drop(ATTEMPT)
             Log.i(TAG, "hello board=${hello.board} version=${hello.version} idle=${hello.idleMs} busy=${hello.busyMs}")
-            val serial = ++ported
-            _up.value = serial
-            port?.onHello(serial, hello)
         }
 
         override fun onPush(type: Int, body: Node) {
