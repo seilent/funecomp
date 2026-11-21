@@ -21,9 +21,9 @@ fun lyricsSheet(shell: Shell, control: Control, track: Long, shown: Int, phone: 
         if (shell.offset === e) shell.offset = null
         shell.sheet.closeIf(e)
     }
+    if (!e.show(shell.sheet)) return
     shell.offset = e
     if (phone == null) control.lyricsOffsetEdit(e)
-    e.show(shell.sheet)
     e.open()
 }
 
@@ -83,9 +83,9 @@ class OffsetEdit(
 
     fun open() = run(send.open())
 
-    fun show(sheet: SheetState) {
+    fun show(sheet: SheetState): Boolean {
         entry = false
-        sheet.open(
+        return sheet.open(
             SHEET,
             listOf(ITEM),
             owner = this,

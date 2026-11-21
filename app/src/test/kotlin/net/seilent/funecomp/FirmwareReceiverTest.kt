@@ -3,9 +3,7 @@ package net.seilent.funecomp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.proto.gen.Enums
@@ -46,7 +44,7 @@ class FirmwareReceiverTest {
         rule.waitForIdle()
     }
 
-    private fun info(text: String) = rule.onAllNodes(hasText(text, ignoreCase = true) and hasAnyAncestor(hasTestTag("fw.info"))).fetchSemanticsNodes().isNotEmpty()
+    private fun info(text: String) = rule.titleText("fw.info").equals(text, ignoreCase = true)
 
     private fun anyInfo() = rule.onAllNodes(hasTestTag("fw.info")).fetchSemanticsNodes().isNotEmpty()
 

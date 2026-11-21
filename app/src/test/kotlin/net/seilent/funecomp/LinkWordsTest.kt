@@ -105,7 +105,7 @@ class LinkWordsTest {
     fun thePhoneAppPathSitsUnderStatusWhenThePhoneAppIsOff() {
         val c = connection("settings > system > phone app")
         assertEquals(1, count("conn.phoneapp"))
-        assertTrue(texts("conn.phoneapp").any { it.equals("settings > system > phone app", ignoreCase = true) })
+        assertTrue(rule.titleText("conn.phoneapp").equals("settings > system > phone app", ignoreCase = true))
         assertTrue(top("conn.phoneapp") > top("conn.status"))
         assertTrue(top("conn.phoneapp") < top("conn.media"))
         assertEquals(0, count("conn.remedy"))
@@ -137,7 +137,7 @@ class LinkWordsTest {
     @Test
     fun thePhoneAppOffByeShowsThePathUnderStatusAndARefusedByeKeepsTheRemedy() {
         app(Page.Home, Page.Connection)
-        assertTrue(says("conn.phoneapp", PHONE_APP_PATH))
+        assertTrue(rule.titleText("conn.phoneapp").equals(PHONE_APP_PATH, ignoreCase = true))
         assertEquals("settings > system > phone app", PHONE_APP_PATH)
         assertEquals(0, count("conn.remedy"))
         link = LinkView(Phase.STOPPED, "AP80", bye = Enums.ByeReason.refused, everLive = true)

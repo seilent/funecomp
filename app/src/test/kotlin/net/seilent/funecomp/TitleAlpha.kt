@@ -19,3 +19,7 @@ internal fun ComposeTestRule.titleAlpha(tag: String): Float {
     n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(out)
     return out.single().layoutInput.style.color.alpha
 }
+
+internal fun ComposeTestRule.titleText(tag: String): String =
+    onAllNodes(hasAnyAncestor(hasTestTag(tag)) and hasTestTag("settings.title"), useUnmergedTree = true).fetchSemanticsNodes()
+        .sortedBy { it.positionInRoot.y }.joinToString(" ") { n -> n.config[SemanticsProperties.Text].joinToString("") { it.text } }

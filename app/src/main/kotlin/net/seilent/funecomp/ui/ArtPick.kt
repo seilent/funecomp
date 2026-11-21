@@ -121,7 +121,7 @@ private fun pasteLink(ctx: Ctx, target: PickFor) = ctx.sheet.openEntry(PASTE_LIN
 private fun resolving(ctx: Ctx, target: PickFor, fromBrowse: Boolean = false, start: ((Previewed) -> Unit) -> () -> Unit) {
     val token = Any()
     var cancel: () -> Unit = {}
-    ctx.sheet.open(target.name, listOf(CANCEL), info = listOf(LOADING), onDismiss = { cancel() }, owner = token) { cancel() }
+    if (!ctx.sheet.open(target.name, listOf(CANCEL), info = listOf(LOADING), onDismiss = { cancel() }, owner = token) { cancel() }) return
     cancel = start { p ->
         if (!ctx.sheet.owns(token)) return@start
         ctx.sheet.closeIf(token)

@@ -113,7 +113,7 @@ private class HostHooks(private val host: MusicHost<Screen>, private val paint: 
 
     override fun closing(o: Overlay, at: Long) {
         host.closing(o)
-        if (o.kind == OverKind.Sheet && sheet.shown) sheet.closed(dismissed = true)
+        if (o === sheet.kit && sheet.shown) sheet.closed(dismissed = true)
     }
 
     override fun dropped(s: Screen, at: Long) = host.dropped(s, at)

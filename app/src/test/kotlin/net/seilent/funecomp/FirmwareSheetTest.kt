@@ -119,7 +119,7 @@ class FirmwareSheetTest {
     fun theUnsignedReleaseInfoHasTheCardLine() {
         start(FirmwareView(info = UNSIGNED_RELEASE))
         assertTrue(rule.onAllNodes(hasTestTag("fw.card")).fetchSemanticsNodes().isNotEmpty())
-        assertTrue(rule.onAllNodes(hasText("update from the card", ignoreCase = true)).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.titleText("fw.card").equals("update from the card", ignoreCase = true))
     }
 
     @Test

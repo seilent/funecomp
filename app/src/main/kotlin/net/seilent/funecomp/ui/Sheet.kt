@@ -129,6 +129,7 @@ class SheetState {
     var stacked: () -> Unit = {}
     var cut: () -> Unit = {}
     var ready: () -> Boolean = { true }
+    var kit: Any? = null
     var settled: () -> Boolean = { true }
     private var openedOn: Any? = null
     var stoppedClose = false
@@ -158,7 +159,7 @@ class SheetState {
         onScrim: (() -> Boolean)? = null,
         guard: Long = 0L,
         pick: (Int) -> Unit,
-    ): Unit = open(title, items, focus, info, onDismiss, owner, infoValues, itemValues, infoMixed, infoDrop, itemMixed, titleMixed, infoLines, keep, accent, onPress, onHold, onScrim, guard) { i, _ -> pick(i) }
+    ): Boolean = open(title, items, focus, info, onDismiss, owner, infoValues, itemValues, infoMixed, infoDrop, itemMixed, titleMixed, infoLines, keep, accent, onPress, onHold, onScrim, guard) { i, _ -> pick(i) }
 
     fun open(
         title: String,
@@ -182,8 +183,8 @@ class SheetState {
         guard: Long = 0L,
         oneLine: Boolean = false,
         pick: (Int, Tap) -> Unit,
-    ) {
-        if (!settled()) return
+    ): Boolean {
+        if (!settled()) return false
         this.owner = owner
         this.guard = guard
         armed = guard > 0
@@ -212,6 +213,7 @@ class SheetState {
         this.dismiss = onDismiss
         shown = true
         stacked()
+        return true
     }
 
     fun openEntry(title: String, owner: Any? = null, keep: Keep? = null, entry: @Composable () -> Unit) {
@@ -288,6 +290,10 @@ class SheetState {
         if (!shown) return
         cut()
         closed(dismissed)
+    }
+
+    fun restack() {
+        if (shown) stacked()
     }
 
     fun closed(dismissed: Boolean) {

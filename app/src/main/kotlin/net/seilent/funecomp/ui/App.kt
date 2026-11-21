@@ -190,10 +190,10 @@ fun App(
             val cutAsk = remember(nav) { intArrayOf(-1) }
             SideEffect {
                 shell.sheet.page = { if (nav.pages.moving && nav.pages.asked != cutAsk[0]) PENDING else nav.top }
-                shell.sheet.stacked = { nav.pages.open(KitOverlay(OverKind.Sheet)) }
+                shell.sheet.stacked = { nav.pages.open(KitOverlay(OverKind.Sheet).also { shell.sheet.kit = it }) }
                 shell.sheet.cut = {
                     val busy = nav.pages.moving
-                    if (nav.pages.overlay?.moving(nav.pages.clock) == true) nav.pages.close() else nav.pages.cut()
+                    if (busy) nav.pages.close() else nav.pages.cut()
                     cutAsk[0] = if (busy) -1 else nav.pages.asked
                 }
                 shell.sheet.ready = { nav.pages.overlay?.moving(nav.pages.clock) != true }
@@ -254,6 +254,7 @@ fun App(
                         nav.reset(listOf(Page.Home, Page.NowPlaying))
                     } else {
                         nav.replaceRoot(Page.Home)
+                        shell.sheet.restack()
                     }
                 }
                 if (link.askBattery && link.phase == Phase.LIVE && !shell.sheet.shown && nav.pages.overlay == null) {

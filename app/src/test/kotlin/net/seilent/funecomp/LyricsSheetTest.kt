@@ -15,6 +15,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
@@ -206,6 +207,32 @@ class LyricsSheetTest {
         assertFalse(shell.sheet.shown)
         settle(1000)
         open()
+    }
+
+    @Test
+    fun aTapDuringAPageTurnStartsNoOffsetEdit() {
+        start()
+        rule.runOnIdle { shell.nav.push(Page.Queue) }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        assertTrue(shell.nav.turning)
+        assertEquals(Page.NowPlaying, shell.nav.top)
+        val at = rule.onNodeWithTag("np.lyrics").fetchSemanticsNode().boundsInRoot.center
+        rule.onRoot().performTouchInput { down(at) }
+        rule.onRoot().performTouchInput { up() }
+        assertTrue(shell.nav.turning)
+        assertFalse(shell.sheet.shown)
+        assertNull(shell.offset)
+        assertNull(c.edit)
+        assertTrue(c.offsets.isEmpty())
+        settle(1000)
+        assertFalse(shell.nav.turning)
+        assertEquals(Page.Queue, shell.nav.top)
+        assertFalse(shell.sheet.shown)
+        assertNull(shell.offset)
+        assertNull(c.edit)
+        assertTrue(c.offsets.isEmpty())
     }
 
     @Test

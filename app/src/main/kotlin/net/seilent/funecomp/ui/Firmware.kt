@@ -143,7 +143,7 @@ fun FirmwarePage(ctx: Ctx, view: FirmwareView) {
     LaunchedEffect(ctx.device.hello, ctx.device.updater, ctx.nav.turning) {
         if (ctx.device.hello == null || ctx.device.updater != false || ctx.nav.top != Page.Firmware || ctx.nav.pages.moving) return@LaunchedEffect
         ctx.sheet.closeIf(FIRMWARE_SHEET)
-        ctx.nav.pop()
+        ctx.nav.popPage()
     }
     fun keep(i: Int) = Keep(list, i, ui.px(ui.contentTop))
     val items = firmwareItems(ctx, view, ::keep)

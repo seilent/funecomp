@@ -7,7 +7,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -220,6 +219,6 @@ class NoInstallerTest {
         assertEquals(listOf("update firmware", "install app", "support me"), shell.sheet.items)
         tapItem("install app")
         assertEquals(appsPages, shell.nav.stack.toList())
-        assertTrue(rule.onAllNodes(hasText(Apps.NO_INSTALLER, ignoreCase = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.titleText("apps.info").equals(Apps.NO_INSTALLER, ignoreCase = true))
     }
 }

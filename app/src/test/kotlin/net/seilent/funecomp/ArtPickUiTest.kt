@@ -831,6 +831,30 @@ class ArtPickUiTest {
     }
 
     @Test
+    fun aTileTapDuringThePopTurnOpensNoSheetAndTakesNothing() {
+        val (shell, target) = browseFilled()
+        taken = null
+        rule.runOnIdle { shell.nav.pop() }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        assertTrue(shell.nav.turning)
+        assertEquals(Page.Browse(target), shell.nav.top)
+        val c = bounds("pick.tile.deezer.5").center
+        rule.onRoot().performTouchInput { down(c) }
+        rule.onRoot().performTouchInput { up() }
+        assertTrue(shell.nav.turning)
+        assertFalse(shell.sheet.shown)
+        assertEquals(emptyList<String>(), calls.filter { it.startsWith("take") })
+        settle(1500)
+        assertFalse(shell.nav.turning)
+        assertEquals(Page.NowPlaying, shell.nav.top)
+        assertFalse(shell.sheet.shown)
+        assertEquals(emptyList<String>(), calls.filter { it.startsWith("take") })
+        assertTrue(late.isEmpty())
+    }
+
+    @Test
     fun onceScrolledTheFirstVisibleTileStaysPut() {
         browsePage(listOf(Wikimedia.SOURCE, Sources.DEEZER))
         put(Sources.DEEZER, 30)

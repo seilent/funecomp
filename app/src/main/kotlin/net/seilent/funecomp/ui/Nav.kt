@@ -147,6 +147,13 @@ class Nav(start: List<Page> = listOf(Page.Home, Page.NowPlaying), val gate: Inpu
         return true
     }
 
+    fun popPage(): Boolean {
+        if (stack.size <= 1 && !pages.moving) return false
+        val kit = pages.pages
+        pages.pop(hooks.popKind(Turn(MoveKind.T4n, kit.lastOrNull(), kit.getOrNull(kit.lastIndex - 1), popping = true)))
+        return true
+    }
+
     fun reset(list: List<Page>) {
         pages.reset(screens(list))
     }

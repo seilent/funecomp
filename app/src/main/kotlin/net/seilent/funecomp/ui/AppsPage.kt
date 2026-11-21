@@ -40,7 +40,7 @@ fun AppsPage(ctx: Ctx, view: AppsView) {
     LaunchedEffect(ctx.device.hello, ctx.device.installer, ctx.nav.turning) {
         if (ctx.device.hello == null || ctx.device.installer != false || ctx.nav.top != Page.Apps || ctx.nav.pages.moving) return@LaunchedEffect
         ctx.sheet.closeIf(APPS_SHEET)
-        ctx.nav.pop()
+        ctx.nav.popPage()
     }
     val items = appItems(ctx, view)
     val at = items.indexOfFirst { it.tag == focus }.coerceAtLeast(0)

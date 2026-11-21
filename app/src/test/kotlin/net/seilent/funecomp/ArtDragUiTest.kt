@@ -275,7 +275,8 @@ class ArtDragUiTest {
         val page = rule.onAllNodesWithTag("pick.page").fetchSemanticsNodes().size
         val reset = rule.onAllNodesWithTag("pick.reset").fetchSemanticsNodes().size
         rule.onRoot().performTouchInput { up() }
-        assertEquals(1, page)
+        assertEquals(0, page)
+        assertEquals(Page.NowPlaying, shell.nav.top)
         assertEquals(0, reset)
     }
 
