@@ -99,10 +99,11 @@ class LibDeletes(
         log("lib delete exits $why")
     }
 
-    private fun leave(o: Owed, session: Any?, e: Exits) {
+    private fun leave(o: Owed, session: Any?, e: Exits, from: List<String> = e.stack()) {
+        var stack = from
         while (true) {
-            when (val x = LibDelete.next(o, e.stack())) {
-                LibDelete.Exit.Pop -> if (!e.pop()) return drop(o, "done")
+            when (val x = LibDelete.next(o, stack)) {
+                LibDelete.Exit.Pop -> if (e.pop()) stack = stack.dropLast(1) else return drop(o, "done")
                 is LibDelete.Exit.Artist -> return askArtist(o, x.name, session)
                 LibDelete.Exit.End -> return drop(o, "done")
             }
@@ -123,7 +124,7 @@ class LibDeletes(
                 val e = exits
                 when {
                     owed !== o || e == null -> {}
-                    gone && !e.sheet() && LibDelete.next(o, e.stack()) == LibDelete.Exit.Artist(name) && e.pop() -> leave(o, session, e)
+                    gone && !e.sheet() && LibDelete.next(o, e.stack()) == LibDelete.Exit.Artist(name) && e.pop() -> leave(o, session, e, e.stack().dropLast(1))
                     else -> drop(o, "kept the artist page")
                 }
             }

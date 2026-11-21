@@ -14,22 +14,13 @@ class HeldTest {
     fun theHeldValuesKeepTheirOldPin() {
         assertEquals(
             listOf(
-                listOf("motion_turnstileOut", "motion_turnstileOut", 250f, "M1, M2, M3, M4", "zmove", "836c8fbc4"),
-                listOf("motion_turnstileIn", "motion_turnstileIn", 350f, "M1, M2, M3, M4", "zmove", "836c8fbc4"),
-                listOf("motion_turnstileOutAngle", "motion_turnstileOutAngle", 50f, "M1, M2, M3, M4", "zmove", "836c8fbc4"),
-                listOf("motion_turnstileInAngle", "motion_turnstileInAngle", -80f, "M1, M2, M3, M4", "zmove", "836c8fbc4"),
-            ),
-            rows(Held.Nav.entries),
-        )
-        assertEquals(
-            listOf(
                 listOf("motion_trackHide", "motion_trackHide", 500f, "T9", "zt9", "2cc18f094"),
                 listOf("motion_trackShow", "motion_trackShow", 400f, "T9", "zt9", "2cc18f094"),
             ),
             rows(Held.Track.entries),
         )
-        assertEquals(6, Held.entries.size)
-        assertEquals(setOf("Entry", "Nav", "Track"), Held::class.java.declaredClasses.map { it.simpleName }.toSet())
+        assertEquals(2, Held.entries.size)
+        assertEquals(setOf("Entry", "Track"), Held::class.java.declaredClasses.map { it.simpleName }.toSet())
         assertEquals(Held.entries.size, Held.entries.map { "${it.branch} ${it.name}" }.toSet().size)
     }
 

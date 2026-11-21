@@ -70,6 +70,12 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 import net.seilent.funekit.Fonts
 import net.seilent.funekit.Role as KitRole
 import net.seilent.funekit.Roles as KitRoles
@@ -86,12 +92,6 @@ import net.seilent.funekit.kit.textWidth
 import net.seilent.funekit.kit.titleLines
 import net.seilent.funekit.kit.valueLines
 import net.seilent.funekit.kit.wideLine
-import kotlin.math.abs
-import kotlin.math.exp
-import kotlin.math.ln
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.roundToInt
 
 private const val MS_PER_S = 1000f
 private const val PLACEHOLDER = "type to search"
@@ -223,7 +223,7 @@ fun HeaderWord(text: String, role: Role, x: Float, tracking: Float, tag: String 
         Modifier
     } else {
         Modifier.press({
-            step.hold(Held.Nav.motion_turnstileOut.toLong())
+            step.hold(Tok.motion_leave.toLong())
             onBack()
         }, step = step)
     }

@@ -237,10 +237,12 @@ private fun listSource(ctx: Ctx, view: Int, key: String, name: String, count: Lo
 private fun listPlay(ctx: Ctx, want: ListPlays.Want) {
     val live = ctx.live()
     if (playRefused(live, ctx.toast)) return
-    val pushed = Page.NowPlaying !in ctx.nav.stack
+    val before = ctx.nav.stack
+    val pushed = Page.NowPlaying !in before
     ctx.nav.popTo(Page.NowPlaying)
+    val after = before.lastIndexOf(Page.NowPlaying).let { if (it < 0) before + Page.NowPlaying else before.take(it + 1) }
     val w = want.copy(rev = want.rev ?: live.lib.libRev(want.view))
-    playList(ctx, ctx.lists.tap(w, live.playback.state.queueRev, pushed, ctx.nav.top, ctx.nav.stack.size), w.start, w.rev)
+    playList(ctx, ctx.lists.tap(w, live.playback.state.queueRev, pushed, after.last(), after.size), w.start, w.rev)
 }
 
 private fun playList(ctx: Ctx, t: ListPlays.Tap, start: Long, libRev: Long?) {
@@ -267,7 +269,7 @@ fun listStep(ctx: Ctx, step: ListPlays.Step) {
     when (step) {
         is ListPlays.Step.Back -> {
             val t = step.tap
-            if (t.want.add == null && t.pushed && ctx.nav.top == Page.NowPlaying && ctx.nav.stack.size == t.depth) ctx.nav.pop()
+            if (t.want.add == null && t.pushed && ctx.nav.top == Page.NowPlaying && ctx.nav.stack.size == t.depth && !ctx.nav.pages.moving) ctx.nav.pop()
             step.gone?.let { ctx.toast.show(UNREADABLE, it) }
         }
         is ListPlays.Step.Again -> {

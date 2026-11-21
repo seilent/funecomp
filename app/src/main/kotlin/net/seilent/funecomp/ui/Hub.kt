@@ -315,7 +315,7 @@ fun Home(items: List<HomeItem>, loaded: Boolean, onShuffle: () -> Unit, onOpen: 
                             val step = rememberStep()
                             Pressable(
                                 {
-                                    step.hold(Held.Nav.motion_turnstileOut.toLong())
+                                    step.hold(Tok.motion_leave.toLong())
                                     onOpen(item.page)
                                 },
                                 Modifier.at(ui.px(barX), top).size((ui.px(ui.w) - ui.px(barX)).dp(), ui.px(pitch).dp()).testTag("home.${item.name}"),

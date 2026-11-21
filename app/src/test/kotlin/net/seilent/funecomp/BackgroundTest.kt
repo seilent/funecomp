@@ -51,6 +51,8 @@ import org.robolectric.shadows.ShadowNetwork
 import org.robolectric.shadows.ShadowNetworkCapabilities
 import java.util.concurrent.TimeUnit
 
+private const val STACK_FRAMES_MS = 100L
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class BackgroundTest {
@@ -1613,9 +1615,10 @@ class BackgroundTest {
 
     private fun running(): org.robolectric.android.controller.ActivityController<Main> {
         app.getSharedPreferences(Main.PREFS, Context.MODE_PRIVATE).edit().putString(Main.EXTRA_LINK, "tcp:127.0.0.1:1").commit()
-        val a = Robolectric.buildActivity(Main::class.java, Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN)).create().start().resume()
+        val a = Robolectric.buildActivity(Main::class.java, Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN)).create().start().resume().visible()
         a.get().shell.gated = false
         a.get().shell.nav.reset(listOf(Page.Home, Page.Settings, Page.Eq(0)))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(STACK_FRAMES_MS))
         return a
     }
 
@@ -1623,6 +1626,7 @@ class BackgroundTest {
         a.pause().stop()
         a.newIntent(intent)
         a.restart().resume()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(STACK_FRAMES_MS))
     }
 
     @Test

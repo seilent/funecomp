@@ -119,7 +119,7 @@ class PressedStepTest {
         rule.onNodeWithTag("header").performTouchInput { down(center) }
         frame()
         rule.onNodeWithTag("header").performTouchInput { up() }
-        litThrough("through the pop", Held.Nav.motion_turnstileOut.toLong() - FRAME) { rule.onAllNodes(hasTestTag("header.word"), useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()?.let { alpha(it) } }
+        litThrough("through the pop", Tok.motion_leave.toLong() - FRAME) { rule.onAllNodes(hasTestTag("header.word"), useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()?.let { alpha(it) } }
         settle(1000)
         assertEquals(listOf(Page.Home), shell.nav.stack.toList())
     }
@@ -186,9 +186,9 @@ class PressedStepTest {
         rule.onNodeWithTag("home.music").performTouchInput { down(center) }
         settle(FRAME * 3)
         rule.onNodeWithTag("home.music").performTouchInput { up() }
-        assertEquals(listOf(Page.Home, Page.Music), shell.nav.stack.toList())
-        litThrough("home word on the leaving page", Held.Nav.motion_turnstileOut.toLong() - FRAME) { texts("home.music").firstOrNull { it.config[SemanticsProperties.Text].joinToString("") == "music" }?.let { alpha(it) } }
+        litThrough("home word on the leaving page", Tok.motion_leave.toLong() - FRAME) { texts("home.music").firstOrNull { it.config[SemanticsProperties.Text].joinToString("") == "music" }?.let { alpha(it) } }
         settle(1000)
+        assertEquals(listOf(Page.Home, Page.Music), shell.nav.stack.toList())
     }
 
     @Test
@@ -199,9 +199,9 @@ class PressedStepTest {
         rule.onNodeWithTag("set.eq", useUnmergedTree = true).performTouchInput { down(center) }
         settle(FRAME * 3)
         rule.onNodeWithTag("set.eq", useUnmergedTree = true).performTouchInput { up() }
-        assertTrue("pushes the EQ page", shell.nav.top is Page.Eq)
-        litThrough("settings title on the leaving page", Held.Nav.motion_turnstileOut.toLong() - FRAME) { texts("set.eq").firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == "settings.title" }?.let { alpha(it) } }
+        litThrough("settings title on the leaving page", Tok.motion_leave.toLong() - FRAME) { texts("set.eq").firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == "settings.title" }?.let { alpha(it) } }
         settle(1000)
+        assertTrue("pushes the EQ page", shell.nav.top is Page.Eq)
     }
 
     @Test

@@ -3,20 +3,6 @@ package net.seilent.funecomp.ui
 object Held {
     class Entry(val name: String, val token: String, val value: Any, val row: String, val branch: String, val pin: String)
 
-    object Nav {
-        const val motion_turnstileOut = 250f
-        const val motion_turnstileIn = 350f
-        const val motion_turnstileOutAngle = 50f
-        const val motion_turnstileInAngle = -80f
-
-        val entries = listOf(
-            Entry("motion_turnstileOut", "motion_turnstileOut", motion_turnstileOut, "M1, M2, M3, M4", "zmove", "836c8fbc4"),
-            Entry("motion_turnstileIn", "motion_turnstileIn", motion_turnstileIn, "M1, M2, M3, M4", "zmove", "836c8fbc4"),
-            Entry("motion_turnstileOutAngle", "motion_turnstileOutAngle", motion_turnstileOutAngle, "M1, M2, M3, M4", "zmove", "836c8fbc4"),
-            Entry("motion_turnstileInAngle", "motion_turnstileInAngle", motion_turnstileInAngle, "M1, M2, M3, M4", "zmove", "836c8fbc4"),
-        )
-    }
-
     object Track {
         const val motion_trackHide = 500f
         const val motion_trackShow = 400f
@@ -27,5 +13,5 @@ object Held {
         )
     }
 
-    val entries get() = Nav.entries + Track.entries
+    val entries get() = Track.entries
 }

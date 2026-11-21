@@ -1,5 +1,8 @@
 package net.seilent.funecomp.ui
 
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
@@ -7,8 +10,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.exclude
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -17,16 +20,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import android.os.Handler
-import android.os.Looper
-import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
@@ -38,6 +37,8 @@ import androidx.compose.ui.platform.ViewConfiguration
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.delay
+import net.seilent.funecomp.Links
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.sources.ArtSources
 import net.seilent.funecomp.state.DeleteAsk
@@ -52,6 +53,11 @@ import net.seilent.funekit.artist.ArtCache
 import net.seilent.funekit.artist.ArtPicks
 import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.screens.host.MusicModels
+import net.seilent.funekit.screens.host.VolumeLevel
+import net.seilent.funekit.screens.music.MusicPage
+import net.seilent.funekit.screens.music.PageModels
+import net.seilent.funekit.screens.music.hub.musicModel
 
 private const val ACCENT_KEY = "accentHue"
 private const val ACCENT_OFF_KEY = "accentOff"
@@ -86,6 +92,8 @@ class Shell(
     var stale by mutableStateOf<ListPlays.Tap?>(null)
         private set
     val lists = ListPlays(LIB_PAGE) { stale = it }
+    val music = MusicModels()
+    val models = PageModels { e, p -> musicModel(e, p as MusicPage, music.hub) }
 }
 
 private fun deleteKey(p: Page) = when (p) {
@@ -134,6 +142,7 @@ fun App(
     detected: Detected? = null,
     apps: AppsView = AppsView(),
     update: UpdateView = UpdateView(),
+    volume: VolumeLevel = Links.volume,
 ) {
     val density = LocalDensity.current
     val dir = LocalLayoutDirection.current
@@ -283,7 +292,12 @@ fun App(
                     nav.pop()
                 }
             }
-            Stack(nav, browse) { page ->
+            MusicFrame(nav, shell, fits, accent, volume, { homeItems(device, link).map { it.name } }) {
+                slots.drop()
+                shell.shuffle.end()
+                shell.lists.end()
+            }
+            Pages(nav, browse) { page ->
                 InFit(fits.of(page), bleed) {
                     when (page) {
                         Page.NowPlaying -> NowPlaying(device, control, shell.toast, shell.overlay, { nav.pop() }, { nav.push(Page.Queue) }, nav.top == Page.NowPlaying, art, lyrics, liveDevice, shell) { held -> artSheet(ctx, held, picks) }

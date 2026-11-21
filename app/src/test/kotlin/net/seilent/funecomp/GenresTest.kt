@@ -23,6 +23,7 @@ import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
+import net.seilent.funecomp.ui.Screen
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.musicViews
 import net.seilent.funecomp.ui.startRandom
@@ -133,7 +134,7 @@ class GenresTest {
         val mid = rule.mainClock.currentTime + Tok.motion_sheet.toLong() / 2
         rule.mainClock.advanceTimeByFrame()
         rule.mainClock.advanceTimeByFrame()
-        assertEquals(Page.NowPlaying, shell.nav.top)
+        assertEquals(Screen.Own(Page.NowPlaying), shell.nav.pages.turn?.to)
         assertEquals(0f, shell.sheet.past)
         assertNull(shell.sheet.pastList)
         rule.mainClock.advanceTimeBy(mid - rule.mainClock.currentTime)

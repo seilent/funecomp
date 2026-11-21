@@ -48,8 +48,9 @@ class EqBandsTest {
         val c = SimControl("v1")
         c.eqSet(EqSlots.HEADPHONES, ints = Profile(-20, (0 until n).map { band(it) }))
         rule.mainClock.autoAdvance = false
+        val shell = Shell(Nav(listOf(Page.Home, Page.Settings, Page.Eq(Enums.EqOutput.wired))))
         rule.setContent {
-            Box(Modifier.requiredSize(411.dp, 960.dp)) { App(c.device, LinkView(Phase.LIVE), c, Shell(Nav(listOf(Page.Home, Page.Settings, Page.Eq(Enums.EqOutput.wired))))) }
+            Box(Modifier.requiredSize(411.dp, 960.dp)) { App(c.device, LinkView(Phase.LIVE), c, shell) }
         }
         settle(1000)
         c.eqSets.clear()
