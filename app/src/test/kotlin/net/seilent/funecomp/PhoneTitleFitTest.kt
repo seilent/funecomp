@@ -1,22 +1,30 @@
 package net.seilent.funecomp
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import net.seilent.funecomp.proto.SvcInfo
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.LinkView
+import net.seilent.funecomp.ui.LocalUi
 import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.ONLINE_ART
 import net.seilent.funecomp.ui.ONLINE_LYRICS
@@ -24,6 +32,7 @@ import net.seilent.funecomp.ui.ONLINE_SCROBBLING
 import net.seilent.funecomp.ui.ONLINE_STREAMING
 import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
+import net.seilent.funecomp.ui.SettingsRow
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
 import org.junit.Assert.assertEquals
@@ -34,7 +43,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -84,6 +92,41 @@ class PhoneTitleFitTest {
         }
         error("settings pivots did not end")
     }
+
+    private val infoLines = listOf(
+        "pair on the device", "settings > system > pair phone app", "settings > system > phone app", "update from the card",
+        "settings > about > update firmware", "ready on the dap", "unsigned release", "unsigned firmware",
+        "pick one image and its signature", "no public releases", "not connected", "only prereleases", "rate limited, try later",
+        "send aborted", "send failed", "bluetooth receiver", "allow install unknown apps", "install cancelled", "install failed",
+        "no app release", "dap busy", "sent to another dap", "dap has no app installer", "not an app package",
+        "lyrics \u00a9 their owners", "queued",
+    )
+
+    private fun infoFit(w: Int, h: Int) {
+        rule.setContent {
+            Box(Modifier.requiredSize(w.dp, h.dp)) {
+                BoxWithConstraints {
+                    CompositionLocalProvider(LocalUi provides Ui.of(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())) {
+                        Column { infoLines.forEachIndexed { i, t -> SettingsRow(t, "", Modifier.testTag("info.$i"), info = true) } }
+                    }
+                }
+            }
+        }
+        settle()
+        val found = ArrayList(cut("info $w x $h"))
+        infoLines.forEachIndexed { i, t ->
+            val n = rule.onAllNodes(hasAnyAncestor(hasTestTag("info.$i")) and hasTestTag("settings.title"), useUnmergedTree = true).fetchSemanticsNodes().size
+            if (n !in 1..2) found += "$t: $n lines"
+        }
+        assertEquals(emptyList<String>(), found)
+    }
+
+    @Test
+    fun everyInfoLineFitsTwoLinesAt411x960() = infoFit(411, 960)
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-420dpi")
+    fun everyInfoLineFitsTwoLinesAt360x640() = infoFit(360, 640)
 
     @Test
     fun everyPhoneTitleFitsAtTheNarrowestPortrait() {

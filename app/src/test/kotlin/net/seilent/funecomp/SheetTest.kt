@@ -146,6 +146,30 @@ class SheetTest {
     }
 
     @Test
+    fun aCloseDuringTheMoveInClosesTheKitOverlayAndALaterPushLands() {
+        val (_, shell) = start(411, 960)
+        var dismissed = 0
+        rule.runOnIdle { shell.sheet.open("rise", listOf("one"), onDismiss = { dismissed++ }) {} }
+        rule.waitForIdle()
+        val end = rule.mainClock.currentTime + Tok.motion_sheetScrimIn.toLong() / 2
+        while (shell.nav.pages.overlay == null && rule.mainClock.currentTime < end) rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        val o = shell.nav.pages.overlay
+        assertNotNull(o)
+        assertTrue(o!!.moving(shell.nav.pages.clock))
+        rule.runOnIdle { shell.sheet.close(dismissed = false) }
+        settle(600)
+        assertFalse(shell.sheet.shown)
+        assertNull(shell.nav.pages.overlay)
+        assertEquals(0, dismissed)
+        rule.runOnIdle { shell.nav.push(Page.Settings) }
+        settle(1000)
+        assertEquals(listOf(Page.Home, Page.Settings), shell.nav.stack)
+    }
+
+    @Test
     fun aDismissStoreThatPushesAPageRunsAfterTheCut() {
         val (_, shell) = start(411, 960)
         rule.runOnIdle { shell.sheet.open("store", listOf("one"), onDismiss = { shell.nav.push(Page.Settings) }) {} }

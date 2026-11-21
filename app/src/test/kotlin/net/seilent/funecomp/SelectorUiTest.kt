@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -283,6 +285,50 @@ class SelectorUiTest {
         assertTrue(shell.sheet.pastList != null)
         settle(1000)
         atItsEnd(before)
+    }
+
+    @Test
+    fun aCloseAtRestOnItsPageAsksTheCutWithNoPageChange() {
+        val before = pastTheEnd()
+        assertTrue(shell.sheet.past > 0f)
+        assertFalse(shell.nav.pages.moving)
+        rule.runOnIdle {
+            shell.sheet.close()
+            assertTrue(shell.nav.pages.moving)
+            assertNull(shell.nav.pages.turn)
+            assertFalse(shell.sheet.pageChanged)
+        }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        assertFalse(shell.sheet.pageChanged)
+        assertTrue(shell.sheet.past > 0f)
+        settle(1000)
+        atItsEnd(before)
+    }
+
+    private fun scrolled() = rule.onNodeWithTag("rows").fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+
+    @Test
+    fun aRowTapAndARowsDragPassTheFrameTouch() {
+        startAt(411, 640, "ap80", "screens")
+        scrolledTo("navBar")
+        assertFalse(shell.nav.pages.moving)
+        assertNull(shell.nav.pages.overlay)
+        assertFalse(shell.sheet.shown)
+        assertEquals(Page.Settings, shell.nav.top)
+        rule.onNodeWithTag("set.navBar").performTouchInput { click() }
+        settle(600)
+        assertTrue(shell.sheet.shown)
+        rule.runOnIdle { shell.sheet.close() }
+        settle(1000)
+        val end = scrolled()
+        assertTrue(end > 0f)
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithTag("rows").performTouchInput { swipeDown() }
+        rule.mainClock.autoAdvance = false
+        settle(1000)
+        assertTrue("${scrolled()} $end", scrolled() < end)
     }
 
     private fun rowClearsTheGutterAt(w: Dp, h: Dp) {
