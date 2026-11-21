@@ -240,7 +240,7 @@ private fun savePreset(ctx: Ctx, slot: String, name: String, ints: Profile, repl
 }
 
 private fun imported(ctx: Ctx) {
-    if (ctx.nav.top is Page.AutoEq) ctx.nav.pop()
+    if (ctx.nav.top is Page.AutoEq && !ctx.nav.pages.moving) ctx.nav.pop()
 }
 
 private fun clash(ctx: Ctx, slot: String, name: String, ints: Profile, owner: Any) {

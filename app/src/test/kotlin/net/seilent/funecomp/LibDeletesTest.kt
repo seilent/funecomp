@@ -162,7 +162,7 @@ class LibDeletesTest {
         drain()
         assertEquals(4L, d.owed!!.base)
         val stack = arrayListOf("home", "music", LibDelete.artistPage("Ichiko Aoba"), LibDelete.albumPage("301"))
-        d.exits(key, session, LibDeletes.Exits({ stack }, { false }) { stack.removeLastOrNull() != null })
+        d.exits(key, session, LibDeletes.Exits({ stack.toList() }, { false }) { stack.removeLastOrNull() != null })
         assertEquals(listOf("home", "music", LibDelete.artistPage("Ichiko Aoba")), stack)
         assertEquals("LIB_GET", sent.last().name)
         val ask = Node.decode("LIB_GET", sent.last().payload)

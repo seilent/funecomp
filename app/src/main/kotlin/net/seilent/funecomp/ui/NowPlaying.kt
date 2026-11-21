@@ -518,7 +518,7 @@ private fun NowPlayingPage(device: DeviceState, control: Control, toast: ToastSt
             }
         }
     }
-    BackHandler(active && sheet?.shown != true) { back() }
+    BackHandler(active && sheet?.shown != true && shell?.nav?.pages?.turn?.popping != false) { back() }
     val edit = shell?.offset
     val offsets = device.has(OffsetEdit.GROUP)
     LaunchedEffect(edit, s.library, npKey, s.lyricsPlain, lyrics, lyricTarget, active, offsets, sheet?.shown) {

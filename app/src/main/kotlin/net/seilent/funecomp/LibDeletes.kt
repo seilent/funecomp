@@ -104,13 +104,13 @@ class LibDeletes(
         while (true) {
             when (val x = LibDelete.next(o, stack)) {
                 LibDelete.Exit.Pop -> if (e.pop()) stack = stack.dropLast(1) else return drop(o, "done")
-                is LibDelete.Exit.Artist -> return askArtist(o, x.name, session)
+                is LibDelete.Exit.Artist -> return askArtist(o, x.name, session, e.stack(), stack)
                 LibDelete.Exit.End -> return drop(o, "done")
             }
         }
     }
 
-    private fun askArtist(o: Owed, name: String, session: Any?) {
+    private fun askArtist(o: Owed, name: String, session: Any?, was: List<String>, at: List<String>) {
         artist = o
         val view = Enums.View.artistAlbums
         request.send(session, Msg.LIB_GET, Req.libGet(view, name, 0, 1, null, null), bind.requestTimeoutMs) { r ->
@@ -124,7 +124,7 @@ class LibDeletes(
                 val e = exits
                 when {
                     owed !== o || e == null -> {}
-                    gone && !e.sheet() && LibDelete.next(o, e.stack()) == LibDelete.Exit.Artist(name) && e.pop() -> leave(o, session, e, e.stack().dropLast(1))
+                    gone && !e.sheet() && e.stack().let { it == at || it == was } && e.pop() -> leave(o, session, e, at.dropLast(1))
                     else -> drop(o, "kept the artist page")
                 }
             }

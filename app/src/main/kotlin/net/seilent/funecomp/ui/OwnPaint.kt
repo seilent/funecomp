@@ -76,6 +76,8 @@ internal sealed interface OwnRow {
 
     class Tiles(val tiles: List<BrowseTile>, val focused: Int, val height: Float) : OwnRow
 
+    class Paint(val height: Float, val draw: DrawScope.(OwnInk) -> Unit) : OwnRow
+
     data class Entry(val primary: String, val secondary: String, val focused: Boolean) : OwnRow
 
     data class Credit(val primary: String, val lines: List<String>, val focused: Boolean) : OwnRow
@@ -83,8 +85,7 @@ internal sealed interface OwnRow {
 
 internal fun ownKind(p: Page): PageKind = when (p) {
     Page.Settings, Page.Connection, is Page.Online, Page.Firmware, Page.Apps, Page.Update, Page.ArtPicked, Page.ArtBlocked, Page.ArtCredits, is Page.AutoEq, is Page.Browse, is Page.Eq -> PageKind.Hub
-    is Page.PickPreview -> PageKind.Plain
-    Page.NowPlaying, Page.Home, Page.Music, Page.Queue, Page.Playlists, is Page.Artist, is Page.Album, is Page.List -> PageKind.Plain
+    Page.NowPlaying, is Page.PickPreview, Page.Home, Page.Music, Page.Queue, Page.Playlists, is Page.Artist, is Page.Album, is Page.List -> PageKind.Plain
 }
 
 internal class OwnState {
@@ -115,6 +116,7 @@ internal class OwnModel(
     val pivot: Int = 0,
     val headerX: Float = Tok.page_headerX,
     val headerAlpha: Float = Roles.pageHeader.alpha,
+    val top: Float? = null,
 )
 
 internal class OwnInk(private val ui: Ui, private val m: TextMeasurer, private val fonts: FontFamily.Resolver, private val density: Density, private val covers: Covers?, val accentOff: Boolean) {
@@ -128,6 +130,7 @@ internal class OwnInk(private val ui: Ui, private val m: TextMeasurer, private v
         is OwnRow.Head -> ui.px(r.height).roundToInt()
         is OwnRow.Space -> ui.px(r.height).roundToInt()
         is OwnRow.Tiles -> ui.px(r.height).roundToInt()
+        is OwnRow.Paint -> ui.px(r.height).roundToInt()
         is OwnRow.Credit -> maxOf(ui.px(Tok.rowHeight).roundToInt(), 2 * ui.px(Tok.rowTextInset).roundToInt() + credit(r).sumOf { it.size.height })
     }
 
@@ -157,6 +160,8 @@ internal class OwnInk(private val ui: Ui, private val m: TextMeasurer, private v
         return listOf(p, m.measure(shown(r.secondary, Roles.listSecondary.case), roleStyle(KitRoles.listSecondary, s, density, Ink.white), softWrap = false, maxLines = 1, constraints = Constraints(maxWidth = w)))
     }
 
+    fun text(text: String, role: KitRole): TextLayoutResult = m.measure(text, roleStyle(role, s, density, Ink.white), softWrap = false, maxLines = 1)
+
     fun line(text: String): TextLayoutResult = m.measure(shown(text, Roles.listPrimary.case), roleStyle(KitRoles.listPrimary, s, density, Ink.white), softWrap = false, maxLines = 1)
 
     fun word(text: String, role: KitRole): Word = m.word(text, role, roleStyle(role, s, density, Ink.white), fonts, density, covers)
@@ -183,7 +188,7 @@ internal class OwnPaint(
     private val captions = HashMap<BrowseTile, Word>()
     override val header: Word = chrome.header
     override val grounded: Boolean = true
-    override val top: Int = ui.px(ui.contentTop).roundToInt()
+    override val top: Int = ui.px(model.top ?: ui.contentTop).roundToInt()
     override val bottom: Int = ui.scale.heightPx
     override val count: Int = rows.size
     override val scroll: Int = tops[at.coerceIn(0, rows.size)] + offset
@@ -225,6 +230,7 @@ internal class OwnPaint(
                 is OwnRow.Head -> word(words.getOrPut(i) { ink.word(r.text, KitRoles.quickplayHeader) }, ui.px(Tok.hubEdge), ui.px(r.baseline), Ink.white, Roles.quickplayHeader.alpha)
                 is OwnRow.Space -> {}
                 is OwnRow.Tiles -> tiles(r)
+                is OwnRow.Paint -> r.draw(this, ink)
                 is OwnRow.Label -> word(words.getOrPut(i) { ink.word(r.text, KitRoles.sectionLabel) }, ui.px(Tok.hubEdge), ui.px(ink.labelAbove()), Ink.white, Roles.sectionLabel.alpha)
             }
         }

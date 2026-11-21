@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
@@ -60,6 +61,7 @@ import net.seilent.funekit.screens.music.PageModels
 import net.seilent.funekit.screens.music.hub.musicModel
 
 private const val ACCENT_KEY = "accentHue"
+private val PENDING = Any()
 private const val ACCENT_OFF_KEY = "accentOff"
 private const val BACKGROUND_INFO = "works with the screen off"
 private const val RECONNECT_INFO = "the link restarts by itself"
@@ -179,7 +181,7 @@ fun App(
             LocalSheet provides shell.sheet,
         ) {
             val nav = shell.nav
-            SideEffect { shell.sheet.page = { nav.top } }
+            SideEffect { shell.sheet.page = { nav.pages.turn?.let { t -> if (t.to == null) Page.Home else (t.to as? Screen.Own)?.page } ?: if (nav.pages.moving) PENDING else nav.top } }
             val browse = remember(nav) { BrowseSessions() }
             val current by rememberUpdatedState(device)
             val ctx = Ctx(device, control, nav, shell.sheet, shell.toast, browse, shell.lists) { current }
@@ -219,6 +221,7 @@ fun App(
             }
             LaunchedEffect(shell.gated, link.phase, link.askBattery, link.askReconnect, shell.sheet.shown, shell.pick) {
                 if (shell.gated && link.phase == Phase.LIVE) {
+                    while (nav.pages.moving) withFrameMillis {}
                     shell.gated = false
                     if (nav.top == Page.Connection) {
                         shell.sheet.close()
@@ -286,14 +289,6 @@ fun App(
                 delay(ListPlays.BOUND_MS)
                 listStep(ctx, shell.lists.timeout(t))
             }
-            BackHandler(shell.sheet.shown || nav.stack.size > 1) {
-                if (shell.sheet.shown) {
-                    if (shell.sheet.armed) return@BackHandler
-                    if (shell.offset?.back(shell.sheet) != true) shell.sheet.close()
-                } else {
-                    nav.pop()
-                }
-            }
             MusicFrame(nav, shell, fits, accent, volume, { homeItems(device, link) }, { p, st ->
                 when (p) {
                     Page.Settings -> device.settingsModel(st)
@@ -308,13 +303,17 @@ fun App(
                     is Page.AutoEq -> autoEqModel(st)
                     is Page.Browse -> browseModel(p, st)
                     is Page.Eq -> eqModel(p, device, st)
-                    is Page.PickPreview -> null
+                    is Page.PickPreview -> previewModel(fits.of(p).ui, p, st)
                     Page.NowPlaying, Page.Home, Page.Music, Page.Queue, Page.Playlists, is Page.Artist, is Page.Album, is Page.List -> null
                 }
             }) {
                 slots.drop()
                 shell.shuffle.end()
                 shell.lists.end()
+            }
+            BackHandler(shell.sheet.shown) {
+                if (shell.sheet.armed) return@BackHandler
+                if (shell.offset?.back(shell.sheet) != true) shell.sheet.close()
             }
             Pages(nav, browse, shell.own) { page ->
                 InFit(fits.of(page), bleed) {

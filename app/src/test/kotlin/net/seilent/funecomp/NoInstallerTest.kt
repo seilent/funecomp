@@ -200,6 +200,18 @@ class NoInstallerTest {
     }
 
     @Test
+    fun aHelloWithoutTheInstallerDuringThePushTurnPopsTheAppsPageOnceItSettles() {
+        start(settingsPages)
+        val h = noInstaller()
+        rule.runOnIdle {
+            shell.nav.push(Page.Apps)
+            hello(h)
+        }
+        settle(1500)
+        assertEquals(settingsPages, shell.nav.stack.toList())
+    }
+
+    @Test
     fun aLink16PeerKeepsInstallAppAndItsLine() {
         apps = AppsView(info = Apps.NO_INSTALLER)
         start(settingsPages, minor = 16)

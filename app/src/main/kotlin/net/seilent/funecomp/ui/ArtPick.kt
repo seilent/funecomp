@@ -45,14 +45,17 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
 import net.seilent.funecomp.art.Forward
 import net.seilent.funecomp.push.ArtPusher
 import net.seilent.funecomp.sources.YouTubeArt
+import net.seilent.funekit.Roles as KitRoles
 import net.seilent.funekit.artist.BrowseFeed
 import net.seilent.funekit.artist.Crop
 import net.seilent.funekit.artist.Names
@@ -60,7 +63,6 @@ import net.seilent.funekit.artist.PickLink
 import net.seilent.funekit.artist.Rect
 import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.gen.Tok
-import kotlin.math.roundToInt
 
 const val PICK_IMAGE = "pick image"
 const val UNDO_PICK = "undo pick"
@@ -136,6 +138,11 @@ fun PickPreviewPage(ctx: Ctx, page: Page.PickPreview) {
     val ui = LocalUi.current
     var at by remember(page) { mutableIntStateOf(0) }
     val windows = remember(page) { mutableStateMapOf<Int, Offset>() }
+    val own = LocalOwn.current
+    SideEffect {
+        own.focus = at
+        own.rows = { listOf(previewRow(ui, page, at, windows[at])) }
+    }
     val shown = page.previews[at.coerceIn(0, page.previews.lastIndex)]
     val two = page.previews.size > 1
     val measurer = rememberTextMeasurer()
@@ -167,7 +174,7 @@ fun PickPreviewPage(ctx: Ctx, page: Page.PickPreview) {
                 Modifier.size(frameW.dp(), photoH.dp()).testTag("pick.preview").pointerInput(page, shownAt, across, down, scale) {
                     if (!across && !down) return@pointerInput
                     val move = { d: Float ->
-                        if (ctx.nav.top == page) {
+                        if (ctx.nav.top == page && !ctx.nav.pages.moving) {
                             val o = windows[shownAt] ?: home
                             windows[shownAt] = if (across) Offset((o.x - d / scale).coerceIn(0f, (src.width - win.width).toFloat()), o.y) else Offset(o.x, (o.y - d / scale).coerceIn(0f, (src.height - win.height).toFloat()))
                         }
@@ -191,12 +198,13 @@ fun PickPreviewPage(ctx: Ctx, page: Page.PickPreview) {
             PICK,
             Roles.dialogItem,
             Modifier.atBaseline(x, baseline).press({
-                if (ctx.nav.top != page) return@press
+                if (ctx.nav.top != page || ctx.nav.pages.moving) return@press
                 val o = windows[at]
                 val point = if (src != null && win != null && moved && o != null) Crop.point(src.width, src.height, Rect(o.x.roundToInt(), o.y.roundToInt(), win.width, win.height), shown.faceY) else null
                 ctx.control.pick(page.target, shown.offer, point)
+                val under = ctx.nav.stack.getOrNull(ctx.nav.stack.size - 2)
                 ctx.nav.pop()
-                if (page.fromBrowse && ctx.nav.top == Page.Browse(page.target)) ctx.nav.pop()
+                if (page.fromBrowse && under == Page.Browse(page.target)) ctx.nav.pop()
             }, press = pickPress).testTag("pick.label"),
             glow = pickPress.word,
         )
@@ -336,6 +344,48 @@ internal fun browseRows(s: BrowseSession?, cols: Int): List<OwnRow> {
             is BrowseItem.Row -> OwnRow.Tiles(item.tiles, item.tiles.indices.firstOrNull { s.focus == item.section to item.row * cols + it } ?: -1, item.height())
             is BrowseItem.Line -> OwnRow.State(item.text)
         }
+    }
+}
+
+internal fun previewModel(ui: Ui, page: Page.PickPreview, st: OwnState) = OwnModel("", st.rows?.invoke() ?: listOf(previewRow(ui, page, 0, null)), top = 0f)
+
+internal fun previewRow(ui: Ui, page: Page.PickPreview, at: Int, window: Offset?) = OwnRow.Paint(ui.h) { ink ->
+    val shown = page.previews[at.coerceIn(0, page.previews.lastIndex)]
+    val two = page.previews.size > 1
+    val pick = ink.text(shown(PICK, Roles.dialogItem.case), KitRoles.dialogItem)
+    val next = ink.text(shown(NEXT_IMAGE, Roles.dialogItem.case), KitRoles.dialogItem)
+    val x = ui.px(PICK_X)
+    val baseline = ui.px(ui.h - Tok.edge)
+    val top = if (two) baseline - ui.px(Tok.settingsPitch) else baseline
+    val photoH = (top - pick.firstBaseline - ui.px(Tok.edge)).coerceAtLeast(0f)
+    val frameW = ui.px(ui.w)
+    drawRect(Black)
+    val src = shown.source
+    val win = shown.window
+    if (src != null && win != null) {
+        val o = window ?: Offset(win.left.toFloat(), win.top.toFloat())
+        val scale = minOf(frameW / win.width, photoH / win.height)
+        val dw = win.width * scale
+        val dh = win.height * scale
+        drawImage(src, IntOffset(o.x.roundToInt(), o.y.roundToInt()), IntSize(win.width, win.height), IntOffset(((frameW - dw) / 2).roundToInt(), ((photoH - dh) / 2).roundToInt()), IntSize(dw.roundToInt(), dh.roundToInt()))
+    } else {
+        shown.image?.let { img ->
+            val scale = minOf(frameW / img.width, photoH / img.height)
+            val dw = img.width * scale
+            val dh = img.height * scale
+            drawImage(img, IntOffset.Zero, IntSize(img.width, img.height), IntOffset(((frameW - dw) / 2).roundToInt(), ((photoH - dh) / 2).roundToInt()), IntSize(dw.roundToInt(), dh.roundToInt()))
+        }
+    }
+    drawText(pick, Color.White, Offset(x, baseline - pick.firstBaseline), Roles.dialogItem.alpha)
+    if (two) {
+        val source = ink.text(shown(shown.offer.label, Roles.dialogItem.case), KitRoles.dialogItem)
+        drawText(source, Color.White, Offset(x, top - source.firstBaseline), Roles.dialogItem.dim)
+        drawText(next, Color.White, Offset(x + pick.size.width + ui.px(PICK_GAP), baseline - next.firstBaseline), Roles.dialogItem.alpha)
+    }
+    if (window != null && win != null && (window - Offset(win.left.toFloat(), win.top.toFloat())).getDistance() > 0.5f) {
+        val reset = ink.text(shown(RESET, Roles.dialogItem.case), KitRoles.dialogItem)
+        val rx = x + pick.size.width + ui.px(PICK_GAP) + if (two) next.size.width + ui.px(PICK_GAP) else 0f
+        drawText(reset, Color.White, Offset(rx, baseline - reset.firstBaseline), Roles.dialogItem.alpha)
     }
 }
 

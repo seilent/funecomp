@@ -37,8 +37,8 @@ fun AppsPage(ctx: Ctx, view: AppsView) {
     val ui = LocalUi.current
     val list = rememberLazyListState()
     var focus by rememberSaveable { mutableStateOf("pick") }
-    LaunchedEffect(ctx.device.hello, ctx.device.installer) {
-        if (ctx.device.hello == null || ctx.device.installer != false || ctx.nav.top != Page.Apps) return@LaunchedEffect
+    LaunchedEffect(ctx.device.hello, ctx.device.installer, ctx.nav.turning) {
+        if (ctx.device.hello == null || ctx.device.installer != false || ctx.nav.top != Page.Apps || ctx.nav.pages.moving) return@LaunchedEffect
         ctx.sheet.closeIf(APPS_SHEET)
         ctx.nav.pop()
     }

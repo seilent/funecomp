@@ -140,8 +140,8 @@ fun FirmwarePage(ctx: Ctx, view: FirmwareView) {
     var focus by remember { mutableStateOf("check") }
     val list = rememberLazyListState()
     LaunchedEffect(Unit) { ctx.control.firmwareOpened() }
-    LaunchedEffect(ctx.device.hello, ctx.device.updater) {
-        if (ctx.device.hello == null || ctx.device.updater != false || ctx.nav.top != Page.Firmware) return@LaunchedEffect
+    LaunchedEffect(ctx.device.hello, ctx.device.updater, ctx.nav.turning) {
+        if (ctx.device.hello == null || ctx.device.updater != false || ctx.nav.top != Page.Firmware || ctx.nav.pages.moving) return@LaunchedEffect
         ctx.sheet.closeIf(FIRMWARE_SHEET)
         ctx.nav.pop()
     }

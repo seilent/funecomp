@@ -483,4 +483,30 @@ class EqPresetTest {
         assertEquals(Page.AutoEq(EqSlots.HEADPHONES), shell.nav.top)
         assertEquals("preset not saved" to "Sennheiser HD 650", toast(shell))
     }
+
+    @Test
+    fun anImportDoneDuringTheBackFromSearchPopsNoSecondPage() {
+        val replies = ArrayList<() -> Unit>()
+        val (_, shell) = start(pages = eqPage() + Page.AutoEq(EqSlots.HEADPHONES), wrap = { c ->
+            object : Control by c {
+                override fun eqPreset(op: Int, slot: String?, key: String?, name: String?, ints: Profile?, replace: Boolean, mode: Int?, gains: List<GraphicBand>?, done: (Int?, String?) -> Unit) {
+                    replies += { c.eqPreset(op, slot, key, name, ints, replace, mode, gains, done) }
+                }
+            }
+        })
+        rule.onNodeWithTag("aeq.field").performClick()
+        rule.onNodeWithTag("aeq.field").performTextInput("hd 650")
+        settle(300)
+        tap("aeq.row.Sennheiser HD 650")
+        item(0)
+        settle(1500)
+        assertEquals(1, replies.size)
+        rule.runOnIdle { shell.nav.pop() }
+        settle(50)
+        assertEquals(Page.AutoEq(EqSlots.HEADPHONES), shell.nav.top)
+        assertTrue(shell.nav.pages.moving)
+        rule.runOnIdle { replies.single()() }
+        settle(1500)
+        assertEquals(eqPage(), shell.nav.stack.toList())
+    }
 }

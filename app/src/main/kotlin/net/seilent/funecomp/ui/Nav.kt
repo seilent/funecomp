@@ -141,7 +141,7 @@ class Nav(start: List<Page> = listOf(Page.Home, Page.NowPlaying)) {
     val top: Page get() = stack.last()
 
     fun push(p: Page) {
-        if (top == p) return
+        if (top == p && !pages.moving) return
         pages.touch()
         pages.push(Screen.Own(p), MoveKind.T2)
     }

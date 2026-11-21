@@ -29,8 +29,10 @@ import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
+import net.seilent.funecomp.ui.Screen
 import net.seilent.funecomp.ui.Shell
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -114,7 +116,9 @@ class PlaylistStaleTest {
 
     private fun tapRoad(tag: String = "row.playlist.0") {
         rule.onNodeWithTag(tag).performClick()
-        tops += shell.nav.top
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        tops += (shell.nav.pages.turn?.to as? Screen.Own)?.page ?: shell.nav.top
     }
 
     private fun reply(code: Int?) {
@@ -201,6 +205,57 @@ class PlaylistStaleTest {
         assertEquals(under, stack())
         reply(Err.refused)
         assertEquals(under, stack())
+    }
+
+    @Test
+    fun aRefusalDuringTheBackFromNowPlayingPopsNoSecondPage() {
+        hold = true
+        start(under + roadPage)
+        tapRoad("row.0")
+        settle(1500)
+        assertEquals(under + roadPage + Page.NowPlaying, stack())
+        assertEquals(1, replies.size)
+        rule.runOnIdle { shell.nav.pop() }
+        settle(50)
+        assertEquals(Page.NowPlaying, shell.nav.top)
+        assertTrue(shell.nav.pages.moving)
+        rule.runOnIdle { replies.single()(Err.refused) }
+        settle(1500)
+        assertEquals(under + roadPage, stack())
+    }
+
+    @Test
+    fun aRefusalDuringABackThatReversesThePushPopsNoSecondPage() {
+        hold = true
+        start(under + roadPage)
+        rule.onNodeWithTag("row.0").performClick()
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals(Screen.Own(Page.NowPlaying), shell.nav.pages.turn?.to)
+        rule.runOnIdle { shell.nav.pop() }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals(true, shell.nav.pages.turn?.popping)
+        assertEquals(1, replies.size)
+        rule.runOnIdle { replies.single()(Err.refused) }
+        settle(1500)
+        assertEquals(under + roadPage, stack())
+    }
+
+    @Test
+    fun aRefusalAfterTheBackSwapPopsNoSecondPage() {
+        hold = true
+        start(under + roadPage)
+        tapRoad("row.0")
+        settle(1500)
+        assertEquals(under + roadPage + Page.NowPlaying, stack())
+        rule.runOnIdle { shell.nav.pop() }
+        settle(250)
+        assertEquals(under + roadPage, stack())
+        assertTrue(shell.nav.pages.moving)
+        rule.runOnIdle { replies.single()(Err.refused) }
+        settle(1500)
+        assertEquals(under + roadPage, stack())
     }
 
     @Test

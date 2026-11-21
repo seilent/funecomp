@@ -230,6 +230,18 @@ class NoUpdaterTest {
     }
 
     @Test
+    fun aHelloWithoutTheUpdaterDuringThePushTurnPopsTheFirmwarePageOnceItSettles() {
+        start(settingsPages)
+        val h = noUpdater()
+        rule.runOnIdle {
+            shell.nav.push(Page.Firmware)
+            hello(h)
+        }
+        settle(1500)
+        assertEquals(settingsPages, shell.nav.stack.toList())
+    }
+
+    @Test
     fun theDebugRouteBeforeAnyLinkPopsAtAHelloWithoutTheUpdater() {
         start(debugPages("firmware")!!) { DeviceState(schema = it.schema, settings = it.settings, playback = it.playback) }
         assertEquals(firmwarePages, shell.nav.stack.toList())

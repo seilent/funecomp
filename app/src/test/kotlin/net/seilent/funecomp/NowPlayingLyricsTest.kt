@@ -42,27 +42,30 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.espresso.Espresso
-import net.seilent.funekit.gen.Tok
+import java.time.Duration
+import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.roundToInt
 import net.seilent.funecomp.proto.LyrLine
 import net.seilent.funecomp.proto.gen.Enums
-import net.seilent.funecomp.ui.ExpOut6
+import net.seilent.funecomp.state.DeviceState
+import net.seilent.funecomp.state.LyricsFetch
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.BackdropArt
 import net.seilent.funecomp.ui.Control
+import net.seilent.funecomp.ui.ExpOut6
 import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.Nav
-import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.PIN_LEAD_MS
+import net.seilent.funecomp.ui.Page
+import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.RefreshPin
 import net.seilent.funecomp.ui.RefreshPin.ModeInfo
-import net.seilent.funecomp.ui.Phase
+import net.seilent.funecomp.ui.Screen
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
-import net.seilent.funecomp.state.DeviceState
-import net.seilent.funecomp.state.LyricsFetch
 import net.seilent.funekit.artist.ArtCache
+import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -75,8 +78,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDisplayManager
 import org.robolectric.shadows.ShadowSystemClock
-import java.time.Duration
-import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -539,8 +540,9 @@ class NowPlayingLyricsTest {
         item(shell, "pick image")
         rule.onNodeWithTag("sheet.item.${shell.sheet.items.indexOf("browse")}").performClick()
         rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
         rule.waitForIdle()
-        assertTrue(shell.nav.top is Page.Browse)
+        assertTrue((shell.nav.pages.turn?.to as? Screen.Own)?.page is Page.Browse)
         assertTrue(exists("np.lyrics"))
         back()
         settle(1500)

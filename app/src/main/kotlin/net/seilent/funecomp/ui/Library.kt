@@ -269,7 +269,7 @@ fun listStep(ctx: Ctx, step: ListPlays.Step) {
     when (step) {
         is ListPlays.Step.Back -> {
             val t = step.tap
-            if (t.want.add == null && t.pushed && ctx.nav.top == Page.NowPlaying && ctx.nav.stack.size == t.depth && !ctx.nav.pages.moving) ctx.nav.pop()
+            if (t.want.add == null && t.pushed && (ctx.nav.top == Page.NowPlaying && ctx.nav.stack.size == t.depth && !ctx.nav.pages.moving || ctx.nav.pages.moving && ctx.nav.stack.size == t.depth - 1 && ctx.nav.pages.turn?.popping != true)) ctx.nav.pop()
             step.gone?.let { ctx.toast.show(UNREADABLE, it) }
         }
         is ListPlays.Step.Again -> {
