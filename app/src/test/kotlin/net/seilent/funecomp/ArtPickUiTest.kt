@@ -50,6 +50,7 @@ import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.PickFor
 import net.seilent.funecomp.ui.Preview
 import net.seilent.funecomp.ui.Previewed
+import net.seilent.funecomp.ui.Screen
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
 import net.seilent.funecomp.ui.VariantMotion
@@ -63,6 +64,9 @@ import net.seilent.funekit.artist.Tile
 import net.seilent.funekit.artist.Wikimedia
 import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -250,6 +254,26 @@ class ArtPickUiTest {
         hold("np.backdrop")
         assertEquals("TSUKI", shell.sheet.title)
         assertEquals(listOf("paste link", "browse", "from gallery"), shell.sheet.items)
+    }
+
+    @Test
+    fun theBrowsePickCutsItsSheetAndTheBrowsePushStartsInTheSameFrame() {
+        val one = Library(listOf(Track(1, "TSUKI", listOf("TSUKI"), "A", "TSUKI", "Song", 200_000, "a", "a.flac")))
+        val (shell, _) = start(listOf(Page.Home, Page.NowPlaying), library = one)
+        hold("np.backdrop")
+        assertEquals(listOf("paste link", "browse", "from gallery"), shell.sheet.items)
+        val o = shell.nav.pages.overlay
+        assertNotNull(o)
+        assertFalse(o!!.moving(shell.nav.pages.clock))
+        rule.runOnIdle { shell.sheet.accept(1) }
+        rule.waitForIdle()
+        val end = rule.mainClock.currentTime + Tok.motion_sheet.toLong()
+        while (shell.nav.pages.turn == null && rule.mainClock.currentTime < end) rule.mainClock.advanceTimeByFrame()
+        val to = (shell.nav.pages.turn?.to as? Screen.Own)?.page
+        assertTrue("$to", to is Page.Browse)
+        assertNull(shell.nav.pages.overlay)
+        settle(1000)
+        assertEquals("TSUKI", (shell.nav.top as Page.Browse).target.name)
     }
 
     private fun ok(vararg offers: Offer) = Previewed.Ok(offers.map { Preview(it, ImageBitmap(30, 40)) })

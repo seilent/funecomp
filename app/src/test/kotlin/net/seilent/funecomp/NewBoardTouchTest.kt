@@ -20,6 +20,9 @@ import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.Shell
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -194,6 +197,65 @@ class NewBoardTouchTest {
         rule.onNodeWithTag("sheet.item.0").performSemanticsAction(SemanticsActions.OnClick)
         settle(16)
         assertEquals(listOf(r1), c.paired)
+    }
+
+    @Test
+    fun aBackPastTheGuardStoresOneLaterAndCutsThePromptOverlay() {
+        start()
+        settle(1500)
+        assertTrue(prompted())
+        assertFalse(shell.sheet.armed)
+        assertNotNull(shell.nav.pages.overlay)
+        back()
+        settle(400)
+        assertFalse(prompted())
+        assertNull(shell.nav.pages.overlay)
+        assertEquals(listOf(r1), c.boardLaters)
+        assertEquals(listOf(Page.Home), shell.nav.stack)
+    }
+
+    @Test
+    fun aScrimTapPastTheGuardStoresOneLaterAndCutsThePromptOverlay() {
+        start()
+        settle(1500)
+        assertTrue(prompted())
+        assertNotNull(shell.nav.pages.overlay)
+        scrimTap()
+        settle(400)
+        assertFalse(prompted())
+        assertNull(shell.nav.pages.overlay)
+        assertEquals(listOf(r1), c.boardLaters)
+    }
+
+    @Test
+    fun aBackInTheGuardKeepsThePromptAndItsOverlay() {
+        start()
+        settle(500)
+        val o = shell.nav.pages.overlay
+        assertNotNull(o)
+        assertTrue(shell.sheet.armed)
+        back()
+        settle(16)
+        assertTrue(prompted())
+        assertSame(o, shell.nav.pages.overlay)
+        assertFalse(o!!.closing)
+        assertEquals(emptyList<String>(), c.boardLaters)
+    }
+
+    @Test
+    fun aScrimTapInTheGuardKeepsThePromptAndItsOverlay() {
+        start()
+        settle(500)
+        val o = shell.nav.pages.overlay
+        assertNotNull(o)
+        assertTrue(shell.sheet.armed)
+        scrimTap()
+        settle(16)
+        assertTrue(prompted())
+        assertSame(o, shell.nav.pages.overlay)
+        assertFalse(o!!.closing)
+        assertEquals(emptyList<String>(), c.boardLaters)
+        assertEquals(emptyList<String>(), c.boardCancels)
     }
 
     @Test

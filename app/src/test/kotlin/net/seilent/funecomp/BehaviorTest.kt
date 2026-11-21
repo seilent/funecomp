@@ -56,6 +56,7 @@ import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
+import net.seilent.funecomp.ui.Screen
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
 import net.seilent.funecomp.ui.statusText
@@ -66,6 +67,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -127,6 +129,58 @@ class BehaviorTest {
         link = LinkView(Phase.LIVE, "AP80", everLive = true)
         settle(1000)
         assertEquals(listOf(Page.Home, Page.Connection), shell.nav.stack.toList())
+    }
+
+    @Test
+    fun backAtTheGatedRootDoesNothingAndBackFromAPageOverItReturnsToIt() {
+        val c = SimControl("ap80")
+        val shell = Shell(Nav(listOf(Page.Connection)), gated = true)
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            Box(Modifier.requiredSize(411.dp, 960.dp)) { App(c.device, LinkView(Phase.CONNECTING, "AP80"), c, shell) }
+        }
+        settle(1000)
+        val root = listOf(Screen.Own(Page.Connection, root = true))
+        assertEquals(root, shell.nav.pages.pages.toList())
+        assertFalse(shell.sheet.shown)
+        Espresso.pressBack()
+        settle(1000)
+        assertEquals(root, shell.nav.pages.pages.toList())
+        assertEquals(listOf(Page.Connection), shell.nav.stack)
+        shell.nav.push(Page.Settings)
+        settle(1000)
+        assertEquals(listOf(Page.Connection, Page.Settings), shell.nav.stack)
+        Espresso.pressBack()
+        settle(1000)
+        assertEquals(root, shell.nav.pages.pages.toList())
+    }
+
+    @Test
+    fun liveOverTheGatedConnectionLandsHomeAndNowPlayingWithNoTurn() {
+        val c = SimControl("ap80")
+        val shell = Shell(Nav(listOf(Page.Connection)), gated = true)
+        var link by mutableStateOf(LinkView(Phase.CONNECTING, "AP80"))
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            Box(Modifier.requiredSize(411.dp, 960.dp)) { App(c.device, link, c, shell) }
+        }
+        settle(1000)
+        assertEquals(listOf(Screen.Own(Page.Connection, root = true)), shell.nav.pages.pages.toList())
+        link = LinkView(Phase.LIVE, "AP80", everLive = true)
+        rule.waitForIdle()
+        val end = rule.mainClock.currentTime + 1000
+        while (rule.mainClock.currentTime < end) {
+            rule.mainClock.advanceTimeByFrame()
+            assertNull(shell.nav.pages.turn)
+        }
+        assertFalse(shell.gated)
+        assertEquals(listOf(Page.Home, Page.NowPlaying), shell.nav.stack.toList())
+        assertEquals(listOf(Screen.Own(Page.NowPlaying)), shell.nav.pages.pages.toList())
+        rule.runOnIdle { shell.nav.push(Page.Queue) }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals(Screen.Own(Page.Queue), shell.nav.pages.turn?.to)
     }
 
     @Test

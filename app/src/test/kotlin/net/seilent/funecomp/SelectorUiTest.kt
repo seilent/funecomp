@@ -35,6 +35,7 @@ import net.seilent.funecomp.ui.Ui
 import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -371,6 +372,22 @@ class SelectorUiTest {
         assertFalse(shell.sheet.shown)
         assertEquals(listOf(Page.Home, Page.Settings), shell.nav.stack.toList())
         assertEquals(emptyList<String>(), writes(c))
+    }
+
+    @Test
+    fun backClosesTheOpenSheetFirstAndTheNextBackPopsThePage() {
+        start()
+        tap("volumeStep")
+        assertTrue(shell.sheet.shown)
+        assertNotNull(shell.nav.pages.overlay)
+        Espresso.pressBack()
+        settle(600)
+        assertFalse(shell.sheet.shown)
+        assertNull(shell.nav.pages.overlay)
+        assertEquals(listOf(Page.Home, Page.Settings), shell.nav.stack.toList())
+        Espresso.pressBack()
+        settle(1000)
+        assertEquals(listOf(Page.Home), shell.nav.stack.toList())
     }
 
     @Test

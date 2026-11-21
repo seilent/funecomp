@@ -27,10 +27,16 @@ import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
+import net.seilent.funecomp.ui.Screen
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.onOffSheet
+import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.motion.MoveKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -74,6 +80,84 @@ class SheetTest {
         rule.onNodeWithTag("sheet.list").performScrollToNode(hasTestTag(tag))
         rule.mainClock.autoAdvance = false
         settle(100)
+    }
+
+    @Test
+    fun aKitCutClosesTheSheetWithNoStore() {
+        val (_, shell) = start(411, 960)
+        var dismissed = 0
+        rule.runOnIdle { shell.sheet.open("cut", listOf("one"), onDismiss = { dismissed++ }) {} }
+        settle(600)
+        val o = shell.nav.pages.overlay
+        assertNotNull(o)
+        assertFalse(o!!.moving(shell.nav.pages.clock))
+        rule.runOnIdle { shell.nav.pages.cutPush(Screen.Own(Page.Settings), MoveKind.T2) }
+        settle(1000)
+        assertFalse(shell.sheet.shown)
+        assertNull(shell.nav.pages.overlay)
+        assertEquals(0, dismissed)
+        assertEquals(listOf(Page.Home, Page.Settings), shell.nav.stack)
+    }
+
+    @Test
+    fun aKitCloseRunsTheDismissStoreOnce() {
+        val (_, shell) = start(411, 960)
+        var dismissed = 0
+        rule.runOnIdle { shell.sheet.open("close", listOf("one"), onDismiss = { dismissed++ }) {} }
+        settle(600)
+        val o = shell.nav.pages.overlay
+        assertNotNull(o)
+        assertFalse(o!!.closing)
+        rule.runOnIdle { shell.nav.pages.close() }
+        rule.waitForIdle()
+        val end = rule.mainClock.currentTime + Tok.motion_sheet.toLong()
+        while (!o.closing && rule.mainClock.currentTime < end) rule.mainClock.advanceTimeByFrame()
+        assertTrue(o.closing)
+        assertSame(o, shell.nav.pages.overlay)
+        assertFalse(shell.sheet.shown)
+        assertEquals(1, dismissed)
+        settle(600)
+        assertNull(shell.nav.pages.overlay)
+        assertEquals(1, dismissed)
+    }
+
+    @Test
+    fun aPickDuringTheMoveInIsIgnoredAndOneAtRestPicks() {
+        val (_, shell) = start(411, 960)
+        val picks = ArrayList<Int>()
+        rule.runOnIdle { shell.sheet.open("rise", listOf("one", "two")) { picks += it } }
+        rule.waitForIdle()
+        val end = rule.mainClock.currentTime + Tok.motion_sheet.toLong() / 2
+        while (shell.nav.pages.overlay == null && rule.mainClock.currentTime < end) rule.mainClock.advanceTimeByFrame()
+        val o = shell.nav.pages.overlay
+        assertNotNull(o)
+        assertTrue(o!!.moving(shell.nav.pages.clock))
+        rule.runOnIdle { shell.sheet.accept(1) }
+        assertTrue(shell.sheet.shown)
+        assertEquals(emptyList<Int>(), picks)
+        settle(600)
+        assertFalse(o.moving(shell.nav.pages.clock))
+        assertSame(o, shell.nav.pages.overlay)
+        rule.runOnIdle { shell.sheet.accept(1) }
+        settle(600)
+        assertEquals(listOf(1), picks)
+        assertFalse(shell.sheet.shown)
+        assertNull(shell.nav.pages.overlay)
+    }
+
+    @Test
+    fun aDismissStoreThatPushesAPageRunsAfterTheCut() {
+        val (_, shell) = start(411, 960)
+        rule.runOnIdle { shell.sheet.open("store", listOf("one"), onDismiss = { shell.nav.push(Page.Settings) }) {} }
+        settle(600)
+        val o = shell.nav.pages.overlay
+        assertNotNull(o)
+        assertFalse(o!!.moving(shell.nav.pages.clock))
+        rule.runOnIdle { shell.sheet.close() }
+        settle(1000)
+        assertFalse(shell.sheet.shown)
+        assertNull(shell.nav.pages.overlay)
+        assertEquals(listOf(Page.Home, Page.Settings), shell.nav.stack)
     }
 
     @Test

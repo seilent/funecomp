@@ -18,8 +18,13 @@ import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.Shell
+import net.seilent.funekit.kit.motion.OverKind
+import net.seilent.funekit.kit.motion.Overlay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -159,6 +164,69 @@ class NewBoardPromptTest {
         settle(100)
         assertFalse(shell.sheet.shown)
         assertEquals(emptyList<String>(), c.boardCancels)
+    }
+
+    @Test
+    fun itsOwnerCloseCutsTheOverlayAndStoresNothing() {
+        start()
+        detected = r1
+        settle(600)
+        assertTrue(prompted())
+        assertNotNull(shell.nav.pages.overlay)
+        detected = null
+        settle(600)
+        assertFalse(shell.sheet.shown)
+        assertNull(shell.nav.pages.overlay)
+        assertEquals(emptyList<String>(), c.boardLaters)
+        assertEquals(emptyList<String>(), c.boardCancels)
+    }
+
+    @Test
+    fun aCloseWithNoDismissStoresNothingAndItAsksAgainOnItsOwnOverlay() {
+        start()
+        detected = r1
+        settle(600)
+        assertTrue(prompted())
+        assertNotNull(shell.nav.pages.overlay)
+        val opened = shell.sheet.opened
+        rule.runOnIdle { shell.sheet.close(dismissed = false) }
+        settle(600)
+        assertEquals(emptyList<String>(), c.boardLaters)
+        assertEquals(opened + 1, shell.sheet.opened)
+        assertTrue(prompted())
+        assertEquals(OverKind.Sheet, shell.nav.pages.overlay?.kind)
+    }
+
+    @Test
+    fun aKitCutWhileItIsOpenStoresNothingAndItAsksAgain() {
+        start()
+        detected = r1
+        settle(600)
+        assertTrue(prompted())
+        assertNotNull(shell.nav.pages.overlay)
+        val opened = shell.sheet.opened
+        rule.runOnIdle { shell.nav.reset(listOf(Page.Home, Page.Settings)) }
+        settle(600)
+        assertEquals(listOf(Page.Home, Page.Settings), shell.nav.stack)
+        assertEquals(emptyList<String>(), c.boardLaters)
+        assertEquals(opened + 1, shell.sheet.opened)
+        assertTrue(prompted())
+    }
+
+    @Test
+    fun itWaitsForAnotherOverlayOnTheStack() {
+        start()
+        val jump = Overlay(OverKind.Jump)
+        rule.runOnIdle { shell.nav.pages.open(jump) }
+        settle(600)
+        assertSame(jump, shell.nav.pages.overlay)
+        detected = r1
+        settle(600)
+        assertFalse(shell.sheet.shown)
+        rule.runOnIdle { shell.nav.pages.cut() }
+        settle(600)
+        assertTrue(prompted())
+        assertEquals(OverKind.Sheet, shell.nav.pages.overlay?.kind)
     }
 
     @Test
