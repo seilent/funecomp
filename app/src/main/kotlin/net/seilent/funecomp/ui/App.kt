@@ -56,8 +56,8 @@ import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.screens.host.MusicModels
 import net.seilent.funekit.screens.host.VolumeLevel
+import net.seilent.funekit.screens.host.pageModels
 import net.seilent.funekit.screens.music.MusicPage
-import net.seilent.funekit.screens.music.PageModels
 import net.seilent.funekit.screens.music.hub.musicModel
 
 private const val ACCENT_KEY = "accentHue"
@@ -95,7 +95,7 @@ class Shell(
         private set
     val lists = ListPlays(LIB_PAGE) { stale = it }
     val music = MusicModels()
-    val models = PageModels { e, p -> musicModel(e, p as MusicPage, music.hub) }
+    val models = pageModels { e, p -> musicModel(e, p as MusicPage, music.hub) }
     internal val own = OwnStates()
     internal var sides: OwnSides? = null
 }

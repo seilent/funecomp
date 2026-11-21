@@ -91,6 +91,8 @@ private class HostHooks(private val host: MusicHost<Screen>, private val paint: 
 
     override fun swapped(s: Screen, at: Long) = host.swapped(s, at)
 
+    override fun closing(o: Overlay, at: Long) = host.closing(o)
+
     override fun dropped(s: Screen, at: Long) = host.dropped(s, at)
 
     override fun ready(s: Screen): Boolean = host.ready(s) ?: true
