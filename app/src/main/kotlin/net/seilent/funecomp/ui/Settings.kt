@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
@@ -72,6 +73,10 @@ import net.seilent.funecomp.state.Rows as RowRules
 import net.seilent.funekit.core.AutoEq
 import net.seilent.funekit.core.SleepLeft
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.screens.settings.SettingFlag
+import net.seilent.funekit.screens.settings.SettingKind
+import net.seilent.funekit.screens.settings.SettingPivot
+import net.seilent.funekit.screens.settings.SettingRow
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.pow
@@ -305,6 +310,64 @@ internal fun DeviceState.settingsModel(st: OwnState): OwnModel {
         OwnRow.Setting(r.label ?: key, settingText(r, settings.values[key], SleepLeft.minutes(sleepLeftMs(SystemClock.elapsedRealtime()))), key, focused = i == st.focus, swatch = key == ACCENT_KEY, words = r.titleWords(), editable = r.editable())
     }
     return OwnModel("settings", cells, pivots, pivot, Tok.page_settingsHeaderX, Tok.page_settingsHeaderAlpha)
+}
+
+private val KINDS = mapOf(
+    Enums.RowKind.choice to SettingKind.Choice,
+    Enums.RowKind.steps to SettingKind.Steps,
+    Enums.RowKind.range to SettingKind.Range,
+    Enums.RowKind.toggle to SettingKind.Toggle,
+    Enums.RowKind.action to SettingKind.Action,
+    Enums.RowKind.draft to SettingKind.Draft,
+    Enums.RowKind.info to SettingKind.Info,
+)
+
+private val FLAGS = mapOf(
+    Enums.RowFlag.readOnly to SettingFlag.ReadOnly,
+    Enums.RowFlag.restart to SettingFlag.Restart,
+    Enums.RowFlag.boardOnly to SettingFlag.BoardOnly,
+    Enums.RowFlag.confirm to SettingFlag.Confirm,
+)
+
+private val NO_WRAP = setOf("maxVolume", "powerOnScale", "brightness")
+
+internal const val ACCENT_OFF_WORD = "off"
+
+private fun Row.accentValues(off: Boolean): List<String> {
+    val lo = min ?: 0
+    val st = (step ?: 1).coerceAtLeast(1)
+    return (if (off) listOf(ACCENT_OFF_WORD) else emptyList()) + (lo..(max ?: lo) step st).map { it.toString() }
+}
+
+private fun accentSwatch(v: String): Color = if (v == ACCENT_OFF_WORD) white(Tok.alpha_full) else accentFor(v.toIntOrNull())
+
+internal fun DeviceState.settingPivots(minutes: Int): List<SettingPivot> {
+    val folded = schema.rows.any { it.key == ACCENT_KEY }
+    val off = schema.rows.any { it.key == ACCENT_OFF_KEY }
+    val rows = settingsRows(schema.rows).filter { !folded || it.key != ACCENT_OFF_KEY }
+    return rows.mapNotNull { it.pivot }.distinct().map { p -> SettingPivot(p, rows.filter { it.pivot == p }.map { settingRow(it, minutes, off) }) }
+}
+
+private fun DeviceState.settingRow(r: Row, minutes: Int, off: Boolean): SettingRow {
+    val key = r.key ?: ""
+    val v = settings.values[key]
+    val kind = KINDS[r.kind] ?: SettingKind.Info
+    val flags = r.flags.mapNotNull { FLAGS[it] }.toSet()
+    val text = settingText(r, v, if (r.sleep() && playback.state.sleepEnd != true) minutes else 0)
+    if (key == ACCENT_KEY) {
+        val values = r.accentValues(off)
+        val at = if (off && settings.values[ACCENT_OFF_KEY] == "on") 0 else values.indexOf(v)
+        return SettingRow(key, r.label ?: key, text, kind, values = values, words = values, at = at, focus = at.coerceAtLeast(0), flags = flags, swatch = accentSwatch(values.getOrElse(at) { v ?: "" }), swatches = values.map(::accentSwatch))
+    }
+    val sheet = r.editable() && kind != SettingKind.Range && !r.sleep()
+    val words = if (sheet) r.values.map { r.word(it) } else r.words
+    val at = r.values.indexOf(v)
+    val focus = if (at >= 0 || kind != SettingKind.Steps) at.coerceAtLeast(0) else r.values.indexOf(v?.toIntOrNull()?.let { r.nearest(it) }?.toString()).coerceAtLeast(0)
+    return SettingRow(
+        key, r.label ?: key, text, kind,
+        values = r.values, words = words, shows = r.titleWords() - words.toSet(), at = at, focus = focus, wrap = key !in NO_WRAP,
+        min = r.min ?: 0, max = r.max ?: 0, step = (r.step ?: 1).coerceAtLeast(1), level = v?.toIntOrNull() ?: 0, flags = flags,
+    )
 }
 
 private class AboutItem(val title: String, val value: () -> String = { "" }, val act: () -> Unit)
