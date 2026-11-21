@@ -167,7 +167,7 @@ internal class OwnSides(private val measurer: TextMeasurer, private val fonts: F
 }
 
 @Composable
-internal fun MusicFrame(nav: Nav, shell: Shell, fits: Fits, accent: AccentState, volume: VolumeLevel, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, cancel: () -> Unit, pages: @Composable () -> Unit) {
+internal fun MusicFrame(nav: Nav, shell: Shell, fits: Fits, accent: AccentState, volume: VolumeLevel, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, cancel: () -> Unit, over: @Composable () -> Unit, pages: @Composable () -> Unit) {
     val measurer = rememberTextMeasurer()
     val fonts = LocalFontFamilyResolver.current
     val density = LocalDensity.current
@@ -210,7 +210,7 @@ internal fun MusicFrame(nav: Nav, shell: Shell, fits: Fits, accent: AccentState,
     val status = remember { StatusState("", -1, false, Play.None, false, -1, -1) }
     val homeInk = rememberStatusInk(status, fits.home.scale, pageStatus())
     val pageInk = rememberStatusInk(status, page, pageStatus())
-    val heldTarget by rememberUpdatedState { o: Offset -> if (nav.pages.overlay != null || nav.pages.phase != Phase.Exit) false else host.heldTarget(nav.pages.turn?.from, o) ?: false }
+    val heldTarget by rememberUpdatedState { o: Offset -> host.heldTarget(nav.pages.turn?.from, o) ?: false }
     val heldSlop by rememberUpdatedState(a.slop)
     SideEffect {
         nav.gate.carry = { x, y -> windowCarry(page.left, paint.carry(x - page.left, y, nav.pages.clock)) }
@@ -246,7 +246,8 @@ internal fun MusicFrame(nav: Nav, shell: Shell, fits: Fits, accent: AccentState,
         Box(Modifier.offset { IntOffset(page.left, 0) }) {
             host.MoveCanvas(painter = !rest && nav.pages.turn != null, status = MoveStatus(homeInk, pageInk, accent.hue, accent.off))
             host.JumpHost({ null }, { _, _ -> })
-            host.ToastHost(hidden = shell.overlay.drawn)
         }
+        over()
+        Box(Modifier.offset { IntOffset(page.left, 0) }) { host.ToastHost(hidden = shell.overlay.drawn) }
     }
 }

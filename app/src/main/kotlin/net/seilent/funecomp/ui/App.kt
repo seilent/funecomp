@@ -334,6 +334,12 @@ fun App(
                 slots.drop()
                 shell.shuffle.end()
                 shell.lists.end()
+            }, {
+                InFit(fits.volume, bleed) { VolumeOverlay(shell.overlay, device, control) }
+                InFit(fits.page, bleed) {
+                    Sheet(shell.sheet, remember(ime, insets) { ime.exclude(insets) })
+                    Toast(shell.toast, held, shell.overlay.drawn || shell.toast.grid, shell.sheet.shown || ime.getBottom(density) > 0, nav.top == Page.NowPlaying)
+                }
             }) {
                 BackHandler(shell.sheet.shown) {
                     if (shell.sheet.armed) return@BackHandler
@@ -371,11 +377,6 @@ fun App(
                         }
                     }
                 }
-            }
-            InFit(fits.volume, bleed) { VolumeOverlay(shell.overlay, device, control) }
-            InFit(fits.page, bleed) {
-                Sheet(shell.sheet, remember(ime, insets) { ime.exclude(insets) })
-                Toast(shell.toast, held, shell.overlay.drawn || shell.toast.grid, shell.sheet.shown || ime.getBottom(density) > 0, nav.top == Page.NowPlaying)
             }
         }
     }
