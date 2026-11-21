@@ -302,7 +302,12 @@ fun App(
                     Page.Apps -> appsModel(appItems(ctx, apps), st)
                     Page.Update -> updateModel(updateItems(ctx, update), st)
                     is Page.Online -> onlineModel(st, p.pivot, device, sources, picks.size, blocked.size, credits.size, link.lyrics, scrobbleItems(device, scrobble, scrobbleLabels))
-                    Page.ArtPicked, Page.ArtBlocked, Page.ArtCredits, is Page.AutoEq, is Page.Eq, is Page.Browse, is Page.PickPreview -> null
+                    Page.ArtPicked -> pickedModel(picks, galleryMissing, st)
+                    Page.ArtBlocked -> blockedModel(blocked, st)
+                    Page.ArtCredits -> creditsModel(credits, st)
+                    is Page.AutoEq -> autoEqModel(st)
+                    is Page.Browse -> browseModel(p, st)
+                    is Page.Eq, is Page.PickPreview -> null
                     Page.NowPlaying, Page.Home, Page.Music, Page.Queue, Page.Playlists, is Page.Artist, is Page.Album, is Page.List -> null
                 }
             }) {

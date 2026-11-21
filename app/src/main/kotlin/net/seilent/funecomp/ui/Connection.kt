@@ -205,36 +205,61 @@ private fun ArtList(ctx: Ctx, title: String, keys: List<String>, empty: String, 
     var last by rememberSaveable { mutableIntStateOf(0) }
     val found = keys.indexOf(focus)
     val at = if (found >= 0) found else last.coerceAtMost(keys.size - 1)
+    val own = LocalOwn.current
     SideEffect {
         if (at >= 0) {
             last = at
             focus = keys[at]
         }
+        own.focus = at
     }
+    val list = rememberLazyListState()
+    OwnList(list)
     HubPage(title, { ctx.nav.pop() }) {
         if (keys.isEmpty()) {
             StateLine(empty, "art.$title.empty")
         } else {
-            Rows(ui.contentTop) {
+            Rows(ui.contentTop, list) {
                 itemsIndexed(keys, key = { _, k -> k }) { i, k ->
-                    row(i, Modifier.enter(), at == i) { focus = k }
+                    row(i, Modifier.enter(), at == i) {
+                        own.focus = i
+                        focus = k
+                    }
                 }
             }
         }
     }
 }
 
+internal fun pickLines(p: ArtPicks.Pick, missing: Set<String>): List<String> = listOf(
+    when {
+        p.kind == ArtPicks.NONE || (p.source == Sources.GALLERY && p.sha in missing) -> NO_IMAGE
+        p.failedAt != null -> LINK_BROKEN
+        else -> Sources.label(p.source)
+    },
+)
+
+internal fun blockLines(r: ArtBlocks.Record): List<String> = when (r) {
+    is ArtBlocks.Block -> listOf(Sources.label(r.source))
+    is ArtBlocks.Reject -> listOf("wrong artist")
+    is ArtBlocks.Drop -> emptyList()
+}
+
+internal fun artListModel(title: String, empty: String, rows: List<Pair<String, List<String>>>, st: OwnState) =
+    OwnModel(title, if (rows.isEmpty()) listOf(OwnRow.State(empty)) else rows.mapIndexed { i, (name, lines) -> OwnRow.Credit(name, lines, i == st.focus) })
+
+internal fun pickedModel(picks: List<ArtPicks.Pick>, missing: Set<String>, st: OwnState) = artListModel(PICKED, NO_PICKED, picks.map { it.name to pickLines(it, missing) }, st)
+
+internal fun blockedModel(blocked: List<ArtBlocks.Record>, st: OwnState) = artListModel(BLOCKED, NO_BLOCKED, blocked.map { it.name to blockLines(it) }, st)
+
+internal fun creditsModel(credits: List<ArtCache.Entry>, st: OwnState) = artListModel(CREDITS, NO_CREDITS, credits.mapNotNull { e -> e.credit?.let { e.name to listOf(it.author, it.license) } }, st)
+
 @Composable
 fun ArtPickedPage(ctx: Ctx, picks: List<ArtPicks.Pick>, missing: Set<String> = emptySet()) {
     ArtList(ctx, PICKED, picks.map { "picked ${it.key} ${it.at}" }, NO_PICKED) { j, m, focused, take ->
         val p = picks[j]
         val broken = p.kind != ArtPicks.NONE && p.failedAt != null
-        val line = when {
-            p.kind == ArtPicks.NONE || (p.source == Sources.GALLERY && p.sha in missing) -> NO_IMAGE
-            broken -> LINK_BROKEN
-            else -> Sources.label(p.source)
-        }
-        CreditRow(p.name, listOf(line), m.testTag("art.picked.$j"), focused = focused) {
+        CreditRow(p.name, pickLines(p, missing), m.testTag("art.picked.$j"), focused = focused) {
             take()
             val items = listOf(UNDO_PICK) + if (broken) listOf(TRY_AGAIN) else emptyList()
             ctx.sheet.open(p.name, items) { k -> if (k == 0) ctx.control.undoPick(p) else ctx.control.tryAgain(p) }
@@ -246,12 +271,7 @@ fun ArtPickedPage(ctx: Ctx, picks: List<ArtPicks.Pick>, missing: Set<String> = e
 fun ArtBlockedPage(ctx: Ctx, blocked: List<ArtBlocks.Record>) {
     ArtList(ctx, BLOCKED, blocked.map { "blocked ${it.javaClass.simpleName} ${it.key} ${it.at}" }, NO_BLOCKED) { j, m, focused, take ->
         val r = blocked[j]
-        val lines = when (r) {
-            is ArtBlocks.Block -> listOf(Sources.label(r.source))
-            is ArtBlocks.Reject -> listOf("wrong artist")
-            is ArtBlocks.Drop -> emptyList()
-        }
-        CreditRow(r.name, lines, m.testTag("art.blocked.$j"), focused = focused) {
+        CreditRow(r.name, blockLines(r), m.testTag("art.blocked.$j"), focused = focused) {
             take()
             ctx.sheet.open(r.name, listOf("unblock")) { ctx.control.unblock(r) }
         }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -132,6 +133,24 @@ fun AutoEqPage(ctx: Ctx, page: Page.AutoEq, ime: WindowInsets) {
     }
     val scope = rememberCoroutineScope()
     BackHandler(grid != null) { grid = null }
+    val own = LocalOwn.current
+    SideEffect {
+        val v = view
+        own.rows = {
+            when {
+                failed -> listOf(OwnRow.State(FAILED))
+                v == null -> listOf(OwnRow.State(LOADING))
+                v.items.isEmpty() -> listOf(OwnRow.State(NO_RESULTS))
+                else -> v.items.map { item ->
+                    when (item) {
+                        is AutoEqList.Divider -> OwnRow.Divider(Section.letter(item.letter))
+                        is AutoEqList.Hit -> OwnRow.Entry(item.row.entry.name, item.row.entry.source, focus == item.key)
+                    }
+                }
+            }
+        }
+    }
+    OwnList(state)
     Box(Modifier.fillMaxSize()) {
         HubPage(HEADER, { ctx.nav.pop() }) {
             val shown = view
@@ -183,6 +202,8 @@ fun AutoEqPage(ctx: Ctx, page: Page.AutoEq, ime: WindowInsets) {
         }
     }
 }
+
+internal fun autoEqModel(st: OwnState) = OwnModel(HEADER, st.rows?.invoke() ?: listOf(OwnRow.State(LOADING)))
 
 @Composable
 private fun DividerRow(letter: Int, onTap: () -> Unit) {

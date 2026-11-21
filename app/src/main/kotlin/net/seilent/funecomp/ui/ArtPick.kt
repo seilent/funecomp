@@ -324,6 +324,23 @@ private fun BrowseItem.height() = when (this) {
     is BrowseItem.Line -> Tok.rowHeight
 }
 
+internal fun browseRows(s: BrowseSession?, cols: Int): List<OwnRow> {
+    val items = s?.let { browseItems(it, cols) } ?: emptyList()
+    if (s == null || items.none { it is BrowseItem.Row }) {
+        return listOf(OwnRow.State(if (s?.ended == null) LOADING else if (s.search == SearchState.Unavailable) YOUTUBE_UNAVAILABLE else NO_IMAGES))
+    }
+    return items.map { item ->
+        when (item) {
+            is BrowseItem.Head -> OwnRow.Head(Sources.label(item.section), item.height(), BROWSE_HEAD_BASELINE)
+            is BrowseItem.Gap -> OwnRow.Space(item.height())
+            is BrowseItem.Row -> OwnRow.Tiles(item.tiles, item.tiles.indices.firstOrNull { s.focus == item.section to item.row * cols + it } ?: -1, item.height())
+            is BrowseItem.Line -> OwnRow.State(item.text)
+        }
+    }
+}
+
+internal fun browseModel(page: Page.Browse, st: OwnState) = OwnModel(page.target.name, st.rows?.invoke() ?: listOf(OwnRow.State(LOADING)))
+
 private fun browseItems(s: BrowseSession, cols: Int): List<BrowseItem> = buildList {
     for (section in s.sections) {
         val tiles = s.tiles[section].orEmpty()
@@ -370,6 +387,9 @@ fun BrowsePage(ctx: Ctx, page: Page.Browse, ime: WindowInsets) {
         if (runs && ctx.browse[key] == null) ctx.browse.start(key, target.name, begin)
         onDispose {}
     }
+    val own = LocalOwn.current
+    SideEffect { own.rows = { browseRows(s, cols) } }
+    s?.let { OwnList(it.list) }
     HubPage(target.name, { ctx.nav.pop() }) {
         val items = s?.let { browseItems(it, cols) } ?: emptyList()
         if (s == null || items.none { it is BrowseItem.Row }) {

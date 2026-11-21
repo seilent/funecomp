@@ -23,6 +23,9 @@ import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.Screen
 import net.seilent.funecomp.ui.Shell
+import net.seilent.funekit.artist.ArtCache
+import net.seilent.funekit.artist.Credit
+import net.seilent.funekit.artist.Wikimedia
 import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -51,12 +54,12 @@ class OwnPaintMatchTest {
 
     private fun tag(n: SemanticsNode) = n.config.getOrNull(SemanticsProperties.TestTag)
 
-    private fun start(page: Page) {
+    private fun start(page: Page, credits: List<ArtCache.Entry> = emptyList()) {
         val c = SimControl("v1")
         shell = Shell(Nav(listOf(Page.Home, page)))
         rule.mainClock.autoAdvance = false
         rule.setContent {
-            Box(Modifier.requiredSize(411.dp, 960.dp)) { App(c.device, LinkView(Phase.LIVE, "V1", everLive = true), c, shell) }
+            Box(Modifier.requiredSize(411.dp, 960.dp)) { App(c.device, LinkView(Phase.LIVE, "V1", everLive = true), c, shell, credits = credits) }
         }
         settle()
     }
@@ -72,10 +75,10 @@ class OwnPaintMatchTest {
     private fun titles(row: String) = rule.onAllNodes(hasAnyAncestor(hasTestTag(row)) and hasTestTag("settings.title"), useUnmergedTree = true)
         .fetchSemanticsNodes().sortedBy { it.positionInRoot.y }.map { n -> n.config[SemanticsProperties.Text].joinToString("") { it.text } }
 
-    private fun matches(prefix: String, hub: String): OwnPaint {
+    private fun matches(prefix: String, hub: String, kind: (OwnRow) -> Boolean = { it is OwnRow.Setting }): OwnPaint {
         val p = paint()
         val shown = rows(prefix)
-        val cells = (0 until p.count).filter { p.rows[it] is OwnRow.Setting }
+        val cells = (0 until p.count).filter { kind(p.rows[it]) }
         assertEquals("$prefix rows", shown.size, cells.size)
         assertTrue("$prefix has rows", shown.isNotEmpty())
         shown.zip(cells).forEach { (n, i) ->
@@ -133,6 +136,22 @@ class OwnPaintMatchTest {
         start(Page.Online(ONLINE_LYRICS))
         matches("lyr", "hub.online")
     }
+
+    @Test
+    fun theArtListPaintsMatchTheirEmptyStates() {
+        start(Page.ArtPicked)
+        matches("art.picked.empty", "hub.picked") { it is OwnRow.State }
+    }
+
+    @Test
+    fun theCreditsPaintMatchesItsMeasuredRowsWithAWrappedLine() {
+        val long = "an author name long enough to wrap across the whole column width"
+        start(Page.ArtCredits, listOf(entry("a", "Artist A", long), entry("b", "Artist B", "short"), entry("c", "Artist C", long)))
+        val p = matches("art.credit.", "hub.credits") { it is OwnRow.Credit }
+        assertTrue("a wrapped credit row is taller", p.rowY(1) - p.rowY(0) > p.rowY(2) - p.rowY(1))
+    }
+
+    private fun entry(key: String, name: String, author: String) = ArtCache.Entry("name:$key", name, null, Wikimedia.SOURCE, Credit(author, "cc by-sa 4.0", "https://example.org/$key"), "u", 1)
 
     @Test
     fun theUpdatePaintMatchesItsRows() {
