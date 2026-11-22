@@ -107,6 +107,7 @@ class SheetState {
         private set
     private var pick: (Int, Tap) -> Unit = { _, _ -> }
     private var dismiss: () -> Unit = {}
+    private var onClosed: () -> Unit = {}
     private var onPress: ((Int, Float) -> Boolean)? = null
     private var onHold: ((Int) -> Boolean)? = null
     private var onScrim: (() -> Boolean)? = null
@@ -211,13 +212,14 @@ class SheetState {
         this.entry = null
         this.pick = pick
         this.dismiss = onDismiss
+        this.onClosed = {}
         shown = true
         stacked()
         return true
     }
 
-    fun openEntry(title: String, owner: Any? = null, keep: Keep? = null, entry: @Composable () -> Unit) {
-        if (!settled()) return
+    fun openEntry(title: String, owner: Any? = null, keep: Keep? = null, closed: () -> Unit = {}, entry: @Composable () -> Unit): Boolean {
+        if (!settled()) return false
         this.owner = owner
         guard = 0L
         armed = false
@@ -244,8 +246,10 @@ class SheetState {
         this.entry = entry
         this.pick = { _, _ -> }
         this.dismiss = {}
+        this.onClosed = closed
         shown = true
         stacked()
+        return true
     }
 
     fun press(i: Int, x: Float) {
@@ -309,7 +313,10 @@ class SheetState {
         onScrim = null
         val d = dismiss
         dismiss = {}
+        val c = onClosed
+        onClosed = {}
         if (dismissed) d()
+        c()
     }
 }
 

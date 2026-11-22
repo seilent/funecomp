@@ -582,15 +582,16 @@ internal fun eqModel(page: Page.Eq, device: DeviceState, st: OwnState): OwnModel
     return OwnModel(if (page.stage == EqStage.CORRECTION) "correction eq" else "eq", rows, pivots, pivot, headerAlpha = Tok.page_settingsHeaderAlpha)
 }
 
-private fun eqPivots(device: DeviceState, slots: List<String>): List<String> {
+internal fun eqPivots(device: DeviceState, slots: List<String>): List<String> {
     val labels = device.hello?.eqSlots.orEmpty().associate { it.key to it.label }
-    return slots.map { s ->
+    val names = slots.map { s ->
         when (s) {
             EqSlots.HEADPHONES, EqSlots.EAR_HEADPHONES -> "headphones"
             EqSlots.BLUETOOTH, EqSlots.EAR_BLUETOOTH -> "bluetooth"
             else -> (labels[s] ?: s).lowercase()
         }
     }
+    return slots.mapIndexed { i, s -> names[i].takeIf { n -> names.count { it == n } == 1 && slots.none { it != s && it == n } } ?: s }
 }
 
 @Composable
@@ -893,7 +894,7 @@ private object Dots : PasswordTransformationMethod() {
 }
 
 @Composable
-fun Entry(start: String, unit: String = "", keyboard: KeyboardType = KeyboardType.Ascii, hint: String = "", done: (String) -> Unit) {
+fun Entry(start: String, unit: String = "", keyboard: KeyboardType = KeyboardType.Ascii, hint: String = "", max: Int = Int.MAX_VALUE, done: (String) -> Unit) {
     var text by remember { mutableStateOf(start) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -901,7 +902,7 @@ fun Entry(start: String, unit: String = "", keyboard: KeyboardType = KeyboardTyp
     HRow(verticalAlignment = Alignment.CenterVertically) {
         BasicTextField(
             text,
-            { text = it },
+            { if (it.length <= max) text = it },
             Modifier.focusRequester(focus).width(IntrinsicSize.Min).testTag("entry"),
             textStyle = style,
             singleLine = true,

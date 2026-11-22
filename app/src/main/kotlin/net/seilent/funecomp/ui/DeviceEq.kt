@@ -1,0 +1,263 @@
+package net.seilent.funecomp.ui
+
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.text.input.KeyboardType
+import net.seilent.funecomp.proto.Band
+import net.seilent.funecomp.proto.Profile
+import net.seilent.funecomp.proto.gen.Enums
+import net.seilent.funecomp.proto.gen.Err
+import net.seilent.funecomp.state.DeviceState
+import net.seilent.funecomp.state.EqDefault
+import net.seilent.funecomp.state.EqForm
+import net.seilent.funecomp.state.EqMirror
+import net.seilent.funecomp.state.EqSlots
+import net.seilent.funecomp.state.EqStage
+import net.seilent.funekit.core.AutoEq
+import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.screens.eq.EqBand
+import net.seilent.funekit.screens.eq.EqBandType
+import net.seilent.funekit.screens.eq.EqChoice
+import net.seilent.funekit.screens.eq.EqEntry
+import net.seilent.funekit.screens.eq.EqField
+import net.seilent.funekit.screens.eq.EqGain
+import net.seilent.funekit.screens.eq.EqKind
+import net.seilent.funekit.screens.eq.EqOutcome
+import net.seilent.funekit.screens.eq.EqPivot
+import net.seilent.funekit.screens.eq.EqRow
+import net.seilent.funekit.screens.eq.EqRows
+import net.seilent.funekit.screens.eq.eqGridOf
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
+
+private const val ON_WORD = "on"
+private const val OFF_WORD = "off"
+private const val PARAMETRIC = "parametric"
+private const val GRAPHIC = "graphic"
+private const val CUSTOM = "custom"
+private const val IMPORT_TITLE = "import autoeq"
+
+private val KIT_TYPES = listOf(
+    Enums.BandType.off to EqBandType.Off,
+    Enums.BandType.peak to EqBandType.Peak,
+    Enums.BandType.lowShelf to EqBandType.LowShelf,
+    Enums.BandType.highShelf to EqBandType.HighShelf,
+)
+
+private class Laid(val slot: String, val target: Long?, val lay: (EqMirror) -> EqMirror)
+
+private fun kitType(t: Int): EqBandType = KIT_TYPES.firstOrNull { it.first == t }?.second ?: EqBandType.Off
+
+private fun linkType(t: EqBandType): Int = KIT_TYPES.first { it.second == t }.first
+
+private fun EqBand.band(): Band = Band(linkType(type), grid, milliHz, gain10, q100)
+
+private fun Band.kit(): EqBand = EqBand(kitType(type), milliHz, grid, gain10, q100)
+
+private fun Band.with(field: EqField, value: Int): Band = when (field) {
+    EqField.Type -> copy(type = linkType(EqBandType.entries[value]))
+    EqField.Freq -> copy(milliHz = value, grid = eqGridOf(value))
+    EqField.Gain -> copy(gain10 = value)
+    EqField.Q -> copy(q100 = value)
+}
+
+private fun Profile?.orFlat(): Profile = this ?: Profile(0, emptyList())
+
+class DeviceEq(
+    private val device: () -> DeviceState,
+    private val control: Control,
+    private val stage: EqStage,
+    private val opens: (EqEntry) -> Boolean,
+    private val imports: (String) -> Unit,
+) : EqRows {
+    private val laid = mutableStateListOf<Laid>()
+
+    override val pivots: State<List<EqPivot>> = derivedStateOf {
+        val d = device()
+        val slots = d.eqSlots.filter { EqSlots.stage(it) == stage }
+        val names = eqPivots(d, slots)
+        slots.mapIndexed { i, s -> pivotOf(d, s, names[i]) }
+    }
+
+    private fun view(d: DeviceState, slot: String): EqMirror? {
+        val m = d.eq[slot] ?: return null
+        return laid.filter { it.slot == slot && it.target == m.target }.fold(m) { a, l -> l.lay(a) }
+    }
+
+    private fun view(slot: String): EqMirror? = view(device(), slot)
+
+    private fun graphicOf(d: DeviceState, m: EqMirror?): Boolean = d.has("eqGraphic") && d.eqForm != EqForm.OUTPUT && m?.graphic == true
+
+    private fun pivotOf(d: DeviceState, slot: String, name: String): EqPivot {
+        val eq = view(d, slot)
+        val graphics = d.has("eqGraphic") && d.eqForm != EqForm.OUTPUT
+        val graphic = graphicOf(d, eq)
+        val presets = d.has("eqPresets")
+        val rows = ArrayList<EqRow>()
+        if (d.eqForm == EqForm.STAGES) rows += EqRow(EqKind.On, if (eq?.on != false) ON_WORD else OFF_WORD)
+        if (graphics) rows += EqRow(EqKind.Mode, if (graphic) GRAPHIC else PARAMETRIC)
+        val ints = eq?.ints.orFlat()
+        var gains: List<EqGain> = emptyList()
+        var auto = 0
+        if (graphic) {
+            val gkey = eq?.graphicKey ?: OFF_WORD
+            val gentry = eq?.graphicNames.orEmpty().firstOrNull { it.key == gkey }
+            rows += EqRow(EqKind.Preset, EqSlots.presetText(eq))
+            if (presets && gkey == CUSTOM) rows += EqRow(EqKind.SavePreset)
+            if (presets && gentry?.preset == true) rows += listOf(EqRow(EqKind.DeletePreset), EqRow(EqKind.RenamePreset))
+            val g = eq?.gains
+            if (g != null && gkey != OFF_WORD && gentry != null && (gkey != EqSlots.DEFAULT || eq.defaultForm() == EqDefault.GRAPHIC)) {
+                rows += EqRow(EqKind.AutoPreamp)
+                rows += g.bands.indices.map { EqRow(EqKind.Gain, band = it) }
+                gains = g.bands.map { EqGain(it.grid, it.gain10) }
+                auto = g.preamp10
+            }
+        } else {
+            val key = eq?.key ?: OFF_WORD
+            val entry = eq?.names?.firstOrNull { it.key == key }
+            rows += EqRow(EqKind.Profile, EqSlots.profileText(eq))
+            if (presets && key == CUSTOM) rows += EqRow(EqKind.SavePreset)
+            if (presets && entry?.preset == true) rows += listOf(EqRow(EqKind.DeletePreset), EqRow(EqKind.RenamePreset))
+            rows += EqRow(EqKind.Import, title = IMPORT_TITLE)
+            val listed = if (key == EqSlots.DEFAULT) eq?.defaultForm() == EqDefault.CUSTOM else key == CUSTOM || entry != null && key != OFF_WORD
+            if (listed) {
+                rows += EqRow(EqKind.Preamp)
+                rows += ints.bands.indices.map { EqRow(EqKind.Band, band = it) }
+                if (ints.bands.size < Tok.eq_bands.toInt()) rows += EqRow(EqKind.AddBand)
+                if (ints.bands.size > 1) rows += EqRow(EqKind.RemoveBand)
+            }
+        }
+        val allowed = d.hello?.bandTypes.orEmpty()
+        val types = KIT_TYPES.filter { allowed.isEmpty() || it.first in allowed }.map { it.second }
+        return EqPivot(
+            slot,
+            name,
+            rows,
+            preamp10 = ints.preamp10,
+            bands = ints.bands.map { it.kit() },
+            autoPreamp10 = auto,
+            gains = gains,
+            types = types,
+            headset = eq?.headset?.takeIf { slot == EqSlots.EAR_BLUETOOTH },
+            target = eq?.target,
+        )
+    }
+
+    override fun choices(slot: String, kind: EqKind): List<EqChoice> {
+        val eq = view(slot)
+        val names = when (kind) {
+            EqKind.Profile -> eq?.names.orEmpty()
+            EqKind.Preset -> eq?.graphicNames.orEmpty()
+            else -> emptyList()
+        }
+        return names.map { EqChoice(it.key, it.name ?: it.key) }
+    }
+
+    override fun current(slot: String, kind: EqKind): String? {
+        val eq = view(slot) ?: return null
+        return when (kind) {
+            EqKind.On -> if (eq.on != false) ON_WORD else OFF_WORD
+            EqKind.Mode -> if (eq.graphic) GRAPHIC else PARAMETRIC
+            EqKind.Profile -> eq.key
+            EqKind.Preset -> eq.graphicKey
+            else -> null
+        }
+    }
+
+    override fun entry(e: EqEntry): Boolean = opens(e)
+
+    private suspend fun set(slot: String, lay: (EqMirror) -> EqMirror, send: (done: (Int?) -> Unit) -> Unit): EqOutcome {
+        val l = Laid(slot, device().eq[slot]?.target, lay)
+        laid += l
+        val code = try {
+            suspendCoroutine<Int?> { c -> send { c.resume(it) } }
+        } finally {
+            laid -= l
+        }
+        return when (code) {
+            null -> EqOutcome.Done
+            Err.staleRev -> EqOutcome.Stale
+            else -> EqOutcome.Refused
+        }
+    }
+
+    private suspend fun preset(op: Int, slot: String?, key: String?, name: String?, mode: Int?, rename: Boolean): EqOutcome {
+        val code = suspendCoroutine<Int?> { c -> control.eqPreset(op, slot, key, name, null, false, mode) { code, _ -> c.resume(code) } }
+        return when (code) {
+            null -> EqOutcome.Done
+            Err.staleRev -> EqOutcome.Stale
+            Err.noSpace -> EqOutcome.NoSpace
+            Err.exists -> if (rename) EqOutcome.NameTaken else EqOutcome.Failed
+            Err.badValue -> if (rename) EqOutcome.NameNotAllowed else EqOutcome.Failed
+            else -> EqOutcome.Failed
+        }
+    }
+
+    private fun modeOf(slot: String): Int? = if (graphicOf(device(), view(slot))) Enums.EqMode.graphic else null
+
+    private suspend fun profile(slot: String, edit: (Profile) -> Profile): EqOutcome {
+        val p = edit(view(slot)?.ints.orFlat())
+        return set(slot, { it.copy(ints = edit(it.ints.orFlat())) }) { done -> control.eqSet(slot, ints = p, done = done) }
+    }
+
+    override suspend fun on(slot: String, on: Boolean): EqOutcome =
+        set(slot, { it.copy(on = on) }) { done -> control.eqSet(slot, on = on, done = done) }
+
+    override suspend fun mode(slot: String, graphic: Boolean): EqOutcome {
+        val mode = if (graphic) Enums.EqMode.graphic else Enums.EqMode.parametric
+        return set(slot, { it.copy(mode = mode) }) { done -> control.eqSet(slot, mode = mode, done = done) }
+    }
+
+    override suspend fun pick(slot: String, kind: EqKind, key: String): EqOutcome = when (kind) {
+        EqKind.Preset -> set(slot, { it.copy(mode = Enums.EqMode.graphic, graphicKey = key) }) { done -> control.eqSet(slot, mode = Enums.EqMode.graphic, graphicKey = key, done = done) }
+        else -> set(slot, { it.copy(key = key) }) { done -> control.eqSet(slot, key = key, done = done) }
+    }
+
+    override suspend fun save(slot: String): EqOutcome = preset(Enums.EqPresetOp.save, slot, null, null, modeOf(slot), false)
+
+    override suspend fun delete(slot: String, key: String): EqOutcome = preset(Enums.EqPresetOp.remove, null, key, null, modeOf(slot), false)
+
+    override fun renameRefusal(slot: String, key: String, name: String): String? = if (AutoEq.validName(name)) null else NAME_NOT_ALLOWED
+
+    override suspend fun rename(slot: String, key: String, name: String): EqOutcome = preset(Enums.EqPresetOp.rename, null, key, name, modeOf(slot), true)
+
+    override fun import(slot: String) = imports(slot)
+
+    override suspend fun preamp(slot: String, preamp10: Int): EqOutcome = profile(slot) { it.copy(preamp10 = preamp10) }
+
+    override suspend fun band(slot: String, band: Int, field: EqField, value: Int): EqOutcome =
+        profile(slot) { p -> p.copy(bands = p.bands.mapIndexed { i, b -> if (i == band) b.with(field, value) else b }) }
+
+    override suspend fun gain(slot: String, band: Int, gain10: Int): EqOutcome {
+        val g = view(slot)?.gains ?: return EqOutcome.Refused
+        val edited = g.bands.mapIndexed { i, b -> if (i == band) b.copy(gain10 = gain10) else b }
+        return set(slot, { m -> m.copy(gains = m.gains?.let { it.copy(bands = it.bands.mapIndexed { i, b -> if (i == band) b.copy(gain10 = gain10) else b }) }) }) { done ->
+            control.eqSet(slot, mode = Enums.EqMode.graphic, gains = edited, done = done)
+        }
+    }
+
+    override suspend fun add(slot: String, band: EqBand): EqOutcome = profile(slot) { it.copy(bands = it.bands + band.band()) }
+
+    override suspend fun remove(slot: String): EqOutcome = profile(slot) { it.copy(bands = it.bands.dropLast(1)) }
+}
+
+internal fun eqEntry(ctx: Ctx, e: EqEntry, fieldReturn: (Boolean) -> Unit): Boolean {
+    val keyboard = when {
+        e.text || '-' in e.extras -> KeyboardType.Ascii
+        '.' in e.extras -> KeyboardType.Decimal
+        else -> KeyboardType.Number
+    }
+    return ctx.sheet.openEntry(e.title, closed = { if (e.reopen) fieldReturn(e.adjust) }) {
+        Entry(e.start, unit = e.unit, keyboard = keyboard, max = e.max) { text ->
+            if (text.length < e.min) return@Entry
+            val why = e.refusal(text)
+            if (why != null) {
+                ctx.toast.show(e.title, why)
+                return@Entry
+            }
+            e.done(text)
+            ctx.sheet.close()
+        }
+    }
+}
