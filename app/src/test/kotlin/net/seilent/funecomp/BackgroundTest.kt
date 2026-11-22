@@ -716,6 +716,12 @@ class BackgroundTest {
 
     private fun matches(want: List<Regex>, got: List<String>) = want.size == got.size && want.zip(got).all { (r, g) -> r.matches(g) }
 
+    private fun drainLyrics() {
+        val drained = java.util.concurrent.CountDownLatch(1)
+        assertTrue(Lyrics.phone { drained.countDown() })
+        assertTrue(drained.await(10, TimeUnit.SECONDS))
+    }
+
     private fun settle(n: Int = 3) = repeat(n) {
         Lyrics.poke()
         Thread.sleep(700)
@@ -738,6 +744,7 @@ class BackgroundTest {
     private fun aSyncedCopyTakesASyncedAnswer(i: Int) {
         val c = heldLive(i, syntheticSyncedBody, late = i == 0)
         waitFor(15_000) { putLines(i).any { it.endsWith("-> ok") } }
+        drainLyrics()
         settle()
         assertTrue(putLines(i).toString(), matches(lines(i, "synced lrclib -> ok"), putLines(i)))
         assertFalse(marker(i).exists())
@@ -757,6 +764,7 @@ class BackgroundTest {
     private fun aSyncedCopyTakesAPlainAnswer(i: Int) {
         val c = heldLive(i, syntheticPlainBody)
         waitFor(15_000) { stored().any { it.startsWith("stored lrc track=${uid(i)} ") } }
+        drainLyrics()
         settle()
         val del = logs.indexOfFirst { it.startsWith("lrc del track=${uid(i)} ") }
         val put = logs.indexOfFirst { it.startsWith("stored lrc track=${uid(i)} ") }
@@ -778,6 +786,7 @@ class BackgroundTest {
     private fun aPlainCopyTakesAPlainAnswer(i: Int) {
         val c = heldLive(i, syntheticPlainBody, copy = oldPlain)
         waitFor(15_000) { stored().any { it.startsWith("stored lrc track=${uid(i)} ") } }
+        drainLyrics()
         settle()
         assertEquals(1, putLines(i).size)
         assertTrue(putLines(i).single().endsWith("plain lrclib -> ok"))
@@ -796,6 +805,7 @@ class BackgroundTest {
     fun aMarkedQueuePlainCopyTakesOneSyncedPutAndNoWant() {
         val c = heldLive(2, syntheticSyncedBody, copy = oldPlain)
         waitFor(15_000) { stored().any { it.startsWith("stored lrc track=${uid(2)} ") } }
+        drainLyrics()
         settle()
         assertTrue(putLines(2).toString(), matches(lines(2, "synced lrclib -> ok"), putLines(2)))
         assertEquals(0, dels())
@@ -806,6 +816,7 @@ class BackgroundTest {
     private fun aCopyWithNoAnswer(i: Int, faults: List<String> = emptyList(), minor: Int = Proto.minor): org.robolectric.android.controller.ServiceController<LinkService> {
         val c = heldLive(i, "", code = 404, copy = oldPlain, faults = faults, minor = minor)
         waitFor(15_000) { appLog("lrc del ${uid(i)} ").isNotEmpty() }
+        drainLyrics()
         settle()
         return c
     }
@@ -885,6 +896,7 @@ class BackgroundTest {
     fun aPre15QueueSyncedCopyTakesASyncedAnswer() {
         val c = heldLive(2, syntheticSyncedBody, minor = 14)
         waitFor(15_000) { putLines(2).any { it.endsWith("-> ok") } }
+        drainLyrics()
         settle()
         assertTrue(putLines(2).toString(), matches(lines(2, "synced lrclib -> ok"), putLines(2)))
         assertEquals(0, dels())
@@ -903,6 +915,7 @@ class BackgroundTest {
         val dir = kotlin.io.path.createTempDirectory("lrc").toFile().also { it.resolve("1.lrc").writeText(oldSynced) }
         val c = live(sim(lrcDir = dir, lib = lib))
         waitFor(15_000) { appLog("lrc put 1 ").any { it.endsWith("-> ok") } }
+        drainLyrics()
         settle()
         assertEquals(1, appLog("lrc put 1 ").size)
         assertFalse(second.exists())
@@ -966,6 +979,7 @@ class BackgroundTest {
         waitFor(15_000) { putLines(0).size >= 2 }
         Lyrics.poke()
         waitFor(15_000) { putLines(0).any { it.endsWith("-> ok") } }
+        drainLyrics()
         assertTrue(putLines(0).toString(), matches(lines(0, "synced lrclib -> error ${Err.noCard}", "synced lrclib -> error ${Err.noCard}", "synced lrclib -> ok"), putLines(0)))
         assertFalse(marker(0).exists())
         c.destroy()
@@ -986,6 +1000,7 @@ class BackgroundTest {
     private fun aDapCopyIsJudgedBeforeADelete(copy: String, verdict: String, deleted: Boolean) {
         val c = heldLive(0, "", code = 404, copy = copy)
         waitFor(15_000) { appLog("lrc del ${uid(0)} ").isNotEmpty() }
+        drainLyrics()
         settle()
         assertEquals(if (deleted) 1 else 0, dels())
         assertTrue(appLog("lrc del ${uid(0)} ").toString(), appLog("lrc del ${uid(0)} ").contains(verdict))
@@ -1002,6 +1017,7 @@ class BackgroundTest {
     fun anAbsentDapCopyDropsTheMarkersWithNothingSent() {
         val c = heldLive(0, "", code = 404, copy = oldSynced, faults = listOf("lyrget-absent"))
         waitFor(15_000) { appLog("lrc del ${uid(0)} ").isNotEmpty() }
+        drainLyrics()
         settle()
         assertEquals(0, dels())
         assertEquals(listOf("lrc del ${uid(0)} skipped, dap copy clean"), appLog("lrc del ${uid(0)} "))
@@ -1052,6 +1068,7 @@ class BackgroundTest {
     fun aDapReadWithNoCardWaitsForTheCard() {
         val c = heldLive(2, "", code = 404, copy = oldPlain, faults = listOf("card-run=2000+0@msg:LYR_GET"))
         waitFor(15_000) { appLog("lrc del ${uid(2)} verdict ").isNotEmpty() }
+        drainLyrics()
         settle()
         assertEquals(2, reads())
         assertEquals(1, dels())
@@ -1064,6 +1081,7 @@ class BackgroundTest {
         val big = (1..500).joinToString("\\n") { "[${"%02d".format(it / 60)}:${"%02d".format(it % 60)}.00]line number $it of a long text" }
         val c = heldLive(0, "{\"syncedLyrics\":\"$big\",\"instrumental\":false}", copy = oldSynced)
         waitFor(15_000) { appLog("lrc del ${uid(0)} ").any { "verdict" in it } }
+        drainLyrics()
         settle()
         assertTrue(appLog("lyrics ").any { "bytes over ${Proto.lrcMaxBytes}" in it })
         assertEquals(1, dels())
@@ -1095,6 +1113,7 @@ class BackgroundTest {
         val dir = kotlin.io.path.createTempDirectory("lrc").toFile().also { it.resolve("2.lrc").writeText(oldSynced) }
         val c = live(sim(lrcDir = dir, lib = twoKeyLib()))
         waitFor(15_000) { appLog("lrc put 2 ").any { it.endsWith("-> ok") } }
+        drainLyrics()
         settle()
         assertFalse(second.exists())
         assertTrue(first.exists())
@@ -1102,6 +1121,7 @@ class BackgroundTest {
         waitFor { Remote.device.playback.state.library == 2L }
         nextSession { sims.last().current!!.close("drop") }
         waitFor(15_000) { appLog("lrc del 2 ").isNotEmpty() }
+        drainLyrics()
         settle()
         assertEquals(0, dels())
         assertEquals(listOf("lrc del 2 skipped, dap copy clean"), appLog("lrc del 2 "))
@@ -1120,6 +1140,7 @@ class BackgroundTest {
         val dir = kotlin.io.path.createTempDirectory("lrc").toFile().also { it.resolve("2.lrc").writeText(oldSynced) }
         val c = live(sim(lrcDir = dir, lib = net.seilent.funecomp.sim.Library(listOf(song) + lib.tracks.filter { it != song })))
         waitFor(15_000) { appLog("lrc put 2 ").any { it.endsWith("-> ok") } }
+        drainLyrics()
         settle()
         assertEquals(1, appLog("lrc put 2 ").size)
         assertTrue(keys.none { it.exists() })
@@ -1198,6 +1219,7 @@ class BackgroundTest {
         mark(2)
         val c = live(sim())
         waitFor(15_000) { stored().any { it.startsWith("stored lrc track=${uid(2)} ") } }
+        drainLyrics()
         settle()
         assertFalse(marker(2).exists())
         assertEquals(0, dels())
