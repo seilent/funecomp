@@ -192,7 +192,6 @@ private val NP = HOME + Page.NowPlaying
 private val DETECTED_R1 = Detected("fune r1", "00:00:00:00:00:04")
 private const val LONG_TRACK_MS = 720_000L
 private const val LONG_TRACK_AT = 300_000L
-private val ALBUM_KEY = java.lang.Long.toUnsignedString(net.seilent.funecomp.sim.Library.synthetic().tracks.first().id)
 
 internal val SHOT_CLOCK: () -> Long = SystemClock::elapsedRealtime
 
@@ -687,18 +686,6 @@ private fun Shots.insertAbove(shell: Shell) {
     c.device = c.device.copy(schema = c.device.schema.copy(rev = (c.device.schema.rev ?: 0) + 1, rows = rows.subList(0, at) + nav + rows.subList(at, rows.size)))
 }
 
-private fun Shots.pivotTo(name: String) = rule.pivotTo("music", name) { settle(it) }
-
-private fun Shots.holdRow(pivot: String, tag: String) {
-    pivotTo(pivot)
-    rule.onNodeWithTag(tag).performTouchInput { longClick() }
-    settle(600)
-}
-
-private val NO_ADD = "features=${net.seilent.funecomp.proto.Groups.all and net.seilent.funecomp.proto.Groups.mask("queueAdd").inv()}"
-
-private val ONE_GENRE = net.seilent.funecomp.sim.Library(net.seilent.funecomp.sim.Library.synthetic().tracks.map { t -> net.seilent.funecomp.sim.Track(t.id, t.artist, t.artists, t.album, t.albumArtist, t.title, t.durationMs, t.folder, t.file, t.mbids, if (t.album == "First Love") "J-Pop" else "", t.no) })
-
 private fun Shots.about() {
     walk("system")
     kit.show("about")
@@ -777,10 +764,10 @@ private fun eqMissing(c: SimControl) {
 private const val AEQ_IME = 0.4f
 private const val TALL_IME = 736f / 1080f
 private const val THUMB_LOAD = 300L
-private const val THUMB_FADE = "music-artists"
+private const val THUMB_FADE = "queue"
 private val THUMB_FRAMES = listOf(0L, 100L, 1000L, 1500L, 1525L, 1550L, 1600L, 1650L, 1750L, 1850L, 2000L, 2100L)
 private val THUMB_SHOTS = listOf(
-    "home", "music-artists", "music-songs", "artist", "album", "queue", "playlists", "settings-output", "settings-pick-maxvolume", "sheet-song",
+    "home", "queue", "settings-output", "settings-pick-maxvolume",
     "eq", "connection", "autoeq-list", "autoeq-jump", "firmware", "online-art", "online-lyrics", "online-scrobbling", "artcredits", "pick-browse",
 ).map { it to 400L } + listOf("lyr-plain" to 900L)
 private val ENTRY_SHOTS = setOf("settings-sleep-entry", "eq-entry", "eqp-rename", "eqp-saveas", "pick-entry", "online-art-key", "online-art-key-filled", "online-scrobbling-entry", "online-scrobbling-entry-filled", "svc-key-entry")
@@ -909,83 +896,9 @@ val SHOTS = listOf(
     Shot("nowplaying-empty", pages = NP, link = LinkView(Phase.CONNECTING, "AP80"), prep = { it.device = DeviceState() }),
     Shot("queue", pages = NP + Page.Queue, prep = ::playing),
     Shot("queue-sheet", pages = NP + Page.Queue, prep = ::playing) { rule.onNodeWithTag("queue.2").performTouchInput { longClick() } },
-    Shot("music-artists", pages = HOME + Page.Music) { pivotTo("artists") },
-    Shot("row-held", pages = HOME + Page.Music, held = true, after = HELD_AT) {
-        pivotTo("artists")
-        rule.onNodeWithTag("row.1").performTouchInput { down(center) }
-    },
-    Shot("header-held", pages = HOME + Page.Music, held = true, after = HELD_AT) { rule.onNodeWithTag("header").performTouchInput { down(center) } },
-    Shot("pivot-held", pages = HOME + Page.Music, held = true, after = HELD_AT) {
-        val ns = rule.pivotNodes().map { it.config[SemanticsProperties.TestTag] }
-        val next = ns[ns.indexOf("pivot." + rule.activePivot("music")) + 1]
-        rule.onNodeWithTag(next, useUnmergedTree = true).performTouchInput { down(center) }
-    },
-    Shot("sheet-item-held", pages = HOME + Page.Music, held = true, after = HELD_AT) {
-        holdRow("artists", "row.0")
-        rule.onNodeWithTag("sheet.item.1", useUnmergedTree = true).performTouchInput { down(center) }
-    },
     Shot("settings-row-held", pages = HOME + Page.Settings, held = true, after = HELD_AT) { kit.press("volumeStep") },
-    Shot("music-albums", pages = HOME + Page.Music),
-    Shot("music-songs", pages = HOME + Page.Music, prep = ::playing) { pivotTo("songs") },
-    Shot("cardtoast-list", pages = HOME + Page.Music, prep = cardBusy(), after = 300) {
-        pivotTo("songs")
-        rule.onNodeWithTag("row.0").performClick()
-    },
     Shot("cardtoast-queue", pages = NP + Page.Queue, prep = cardBusy(), after = 300) { rule.onNodeWithTag("queue.1").performClick() },
     Shot("cardtoast-home", pages = HOME, prep = cardBusy(), after = 300) { rule.onNodeWithTag("home.ring").performClick() },
-    Shot("cardtoast-receiver", pages = HOME + Page.Music, prep = cardBusy(phone = true), after = 300) {
-        pivotTo("songs")
-        rule.onNodeWithTag("row.0").performClick()
-    },
-    Shot("music-folders", pages = HOME + Page.Music) {
-        pivotTo("folders")
-        rule.onNodeWithTag("row.0").performClick()
-    },
-    Shot("music-songs-play", pages = HOME + Page.Music, prep = { it.queueOp(Enums.QueueCmd.playAt, slot = 13) }) {
-        pivotTo("songs")
-        scrollTo("row.13")
-    },
-    Shot("music-folders-play", pages = HOME + Page.Music, prep = ::playing) {
-        pivotTo("folders")
-        rule.onNodeWithTag("row.2").performClick()
-        settle(1000)
-        rule.onNodeWithTag("row.1").performClick()
-    },
-    Shot("playlists", pages = HOME + Page.Playlists, prep = ::playing),
-    Shot("music-genres", pages = HOME + Page.Music) { pivotTo("genres") },
-    Shot("music-genres-one", pages = HOME + Page.Music, lib = ONE_GENRE) { pivotTo("genres") },
-    Shot("music-genres-14", pages = HOME + Page.Music, minor = 14) { pivotTo("songs") },
-    Shot("sheet-genre", pages = HOME + Page.Music) { holdRow("genres", "row.3") },
-    Shot("sheet-genre-noadd", pages = HOME + Page.Music, faults = listOf(NO_ADD)) { holdRow("genres", "row.3") },
-    Shot("sheet-genre-added", pages = HOME + Page.Music, after = 600) { shell ->
-        holdRow("genres", "row.3")
-        shell.sheet.accept(1)
-    },
-    Shot("sheet-artist", pages = HOME + Page.Music) { holdRow("artists", "row.0") },
-    Shot("sheet-artist-noadd", pages = HOME + Page.Music, faults = listOf(NO_ADD)) { holdRow("artists", "row.0") },
-    Shot("sheet-album", pages = HOME + Page.Music) { holdRow("albums", "row.0") },
-    Shot("sheet-song", pages = HOME + Page.Music) { holdRow("songs", "row.0") },
-    Shot("sheet-folder", pages = HOME + Page.Music) { holdRow("folders", "row.0") },
-    Shot("sheet-favorites", pages = HOME + Page.Playlists) {
-        rule.onNodeWithTag("row.favorites").performTouchInput { longClick() }
-        settle(600)
-    },
-    Shot("sheet-album-added", pages = HOME + Page.Music, after = 600) { shell ->
-        holdRow("albums", "row.0")
-        shell.sheet.accept(2)
-    },
-    Shot("artist", pages = HOME + Page.Music + Page.Artist("Utada Hikaru")),
-    Shot("album-noartist", pages = HOME + Page.Music + Page.Album(ALBUM_KEY, "First Love", "")),
-    Shot("album", pages = HOME + Page.Music + Page.Album(ALBUM_KEY, "First Love", "Utada Hikaru"), prep = ::playing),
-    Shot("album-art", pages = HOME + Page.Music + Page.Album(ALBUM_KEY, "First Love", "Utada Hikaru"), prep = ::playing, art = true),
-    Shot("album-play-focused", pages = HOME + Page.Music + Page.Album(ALBUM_KEY, "First Love", "Utada Hikaru")) {
-        rule.mainClock.autoAdvance = true
-        rule.onNodeWithTag("rows").performScrollToNode(hasTestTag("row.2"))
-        rule.mainClock.autoAdvance = false
-        rule.onNodeWithTag("row.2").performClick()
-        settle(1000)
-        it.nav.pop()
-    },
     Shot("settings-output", pages = HOME + Page.Settings),
     Shot("settings-output-v1", board = "v1", pages = HOME + Page.Settings),
     Shot("settings-effects", pages = HOME + Page.Settings) { walk("effects") },
@@ -1039,8 +952,6 @@ val SHOTS = listOf(
         kit.tap("quickplay")
     },
     Shot("settings-display", pages = HOME + Page.Settings) { walk("display") },
-    Shot("accentoff-album", pages = HOME + Page.Music + Page.Album(ALBUM_KEY, "First Love", "Utada Hikaru"), prep = accentOff(::playing)),
-    Shot("accentoff-music", pages = HOME + Page.Music, prep = accentOff(::playing)),
     Shot("accentoff-np", pages = NP, prep = accentOff { opened(it); lowBattery(it) }),
     Shot("accentoff-display", pages = HOME + Page.Settings, prep = accentOff()) { walk("display") },
     Shot("accentoff-edit", pages = HOME + Page.Settings, prep = accentOff()) {
@@ -1454,10 +1365,6 @@ val SHOTS = listOf(
     }) { shell -> sheetItem(shell, 2) },
     Shot("pick-loading", pages = NP, prep = tsuki("TSUKI")) { shell -> pasted(shell) },
     Shot("pick-refused", pages = NP, prep = { c -> tsuki("TSUKI")(c); c.previewed = Previewed.Refused("image too small") }, after = 400) { shell -> pasted(shell) },
-    Shot("pick-artists-sheet", pages = HOME + Page.Music) {
-        pivotTo("artists")
-        rule.onNodeWithTag("row.0").performTouchInput { longClick() }
-    },
     Shot("pick-browse-loading", pages = NP + Page.Browse(PickFor("TSUKI"))),
     Shot("pick-browse-more", pages = NP + Page.Browse(PickFor("TSUKI")), prep = browsed(5, null)),
     Shot("pick-browse", pages = NP + Page.Browse(PickFor("TSUKI")), prep = browsed(TILE_CAPTIONS.size, true)),

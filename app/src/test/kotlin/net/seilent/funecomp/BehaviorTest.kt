@@ -30,7 +30,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTextClearance
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
@@ -46,7 +45,6 @@ import kotlinx.coroutines.CompletableDeferred
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.state.EqSlots
-import net.seilent.funecomp.state.LibKey
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.Battery
 import net.seilent.funecomp.ui.Bonded
@@ -65,6 +63,7 @@ import net.seilent.funecomp.ui.statusText
 import net.seilent.funekit.artist.AutoEqList
 import net.seilent.funekit.core.Section
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.screens.music.MusicPage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -449,7 +448,8 @@ class BehaviorTest {
         rule.onNodeWithTag("home").assertIsDisplayed()
         rule.onNodeWithTag("home.music").performClick()
         settle(1500)
-        rule.onNodeWithTag("hub.music").assertIsDisplayed()
+        assertEquals(Page.Music, shell.nav.top)
+        assertEquals(MusicPage.Hub, (shell.nav.pages.top as Screen.Music).music.page)
     }
 
     private fun row(kit: KitSettings, key: String, vararg texts: String) {
@@ -488,44 +488,6 @@ class BehaviorTest {
 
     @Test
     fun deviceRowsOnTheV1() = deviceRows("v1", "35%")
-
-    @Test
-    fun popKeepsThePageBelow() {
-        val (_, shell) = start(listOf(Page.Home, Page.Music))
-        rule.pivotTo("music", "artists") { settle(it) }
-        shell.nav.push(Page.Album("1", "x", ""))
-        settle(1200)
-        shell.nav.pop()
-        settle(1200)
-        assertTrue(rule.onAllNodesWithText("Utada Hikaru").fetchSemanticsNodes().isNotEmpty())
-        assertTrue(rule.onAllNodesWithText("First Love").fetchSemanticsNodes().isEmpty())
-    }
-
-    @Test
-    fun favoriteToggleDropsListPagesAndReloadsTheOpenList() {
-        val (c, _) = start(listOf(Page.Home, Page.Playlists))
-        val fav = LibKey(Enums.View.favorites, "")
-        assertEquals(0L, c.device.lib.pages.getValue(fav).total)
-        c.libGet(Enums.View.songs, "", 0)
-        val song = c.device.lib.pages.getValue(LibKey(Enums.View.songs, "")).rows.getValue(0).first!!
-        val rev = c.device.lib.rev
-        val gets = c.sent.count { it == "LIB_GET" }
-        c.action(Enums.ActionCmd.favorite, song)
-        assertNotEquals(rev, c.device.lib.rev)
-        assertNotNull(c.device.lib.pages[LibKey(Enums.View.songs, "")])
-        settle(500)
-        assertTrue(c.sent.count { it == "LIB_GET" } > gets)
-        assertEquals(1L, c.device.lib.pages.getValue(fav).total)
-        assertEquals(song, c.device.lib.pages.getValue(fav).rows.getValue(0).first)
-        rule.onNode(hasText("1 song", ignoreCase = true) and hasAnyAncestor(hasTestTag("row.favorites"))).assertExists()
-        val on = c.device.lib.rev
-        c.action(Enums.ActionCmd.favorite, song)
-        assertNotEquals(on, c.device.lib.rev)
-        settle(500)
-        assertEquals(0L, c.device.lib.pages.getValue(fav).total)
-        rule.onNode(hasText("0 songs", ignoreCase = true) and hasAnyAncestor(hasTestTag("row.favorites"))).assertExists()
-        assertEquals(emptyList<Int>(), c.failed)
-    }
 
     private val eqPage = listOf(Page.Home, Page.Settings, Page.Eq(Enums.EqOutput.wired))
 

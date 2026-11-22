@@ -24,6 +24,7 @@ import net.seilent.funekit.kit.stack.PageStack
 import net.seilent.funekit.kit.stack.Phase
 import net.seilent.funekit.kit.stack.Turn
 import net.seilent.funekit.screens.host.MusicEntry
+import net.seilent.funekit.screens.music.MusicPage
 import net.seilent.funekit.screens.settings.SETTINGS
 import net.seilent.funekit.screens.settings.SettingsId
 const val ONLINE_ART = 0
@@ -47,9 +48,7 @@ sealed interface Page {
     data object Update : Page
     data class Online(val pivot: Int = ONLINE_ART) : Page
     data class AutoEq(val slot: String) : Page
-    data class Artist(val name: String, val songs: Long? = null) : Page
-    data class Album(val key: String, val title: String, val artist: String) : Page
-    data class List(val view: Int, val key: String, val name: String) : Page
+    data class Kit(val page: MusicPage) : Page
     data class Eq(val output: Int, val stage: EqStage = EqStage.USER) : Page
     data class Browse(val target: PickFor) : Page
     data class PickPreview(val target: PickFor, val previews: kotlin.collections.List<Preview>, val fromBrowse: Boolean = false) : Page
@@ -136,7 +135,7 @@ class Nav(start: List<Page> = listOf(Page.Home, Page.NowPlaying), val gate: Inpu
         get() {
             val kit = pages.pages
             val root = (kit.firstOrNull() as? Screen.Own)?.root == true
-            return (if (root) emptyList() else listOf(Page.Home)) + kit.mapNotNull { pageOf(it) }
+            return (if (root) emptyList() else listOf(Page.Home)) + kit.map(::pageOf)
         }
 
     val turning: Boolean get() = pages.phase != Phase.Rest
@@ -163,7 +162,7 @@ class Nav(start: List<Page> = listOf(Page.Home, Page.NowPlaying), val gate: Inpu
     }
 
     fun reset(list: List<Page>) {
-        pages.reset(screens(list, pages.pages.filterIsInstance<Screen.Settings>()))
+        pages.reset(screens(list, pages.pages.filter { it !is Screen.Own }))
     }
 
     fun replaceRoot(p: Page) {
@@ -180,20 +179,30 @@ class Nav(start: List<Page> = listOf(Page.Home, Page.NowPlaying), val gate: Inpu
         reset(stack.take(i + 1))
     }
 
-    private fun screens(list: List<Page>, kept: List<Screen.Settings> = emptyList()): List<Screen> {
+    private fun screens(list: List<Page>, kept: List<Screen> = emptyList()): List<Screen> {
         val left = kept.toMutableList()
-        fun at(p: Page): Screen = (if (p == Page.Settings) left.removeFirstOrNull() else null) ?: screen(p)
+        fun at(p: Page): Screen = left.firstOrNull { pageOf(it) == p }?.also { left.remove(it) } ?: screen(p)
         val first = list.firstOrNull() ?: return emptyList()
         if (first == Page.Home) return list.drop(1).map(::at)
         return listOf(Screen.Own(first, root = true)) + list.drop(1).map(::at)
     }
 
-    private fun screen(p: Page): Screen = if (p == Page.Settings) Screen.Settings(pages.entry(), SettingsId(SETTINGS)) else Screen.Own(p)
+    private fun screen(p: Page): Screen = when (p) {
+        Page.Settings -> Screen.Settings(pages.entry(), SettingsId(SETTINGS))
+        Page.Music -> Screen.Music(MusicEntry(pages.entry(), MusicPage.Hub))
+        Page.Playlists -> Screen.Music(MusicEntry(pages.entry(), MusicPage.Playlists))
+        is Page.Kit -> Screen.Music(MusicEntry(pages.entry(), p.page))
+        else -> Screen.Own(p)
+    }
 
-    private fun pageOf(s: Screen): Page? = when (s) {
+    private fun pageOf(s: Screen): Page = when (s) {
         is Screen.Own -> s.page
         is Screen.Settings -> Page.Settings
-        is Screen.Music -> null
+        is Screen.Music -> when (val p = s.music.page) {
+            MusicPage.Hub -> Page.Music
+            MusicPage.Playlists -> Page.Playlists
+            else -> Page.Kit(p)
+        }
     }
 }
 
@@ -219,12 +228,7 @@ fun debugPages(name: String): List<Page>? {
         "online" -> base + Page.Online()
         "streaming" -> base + Page.Online(ONLINE_STREAMING)
         else -> when {
-            name.startsWith("artist:") -> base + Page.Music + Page.Artist(name.removePrefix("artist:"))
             name.startsWith("browse:") -> base + Page.Online() + Page.Browse(PickFor(name.removePrefix("browse:")))
-            name.startsWith("album:") -> {
-                val p = name.removePrefix("album:").split('|')
-                base + Page.Music + Page.Album(p[0], p.getOrElse(1) { "" }, p.getOrElse(2) { "" })
-            }
             else -> null
         }
     }

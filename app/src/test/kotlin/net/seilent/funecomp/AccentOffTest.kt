@@ -69,7 +69,6 @@ class AccentOffTest {
     @get:Rule
     val rule = createComposeRule()
 
-    private val album = java.lang.Long.toUnsignedString(net.seilent.funecomp.sim.Library.synthetic().tracks.first().id)
     private val hue = accentFor(Tok.accent_hueDefault.toInt())
     private val full = white(Tok.alpha_full)
     private lateinit var c: SimControl
@@ -167,8 +166,8 @@ class AccentOffTest {
     fun aPushedPageHasTheAccentGroundWithOffOff() = pageGround(false)
 
     private fun playingTitle(off: Boolean) {
-        start(off, listOf(Page.Home, Page.Music, Page.Album(album, "First Love", "Utada Hikaru")), playing = true)
-        text(rule.onNode(hasTestTag("primary") and hasAnyAncestor(hasTestTag("row.1")), useUnmergedTree = true), off, FontWeight.Normal)
+        start(off, listOf(Page.Home, Page.NowPlaying, Page.Queue), playing = true)
+        text(rule.onNode(hasTestTag("primary") and hasAnyAncestor(hasTestTag("queue.1")), useUnmergedTree = true), off, FontWeight.Normal)
     }
 
     @Test

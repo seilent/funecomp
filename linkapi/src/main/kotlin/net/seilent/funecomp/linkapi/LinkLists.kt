@@ -2,6 +2,7 @@ package net.seilent.funecomp.linkapi
 
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import net.seilent.funecomp.proto.PlEditReply
 import net.seilent.funecomp.proto.QpPinReply
 import net.seilent.funecomp.proto.Req
@@ -108,7 +109,7 @@ internal class Edits(private val core: LinkCore) {
     }
 }
 
-class LinkFavorites(private val core: LinkCore) : Favorites {
+class LinkFavorites(private val core: LinkCore, private val shown: StateFlow<Boolean>) : Favorites {
     private val edits = Edits(core)
     private var read: Pair<Long, Set<Long>>? = null
     override val revision: StateFlow<Long> = core.libRevision.asStateFlow()
@@ -116,6 +117,7 @@ class LinkFavorites(private val core: LinkCore) : Favorites {
     override suspend fun has(track: Long): Boolean {
         val rev = core.revision(Listing.Favorites)
         synchronized(this) { read?.takeIf { it.first == rev }?.let { return track in it.second } }
+        shown.first { it }
         val ids = LinkView(core, core.generation.value).page(Listing.Favorites, 0, Int.MAX_VALUE).let { p -> p.revision to p.rows.map { it.id }.toSet() }
         synchronized(this) { read = ids }
         return track in ids.second

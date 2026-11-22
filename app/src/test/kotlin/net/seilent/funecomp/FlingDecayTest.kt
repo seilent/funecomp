@@ -16,12 +16,10 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.Nav
@@ -61,7 +59,7 @@ class FlingDecayTest {
         }
     }
 
-    private val row = SemanticsMatcher("row") { it.config.getOrNull(SemanticsProperties.TestTag)?.matches(Regex("row\\.[0-9]+")) == true }
+    private val row = SemanticsMatcher("row") { it.config.getOrNull(SemanticsProperties.TestTag)?.matches(Regex("queue\\.[0-9]+")) == true }
 
     private val sheetItem = SemanticsMatcher("sheet item") { it.config.getOrNull(SemanticsProperties.TestTag)?.matches(Regex("sheet\\.item\\.[0-9]+")) == true }
 
@@ -132,12 +130,10 @@ class FlingDecayTest {
 
     @Test
     fun aPageListFlingsAtTheListDecay() {
-        val ui = app(411, 960, listOf(Page.Home, Page.Music))
-        rule.onNodeWithTag("pivot.songs").performClick()
-        settle(1000)
+        val ui = app(411, 960, listOf(Page.Home, Page.NowPlaying, Page.Queue))
         val rows = rule.onAllNodes(row).fetchSemanticsNodes()
-        val pitch = (top("row.1") - top("row.0")) / ui.u
-        val n = c.sim.lib.rows(Enums.View.songs, "")!!.size
+        val pitch = (top("queue.1") - top("queue.0")) / ui.u
+        val n = c.sim.lib.tracks.size
         assertTrue("$n x $pitch", n * pitch - rows.size * pitch > 400f)
         drag("rows", ui, 2000f, 20f)
         val probe = rule.onAllNodes(row).fetchSemanticsNodes().maxBy { it.boundsInRoot.top }.config[SemanticsProperties.TestTag]

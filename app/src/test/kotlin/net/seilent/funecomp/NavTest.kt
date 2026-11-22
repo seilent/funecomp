@@ -7,6 +7,7 @@ import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Screen
 import net.seilent.funekit.kit.motion.MoveKind
 import net.seilent.funekit.kit.stack.PlayOpen
+import net.seilent.funekit.screens.music.MusicPage
 import net.seilent.funekit.screens.settings.SETTINGS
 import net.seilent.funekit.screens.settings.SettingsId
 import org.junit.Assert.assertEquals
@@ -59,7 +60,20 @@ class NavTest {
         assertEquals(emptyList<Pair<Int, Long>>(), keys)
         nav.pages.frame(t0 + REPLAY)
         assertEquals(listOf(KeyEvent.ACTION_DOWN to REPLAY, KeyEvent.ACTION_UP to REPLAY + KEY_UP - KEY_DOWN), keys)
-        assertEquals(listOf(Screen.Own(Page.Music), Screen.Own(Page.NowPlaying)), nav.pages.pages.toList())
+        assertEquals(listOf(Page.Home, Page.Music, Page.NowPlaying), nav.stack)
+        assertEquals(Screen.Own(Page.NowPlaying), nav.pages.top)
+    }
+
+    @Test
+    fun theMusicPagesAreKitScreensReadBackAsPagesAndAResetKeepsThem() {
+        val nav = Nav(listOf(Page.Home, Page.Music, Page.Kit(MusicPage.Album(7))))
+        assertEquals(listOf(Page.Home, Page.Music, Page.Kit(MusicPage.Album(7))), nav.stack)
+        val kept = nav.pages.pages.toList()
+        assertEquals(listOf(MusicPage.Hub, MusicPage.Album(7)), kept.map { (it as Screen.Music).music.page })
+        nav.reset(listOf(Page.Home, Page.Music, Page.NowPlaying))
+        nav.pages.frame(SystemClock.uptimeMillis())
+        assertEquals(listOf(kept[0], Screen.Own(Page.NowPlaying)), nav.pages.pages.toList())
+        assertEquals(Page.NowPlaying, nav.top)
     }
 
     private companion object {

@@ -30,7 +30,6 @@ import java.awt.image.BufferedImage
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.state.CardView
-import net.seilent.funecomp.state.LibKey
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.LocalUi
@@ -77,6 +76,7 @@ class ToastPlaceTest {
 
     private lateinit var c: SimControl
     private val down = LinkView(Phase.CONNECTING, "V1", everLive = true)
+    private val queue = arrayOf(Page.Home, Page.NowPlaying, Page.Queue)
 
     private fun start(tag: String, vararg pages: Page, insets: WindowInsets = WindowInsets(0.dp)) {
         c = SimControl("v1")
@@ -162,10 +162,10 @@ class ToastPlaceTest {
 
     @Test
     fun aToastOnAListPageSitsAtTheBottom() {
-        start("hub.music", Page.Home, Page.Music)
+        start("hub.queue", *queue)
         show()
         rise()
-        assertEquals("music: off the bottom place", 0f, offBottom(), 1f)
+        assertEquals("queue: off the bottom place", 0f, offBottom(), 1f)
     }
 
     @Test
@@ -400,13 +400,12 @@ class ToastPlaceTest {
 
     @Test
     fun aCardToastDuringADropTakesTheStrip() {
-        start("hub.music", Page.Home, Page.Music)
-        rule.pivotTo("music", "songs") { settle(it) }
+        start("hub.queue", *queue)
         c.push(Msg.STATE, c.device.playback.state.copy(card = Enums.Card.busy).encode())
         settle(300)
         link = down
         rise()
-        rule.onNodeWithTag("row.0").performClick()
+        rule.onNodeWithTag("queue.1").performClick()
         settle(300)
         assertTrue(words().toString(), CardView.REFUSED in words())
         assertEquals("the swap: off the bottom place", 0f, offBottom(), 1f)
@@ -414,31 +413,29 @@ class ToastPlaceTest {
 
     @Test
     fun theLastRowOfALongListEndsAboveTheHeldStrip() {
-        start("hub.music", Page.Home, Page.Music)
-        rule.pivotTo("music", "songs") { settle(it) }
+        start("hub.queue", *queue)
         link = down
         rise()
-        val last = c.device.lib.pages.getValue(LibKey(Enums.View.songs, "")).total.toInt() - 1
+        val last = lastRow()
         rule.onNodeWithTag("rows").performScrollToIndex(last)
-        settled("row.$last")
-        val row = rule.onNodeWithTag("row.$last").fetchSemanticsNode().boundsInRoot
-        assertTrue("row.$last ends at ${row.bottom}, the strip starts at ${strip().top}", row.bottom <= strip().top + 0.5f)
+        settled("queue.$last")
+        val row = rule.onNodeWithTag("queue.$last").fetchSemanticsNode().boundsInRoot
+        assertTrue("queue.$last ends at ${row.bottom}, the strip starts at ${strip().top}", row.bottom <= strip().top + 0.5f)
         assertEquals("the strip: off the bottom place", 0f, offBottom(), 1f)
     }
 
     @Test
     fun theHeldStripHidesTheRowsUnderIt() {
-        start("hub.music", Page.Home, Page.Music)
-        rule.pivotTo("music", "songs") { settle(it) }
+        start("hub.queue", *queue)
         val rows = capture()
         link = down
         rise()
         settled("toast")
         val s = strip()
         val over = capture()
-        val last = c.device.lib.pages.getValue(LibKey(Enums.View.songs, "")).total.toInt() - 1
+        val last = lastRow()
         rule.onNodeWithTag("rows").performScrollToIndex(last)
-        settled("row.$last")
+        settled("queue.$last")
         assertEquals(s, strip())
         val clear = capture()
         var ink = 0
@@ -452,6 +449,8 @@ class ToastPlaceTest {
         assertTrue("no row ink under the strip's place: $ink", ink > 40)
         assertEquals("strip pixels that differ over the rows and over the list end", 0, off)
     }
+
+    private fun lastRow() = (c.device.playback.state.slots ?: c.device.queue.total).toInt() - 1
 
     private fun settled(tag: String) {
         var at: Rect? = null

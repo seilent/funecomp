@@ -25,6 +25,7 @@ import net.seilent.funekit.artist.BrowseFeed
 import net.seilent.funekit.artist.LyricSources
 import net.seilent.funekit.artist.Offer
 import net.seilent.funekit.artist.Tile
+import net.seilent.funekit.screens.music.MusicSource
 
 enum class Phase { NONE, CONNECTING, LIVE, DOWN, STOPPED }
 
@@ -85,10 +86,8 @@ interface Control {
     fun volume(detents: Int)
     fun volumePercent(pct: Int, done: () -> Unit = {}) = done()
     fun libGet(view: Int, parent: String, offset: Long)
-    fun play(view: Int?, parent: String?, start: Long, shuffle: Boolean = false, tracks: List<Long> = emptyList(), libRev: Long? = null, done: (Int?) -> Unit = {})
     fun queuePage(offset: Long)
     fun queueOp(cmd: Int, slot: Long? = null, to: Long? = null, tracks: List<Long> = emptyList())
-    fun queueAdd(cmd: Int, view: Int?, parent: String?, tracks: List<Long> = emptyList(), done: (Long?, Int?) -> Unit = { _, _ -> }) = done(null, -1)
     fun set(key: String, value: String, done: (Int?) -> Unit = {}) = set(listOf(key to value), done)
     fun set(values: List<Pair<String, String>>, done: (Int?) -> Unit = {})
     fun draft(kind: Int, value: String? = null, role: Int? = null, minutes: Long? = null, unixS: Long? = null, zoneS: Int? = null, pending: () -> Unit = {}, done: (Int?, String?) -> Unit = { _, _ -> })
@@ -98,6 +97,7 @@ interface Control {
     fun action(cmd: Int, track: Long? = null, done: (Int?, String?) -> Unit = { _, _ -> })
     fun favorite(s: State, toast: (String, String) -> Unit) {}
     fun refusals(show: ((String, String) -> Unit)?, owner: ((String, String) -> Unit)? = null) {}
+    val music: MusicSource? get() = null
     fun bonded(): List<Bonded> = emptyList()
     fun choose(address: String) {}
     fun askPermission() {}
@@ -143,7 +143,6 @@ interface Control {
     fun art(track: Long, px: Int): ImageBitmap? = null
     fun artCrc(track: Long, px: Int): Long? = null
     fun albumArtCrc(album: String, px: Int): Long? = null
-    fun log(message: String) {}
     fun firmwareCheck() {}
     fun firmwareOpened() {}
     fun firmwareDownload() {}

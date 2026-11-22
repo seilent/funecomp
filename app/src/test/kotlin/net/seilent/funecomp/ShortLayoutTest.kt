@@ -14,7 +14,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
@@ -87,8 +86,6 @@ class ShortLayoutTest {
     private fun box(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().firstOrNull()?.boundsInRoot
 
     private fun whole(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().firstOrNull()?.let { Rect(it.positionInRoot, it.size.toSize()) }
-
-    private fun text(t: String) = rule.onAllNodesWithText(t, ignoreCase = true).fetchSemanticsNodes().firstOrNull()?.let(::inkOf)
 
     private fun ink(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().firstOrNull()?.let(::inkOf)
 
@@ -292,39 +289,6 @@ class ShortLayoutTest {
         }
     }
 
-    @Test
-    fun artistDetailRingsClearTheNameAndTheLabel() {
-        val c = SimControl("ap80")
-        start(c, listOf(Page.Home, Page.Music, Page.Artist("Utada Hikaru")))
-        each {
-            val frame = rootFrame()
-            val ui = Ui.of(frame.width, frame.height)
-            val taps = listOf("artist.play", "artist.shuffle", "row.0").map { it to box(it) }
-            val visuals = listOf("artist.name" to ink("artist.name"), "in collection" to text("in collection"), ring("artist.play", Tok.detailRing, ui), ring("artist.shuffle", Tok.detailRing, ui))
-            need(taps + visuals, (taps + visuals).map { it.first })
-            found(taps, frame)
-            found(visuals, frame)
-        }
-    }
-
-    @Test
-    fun albumDetailArtLinesAndRowsDoNotCross() {
-        val c = SimControl("ap80")
-        start(c, listOf(Page.Home, Page.Music, Page.Album(ALBUM, "First Love", "Utada Hikaru")))
-        each {
-            val frame = box("album") ?: return@each run { findings += "${canvas.name} no album" }
-            val boxes = listOf("album.art" to box("album.art"), "album.title" to ink("album.title"), "row.0" to box("row.0"), "artist line" to text("Utada Hikaru"))
-            need(boxes, boxes.map { it.first })
-            found(boxes, frame)
-        }
-    }
-
-    private fun rootFrame(): Rect {
-        val s = canvas
-        val d = rule.density.density
-        return Rect(0f, 0f, s.w * d, s.h * d)
-    }
-
     private companion object {
         val NONE = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp)
         val ROW = listOf("np.shuffle", "np.prev", "np.toggle", "np.nextTrack", "np.repeat")
@@ -334,7 +298,6 @@ class ShortLayoutTest {
         val LONG_TRACKS = listOf(3_600_000L to listOf(5_000L), 720_000L to listOf(5_000L, 300_000L, 660_000L))
         const val MAX_W = 1920
         const val PX = 2.625f
-        val ALBUM: String = java.lang.Long.toUnsignedString(net.seilent.funecomp.sim.Library.synthetic().tracks.first().id)
         private fun wide(w: Float) = ceil(NP_WIDE_ROW_H * w / Tok.canvasW).let { Canvas("sn${w.toInt()}x${it.toInt()}", w / PX, it / PX) }
         private fun steps(w: Float) = listOf(NP_THREE_NEXT_H, NP_WIDE_ROW_H).flatMap { h -> ceil(h * w / 320f).let { listOf(w to it, w to it - 1f) } }
         val COLUMNS = listOf(960f to 1440f, 960f to 1395f, 960f to 1347f, 960f to 1200f) + steps(1600f) + listOf(960f to 960f)

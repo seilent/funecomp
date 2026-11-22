@@ -40,10 +40,11 @@ class FlingCatchTest {
 
     private val slots = PressSlots()
     private lateinit var shell: Shell
+    private lateinit var c: SimControl
 
     private fun start() {
-        val c = SimControl("ap80", Library((1..60).map { Library.track("Artist %02d".format(it), "Album", "Song", 1, 200_000) }))
-        shell = Shell(Nav(listOf(Page.Home, Page.Music)))
+        c = SimControl("ap80", Library((1..60).map { Library.track("Artist %02d".format(it), "Album", "Song", 1, 200_000) }))
+        shell = Shell(Nav(listOf(Page.Home, Page.NowPlaying, Page.Queue)))
         rule.mainClock.autoAdvance = false
         rule.setUptimeContent {
             CompositionLocalProvider(LocalPressSlots provides slots) {
@@ -51,7 +52,6 @@ class FlingCatchTest {
             }
         }
         settle(1000)
-        rule.pivotTo("music", "artists") { settle(it) }
     }
 
     private fun settle(ms: Long) {
@@ -79,6 +79,7 @@ class FlingCatchTest {
     @Test
     fun aDownOnAFlingingListArmsNothingAndDoesNotAct() {
         start()
+        val slot = c.device.playback.state.slot
         val ui = ui()
         val box = list()
         val x = box.center.x
@@ -103,14 +104,16 @@ class FlingCatchTest {
         }
         rule.onRoot().performTouchInput { up() }
         settle(1000)
-        assertEquals("a fling catch does not act", Page.Music, shell.nav.top)
+        assertEquals("a fling catch does not act", slot, c.device.playback.state.slot)
+        assertEquals(Page.Queue, shell.nav.top)
     }
 
     @Test
     fun aDownAtRestThatBecomesAScrollReturnsByTheSlopPlus100() {
         start()
+        val slot = c.device.playback.state.slot
         val ui = ui()
-        val row = rule.onNodeWithTag("row.2").fetchSemanticsNode().boundsInRoot
+        val row = rule.onNodeWithTag("queue.2").fetchSemanticsNode().boundsInRoot
         rule.onRoot().performTouchInput { down(row.center) }
         settle(Tok.motion_pressGlow.toLong() + FRAME)
         assertEquals("risen", 1f, look(), 0f)
@@ -127,7 +130,8 @@ class FlingCatchTest {
         assertEquals("drawn back", 0f, slots.lit(), 0f)
         rule.onRoot().performTouchInput { up() }
         settle(1000)
-        assertEquals("a scroll does not act", Page.Music, shell.nav.top)
+        assertEquals("a scroll does not act", slot, c.device.playback.state.slot)
+        assertEquals(Page.Queue, shell.nav.top)
     }
 
     private companion object {

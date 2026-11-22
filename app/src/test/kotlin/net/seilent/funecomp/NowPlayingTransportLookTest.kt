@@ -1,5 +1,6 @@
 package net.seilent.funecomp
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.getValue
@@ -147,6 +148,9 @@ class NowPlayingTransportLookTest {
             wake()
             rule.onNodeWithTag("np.nextTrack").performClick()
             settle(600)
+            assertTrue("${s.name} premise: the kit track toast shows over the own now playing", shell.hostToast.isTrack && shell.hostToast.visible(SystemClock.uptimeMillis()))
+            rule.runOnIdle { shell.hostToast.hide() }
+            settle(FRAME)
             lit(s.name, "np.prev")
             lit(s.name, "np.toggle")
             lit(s.name, "np.nextTrack")
@@ -225,17 +229,6 @@ class NowPlayingTransportLookTest {
         }
     }
 
-    @Test
-    fun theArtistRingsAreLitBeforeATap() {
-        start(listOf(Page.Home, Page.Music, Page.Artist("Utada Hikaru")))
-        for (s in SIZES) {
-            size = s
-            settle(1000)
-            lit(s.name, "artist.play")
-            lit(s.name, "artist.shuffle")
-        }
-    }
-
     private companion object {
         const val FULL = 255
         const val MID = 153
@@ -246,6 +239,7 @@ class NowPlayingTransportLookTest {
         const val STROKE_TOLERANCE = 1.5f
         const val EMPTY_X = 2f
         const val WOKEN = 600L
+        const val FRAME = 16L
         val OVERLAY_GONE = OVERLAY_SPAN + 300L
     }
 }

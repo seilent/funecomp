@@ -99,14 +99,4 @@ class NowPlayingRolesTest {
             for (r in roles(ui.board)) check(at, r, ui.fontPx(r.size))
         }
     }
-
-    @Test
-    fun albumDetailKeepsTheAlbumRoles() {
-        val tracks = (1..4).map { Library.track("Band", "Long", "track $it", it, 200_000) }
-        val key = java.lang.Long.toUnsignedString(tracks.first().id)
-        start(listOf(Page.Home, Page.Music, Page.Album(key, "Long", "Band")), Library(tracks))
-        val artist = layout("album.artist")
-        assertEquals(ui("album").fontPx(Tok.type_npArtist_size), px(artist), 0.01f)
-        assertEquals(FontWeight.Bold, artist.layoutInput.style.fontWeight)
-    }
 }

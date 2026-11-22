@@ -52,7 +52,6 @@ import net.seilent.funecomp.proto.LrcReply
 import net.seilent.funecomp.proto.LyrOffsetReply
 import net.seilent.funecomp.proto.Node
 import net.seilent.funecomp.proto.Profile
-import net.seilent.funecomp.proto.QueueOpReply
 import net.seilent.funecomp.proto.Req
 import net.seilent.funecomp.proto.SetReply
 import net.seilent.funecomp.proto.SourceJpeg
@@ -66,6 +65,7 @@ import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
+import net.seilent.funecomp.proto.gen.Tags
 import net.seilent.funecomp.push.ArtPusher
 import net.seilent.funecomp.push.FullPush
 import net.seilent.funecomp.push.FullSource
@@ -138,6 +138,7 @@ object Remote : Control, LinkPort {
     const val RECEIVER = DeviceState.RECEIVER
     const val USB_DAC = DeviceState.USB_DAC
     private val REFUSALS = setOf(RECEIVER, USB_DAC)
+    private val QUEUE_PLAYS = setOf(Enums.QueueCmd.playAt, Enums.QueueCmd.playNext, Enums.QueueCmd.add)
     private const val BACKDROP_SIDE = 2048
     private const val BOOT = "boot."
     private const val BACKDROP_MAX = 4096
@@ -241,6 +242,9 @@ object Remote : Control, LinkPort {
     override val up: StateFlow<Long> = _up.asStateFlow()
     @Volatile private var port: LinkPort.Listener? = null
     private var ported = 0L
+    private val portLock = Any()
+    private var portHello: HelloReply? = null
+    private var portState: Node? = null
     private var spec: String? = null
     internal val linkSpec: String? get() = spec
     private val asked = HashSet<String>()
@@ -513,10 +517,6 @@ object Remote : Control, LinkPort {
     override fun artCrc(track: Long, px: Int): Long? = thumbs?.crc(track, px)
 
     override fun albumArtCrc(album: String, px: Int): Long? = thumbs?.albumCrc(album, px)
-
-    override fun log(message: String) {
-        Log.i(TAG, message)
-    }
 
     override fun nowPlayingShown(on: Boolean) = dapLyrics.shown(on)
 
@@ -1465,18 +1465,6 @@ object Remote : Control, LinkPort {
         })
     }
 
-    override fun play(view: Int?, parent: String?, start: Long, shuffle: Boolean, tracks: List<Long>, libRev: Long?, done: (Int?) -> Unit) {
-        val lib = device.lib.takeIf { tracks.isEmpty() }
-        send(Msg.PLAY, Req.play(view, parent, libRev ?: lib?.libRev(view), start, shuffle, tracks, lib?.snapRev(view)), "play view=$view parent=$parent start=$start", done = { code, text ->
-            if (code == Err.badValue && start > 0 && tracks.isEmpty()) {
-                play(view, parent, 0, shuffle, tracks, libRev, done)
-            } else {
-                playRefused(code, text)
-                main.post { done(code) }
-            }
-        })
-    }
-
     override fun queuePage(offset: Long) {
         val key = "queue $offset ${device.queue.rev} ${device.card.epoch}"
         if (!once(key)) return
@@ -1486,23 +1474,6 @@ object Remote : Control, LinkPort {
     override fun queueOp(cmd: Int, slot: Long?, to: Long?, tracks: List<Long>) {
         val rev = device.queue.rev ?: device.playback.state.queueRev
         send(Msg.QUEUE_OP, Req.queueOp(cmd, rev, slot = slot, to = to, tracks = tracks), "queue ${Enums.QueueCmd.names[cmd]} slot=$slot to=$to", done = if (cmd == Enums.QueueCmd.playAt) ::playRefused else ::refused)
-    }
-
-    override fun queueAdd(cmd: Int, view: Int?, parent: String?, tracks: List<Long>, done: (Long?, Int?) -> Unit) {
-        val lib = device.lib.takeIf { tracks.isEmpty() }
-        val rev = if (cmd == Enums.QueueCmd.add) null else device.queue.rev ?: device.playback.state.queueRev
-        var added: Long? = null
-        send(
-            Msg.QUEUE_OP,
-            Req.queueOp(cmd, rev, tracks = tracks, view = view.takeIf { lib != null }, parent = parent.takeIf { lib != null }, libRev = lib?.libRev(view), snapRev = lib?.snapRev(view)),
-            "queue ${Enums.QueueCmd.names[cmd]} view=$view parent=$parent tracks=${tracks.size}",
-            ok = { body ->
-                val r = QueueOpReply.from(body)
-                added = r.added
-                r.rev?.let { rev -> update { it.withQueueRev(rev) } }
-            },
-            done = { code, _ -> main.post { done(added, code) } },
-        )
     }
 
     override fun set(values: List<Pair<String, String>>, done: (Int?) -> Unit) = send(Msg.SET, Req.set(values.joinToString("") { (k, v) -> "$k=$v\n" }), "set " + values.joinToString(" ") { (k, v) -> "$k=$v" }, ok = { body ->
@@ -1608,13 +1579,23 @@ object Remote : Control, LinkPort {
         val s = link?.session
         if (s == null || _up.value == 0L) return done(Session.Result.Closed)
         s.request(type, payload) { r ->
-            if (r is Session.Result.Failed) playRefused(r.error.code, r.error.text)
+            if (r is Session.Result.Failed) {
+                val e = r.error
+                val card = e.code == Err.busy && (e.text == CardView.REFUSED || device.cardDown && (type == Msg.PLAY || type == Msg.QUEUE_OP && Node.decode("QUEUE_OP", payload).int(Tags.QueueOp.cmd) in QUEUE_PLAYS))
+                playRefused(if (card) Err.noCard else e.code, e.text)
+            }
             done(r)
         }
     }
 
     override fun listen(l: LinkPort.Listener) {
-        port = l
+        synchronized(portLock) {
+            port = l
+            val serial = _up.value
+            if (serial == 0L) return
+            portHello?.let { l.onHello(serial, it) }
+            portState?.let { l.onPush(serial, Msg.STATE, it) }
+        }
     }
 
     override fun after(ms: Long, block: () -> Unit) {
@@ -1624,10 +1605,14 @@ object Remote : Control, LinkPort {
     override fun ids(): File? = app?.let { File(it.filesDir, IDS) }
 
     private fun portClosed() {
-        val serial = _up.value
-        if (serial == 0L) return
-        _up.value = 0
-        port?.onClosed(serial)
+        synchronized(portLock) {
+            val serial = _up.value
+            if (serial == 0L) return
+            _up.value = 0
+            portHello = null
+            portState = null
+            port?.onClosed(serial)
+        }
     }
 
     private fun send(type: Int, payload: ByteArray, what: String, ok: ((Node) -> Unit)? = null, fail: (() -> Unit)? = null, done: ((Int?, String?) -> Unit)? = null) {
@@ -1759,9 +1744,13 @@ object Remote : Control, LinkPort {
             dapLyrics.session()
             Svc.hello(hello, spec)
             if (synchronized(clockSync) { clockSync.hello(hello) }) sendClock("hello")
-            val serial = ++ported
-            _up.value = serial
-            port?.onHello(serial, hello)
+            synchronized(portLock) {
+                val serial = ++ported
+                _up.value = serial
+                portHello = hello
+                portState = null
+                port?.onHello(serial, hello)
+            }
             phase(Phase.LIVE)
             apps.hello(hello.board, spec)
             phoneLyrics.retry()
@@ -1785,7 +1774,10 @@ object Remote : Control, LinkPort {
                 logins = it.logins
                 it.reduce(type, body, now)
             }
-            _up.value.takeIf { it != 0L }?.let { port?.onPush(it, type, body) }
+            synchronized(portLock) {
+                if (type == Msg.STATE) portState = body
+                _up.value.takeIf { it != 0L }?.let { port?.onPush(it, type, body) }
+            }
             if (type == Msg.SVC_LOGIN || type == Msg.SVC_LOGIN_END) svcPush(type, body, logins)
             if (type == Msg.SVC_STATE) Svc.state(device.accounts)
             if (type == Msg.APP_STATE) apps.state(AppState.from(body))

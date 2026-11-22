@@ -53,6 +53,7 @@ class PlayLogLinkTest {
     private val bodies = CopyOnWriteArrayList<String>()
     private val gets = CopyOnWriteArrayList<String>()
     @Volatile private var account = emptyList<PlayEntry>()
+    private lateinit var kit: KitPlay
 
     private val net = object : Http {
         override fun get(url: String, headers: Map<String, String>): Response {
@@ -83,11 +84,13 @@ class PlayLogLinkTest {
         MediaLink.controls(app, false)
         Remote.artist(app, Http { _, _ -> Response(404, ByteArray(0)) })
         Lyrics.init(app, Http { _, _ -> Response(404, ByteArray(0)) })
+        kit = KitPlay()
     }
 
     @After
     fun tearDown() {
         Remote.stop()
+        kit.close()
         peers.forEach { it.close("test") }
         sims.forEach { it.stop() }
         Scrobbles.reset()
@@ -167,7 +170,7 @@ class PlayLogLinkTest {
 
     private fun nowPlaying() = bodies.count { "playing_now" in it }
 
-    private fun playShort() = Remote.play(Enums.View.songs, "", 0, false, listOf(short.id))
+    private fun playShort() = kit.tracks(listOf(short.id))
 
     @Test
     fun aPlayPastTheRuleWithBit23GivesOneLineFromTheLogAndNoneFromLive() {

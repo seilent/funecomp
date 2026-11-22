@@ -46,10 +46,10 @@ class LinkContractTest : SeamContract() {
         val player = LinkPlayer(core)
         val library = LinkLibrary(core)
         val quickplay = LinkQuickplay(core)
-        val favorites = LinkFavorites(core)
+        val favorites = LinkFavorites(core, MutableStateFlow(true))
         val playlists = LinkPlaylists(core)
         val fetch = MutableStateFlow(true)
-        val lyrics = LinkLyrics(core, fetch) { fetch.value = it }
+        val lyrics = LinkLyrics(core, fetch, MutableStateFlow(true)) { fetch.value = it }
         backgroundScope.coroutineContext.job.invokeOnCompletion {
             port.stop()
             timers.shutdownNow()

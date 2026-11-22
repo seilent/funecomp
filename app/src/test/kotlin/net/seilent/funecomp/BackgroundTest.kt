@@ -1587,16 +1587,19 @@ class BackgroundTest {
         shadowOf(app.getSystemService(NotificationManager::class.java)).getNotification(1)?.extras?.getCharSequence("android.title")?.toString()
 
     @Test
-    fun aWholeSourcePlayPastTheEndIsSentAgainFromTheFirstTrack() {
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(sim())).create().startCommand(0, 1)
-        waitFor { Remote.phase == Phase.LIVE && Remote.device.lib.rev != null && Remote.device.playback.state.queueRev != null }
-        val rev = Remote.device.playback.state.queueRev!!
-        val songs = net.seilent.funecomp.sim.Library.synthetic().tracksOf(Enums.View.artistAlbums, "Utada Hikaru")!!.size.toLong()
-        Remote.play(Enums.View.artistAlbums, "Utada Hikaru", songs, false, emptyList())
-        waitFor { Remote.device.playback.state.queueRev != rev }
-        assertEquals(2, logs.count { " rx PLAY " in it })
-        assertEquals("Automatic", Remote.device.playback.state.title)
-        c.destroy()
+    fun aWholeSourceShufflePlayStartsInsideTheSourceAndIsSentOnce() {
+        val kit = KitPlay()
+        try {
+            val c = Robolectric.buildService(LinkService::class.java, startIntent(sim())).create().startCommand(0, 1)
+            waitFor { Remote.phase == Phase.LIVE && Remote.device.lib.rev != null && Remote.device.playback.state.queueRev != null }
+            val rev = Remote.device.playback.state.queueRev!!
+            assertNull(kit.shuffle())
+            waitFor { Remote.device.playback.state.queueRev != rev }
+            assertEquals(1, logs.count { " rx PLAY " in it })
+            c.destroy()
+        } finally {
+            kit.close()
+        }
     }
 
     @Test

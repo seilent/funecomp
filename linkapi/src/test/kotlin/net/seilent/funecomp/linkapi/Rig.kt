@@ -12,10 +12,11 @@ class Rig(dir: File? = null, store: String? = "dap") {
     val core = LinkCore(port, FakePort.direct)
     val library = LinkLibrary(core)
     val player = LinkPlayer(core)
-    val favorites = LinkFavorites(core)
+    val shown = MutableStateFlow(true)
+    val favorites = LinkFavorites(core, shown)
     val playlists = LinkPlaylists(core)
     val quickplay = LinkQuickplay(core)
-    val lyrics = LinkLyrics(core, MutableStateFlow(true)) {}
+    val lyrics = LinkLyrics(core, MutableStateFlow(true), shown) {}
 
     fun lib(): FakePort.Ask = port.one(Msg.LIB_GET)
 

@@ -33,10 +33,7 @@ class DebugPagesTest {
             "firmware" to home + Page.Settings + Page.Firmware,
             "lyrics" to home + Page.Online(ONLINE_LYRICS),
             "online" to home + Page.Online(),
-            "artist:Radiohead" to home + Page.Music + Page.Artist("Radiohead"),
             "browse:TSUKI" to home + Page.Online() + Page.Browse(PickFor("TSUKI")),
-            "album:k|In Rainbows|Radiohead" to home + Page.Music + Page.Album("k", "In Rainbows", "Radiohead"),
-            "album:k" to home + Page.Music + Page.Album("k", "", ""),
         )
         want.forEach { (name, pages) -> assertEquals(name, pages, debugPages(name)) }
     }

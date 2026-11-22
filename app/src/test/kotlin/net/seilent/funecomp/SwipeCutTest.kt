@@ -41,7 +41,7 @@ class SwipeCutTest {
 
     private fun start() {
         val c = SimControl("ap80")
-        shell = Shell(Nav(listOf(Page.Home, Page.Music)))
+        shell = Shell(Nav(listOf(Page.Home, Page.Online())))
         rule.mainClock.autoAdvance = false
         rule.setUptimeContent {
             CompositionLocalProvider(LocalPressSlots provides slots) {
@@ -49,7 +49,6 @@ class SwipeCutTest {
             }
         }
         settle(1000)
-        rule.pivotTo("music", "artists") { settle(it) }
     }
 
     private fun settle(ms: Long) {
@@ -71,7 +70,7 @@ class SwipeCutTest {
     private fun look() = slots.look(rule.mainClock.currentTime)
 
     private fun hold(): Offset {
-        val row = rule.onNodeWithTag("row.1").fetchSemanticsNode().boundsInRoot
+        val row = rule.onNodeWithTag("art.clear").fetchSemanticsNode().boundsInRoot
         val at = Offset(row.center.x - slop() * 2, row.center.y)
         rule.onRoot().performTouchInput { down(at) }
         settle(Tok.motion_pressGlow.toLong() + FRAME)

@@ -14,8 +14,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -23,7 +21,6 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.sim.Library
 import net.seilent.funecomp.state.DeviceState
-import net.seilent.funecomp.state.LibKey
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.Nav
@@ -76,13 +73,6 @@ class ListLinesShots {
         System.gc()
     }
 
-    private fun sheet(tag: String, item: Int) {
-        rule.onNodeWithTag(tag).performTouchInput { longClick() }
-        settle(600)
-        rule.runOnIdle { shell.sheet.accept(item) }
-        settle(600)
-    }
-
     private fun shots(set: String, body: (File) -> Unit) {
         assumeTrue(System.getProperty("shots.run") == "true")
         rule.mainClock.autoAdvance = false
@@ -110,13 +100,6 @@ class ListLinesShots {
             shell.toast.show(DeviceState.USB_DAC, "")
             settle(600)
             shoot(dir, "usbdac-nowplaying")
-            load(sz, HOME + Page.Music, prep = ::playing)
-            rule.pivotTo("music", "songs") { settle(it) }
-            sheet("row.0", 1)
-            shoot(dir, "added-song")
-            load(sz, HOME + Page.Music, prep = ::playing)
-            sheet("row.0", 1)
-            shoot(dir, "added-songs")
             load(sz, HOME + Page.Settings, faults = listOf("draftpending"))
             kit.pivot("connect")
             settle(1000)
@@ -140,26 +123,10 @@ class ListLinesShots {
     fun lines() = shots("lines") { dir ->
         val empty = Library(emptyList())
         for (sz in SHAPES) {
-            for ((name, lib, faults) in listOf(Triple("out", Library.synthetic(), OUT), Triple("error", Library.synthetic(), listOf("card-seq=error")), Triple("empty", empty, emptyList()))) {
-                load(sz, HOME + Page.Music, lib, faults)
-                for (p in PIVOTS) {
-                    rule.pivotTo("music", p) { settle(it) }
-                    shoot(dir, "music-$p-$name")
-                }
-            }
-            load(sz, HOME + Page.Playlists, faults = OUT)
-            shoot(dir, "playlists-out")
             load(sz, HOME + Page.NowPlaying + Page.Queue, faults = OUT)
             shoot(dir, "queue-out")
             load(sz, HOME + Page.NowPlaying + Page.Queue, empty)
             shoot(dir, "queue-empty")
-            load(sz, HOME + Page.Music, faults = OUT)
-            rule.onNodeWithTag("pivot.artists").performClick()
-            for ((at, step) in listOf(50L to 50L, 150L to 100L, 400L to 250L)) {
-                rule.mainClock.advanceTimeBy(step)
-                rule.waitForIdle()
-                shoot(dir, "switch-out-$at")
-            }
         }
     }
 
@@ -185,14 +152,6 @@ class ListLinesShots {
         }
     }
 
-    private fun end() {
-        val last = c.device.lib.pages.getValue(LibKey(Enums.View.songs, "")).total.toInt() - 1
-        rule.mainClock.autoAdvance = true
-        rule.onNodeWithTag("rows").performScrollToIndex(last)
-        rule.mainClock.autoAdvance = false
-        settle(600)
-    }
-
     @Test
     fun held() = shots("held") { dir ->
         for (sz in SHAPES) {
@@ -207,17 +166,13 @@ class ListLinesShots {
                 load(sz, pages, link = DOWN, prep = ::playing)
                 shoot(dir, name)
             }
-            load(sz, HOME + Page.Music, link = DOWN, prep = ::playing)
-            rule.onNodeWithTag("row.0").performTouchInput { longClick() }
+            load(sz, HOME + Page.NowPlaying + Page.Queue, link = DOWN, prep = ::playing)
+            rule.onNodeWithTag("queue.1").performTouchInput { longClick() }
             settle(600)
             shoot(dir, "sheet-open")
             rule.runOnIdle { shell.sheet.close() }
             settle(600)
             shoot(dir, "sheet-closed")
-            load(sz, HOME + Page.Music, link = DOWN, prep = ::playing)
-            rule.pivotTo("music", "songs") { settle(it) }
-            end()
-            shoot(dir, "list-end")
             load(sz, HOME, link = DOWN, prep = ::playing)
             rule.onNodeWithTag("home.column").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
             settle(1000)
@@ -235,6 +190,5 @@ class ListLinesShots {
         val LIVE = LinkView(Phase.LIVE, "V1", everLive = true)
         val DOWN = LinkView(Phase.CONNECTING, "V1", everLive = true)
         val OUT = listOf("card-seq=out")
-        val PIVOTS = listOf("albums", "artists", "playlists", "songs", "genres", "folders")
     }
 }

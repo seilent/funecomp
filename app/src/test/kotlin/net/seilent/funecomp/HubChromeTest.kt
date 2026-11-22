@@ -104,10 +104,6 @@ class HubChromeTest {
         settle(1500)
     }
 
-    private fun bright(p: Int) = (p shr 16 and 0xff) > 8 || (p shr 8 and 0xff) > 8 || (p and 0xff) > 8
-
-    private fun lit(img: BufferedImage, x: Int) = (0 until img.height).any { y -> bright(img.getRGB(x, y)) }
-
     private fun pivots(): List<SemanticsNode> = rule.onAllNodes(SemanticsMatcher("pivot") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("pivot.") == true }, useUnmergedTree = true)
         .fetchSemanticsNodes().sortedBy { it.positionInRoot.x }
 
@@ -167,32 +163,22 @@ class HubChromeTest {
     @Test
     fun theHeaderWordIsThePageHeader() {
         for (at in listOf("411x960", "sn411x438", "960x600")) {
-            if (at == "411x960") start(Page.Music, at = at) else {
+            if (at == "411x960") start(Page.Online(), at = at) else {
                 size = SIZES.first { it.name == at }
                 settle(1500)
             }
-            assertPageHeader(at, "music", 1f)
+            assertPageHeader(at, "online", 1f)
         }
-    }
-
-    @Test
-    fun theMusicWordCutsAsTheZuneHd() {
-        start(Page.Music, off = true)
-        val u = ui("music").u
-        val img = rule.onNodeWithTag("header.clip", useUnmergedTree = true).pixels().also { System.gc() }
-        val right = (img.width - 1 downTo 0).first { lit(img, it) }
-        assertTrue("s ink right ${right / u}", right / u in 229.76f..231.18f)
-        assertTrue("lit past 231.18", ((231.18f * u).roundToInt() until img.width).none { lit(img, it) })
     }
 
     @Test
     fun theHeaderWordIsClippedAtThePivotBand() {
         for ((at, top) in listOf("411x960" to 74f, "sn411x438" to 58f, "960x600" to 58f)) {
-            if (at == "411x960") start(Page.Music, at = at) else {
+            if (at == "411x960") start(Page.Online(), at = at) else {
                 size = SIZES.first { it.name == at }
                 settle(1500)
             }
-            val ui = ui("music")
+            val ui = ui("online")
             assertEquals(at, top * ui.u, bounds("header.clip").height, 1f)
         }
     }
@@ -204,20 +190,20 @@ class HubChromeTest {
 
     @Test
     fun theHeaderWordStartsAtThePenX() {
-        start(Page.Music)
-        assertPenX("albums", "music", "411x960")
-        for (label in listOf("songs", "folders")) {
-            pivotTo("music", label)
-            assertPenX(label, "music", "411x960")
+        start(Page.Online())
+        assertPenX("art", "online", "411x960")
+        for (label in listOf("lyrics", "scrobbling")) {
+            pivotTo("online", label)
+            assertPenX(label, "online", "411x960")
         }
     }
 
     @Test
     fun theShortHeaderWordStartsAtThePenX() {
-        start(Page.Music, at = "sn411x438")
-        for (label in listOf("songs", "folders")) {
-            pivotTo("music", label)
-            assertPenX(label, "music", "sn411x438")
+        start(Page.Online(), at = "sn411x438")
+        for (label in listOf("lyrics", "scrobbling")) {
+            pivotTo("online", label)
+            assertPenX(label, "online", "sn411x438")
         }
     }
 
@@ -245,13 +231,6 @@ class HubChromeTest {
     fun theCorrectionEqHeaderKeepsTheSettingsRowCase() {
         start(Page.Eq(Enums.EqOutput.wired, EqStage.CORRECTION), under = listOf(Page.Settings))
         assertEquals("CORRECTION EQ", word())
-    }
-
-    @Test
-    fun theArtistHeaderIsTheArtistsPivotWordInItsCase() {
-        start(Page.Artist("Utada Hikaru"), under = listOf(Page.Music))
-        assertEquals("ARTISTS", word())
-        assertPenX("ARTISTS", "artists", "411x960")
     }
 
     @Test
@@ -321,22 +300,22 @@ class HubChromeTest {
 
     @Test
     fun aTapOnAPivotInsideTheBandPicksThePivot() {
-        start(Page.Music, at = "sn411x438")
-        val c = canvas("music")
-        val ui = ui("music")
-        val b = bounds("pivot.artists")
+        start(Page.Online(), at = "sn411x438")
+        val c = canvas("online")
+        val ui = ui("online")
+        val b = bounds("pivot.lyrics")
         assertTrue(b.top - c.top < 70f * ui.u)
         rule.onRoot().performTouchInput { click(Offset(b.center.x, b.top + 0.25f * b.height)) }
         settle(1500)
-        assertEquals(Page.Music, shell.nav.top)
-        assertEquals(20f * ui.u, left("pivot.artists") - c.left, 1.5f)
+        assertEquals(Page.Online(), shell.nav.top)
+        assertEquals(20f * ui.u, left("pivot.lyrics") - c.left, 1.5f)
     }
 
     @Test
     fun thePivotsAreTheDeviceRoles() {
-        start(Page.Music)
-        val u = ui("music").u
-        for ((tag, weight, alpha) in listOf(Triple("pivot.albums", FontWeight.Bold, 1.0f), Triple("pivot.artists", FontWeight.Normal, 0.28f))) {
+        start(Page.Online())
+        val u = ui("online").u
+        for ((tag, weight, alpha) in listOf(Triple("pivot.art", FontWeight.Bold, 1.0f), Triple("pivot.lyrics", FontWeight.Normal, 0.28f))) {
             val style = layout(tag).layoutInput.style
             with(rule.density) { assertEquals(tag, (24.7f * u).roundToInt().toFloat(), style.fontSize.toPx(), 0.5f) }
             assertEquals(tag, weight, style.fontWeight)
@@ -346,10 +325,10 @@ class HubChromeTest {
 
     @Test
     fun theInkGapsAreTheDevices() {
-        start(Page.Music, off = true)
-        assertInkGaps("albums", "music")
-        pivotTo("music", "artists")
-        assertInkGaps("artists", "music")
+        start(Page.Online(), off = true)
+        assertInkGaps("art", "online")
+        pivotTo("online", "lyrics")
+        assertInkGaps("lyrics", "online")
     }
 
     @Test

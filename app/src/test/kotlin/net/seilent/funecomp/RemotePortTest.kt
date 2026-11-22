@@ -136,6 +136,16 @@ class RemotePortTest {
     }
 
     @Test
+    fun aCoreMadeAfterTheHelloHearsItAndServes() {
+        live()
+        waitFor { Remote.up.value != 0L }
+        val library = LinkLibrary(LinkCore(Remote, inbox))
+        waitFor { library.generation.value != 0L }
+        val total = runBlocking { withTimeout(WAIT_MS) { library.view().page(Listing.Songs, 0, 0).total } }
+        assertTrue(total > 0)
+    }
+
+    @Test
     fun aRefusedEditShowsTheRefusalToast() {
         val core = LinkCore(Remote, inbox)
         val playlists = LinkPlaylists(core)

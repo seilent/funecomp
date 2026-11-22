@@ -36,6 +36,7 @@ class RxRefusalTest {
     private val toasts = CopyOnWriteArrayList<Pair<String, String>>()
     private val app get() = RuntimeEnvironment.getApplication()
     private val idol = PhoneLine("Idol", "YOASOBI", "THE BOOK 3", 213_000, 0, true)
+    private lateinit var kit: KitPlay
 
     @Before
     fun setUp() {
@@ -47,12 +48,14 @@ class RxRefusalTest {
         Remote.artist(app, Http { _, _ -> Response(404, ByteArray(0)) })
         Lyrics.init(app, Http { _, _ -> Response(404, ByteArray(0)) })
         Remote.refusals({ line, title -> toasts += line to title })
+        kit = KitPlay()
     }
 
     @After
     fun tearDown() {
         Remote.refusals(null)
         Remote.stop()
+        kit.close()
         Lyrics.reset()
         sims.forEach { it.stop() }
         scrobblesReset()
@@ -88,7 +91,7 @@ class RxRefusalTest {
     @Test
     fun libraryPlayPlayAtAndTheShuffleRingShowTheReceiverToast() {
         val c = link(listOf(idol))
-        Remote.play(Enums.View.songs, "", 0)
+        kit.songs()
         waitFor { toasts.size == 1 }
         Remote.queueOp(Enums.QueueCmd.playAt, slot = 1)
         waitFor { toasts.size == 2 }
@@ -127,7 +130,7 @@ class RxRefusalTest {
     fun withoutTheReceiverPlayPlaysAsBefore() {
         val c = link(emptyList(), receiver = false)
         val track = Remote.device.playback.state.track
-        Remote.play(null, null, 0, tracks = listOf(Library.synthetic().tracks[2].id))
+        kit.tracks(listOf(Library.synthetic().tracks[2].id))
         waitFor { Remote.device.playback.state.playing == true && Remote.device.playback.state.track != track }
         Remote.action(Enums.ActionCmd.shuffleLibrary)
         answered("ACTION")
@@ -140,7 +143,7 @@ class RxRefusalTest {
     fun noSinkNoToast() {
         Remote.refusals(null)
         val c = link(listOf(idol))
-        Remote.play(Enums.View.songs, "", 0)
+        kit.songs()
         answered("PLAY")
         quiet()
         assertTrue(toasts.isEmpty())
@@ -150,7 +153,7 @@ class RxRefusalTest {
     @Test
     fun aRefusalWithAnotherTextShowsNothing() {
         val c = link(emptyList(), receiver = false, faults = listOf("refuse=PLAY"))
-        Remote.play(Enums.View.songs, "", 0)
+        kit.songs()
         answered("PLAY")
         quiet()
         assertTrue(toasts.isEmpty())
@@ -166,11 +169,11 @@ class RxRefusalTest {
         Remote.refusals(now)
         Remote.refusals(null, old)
         val c = link(listOf(idol))
-        Remote.play(Enums.View.songs, "", 0)
+        kit.songs()
         waitFor { toasts.size == 1 }
         assertEquals(listOf(Remote.RECEIVER to ""), toasts.toList())
         Remote.refusals(null, now)
-        Remote.play(Enums.View.songs, "", 0)
+        kit.songs()
         answered("PLAY", 2)
         quiet()
         assertEquals(1, toasts.size)

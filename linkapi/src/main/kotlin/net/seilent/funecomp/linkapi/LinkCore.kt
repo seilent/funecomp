@@ -154,12 +154,18 @@ class LinkCore(
     private val stated = ArrayList<(Boolean) -> Unit>()
     private var scanning = false
     private var found: Long? = null
+    private var last: State? = null
 
     init {
         port.listen(this)
     }
 
     internal fun post(block: () -> Unit) = inbox.execute(block)
+
+    internal fun watch(w: Watch) = post {
+        watches += w
+        last?.let(w::state)
+    }
 
     internal fun after(ms: Long, block: () -> Unit) = port.after(ms) { post(block) }
 
@@ -218,7 +224,7 @@ class LinkCore(
             } catch (e: Fail) {
                 if (e.code != Err.busy || e.text == CardView.REFUSED) throw e
                 val next = Proto.backoffMs[minOf(tries, Proto.backoffMs.lastIndex)]
-                if ((!search && tries >= 1) || waited + next > BUSY_MS) throw Busy(e.text.orEmpty())
+                if ((!search && tries >= 1) || cardState.value.card != Card.Present || waited + next > BUSY_MS) throw Busy(e.text.orEmpty())
                 pause(next)
                 waited += next
                 tries++
@@ -358,6 +364,7 @@ class LinkCore(
         if (stepped) dead = 0
         ids.use(port.store)
         this.hello = hello
+        last = null
         val old = revs.value
         revs.value = Revs(serial, hello.snapRev ?: 0, hello.libRev ?: 0, if (stepped) 0 else old.qp, if (stepped) 0 else old.queue)
         revised()
@@ -378,6 +385,7 @@ class LinkCore(
     override fun onClosed(serial: Long) = post {
         if (serial != live.value) return@post
         live.value = 0
+        last = null
         watches.forEach { it.closed() }
         settle(false)
     }
@@ -390,6 +398,7 @@ class LinkCore(
         card(s.card)
         found = s.scanFound
         scanned()
+        last = s
         watches.forEach { it.state(s) }
         settle(true)
     }

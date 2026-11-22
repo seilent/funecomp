@@ -1025,19 +1025,6 @@ class ArtPickUiTest {
         rule.onNodeWithTag("art.picked").assertDoesNotExist()
     }
 
-    @Test
-    fun theArtistsSheetEndsWithPickImage() {
-        val (shell, _) = start(listOf(Page.Home, Page.Music))
-        settle(1000)
-        rule.pivotTo("music", "artists") { settle(it) }
-        hold("row.1")
-        assertEquals(listOf("play", "play next", "add to now playing", "shuffle", "pick image"), shell.sheet.items)
-        tap("sheet.item.4")
-        assertEquals("Other", shell.sheet.title)
-        tap("sheet.item.1")
-        assertEquals(Page.Browse(PickFor("Other", dj, library = true)), shell.nav.top)
-    }
-
     private val suisei = PickFor("Suisei Channel", "8b5c8a5e-1f4e-4b39-9f2a-2f3d2b1c0e11")
 
     private fun browseSuisei(): Shell = start(listOf(Page.Home, Page.NowPlaying, Page.Browse(suisei))).first

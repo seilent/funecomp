@@ -36,7 +36,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
     private var ended = false
 
     init {
-        core.watches += object : LinkCore.Watch {
+        core.watch(object : LinkCore.Watch {
             override fun hello(stepped: Boolean) = onHello(stepped)
 
             override fun state(s: State) = onState(s)
@@ -46,7 +46,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
             override fun lists(ids: Set<Long>) = onLists(ids)
 
             override fun gone(playlist: Long) = onGone(playlist)
-        }
+        })
     }
 
     private fun onHello(stepped: Boolean) {
@@ -66,6 +66,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
         val p = when {
             end -> fresh.copy(anchor = Anchor(fresh.durationMs, MS, at, false, fresh.durationMs))
             ended -> fresh.copy(anchor = old.anchor)
+            !fresh.anchor.running && fresh.anchor.copy(elapsedNanos = old.anchor.elapsedNanos) == old.anchor -> fresh.copy(anchor = old.anchor)
             else -> fresh
         }
         last = s

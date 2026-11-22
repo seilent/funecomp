@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.Looper
 import net.seilent.funecomp.proto.gen.Enums
-import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.sim.Board
 import net.seilent.funecomp.sim.Faults
@@ -15,6 +14,8 @@ import net.seilent.funecomp.sim.Options
 import net.seilent.funecomp.sim.Sim
 import net.seilent.funecomp.state.CardView
 import net.seilent.funecomp.ui.Phase
+import net.seilent.funekit.api.Busy
+import net.seilent.funekit.api.NoCard
 import net.seilent.funekit.artist.Http
 import net.seilent.funekit.artist.Response
 import org.junit.After
@@ -38,6 +39,7 @@ class CardPlayToastTest {
     private val toasts = CopyOnWriteArrayList<Pair<String, String>>()
     private val app get() = RuntimeEnvironment.getApplication()
     private val lib = Library.synthetic()
+    private lateinit var kit: KitPlay
 
     @Before
     fun setUp() {
@@ -49,12 +51,14 @@ class CardPlayToastTest {
         Remote.artist(app, Http { _, _ -> Response(404, ByteArray(0)) })
         Lyrics.init(app, Http { _, _ -> Response(404, ByteArray(0)) })
         Remote.refusals({ line, title -> toasts += line to title })
+        kit = KitPlay()
     }
 
     @After
     fun tearDown() {
         Remote.refusals(null)
         Remote.stop()
+        kit.close()
         Lyrics.reset()
         sims.forEach { it.stop() }
         scrobblesReset()
@@ -92,11 +96,11 @@ class CardPlayToastTest {
     private fun afterReady(edges: Int = 1) = waitFor { Remote.device.card.epoch >= edges && !Remote.device.cardDown }
 
     private fun plays() {
-        Remote.play(Enums.View.songs, "", 0)
+        kit.songs()
         answered("PLAY", 1)
         Remote.queueOp(Enums.QueueCmd.playAt, slot = 1)
         answered("QUEUE_OP", 2)
-        Remote.queueAdd(Enums.QueueCmd.playNext, null, null, listOf(lib.tracks[2].id)) { _, _ -> }
+        kit.playNext(listOf(lib.tracks[2].id))
         answered("QUEUE_OP", 3)
         Remote.action(Enums.ActionCmd.shuffleLibrary)
         answered("ACTION", 1)
@@ -121,16 +125,16 @@ class CardPlayToastTest {
     }
 
     @Test
-    fun aLate14OnAPlayAfterTheReadyEdgeToastsFromThe14() = late14("PLAY") { Remote.play(Enums.View.songs, "", 0) }
+    fun aLate14OnAPlayAfterTheReadyEdgeToastsFromThe14() = late14("PLAY") { kit.songs() }
 
     @Test
     fun aLate14OnAPlayAtAfterTheReadyEdgeToastsFromThe14() = late14("QUEUE_OP") { Remote.queueOp(Enums.QueueCmd.playAt, slot = 1) }
 
     @Test
-    fun aLate14OnAPlayNextAfterTheReadyEdgeAnswers14ToItsCaller() {
-        var code: Int? = null
-        late14("QUEUE_OP", { code != null }, emptyList()) { Remote.queueAdd(Enums.QueueCmd.playNext, null, null, listOf(lib.tracks[2].id)) { _, r -> code = r } }
-        assertEquals(Err.noCard, code)
+    fun aLate14OnAPlayNextAfterTheReadyEdgeToastsFromThe14AndThrowsNoCard() {
+        var e: Throwable? = null
+        late14("QUEUE_OP") { e = kit.playNext(listOf(lib.tracks[2].id)) }
+        assertTrue("$e", e is NoCard)
     }
 
     @Test
@@ -142,15 +146,15 @@ class CardPlayToastTest {
         afterReady()
         val pages = refused("QUEUE_OP")
         plays()
-        assertEquals(1, refused("PLAY"))
-        assertEquals(2, refused("QUEUE_OP") - pages)
+        assertEquals(2, refused("PLAY"))
+        assertEquals(3, refused("QUEUE_OP") - pages)
         assertEquals(1, refused("ACTION"))
         assertTrue(toasts.isEmpty())
         c.destroy()
     }
 
     @Test
-    fun aMinor14CardTextOnBusyStaysSilent() {
+    fun aMinor14CardTextOnBusyToastsTheKitPlayAndPlayNextOnly() {
         val c = link(listOf("card-run=1000+500@hello", "play-lag=20000"), minor = 14)
         afterReady()
         val pages = refused("QUEUE_OP")
@@ -158,7 +162,21 @@ class CardPlayToastTest {
         assertEquals(1, refused("PLAY"))
         assertEquals(2, refused("QUEUE_OP") - pages)
         assertEquals(1, refused("ACTION"))
-        assertTrue(toasts.isEmpty())
+        assertEquals(List(2) { CardView.REFUSED to "" }, toasts.toList())
+        c.destroy()
+    }
+
+    @Test
+    fun anOldImageBusyWhileTheCardIsDownToastsTheKitPlayAndPlayNext() {
+        val c = link(listOf("card-run=30000+0@3000", "card-device=old"))
+        waitFor { Remote.device.cardDown }
+        val play = kit.songs()
+        val next = kit.playNext(listOf(lib.tracks[2].id))
+        quiet()
+        assertTrue("$play", play is Busy)
+        assertTrue("$next", next is Busy)
+        assertEquals(1, refused("PLAY"))
+        assertEquals(List(2) { CardView.REFUSED to "" }, toasts.toList())
         c.destroy()
     }
 

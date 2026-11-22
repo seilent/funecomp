@@ -20,7 +20,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.proto.gen.Enums
-import net.seilent.funecomp.sim.Library
 import net.seilent.funecomp.sources.YouTubeArt
 import net.seilent.funecomp.state.EqSlots
 import net.seilent.funecomp.ui.App
@@ -138,34 +137,6 @@ class PressGlowTest {
         settle(1000)
     }
 
-    @Test
-    fun aHeldArtistRowGlowsUnderItsWordAndCutsOnTheActFrame() {
-        start(listOf(Page.Home, Page.Music))
-        rule.pivotTo("music", "artists") { settle(it) }
-        val word = textIn("row.0") { ns -> ns.first { it.config.getOrNull(SemanticsProperties.TestTag) == "primary" } }
-        assertEquals("the focused row's title at 1.0", 1f, layout(word).layoutInput.style.color.alpha, 0.005f)
-        val rest = capture()
-        val p = probe(word.boundsInRoot, rest)
-        val box = ink(word.boundsInRoot, rest)
-        val solid = (box.top.roundToInt() until box.bottom.roundToInt()).flatMap { y -> (box.left.roundToInt() until box.right.roundToInt()).map { x -> x to y } }.filter { (x, y) -> white(rest, x, y) >= SOLID }
-        assertTrue("solid word pixels", solid.isNotEmpty())
-        val empty = (box.top.roundToInt() until box.bottom.roundToInt()).flatMap { y -> (box.left.roundToInt() until box.right.roundToInt()).map { x -> x to y } }.filter { (x, y) -> white(rest, x, y) < EMPTY }
-        assertTrue("empty pixels inside the ink box", empty.isNotEmpty())
-        rule.onNodeWithTag("row.0").performTouchInput { down(center) }
-        settle(Tok.motion_pressGlow.toLong())
-        val held = capture()
-        assertTrue("lit at +50: ${lift(p, rest, held)}", lift(p, rest, held) > LIFT)
-        assertTrue("the word's own pixels", solid.all { (x, y) -> white(held, x, y) >= SOLID })
-        val peak = empty.maxOf { (x, y) -> white(held, x, y) - white(rest, x, y) }
-        assertTrue("the glow at most pressGlowAlpha white: $peak", peak <= (Tok.pressGlowAlpha * 255).roundToInt() + CAP)
-        rule.onNodeWithTag("row.0").performTouchInput { up() }
-        rule.mainClock.advanceTimeByFrame()
-        rule.waitForIdle()
-        assertTrue("dark on the act frame: ${lift(p, rest, capture())}", lift(p, rest, capture()) <= REST)
-        settle(1500)
-        assertTrue(shell.nav.top is Page.Artist)
-    }
-
     private fun near(img: BufferedImage, x0: Int, y0: Int, x1: Int, y1: Int, r: Int): Array<BooleanArray> {
         val w = x1 - x0
         val h = y1 - y0
@@ -244,18 +215,17 @@ class PressGlowTest {
     }
 
     private fun playingRowLift(off: Boolean): Int {
-        val album = java.lang.Long.toUnsignedString(Library.synthetic().tracks.first().id)
-        start(listOf(Page.Home, Page.Music, Page.Album(album, "First Love", "Utada Hikaru"))) {
+        start(listOf(Page.Home, Page.NowPlaying, Page.Queue)) {
             it.transport(Enums.TransportCmd.next)
             if (off) it.set("accentOff", "on")
         }
-        val word = textIn("row.1") { ns -> ns.first { it.config.getOrNull(SemanticsProperties.TestTag) == "primary" } }
+        val word = textIn("queue.1") { ns -> ns.first { it.config.getOrNull(SemanticsProperties.TestTag) == "primary" } }
         val rest = capture()
         val p = probe(word.boundsInRoot, rest)
-        rule.onNodeWithTag("row.1").performTouchInput { down(center) }
+        rule.onNodeWithTag("queue.1").performTouchInput { down(center) }
         settle(Tok.motion_pressGlow.toLong() + FRAME)
         val l = lift(p, rest, capture())
-        rule.onNodeWithTag("row.1").performTouchInput { cancel() }
+        rule.onNodeWithTag("queue.1").performTouchInput { cancel() }
         settle(1000)
         return l
     }
@@ -325,11 +295,8 @@ class PressGlowTest {
     private companion object {
         const val FRAME = 16L
         const val DARK = 80
-        const val SOLID = 250
         const val LIFT = 8
         const val REST = 3
-        const val EMPTY = 10
-        const val CAP = 6
         const val INK = 40
         const val FAR_PAD = 3
         const val MIN_FAR = 50

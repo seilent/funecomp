@@ -1,12 +1,30 @@
 package net.seilent.funecomp
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 import net.seilent.funecomp.linkapi.LinkCore
+import net.seilent.funecomp.linkapi.LinkFavorites
+import net.seilent.funecomp.linkapi.LinkLibrary
+import net.seilent.funecomp.linkapi.LinkLyrics
+import net.seilent.funecomp.linkapi.LinkPlayer
+import net.seilent.funecomp.linkapi.LinkPlaylists
+import net.seilent.funecomp.linkapi.LinkQuickplay
 import net.seilent.funecomp.linkapi.LinkVolume
+import net.seilent.funekit.artist.LyricSources
 import net.seilent.funekit.screens.host.VolumeLevel
+import net.seilent.funekit.screens.music.MusicSource
 
 object Links {
     val core: LinkCore by lazy { LinkCore(Remote) }
     val volume: VolumeLevel by lazy { Level(LinkVolume(core)) }
+    val lyricsFetch = MutableStateFlow(true)
+    val npShown = MutableStateFlow(false)
+    val music: MusicSource by lazy { music(core) }
+
+    fun music(core: LinkCore): MusicSource =
+        MusicSource(LinkLibrary(core), LinkPlayer(core), LinkQuickplay(core), LinkFavorites(core, npShown.asStateFlow()), LinkPlaylists(core), LinkLyrics(core, lyricsFetch.asStateFlow(), npShown.asStateFlow()) { on -> withContext(Dispatchers.Main) { LyricSources.ORDER.forEach { Lyrics.set(it, on) } } })
 }
 
 private class Level(private val v: LinkVolume) : VolumeLevel {

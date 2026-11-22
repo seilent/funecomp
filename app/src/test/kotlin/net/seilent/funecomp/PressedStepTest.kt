@@ -11,7 +11,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
@@ -99,7 +98,7 @@ class PressedStepTest {
 
     @Test
     fun aHeaderWordStepsAtTheDownRestsPastTheSlopAndHoldsThroughItsPop() {
-        start(listOf(Page.Home, Page.Music))
+        start(listOf(Page.Home, Page.Online()))
         assertEquals("at rest", Roles.pageHeader.alpha, alpha(tagged("header.word")), 0.005f)
         rule.onNodeWithTag("header").performTouchInput { down(center) }
         frame()
@@ -109,7 +108,7 @@ class PressedStepTest {
         assertEquals("past the slop", Roles.pageHeader.alpha, alpha(tagged("header.word")), 0.005f)
         rule.onNodeWithTag("header").performTouchInput { up() }
         settle(500)
-        assertEquals(listOf(Page.Home, Page.Music), shell.nav.stack.toList())
+        assertEquals(listOf(Page.Home, Page.Online()), shell.nav.stack.toList())
         rule.onNodeWithTag("header").performTouchInput { down(center) }
         frame()
         rule.onNodeWithTag("header").performTouchInput { up() }
@@ -120,8 +119,8 @@ class PressedStepTest {
 
     @Test
     fun anInactivePivotStepsAndHoldsThroughTheStripMove() {
-        start(listOf(Page.Home, Page.Music))
-        val label = rule.pivotNodes().map { it.config[SemanticsProperties.TestTag] }.first { rule.activePivot("music") != it.removePrefix("pivot.") }
+        start(listOf(Page.Home, Page.Online()))
+        val label = rule.pivotNodes().map { it.config[SemanticsProperties.TestTag] }.first { rule.activePivot("online") != it.removePrefix("pivot.") }
         assertEquals("at rest", Roles.pivotInactive.alpha, alpha(tagged(label)), 0.005f)
         rule.onNodeWithTag(label, useUnmergedTree = true).performTouchInput { down(center) }
         frame()
@@ -217,22 +216,6 @@ class PressedStepTest {
         rule.onNodeWithTag(item, useUnmergedTree = true).performTouchInput { up() }
         litThrough("through the close", Tok.motion_sheet.toLong()) { texts(item).firstOrNull()?.let { alpha(it) } }
         settle(1000)
-    }
-
-    @Test
-    fun theGroupSheetsPlayItemHoldsThroughTheCloseItsPlayCauses() {
-        start(listOf(Page.Home, Page.Music))
-        rule.pivotTo("music", "artists") { settle(it) }
-        rule.onNodeWithTag("row.0").performTouchInput { longClick() }
-        settle(1000)
-        assertEquals("play", shell.sheet.items.first())
-        val item = "sheet.item.0"
-        rule.onNodeWithTag(item, useUnmergedTree = true).performTouchInput { down(center) }
-        frame()
-        rule.onNodeWithTag(item, useUnmergedTree = true).performTouchInput { up() }
-        litThrough("play through the close", Tok.motion_sheet.toLong()) { texts(item).firstOrNull()?.let { alpha(it) } }
-        settle(1000)
-        assertEquals(Page.NowPlaying, shell.nav.top)
     }
 
     @Test

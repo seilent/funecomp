@@ -14,7 +14,6 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
-import net.seilent.funecomp.sim.Library
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.Nav
@@ -44,12 +43,9 @@ class FocusBarGoneTest {
     private var shell by mutableStateOf<Shell?>(null)
     private var shown = false
 
-    private val album = java.lang.Long.toUnsignedString(Library.synthetic().tracks.first().id)
-
     private val names = listOf(
         "home", "nowplaying", "queue", "music", "playlists", "settings", "eq", "autoeq", "connection", "art", "artpicked",
-        "artblocked", "artcredits", "scrobbling", "firmware", "lyrics", "online", "streaming", "artist:Utada Hikaru",
-        "album:$album|First Love|Utada Hikaru",
+        "artblocked", "artcredits", "scrobbling", "firmware", "lyrics", "online", "streaming",
     )
 
     private fun show(name: String): Shell {
@@ -84,16 +80,6 @@ class FocusBarGoneTest {
     }
 
     @Test
-    fun aListMarksItsFocusByTheTitleAlphaOnly() {
-        show("music")
-        rule.pivotTo("music", "artists") { settle(it) }
-        assertEquals(0, bars())
-        assertEquals(Roles.listPrimary.alpha, rule.titleAlpha("row.0"), 0.005f)
-        assertEquals(Roles.listPrimary.dim, rule.titleAlpha("row.1"), 0.005f)
-        assertEquals(Roles.listPrimary.dim, rule.titleAlpha("row.2"), 0.005f)
-    }
-
-    @Test
     fun settingsAndAnOpenSheetMarkTheirFocusByTheTitleAlphaOnly() {
         val s = show("settings")
         val kit = KitSettings(rule) { s }
@@ -112,13 +98,12 @@ class FocusBarGoneTest {
 
     @Test
     fun aHeldListRowOpensASheetWithNoBar() {
-        val s = show("music")
-        rule.pivotTo("music", "artists") { settle(it) }
-        rule.onNodeWithTag("row.1").performTouchInput { longClick() }
+        val s = show("queue")
+        rule.onNodeWithTag("queue.2").performTouchInput { longClick() }
         settle(1000)
         assertTrue(s.sheet.shown)
         assertEquals(0, bars())
-        assertEquals(Roles.listPrimary.alpha, rule.titleAlpha("row.1"), 0.005f)
-        assertEquals(Roles.listPrimary.dim, rule.titleAlpha("row.0"), 0.005f)
+        assertEquals(Roles.listPrimary.alpha, rule.titleAlpha("queue.2"), 0.005f)
+        assertEquals(Roles.listPrimary.dim, rule.titleAlpha("queue.1"), 0.005f)
     }
 }

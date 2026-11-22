@@ -233,30 +233,26 @@ class PressFrameShots {
         File(out, "anim.json").writeText("{\"fps\": 40, \"frames\": [" + names.joinToString(", ") { "\"$it\"" } + "]}\n")
     }
 
-    private fun artists() = rule.pivotTo("music", "artists") { settle(it) }
-
     private fun cases(): List<Case> = listOf(
         Case("ring-tap", NP, "np.toggle.play", act = tap("np.toggle", 50)),
         Case("glyph-tap", NP, "np.nextTrack.glyph", act = tap("np.nextTrack", 50)),
-        Case("row-push", listOf(Page.Home, Page.Music), "${TEXT}Utada Hikaru", prep = { artists() }, act = tap("${TEXT}Utada Hikaru", 50)),
         Case("home-push", listOf(Page.Home), "${TEXT}artists albums songs", act = tap("home.music", 50)),
         Case("home-ring", listOf(Page.Home), "home.ring.ring", prep = { c.holdReply = true }, act = tap("home.ring", 150)),
         Case("jump-tap", EQ + Page.AutoEq(EqSlots.HEADPHONES), "jump.19", prep = {
             node("aeq.div.#").performClick()
             settle(300)
         }, act = tap("jump.19", 50)),
-        Case("row-drag", listOf(Page.Home, Page.Music), "${TEXT}Utada Hikaru", prep = { artists() }, act = drag("${TEXT}Utada Hikaru", 150, Offset(0f, -slop() * 2))),
+        Case("row-drag", QUEUE, "${TEXT}$ROW", act = drag("${TEXT}$ROW", 150, Offset(0f, -slop() * 2))),
         Case("ring-drag", NP, "np.toggle.play", act = drag("np.toggle", 150, Offset(0f, slop() + 10f))),
         Case("back-ring", NP, "back", act = tap("back", 50)),
         Case("q2", NP, "np.prev", area = "np.nextTrack", act = two()),
-        Case("fling-catch", listOf(Page.Home, Page.Music), "row.3", prep = { artists() }, act = fling("row.3", CATCH_AT)),
-        Case("scroll-start", listOf(Page.Home, Page.Music), "${TEXT}Utada Hikaru", prep = { artists() }, act = drag("${TEXT}Utada Hikaru", RISING, Offset(0f, -slop() * 2))),
-        Case("swipe-cut", listOf(Page.Home, Page.Music), "${TEXT}Utada Hikaru", prep = { artists() }, act = drag("${TEXT}Utada Hikaru", 150, Offset(-slop() * 2, 0f))),
-        Case("header-tap", listOf(Page.Home, Page.Music), "header", act = tap("header", 50)),
-        Case("pivot-tap", listOf(Page.Home, Page.Music), "pivot.songs", act = tap("pivot.songs", 50)),
-        Case("sheet-tap", listOf(Page.Home, Page.Music), "sheet.item.1", prep = {
-            artists()
-            node("row.0").performTouchInput { longClick() }
+        Case("fling-catch", QUEUE, "queue.3", act = fling("queue.3", CATCH_AT)),
+        Case("scroll-start", QUEUE, "${TEXT}$ROW", act = drag("${TEXT}$ROW", RISING, Offset(0f, -slop() * 2))),
+        Case("swipe-cut", QUEUE, "${TEXT}$ROW", act = drag("${TEXT}$ROW", 150, Offset(-slop() * 2, 0f))),
+        Case("header-tap", ONLINE, "header", act = tap("header", 50)),
+        Case("pivot-tap", ONLINE, "pivot.lyrics", act = tap("pivot.lyrics", 50)),
+        Case("sheet-tap", QUEUE, "sheet.item.1", prep = {
+            node("queue.2").performTouchInput { longClick() }
             settle(600)
         }, act = tap("sheet.item.1", 50)),
         Case("settings-tap", listOf(Page.Home, Page.Settings), "${SET}volumeStep", act = press("volumeStep", 50)),
@@ -275,9 +271,6 @@ class PressFrameShots {
 
     @Test
     fun glyphTap() = frames("glyph-tap")
-
-    @Test
-    fun rowPush() = frames("row-push")
 
     @Test
     fun homePush() = frames("home-push")
@@ -339,7 +332,10 @@ class PressFrameShots {
         const val CATCH_AT = 50L
         const val RISING = 25L
         const val TILES = 6
+        const val ROW = "In My Room"
         val NP = listOf(Page.Home, Page.NowPlaying)
+        val QUEUE = NP + Page.Queue
+        val ONLINE = listOf(Page.Home, Page.Online())
         val EQ = listOf(Page.Home, Page.Settings, Page.Eq(Enums.EqOutput.wired))
     }
 }

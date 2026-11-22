@@ -14,11 +14,11 @@ class LinkVolume(private val core: LinkCore) {
     private var aim: Int? = null
 
     init {
-        core.watches += object : LinkCore.Watch {
+        core.watch(object : LinkCore.Watch {
             override fun state(s: State) {
                 last = s
             }
-        }
+        })
     }
 
     fun percent(): Int {

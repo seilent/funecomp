@@ -37,13 +37,12 @@ class GlowMaskBoundTest {
 
     private fun start() {
         val c = SimControl("ap80")
-        val shell = Shell(Nav(listOf(Page.Home, Page.Music)))
+        val shell = Shell(Nav(listOf(Page.Home, Page.NowPlaying, Page.Queue)))
         rule.mainClock.autoAdvance = false
         rule.setUptimeContent {
             Box(Modifier.requiredSize(411.dp, 960.dp)) { App(c.device, LinkView(Phase.LIVE, "AP80", everLive = true), c, shell) }
         }
         settle(1000)
-        rule.pivotTo("music", "artists") { settle(it) }
     }
 
     private fun settle(ms: Long) {
@@ -81,12 +80,12 @@ class GlowMaskBoundTest {
     fun aSecondPressOfTheSameRowBuildsNoNewMask() {
         start()
         val built = glowMasksBuilt
-        lit("row.0")
+        lit("queue.1")
         assertEquals("the first press", 1, glowMasksBuilt - built)
-        returning("row.0")
-        lit("row.0")
+        returning("queue.1")
+        lit("queue.1")
         assertEquals("the same row again", 1, glowMasksBuilt - built)
-        returning("row.0")
+        returning("queue.1")
         settle(1000)
     }
 
@@ -94,10 +93,10 @@ class GlowMaskBoundTest {
     fun atMostTwoMasksLiveWithThreeRowsPressedInTurn() {
         start()
         val live = glowMasksLive
-        for (i in 0..2) {
-            lit("row.$i")
+        for (i in 1..3) {
+            lit("queue.$i")
             assertTrue("row $i: ${glowMasksLive - live} masks", glowMasksLive - live in 1..2)
-            returning("row.$i")
+            returning("queue.$i")
         }
         settle(1000)
         assertEquals("all freed at rest", 0, glowMasksLive - live)

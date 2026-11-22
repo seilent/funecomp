@@ -1,6 +1,9 @@
 package net.seilent.funecomp
 
 import android.graphics.BitmapFactory
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -8,8 +11,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import net.seilent.funecomp.art.Thumbs
 import net.seilent.funecomp.link.Session
+import net.seilent.funecomp.linkapi.LinkCore
+import net.seilent.funecomp.linkapi.LinkPort
 import net.seilent.funecomp.proto.ArtGetReply
 import net.seilent.funecomp.proto.DraftReply
 import net.seilent.funecomp.proto.EqPresetReply
@@ -20,7 +27,6 @@ import net.seilent.funecomp.proto.HelloReply
 import net.seilent.funecomp.proto.LyrOffsetReply
 import net.seilent.funecomp.proto.Node
 import net.seilent.funecomp.proto.Profile
-import net.seilent.funecomp.proto.QueueOpReply
 import net.seilent.funecomp.proto.Req
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.SvcInfo
@@ -58,6 +64,7 @@ import net.seilent.funekit.artist.AutoEqIndex
 import net.seilent.funekit.artist.AutoEqList
 import net.seilent.funekit.artist.BrowseFeed
 import net.seilent.funekit.artist.Tile
+import net.seilent.funekit.screens.music.MusicSource
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.Executor
@@ -81,7 +88,7 @@ class SimControl(
     private val stateNow: () -> Long = now,
     through: String? = null,
     accounts: List<SvcAcct> = emptyList(),
-) : Control {
+) : Control, LinkPort {
     private val faultSet = Faults(faults)
     val sim = Device(Options(Board.of(board).let { b -> if (schema == null) b else Board(b.name, b.screenW, b.screenH, b.backdropW, b.backdropH, schema) }, faultSet, artDir = artDir, minor = minor, cardEq = cardEq, services = services, accounts = accounts, btRole = btRole, through = through), lib, now)
     var device by mutableStateOf(DeviceState())
@@ -105,6 +112,17 @@ class SimControl(
     var offsetFaultAfter = 0
     val holds = ArrayList<Long?>()
 
+    var holdPlays = false
+    private var port: LinkPort.Listener? = null
+    private var serial = 1L
+    private var lastState: Node? = null
+    private val _up = MutableStateFlow(serial)
+    override val up: StateFlow<Long> = _up
+    override val store: String = DELETE_KEY
+    override val bindToken: ByteArray? get() = device.hello?.bindToken?.copyOf()
+    override val clock: () -> Long = SystemClock::elapsedRealtime
+    override val music: MusicSource by lazy { Links.music(LinkCore(this, Executor { it.run() })) }
+
     private val out = object : Out {
         override fun push(type: Int, payload: ByteArray) {
             pushed += type
@@ -114,9 +132,11 @@ class SimControl(
             device = device.reduce(type, body, stateNow())
             if (type == Msg.SVC_STATE && services.isNotEmpty()) Svc.state(device.accounts)
             if (type == Msg.STATE) {
+                lastState = body
                 show(heart.state(State.from(body)))
                 e?.state(State.from(body), mark)
             }
+            if (link != null) port?.onPush(serial, type, body)
         }
     }
 
@@ -239,9 +259,9 @@ class SimControl(
         req(Msg.LIB_GET, Req.libGet(view, parent, offset, LIB_PAGE, device.lib.libRev(view), device.lib.snapRev(view)))
     }
 
-    override fun play(view: Int?, parent: String?, start: Long, shuffle: Boolean, tracks: List<Long>, libRev: Long?, done: (Int?) -> Unit) {
+    fun play(view: Int?, parent: String?, start: Long, shuffle: Boolean, tracks: List<Long>) {
         val lib = device.lib.takeIf { tracks.isEmpty() }
-        done((req(Msg.PLAY, Req.play(view, parent, libRev ?: lib?.libRev(view), start, shuffle, tracks, lib?.snapRev(view))) as? Answer.Fail)?.code)
+        req(Msg.PLAY, Req.play(view, parent, lib?.libRev(view), start, shuffle, tracks, lib?.snapRev(view)))
     }
 
     override fun queuePage(offset: Long) {
@@ -250,24 +270,6 @@ class SimControl(
 
     override fun queueOp(cmd: Int, slot: Long?, to: Long?, tracks: List<Long>) {
         req(Msg.QUEUE_OP, Req.queueOp(cmd, device.queue.rev ?: device.playback.state.queueRev, slot = slot, to = to, tracks = tracks))
-    }
-
-    val adds = ArrayList<ByteArray>()
-
-    override fun queueAdd(cmd: Int, view: Int?, parent: String?, tracks: List<Long>, done: (Long?, Int?) -> Unit) {
-        val lib = device.lib.takeIf { tracks.isEmpty() }
-        val rev = if (cmd == Enums.QueueCmd.add) null else device.queue.rev ?: device.playback.state.queueRev
-        val payload = Req.queueOp(cmd, rev, tracks = tracks, view = view.takeIf { lib != null }, parent = parent.takeIf { lib != null }, libRev = lib?.libRev(view), snapRev = lib?.snapRev(view))
-        adds += payload
-        when (val a = req(Msg.QUEUE_OP, payload)) {
-            is Answer.Ok -> {
-                val r = QueueOpReply.from(Node.decode("QUEUE_OP.reply", a.payload))
-                r.rev?.let { device = device.withQueueRev(it) }
-                done(r.added, null)
-            }
-            is Answer.Fail -> done(null, a.code)
-            is Answer.Later -> error("unresolved")
-        }
     }
 
     val setTexts = ArrayList<String>()
@@ -777,14 +779,42 @@ class SimControl(
             sim.resolve(it.second)
             it.third(Session.Result.Closed)
         }
+        _up.value = 0
+        port?.onClosed(serial)
     }
 
     fun rehello() {
         link = Any()
+        _up.value = ++serial
         sim.linked(out, appFeatures)
         device = device.withHello(HelloReply.from(Node.decode("HELLO.reply", sim.helloReply(out).encode())), appFeatures)
+        device.hello?.let { port?.onHello(serial, it) }
         sim.greet(out)
     }
+
+    override fun request(type: Int, payload: ByteArray, done: (Session.Result) -> Unit) {
+        if (link == null) return done(Session.Result.Closed)
+        val a = call(type, payload)
+        if (holdPlays && type == Msg.PLAY) {
+            parked += Triple(type, Answer.Later(0) { a }, done)
+            return
+        }
+        done(result(type, a))
+        after(a)
+    }
+
+    override fun listen(l: LinkPort.Listener) {
+        port = l
+        if (link == null) return
+        device.hello?.let { l.onHello(serial, it) }
+        lastState?.let { l.onPush(serial, Msg.STATE, it) }
+    }
+
+    override fun after(ms: Long, block: () -> Unit) {
+        Handler(Looper.getMainLooper()).postDelayed(block, ms)
+    }
+
+    override fun ids(): File? = null
 
     override fun refusals(show: ((String, String) -> Unit)?, owner: ((String, String) -> Unit)?) {
         if (owner == null || refusal === owner) refusal = show

@@ -134,13 +134,6 @@ class RingPressTest {
     }
 
     @Test
-    fun theArtistAndHomeRingsDrawADiscAndAHaloWhilePressed() {
-        start(listOf(Page.Home, Page.Music, Page.Artist("Utada Hikaru")))
-        pressed(Kind("artist play", "artist.play", "artist.play.ring", Tok.ringStrokeIdle))
-        pressed(Kind("artist shuffle", "artist.shuffle", "artist.shuffle.ring", Tok.ringStrokeIdle))
-    }
-
-    @Test
     fun theHomeRingHaloReachesItsScaledGlow() {
         start(listOf(Page.Home))
         val u = u()

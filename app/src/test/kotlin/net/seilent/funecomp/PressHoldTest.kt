@@ -23,7 +23,6 @@ import net.seilent.funekit.artist.ArtCache
 import net.seilent.funekit.artist.Credit
 import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -119,9 +118,8 @@ class PressHoldTest {
 
     @Test
     fun listAndSettingsRowsKeepTheirBoundsWhileHeld() {
-        start(listOf(Page.Home, Page.Music))
-        rule.pivotTo("music", "artists") { settle(it) }
-        held(Item("artist row", "${TEXT}Utada Hikaru", "${TEXT}Utada Hikaru"))
+        start(QUEUE)
+        held(Item("queue row", "${TEXT}In My Room", "${TEXT}In My Room"))
         shell.nav.reset(listOf(Page.Home, Page.Settings))
         settle(1000)
         val kit = KitSettings(rule, now = { rule.mainClock.currentTime }) { shell }
@@ -145,13 +143,6 @@ class PressHoldTest {
     }
 
     @Test
-    fun theArtistRingsKeepTheirBoundsWhileHeld() {
-        start(listOf(Page.Home, Page.Music, Page.Artist("Utada Hikaru")))
-        held(Item("artist play", "artist.play", "artist.play.ring"))
-        held(Item("artist shuffle", "artist.shuffle", "artist.shuffle.ring"))
-    }
-
-    @Test
     fun theLyricsMarkAloneDrawsAtThePressedScale() {
         start(NP, prep = lyricsOn())
         val rest = bounds("np.mark.ring").width
@@ -167,9 +158,8 @@ class PressHoldTest {
 
     @Test
     fun aMoveUnderTheSlopNearARowsEdgeStillTaps() {
-        start(listOf(Page.Home, Page.Music))
-        rule.pivotTo("music", "artists") { settle(it) }
-        val row = node("row.0").fetchSemanticsNode().boundsInRoot
+        start(QUEUE)
+        val row = node("queue.2").fetchSemanticsNode().boundsInRoot
         val slop = slop()
         rule.onRoot().performTouchInput { down(Offset(row.left + slop + 10f, row.center.y)) }
         settle(150)
@@ -177,7 +167,7 @@ class PressHoldTest {
         settle(FRAME)
         rule.onRoot().performTouchInput { up() }
         settle(1500)
-        assertTrue(shell.nav.top is Page.Artist)
+        assertEquals(2L, c.device.playback.state.slot)
     }
 
     @Test
@@ -225,6 +215,7 @@ class PressHoldTest {
         val HELD = listOf(16L, 50L, 100L, 150L)
         val AFTER = listOf(16L, 100L, 200L, 250L, 350L)
         val NP = listOf(Page.Home, Page.NowPlaying)
+        val QUEUE = NP + Page.Queue
         val HOME = listOf(Page.Home)
         val NP_ITEMS = listOf(
             Item("play", "np.toggle", "np.toggle.ring"),

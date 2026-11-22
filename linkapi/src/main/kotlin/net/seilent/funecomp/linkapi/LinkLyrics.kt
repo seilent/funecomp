@@ -17,7 +17,7 @@ import net.seilent.funecomp.state.OffsetSend
 import net.seilent.funekit.api.Disconnected
 import net.seilent.funekit.api.Lyrics
 
-class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boolean>, private val fetching: suspend (Boolean) -> Unit) : Lyrics {
+class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boolean>, private val shown: StateFlow<Boolean>, private val fetching: suspend (Boolean) -> Unit) : Lyrics {
     private class Edit(val send: OffsetSend) {
         val settled = MutableStateFlow(true)
         @Volatile var failed: Int? = null
@@ -30,11 +30,11 @@ class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boole
     private var crc: Pair<Long, Long?>? = null
 
     init {
-        core.watches += object : LinkCore.Watch {
+        core.watch(object : LinkCore.Watch {
             override fun state(s: State) = onState(s)
 
             override fun closed() = onClosed()
-        }
+        })
     }
 
     private fun onState(s: State) {
@@ -52,6 +52,7 @@ class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boole
     }
 
     override suspend fun lyrics(track: Long): String? {
+        shown.first { it }
         val serial = core.awaitLive()
         val got = runInterruptible(Dispatchers.IO) {
             LyrGet({ t, p, d -> if (core.live.value == serial) core.port.request(t, p, d) else d(Session.Result.Closed) }).run(track)

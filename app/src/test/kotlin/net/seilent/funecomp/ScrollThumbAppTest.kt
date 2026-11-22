@@ -117,7 +117,7 @@ class ScrollThumbAppTest {
 
     @Test
     fun aRightInsetPutsTheThumbLeftOfIt() {
-        start(960, 411, listOf(Page.Home, Page.Music), WindowInsets(right = 48.dp))
+        start(960, 411, listOf(Page.Home, Page.NowPlaying, Page.Queue), WindowInsets(right = 48.dp))
         val img = shot()
         val inset = (48 * 2.625f).roundToInt()
         val ui = Ui.of((img.width - inset).toFloat(), img.height.toFloat())

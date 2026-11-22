@@ -43,7 +43,7 @@ class PivotStripTest {
 
     private fun start() {
         val c = SimControl("ap80")
-        val shell = Shell(Nav(listOf(Page.Home, Page.Music)))
+        val shell = Shell(Nav(listOf(Page.Home, Page.Online())))
         rule.mainClock.autoAdvance = false
         rule.setUptimeContent {
             Box(Modifier.requiredSize(411.dp, 960.dp)) { App(c.device, LinkView(Phase.LIVE, "AP80", everLive = true), c, shell) }
@@ -80,9 +80,9 @@ class PivotStripTest {
 
     private fun tags() = rule.pivotNodes().map { it.config[SemanticsProperties.TestTag] }
 
-    private fun active() = "pivot." + rule.activePivot("music")
+    private fun active() = "pivot." + rule.activePivot("online")
 
-    private fun rowLeft() = rule.onNodeWithTag("row.0").fetchSemanticsNode().boundsInRoot.left
+    private fun rowLeft() = rule.onNodeWithTag(ROW).fetchSemanticsNode().boundsInRoot.left
 
     private fun onCurve(name: String, offsets: List<Float>, from: Float) {
         val start = offsets.indexOfLast { abs(it - from) <= 1f }
@@ -126,7 +126,7 @@ class PivotStripTest {
         val tags = tags()
         val old = active()
         val new = tags[tags.indexOf(old) + 1]
-        val row = rule.onNodeWithTag("row.0").fetchSemanticsNode().boundsInRoot
+        val row = rule.onNodeWithTag(ROW).fetchSemanticsNode().boundsInRoot
         rule.onNodeWithTag(new, useUnmergedTree = true).performTouchInput { down(center) }
         frame()
         rule.onNodeWithTag(new, useUnmergedTree = true).performTouchInput { up() }
@@ -154,7 +154,7 @@ class PivotStripTest {
         val u = u()
         val first = active()
         val left = rowLeft()
-        val row = rule.onNodeWithTag("row.0").fetchSemanticsNode().boundsInRoot
+        val row = rule.onNodeWithTag(ROW).fetchSemanticsNode().boundsInRoot
         rule.onRoot().performTouchInput { down(row.center) }
         settle(FRAME)
         rule.onRoot().performTouchInput { moveBy(Offset(-LOCK * u, 0f)) }
@@ -177,7 +177,7 @@ class PivotStripTest {
         val u = u()
         val first = active()
         val left = rowLeft()
-        val row = rule.onNodeWithTag("row.0").fetchSemanticsNode().boundsInRoot
+        val row = rule.onNodeWithTag(ROW).fetchSemanticsNode().boundsInRoot
         rule.onRoot().performTouchInput { down(row.center) }
         settle(FRAME)
         rule.onRoot().performTouchInput { moveBy(Offset(-LOCK * u, 0f)) }
@@ -201,7 +201,7 @@ class PivotStripTest {
         val u = u()
         val first = active()
         val left = rowLeft()
-        val row = rule.onNodeWithTag("row.0").fetchSemanticsNode().boundsInRoot
+        val row = rule.onNodeWithTag(ROW).fetchSemanticsNode().boundsInRoot
         rule.onRoot().performTouchInput { down(row.center) }
         settle(FRAME)
         rule.onRoot().performTouchInput { moveBy(Offset(-FOLLOW * u, STEEP * u)) }
@@ -213,6 +213,7 @@ class PivotStripTest {
     }
 
     private companion object {
+        const val ROW = "art.clear"
         const val FRAME = 16L
         const val FRAMES = 20
         const val EXP = 6f

@@ -41,6 +41,7 @@ class FakePort(override var store: String? = "dap", private val dir: File? = nul
     private lateinit var listener: LinkPort.Listener
     private val timers = ArrayList<Pair<Long, () -> Unit>>()
     val asks = ArrayList<Ask>()
+    var asked: (() -> Unit)? = null
     private var sessions = 0L
     var serial = 0L
         private set
@@ -54,6 +55,7 @@ class FakePort(override var store: String? = "dap", private val dir: File? = nul
     override fun request(type: Int, payload: ByteArray, done: (Session.Result) -> Unit) {
         if (serial == 0L) return done(Session.Result.Closed)
         asks += Ask(type, Node.decode(Msg.info.getValue(type).name, payload), done)
+        asked?.invoke()
     }
 
     override fun listen(l: LinkPort.Listener) {

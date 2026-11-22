@@ -21,7 +21,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -41,6 +40,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import net.seilent.funecomp.Links
+import net.seilent.funecomp.Lyrics
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.sources.ArtSources
 import net.seilent.funecomp.state.DeleteAsk
@@ -48,7 +48,6 @@ import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.HomeShuffle
 import net.seilent.funecomp.state.LibDelete
 import net.seilent.funecomp.state.LibKey
-import net.seilent.funecomp.state.ListPlays
 import net.seilent.funecomp.state.LyricsFetch
 import net.seilent.funekit.artist.ArtBlocks
 import net.seilent.funekit.artist.ArtCache
@@ -64,6 +63,7 @@ import net.seilent.funekit.screens.host.MusicModels
 import net.seilent.funekit.screens.host.VolumeLevel
 import net.seilent.funekit.screens.host.pageModels
 import net.seilent.funekit.screens.music.MusicPage
+import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.hub.musicModel
 
 private const val ACCENT_KEY = "accentHue"
@@ -95,23 +95,12 @@ class Shell(
     val keys = KeysFlow()
     var offset by mutableStateOf<OffsetEdit?>(null)
     val shuffle = HomeShuffle()
-    val shown = mutableStateMapOf<LibKey, Shown>()
-    val marks = mutableStateMapOf<Long, Mark>()
-    var stale by mutableStateOf<ListPlays.Tap?>(null)
-        private set
-    val lists = ListPlays(LIB_PAGE) { stale = it }
     val music = MusicModels()
     val hostToast = KitToast()
     val menuHost = MenuHost()
     val models = pageModels { e, p -> musicModel(e, p as MusicPage, music.hub) }
     internal val own = OwnStates()
     internal var sides: OwnSides? = null
-}
-
-private fun deleteKey(p: Page) = when (p) {
-    is Page.Album -> LibDelete.albumPage(p.key)
-    is Page.Artist -> LibDelete.artistPage(p.name)
-    else -> p.toString()
 }
 
 fun homeItems(device: DeviceState, link: LinkView): List<HomeItem> {
@@ -155,6 +144,7 @@ fun App(
     apps: AppsView = AppsView(),
     update: UpdateView = UpdateView(),
     volume: VolumeLevel = Links.volume,
+    music: MusicSource? = control.music ?: Links.music,
 ) {
     val density = LocalDensity.current
     val dir = LocalLayoutDirection.current
@@ -164,7 +154,6 @@ fun App(
             while (true) {
                 if (awaitPointerEvent(PointerEventPass.Initial).changes.any { it.changedToDown() }) {
                     shell.shuffle.end()
-                    shell.lists.end()
                 }
             }
         }
@@ -212,7 +201,7 @@ fun App(
             }
             val browse = remember(nav) { BrowseSessions() }
             val current by rememberUpdatedState(device)
-            val ctx = Ctx(device, control, nav, shell.sheet, shell.toast, browse, shell.lists) { current }
+            val ctx = Ctx(device, control, nav, shell.sheet, shell.toast, browse) { current }
             val lifecycle = LocalLifecycleOwner.current.lifecycle
             val main = remember { Handler(Looper.getMainLooper()) }
             fun openNowPlaying() {
@@ -221,10 +210,8 @@ fun App(
             LaunchedEffect(shell.overlay.shows) {
                 slots.drop()
                 shell.shuffle.end()
-                shell.lists.end()
             }
-            LaunchedEffect(nav.top, nav.stack.size, shell.sheet.shown) { shell.lists.page(nav.top, nav.stack.size, shell.sheet.shown) }
-            LaunchedEffect(link.phase) { listStep(ctx, shell.lists.link(link.phase == Phase.LIVE)) }
+            LaunchedEffect(Unit) { snapshotFlow { Lyrics.on }.collect { Links.lyricsFetch.value = it } }
             LaunchedEffect(nav.top, shell.sheet.shown, link.phase) {
                 if (nav.top != Page.Home || shell.sheet.shown || link.phase != Phase.LIVE) shell.shuffle.end()
             }
@@ -238,7 +225,6 @@ fun App(
                         control.refusals(null, sink)
                         slots.reset()
                         shell.shuffle.end()
-                        shell.lists.stop()
                     }
                 }
                 lifecycle.addObserver(started)
@@ -298,26 +284,9 @@ fun App(
             }
             val owed = control.deleteOwed
             LaunchedEffect(owed, device.hello, device.lib.snap, shell.sheet.shown) {
-                if (owed != null) control.deleteExits({ nav.stack.map(::deleteKey) }, { shell.sheet.shown }) { nav.pop() }
+                if (owed != null) control.deleteExits({ nav.stack.map(Page::toString) }, { shell.sheet.shown }) { nav.pop() }
             }
             if (link.phase == Phase.LIVE) libList(device, control, Enums.View.playlists, "")
-            val open = nav.stack.filterIsInstance<Page.List>().mapTo(HashSet()) { LibKey(it.view, it.key) }
-            SideEffect { (shell.shown.keys - open).forEach { shell.shown.remove(it) } }
-            SideEffect {
-                val listed = open.any { it.view == Enums.View.favorites }
-                shell.marks.filterValues { it.replied && (if (it.ok) !listed else it.rev != device.lib.rev || it.hello !== device.hello) }.keys.forEach { shell.marks.remove(it) }
-            }
-            val stale = shell.stale
-            LaunchedEffect(stale, if (stale != null) device.lib else null, device.playback.state.card) {
-                if (stale == null) return@LaunchedEffect
-                shell.lists.asks(device.lib).forEach { control.libGet(it.view, it.parent, it.offset) }
-                listStep(ctx, shell.lists.decide(device.lib, device.playback.state.card))
-            }
-            LaunchedEffect(stale) {
-                val t = stale ?: return@LaunchedEffect
-                delay(ListPlays.BOUND_MS)
-                listStep(ctx, shell.lists.timeout(t))
-            }
             val settingRows = rememberSettingsRows(ctx, firmware, liveDevice)
             MusicFrame(nav, shell, fits, accent, volume, settingRows, { homeItems(device, link) }, { p, st ->
                 when (p) {
@@ -333,12 +302,11 @@ fun App(
                     is Page.Browse -> browseModel(p, st)
                     is Page.Eq -> eqModel(p, device, st)
                     is Page.PickPreview -> previewModel(fits.of(p).ui, p, st)
-                    Page.NowPlaying, Page.Home, Page.Music, Page.Queue, Page.Playlists, Page.Settings, is Page.Artist, is Page.Album, is Page.List -> null
+                    Page.NowPlaying, Page.Home, Page.Music, Page.Queue, Page.Playlists, Page.Settings, is Page.Kit -> null
                 }
-            }, device.playback.state.battery ?: -1, {
+            }, device.playback.state.battery ?: -1, music, {
                 slots.drop()
                 shell.shuffle.end()
-                shell.lists.end()
             }, {
                 InFit(fits.volume, bleed) { VolumeOverlay(shell.overlay, device, control) }
                 InFit(fits.page, bleed) {
@@ -360,9 +328,8 @@ fun App(
                                     control.action(Enums.ActionCmd.shuffleLibrary) { code, _ -> main.post { if (shell.shuffle.replied(t, code)) openNowPlaying() } }
                                 }
                             }) { nav.push(it) }
-                            Page.Music -> Music(ctx)
+                            Page.Music, Page.Playlists, is Page.Kit -> {}
                             Page.Queue -> Queue(ctx)
-                            Page.Playlists -> Playlists(ctx)
                             Page.Settings -> {}
                             Page.Connection -> ConnectionPage(ctx, link, gated = shell.gated, phoneAppPath = PHONE_APP_PATH, update = update)
                             is Page.Online -> OnlinePage(ctx, page, sources, onSources, credits, onCredit, blocked, picks, scrobble, link.lyrics, scrobbleLabels, shell.keys, svc.held)
@@ -373,9 +340,6 @@ fun App(
                             Page.Apps -> AppsPage(ctx, apps)
                             Page.Update -> UpdatePage(ctx, update)
                             is Page.AutoEq -> AutoEqPage(ctx, page, remember(ime, insets) { ime.exclude(insets) })
-                            is Page.Artist -> ArtistDetail(ctx, page)
-                            is Page.Album -> AlbumDetail(ctx, page)
-                            is Page.List -> ListPage(ctx, page, shell.shown, shell.marks)
                             is Page.Eq -> EqPage(ctx, page)
                             is Page.Browse -> BrowsePage(ctx, page, remember(ime, insets) { ime.exclude(insets) })
                             is Page.PickPreview -> PickPreviewPage(ctx, page)
