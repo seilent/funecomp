@@ -51,7 +51,7 @@ class NewBoardPromptTest {
         c = SimControl("ap80")
         shell = Shell(Nav(pages))
         rule.mainClock.autoAdvance = false
-        rule.setContent {
+        rule.setUptimeContent {
             Box(Modifier.requiredSize(411.dp, 960.dp)) { App(c.device, link, c, shell, detected = detected) }
         }
         settle(1000)
@@ -122,11 +122,15 @@ class NewBoardPromptTest {
     @Test
     fun itWaitsForTheVolumeOverlay() {
         start()
-        shell.overlay.show()
+        checkNotNull(shell.volumeKey)(1)
+        settle(100)
+        assertTrue("premise: the plate is up before the board shows", shell.plate())
         detected = r1
         settle(300)
+        assertTrue(shell.plate())
         assertFalse(prompted())
         settle(OVERLAY_SPAN)
+        assertFalse(shell.plate())
         assertTrue(prompted())
     }
 

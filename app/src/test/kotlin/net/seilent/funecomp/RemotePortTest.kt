@@ -72,6 +72,7 @@ class RemotePortTest {
         Remote.stop()
         sims.forEach { it.stop() }
         Remote.listen(NONE)
+        Remote.listen(Links.core)
         Remote.refusals(null)
         inbox.shutdownNow()
         scrobblesReset()

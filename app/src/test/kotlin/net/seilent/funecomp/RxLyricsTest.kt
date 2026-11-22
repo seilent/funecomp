@@ -87,8 +87,11 @@ class RxLyricsTest {
         Lyrics.set(LyricSources.NETEASE, true)
     }
 
+    private val built = Built()
+
     @After
     fun tearDown() {
+        built.destroy()
         Remote.nowPlayingShown(false)
         Remote.stop()
         Lyrics.reset()
@@ -110,7 +113,7 @@ class RxLyricsTest {
     private fun sim(lines: List<PhoneLine>, vararg faults: String) = Sim(Options(Board.of("v1"), Faults(faults.toList()), lrcDir = File(app.cacheDir.parentFile, "simlrc"), log = { logs += it }, phone = lines, receiver = true)).also { sims += it }
 
     private fun link(lines: List<PhoneLine>, vararg faults: String): org.robolectric.android.controller.ServiceController<LinkService> {
-        val c = Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:${sim(lines, *faults).listen(0)}")).create().startCommand(0, 1)
+        val c = built.service(Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:${sim(lines, *faults).listen(0)}"))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.source == Enums.Source.phone }
         Remote.queuePage(0)
         return c
@@ -139,7 +142,7 @@ class RxLyricsTest {
 
     @Test
     fun aPhoneTrackIsLookedUpInMemoryWhileTheQueueStaysGated() {
-        val c = link(listOf(PhoneLine("Idol", "YOASOBI", "THE BOOK 3", 213_000, 0, true)))
+        link(listOf(PhoneLine("Idol", "YOASOBI", "THE BOOK 3", 213_000, 0, true)))
         assertEquals(Enums.Output.phoneReceiver, Remote.device.playback.state.output)
         waitFor { Remote.phoneLyrics.settled == idol }
         drained()
@@ -155,23 +158,21 @@ class RxLyricsTest {
         assertTrue(logs.none { " rx LRC_PUT " in it || " rx LYR_GET " in it })
         assertEquals(before, dataDir())
         assertTrue(File(app.filesDir, "lyrics").list().orEmpty().isEmpty())
-        c.destroy()
     }
 
     @Test
     fun aDurationZeroTrackAsksLrclibAloneWithNoDuration() {
-        val c = link(listOf(PhoneLine("Nothing", "Nobody", "", 0, 0, true)))
+        link(listOf(PhoneLine("Nothing", "Nobody", "", 0, 0, true)))
         calls.clear()
         Remote.nowPlayingShown(true)
         waitFor { Remote.phoneLyrics.entry(PhoneKey("Nothing", "Nobody"))?.kind == PhoneLyrics.Kind.Miss }
         assertEquals(listOf("https://lrclib.net/api/get?track_name=Nothing&artist_name=Nobody"), calls.toList())
-        c.destroy()
     }
 
     @Test
     fun aFailedLookupIsAskedAgainWhenTheNetworkReturns() {
         down = true
-        val c = link(listOf(PhoneLine("Idol", "YOASOBI", "THE BOOK 3", 213_000, 0, true)))
+        link(listOf(PhoneLine("Idol", "YOASOBI", "THE BOOK 3", 213_000, 0, true)))
         Remote.nowPlayingShown(true)
         waitFor { Remote.phoneLyrics.entry(idol)?.kind == PhoneLyrics.Kind.Unavailable }
         drained()
@@ -181,7 +182,6 @@ class RxLyricsTest {
         Lyrics.network()
         waitFor { Remote.phoneLyrics.entry(idol)?.has == true }
         assertTrue(calls.size > failed)
-        c.destroy()
     }
 
     @Test
@@ -190,7 +190,7 @@ class RxLyricsTest {
         val line = listOf(PhoneLine("Idol", "YOASOBI", "THE BOOK 3", 213_000, 0, true))
         val first = sim(line)
         val port = listenBelowEphemeral(first)
-        val c = Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:$port")).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:$port"))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.source == Enums.Source.phone }
         Remote.nowPlayingShown(true)
         waitFor { Remote.phoneLyrics.entry(idol)?.kind == PhoneLyrics.Kind.Unavailable }
@@ -203,7 +203,6 @@ class RxLyricsTest {
         listenAgain(sim(line), port)
         waitFor { Remote.phoneLyrics.entry(idol)?.has == true }
         assertEquals(Phase.LIVE, Remote.phase)
-        c.destroy()
     }
 
     private fun phoneShow() = Remote.dapLyrics.show as? LyricsFetch.Show.Phone
@@ -226,7 +225,7 @@ class RxLyricsTest {
     @Test
     fun aPhoneSeekMovesTheLineWithinOneState() {
         val t0 = System.currentTimeMillis()
-        val c = link(listOf(PhoneLine("Seek", "YOASOBI", "", 213_000, 0, true)), "phone-seek=5000:45000")
+        link(listOf(PhoneLine("Seek", "YOASOBI", "", 213_000, 0, true)), "phone-seek=5000:45000")
         Remote.nowPlayingShown(true)
         var before = -1
         waitFor {
@@ -236,12 +235,11 @@ class RxLyricsTest {
         assertTrue(before >= 0)
         assertTrue(System.currentTimeMillis() - t0 < Proto.stateIntervalMs)
         assertTrue(states() - before <= 1)
-        c.destroy()
     }
 
     @Test
     fun aPhoneSuspendFallsBackToTheLocalTrackAndClearsTheSettledKey() {
-        val c = link(listOf(PhoneLine("Idol", "YOASOBI", "", 213_000, 0, false)), "phone-suspend=4000")
+        link(listOf(PhoneLine("Idol", "YOASOBI", "", 213_000, 0, false)), "phone-suspend=4000")
         Remote.nowPlayingShown(true)
         waitFor { Remote.phoneLyrics.settled == idol && phoneShow()?.copy != null }
         waitFor { Remote.device.playback.state.source == Enums.Source.local }
@@ -252,12 +250,11 @@ class RxLyricsTest {
         assertEquals(null, Remote.phoneLyrics.settled)
         assertTrue(Remote.dapLyrics.show !is LyricsFetch.Show.Phone)
         assertTrue(Remote.phoneLyrics.entry(idol)?.has == true)
-        c.destroy()
     }
 
     @Test
     fun theSameSongPlayedAgainFromTheStartResetsTheLine() {
-        val c = link(listOf(PhoneLine("Idol", "YOASOBI", "", 213_000, 150_000, true), PhoneLine("Idol", "YOASOBI", "", 213_000, 0, true)))
+        link(listOf(PhoneLine("Idol", "YOASOBI", "", 213_000, 150_000, true), PhoneLine("Idol", "YOASOBI", "", 213_000, 0, true)))
         Remote.nowPlayingShown(true)
         waitFor { phoneShow()?.copy != null }
         assertEquals(1, line())
@@ -270,12 +267,11 @@ class RxLyricsTest {
         assertEquals(idol, Remote.phoneLyrics.settled)
         assertEquals(idol, phoneShow()?.key)
         assertEquals(asked, calls.size)
-        c.destroy()
     }
 
     @Test
     fun aPauseThenAResumeKeepsOneKeyTheSettledKeyAndTheOffset() {
-        val c = link(listOf(PhoneLine("Idol", "YOASOBI", "", 213_000, 0, true)))
+        link(listOf(PhoneLine("Idol", "YOASOBI", "", 213_000, 0, true)))
         Remote.nowPlayingShown(true)
         waitFor { phoneShow()?.copy != null }
         Remote.phoneOffset(idol, 500) { _, _ -> }
@@ -303,7 +299,6 @@ class RxLyricsTest {
         assertEquals(500, Remote.phoneLyrics.offset(idol))
         assertEquals(listOf(500L, 1500L), phoneShow()?.copy?.lines?.map { it.ms })
         assertEquals(asked, calls.size)
-        c.destroy()
     }
 
     @Test
@@ -319,13 +314,13 @@ class RxLyricsTest {
         Remote.phoneLyricsMode(!Remote.phoneLyricsMode())
         drained()
         assertEquals(before, dataDir()["shared_prefs/lyricsmode.xml"])
-        c.destroy()
+        built.destroy(c)
         LyricsMode.on(app, false)
     }
 
     @Test
     fun aSettledPhoneCopyIsPublishedWithItsOffsetAndNoLyrGet() {
-        val c = link(listOf(PhoneLine("Idol", "YOASOBI", "THE BOOK 3", 213_000, 0, true)))
+        link(listOf(PhoneLine("Idol", "YOASOBI", "THE BOOK 3", 213_000, 0, true)))
         Remote.nowPlayingShown(true)
         waitFor { phoneShow()?.copy != null }
         val first = phoneShow()!!
@@ -341,7 +336,6 @@ class RxLyricsTest {
         assertEquals(net.seilent.funecomp.proto.gen.Err.badValue, got)
         assertEquals(500, Remote.phoneLyrics.offset(idol))
         assertTrue(logs.none { " rx LYR_GET " in it || " rx LYR_OFFSET " in it || " rx LRC_PUT " in it })
-        c.destroy()
     }
 
     @Test
@@ -354,7 +348,7 @@ class RxLyricsTest {
         Remote.phoneLyricsMode(true)
         LyricsMode.on(app, false)
         assertTrue(Remote.phoneLyricsMode())
-        c.destroy()
+        built.destroy(c)
         LyricsMode.on(app, false)
     }
 
@@ -364,13 +358,12 @@ class RxLyricsTest {
         ImageIO.write(BufferedImage(200, 200, BufferedImage.TYPE_INT_RGB), "jpeg", f)
         val thumbs = File(app.filesDir, "thumb")
         val before = thumbs.walkTopDown().map { it.relativeTo(thumbs).path }.toList()
-        val c = link(listOf(PhoneLine("Idol", "YOASOBI", "", 213_000, 0, true, "Pixel", 1, 2, f)))
+        link(listOf(PhoneLine("Idol", "YOASOBI", "", 213_000, 0, true, "Pixel", 1, 2, f)))
         val crc = Remote.device.playback.state.phoneArtCrc!!
         waitFor { Remote.phoneCover(crc) != null }
         assertTrue(logs.any { "art get track=0" in it })
         assertEquals(before, thumbs.walkTopDown().map { it.relativeTo(thumbs).path }.toList())
         assertTrue(thumbMisses().toString(), thumbMisses().none { it.startsWith("track:0:") })
-        c.destroy()
     }
 
     private fun cover(): File {
@@ -381,7 +374,7 @@ class RxLyricsTest {
 
     @Test
     fun aPhoneExitClearsTheCoverAndTheSettledKeyAndHandsBack() {
-        val c = link(listOf(PhoneLine("Idol", "YOASOBI", "", 213_000, 0, true, "Pixel", 1, 2, cover())), "phone-exit=6000")
+        link(listOf(PhoneLine("Idol", "YOASOBI", "", 213_000, 0, true, "Pixel", 1, 2, cover())), "phone-exit=6000")
         val crc = Remote.device.playback.state.phoneArtCrc!!
         waitFor { Remote.phoneCover(crc) != null && Remote.phoneLyrics.settled == idol }
         waitFor(20_000) { Remote.device.playback.state.source == Enums.Source.local }
@@ -390,14 +383,13 @@ class RxLyricsTest {
         assertEquals(null, Remote.phoneLyrics.settled)
         assertTrue(Remote.dapLyrics.show !is LyricsFetch.Show.Phone)
         assertEquals(Enums.Output.wired, Remote.device.playback.state.output)
-        c.destroy()
     }
 
     @Test
     fun noArtGetTrackZeroWhileTheCrcIsAbsent() {
         val thumbs = File(app.filesDir, "thumb")
         val before = thumbs.walkTopDown().map { it.relativeTo(thumbs).path }.toList()
-        val c = link(listOf(PhoneLine("Idol", "YOASOBI", "", 213_000, 0, true, "Pixel", 1, 2, cover())), "phone-art-late=3000")
+        link(listOf(PhoneLine("Idol", "YOASOBI", "", 213_000, 0, true, "Pixel", 1, 2, cover())), "phone-art-late=3000")
         Remote.nowPlayingShown(true)
         waitFor { Remote.phoneLyrics.settled == idol }
         drained()
@@ -406,13 +398,12 @@ class RxLyricsTest {
         waitFor { Remote.device.playback.state.phoneArtCrc != null }
         waitFor { Remote.phoneCover(Remote.device.playback.state.phoneArtCrc!!) != null }
         assertEquals(before, thumbs.walkTopDown().map { it.relativeTo(thumbs).path }.toList())
-        c.destroy()
     }
 
     @Test
     fun twoPhoneTracksGiveTwoCopiesAndABackStepAsksNothing() {
         val racing = PhoneKey("Racing", "YOASOBI")
-        val c = link(listOf(PhoneLine("Idol", "YOASOBI", "", 213_000, 0, true), PhoneLine("Racing", "YOASOBI", "", 200_000, 0, true)))
+        link(listOf(PhoneLine("Idol", "YOASOBI", "", 213_000, 0, true), PhoneLine("Racing", "YOASOBI", "", 200_000, 0, true)))
         Remote.nowPlayingShown(true)
         waitFor { Remote.phoneLyrics.entry(idol)?.has == true }
         Remote.transport(Enums.TransportCmd.next)
@@ -424,15 +415,13 @@ class RxLyricsTest {
         waitFor { (Remote.dapLyrics.show as? LyricsFetch.Show.Phone)?.key == idol && (Remote.dapLyrics.show as LyricsFetch.Show.Phone).copy != null }
         drained()
         assertEquals(asked, calls.size)
-        c.destroy()
     }
 
     @Test
     fun theHeartSendsNoFavoriteForAPhoneTrack() {
-        val c = link(listOf(PhoneLine("Idol", "YOASOBI", "", 213_000, 0, true)))
+        link(listOf(PhoneLine("Idol", "YOASOBI", "", 213_000, 0, true)))
         Remote.favorite(Remote.device.playback.state) { _, _ -> }
         Thread.sleep(300)
         assertTrue(logs.none { " rx ACTION " in it })
-        c.destroy()
     }
 }

@@ -43,6 +43,7 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.motion.OverKind
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
@@ -275,7 +276,7 @@ fun BackRing(ring: Float = Tok.backRing, stroke: Float? = null, x: Float = Tok.b
 }
 
 @Composable
-fun NowPlaying(device: DeviceState, control: Control, toast: ToastState, overlay: Overlay, onBack: () -> Unit, onQueue: () -> Unit, active: Boolean, art: BackdropArt? = null, lyrics: LyricsFetch.Show = LyricsFetch.Show.Off, live: () -> DeviceState = { device }, shell: Shell? = null, onBackdrop: ((BackdropArt?) -> Unit)? = null) {
+fun NowPlaying(device: DeviceState, control: Control, toast: ToastState, onBack: () -> Unit, onQueue: () -> Unit, active: Boolean, art: BackdropArt? = null, lyrics: LyricsFetch.Show = LyricsFetch.Show.Off, live: () -> DeviceState = { device }, shell: Shell? = null, onBackdrop: ((BackdropArt?) -> Unit)? = null) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val onPhone = phone(device)
     val cover = if (onPhone) device.playback.state.phoneArtCrc?.let { crc -> control.phoneCover(crc)?.let { crc to it } } else null
@@ -284,7 +285,7 @@ fun NowPlaying(device: DeviceState, control: Control, toast: ToastState, overlay
     LaunchedEffect(onPhone) { slots?.drop() }
     val swap = remember(onPhone) {
         val from = last.device
-        val run = phone(from) != onPhone && from.playback.seen && device.playback.seen && active && !overlay.visible && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        val run = phone(from) != onPhone && from.playback.seen && device.playback.seen && active && !plateUp(shell) && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
         if (run) Swap(if (onPhone) VariantMotion.Dir.In else VariantMotion.Dir.Out, from, last.lyrics, last.cover) else null
     }
     var e by remember(swap) { mutableFloatStateOf(0f) }
@@ -306,15 +307,17 @@ fun NowPlaying(device: DeviceState, control: Control, toast: ToastState, overlay
         }
         running = false
     }
-    NowPlayingPage(held?.from ?: device, control, toast, overlay, onBack, onQueue, active, art, held?.lyrics ?: lyrics, live, shell, onBackdrop, frame, swap?.dir, held?.cover ?: cover)
+    NowPlayingPage(held?.from ?: device, control, toast, onBack, onQueue, active, art, held?.lyrics ?: lyrics, live, shell, onBackdrop, frame, swap?.dir, held?.cover ?: cover)
 }
+
+private fun plateUp(shell: Shell?) = shell?.nav?.pages?.overlay?.let { it.kind == OverKind.Volume && !it.closing } == true
 
 private class Last(var device: DeviceState, var lyrics: LyricsFetch.Show, var cover: Pair<Long, ImageBitmap>?)
 
 private class Swap(val dir: VariantMotion.Dir, val from: DeviceState, val lyrics: LyricsFetch.Show, val cover: Pair<Long, ImageBitmap>?)
 
 @Composable
-private fun NowPlayingPage(device: DeviceState, control: Control, toast: ToastState, overlay: Overlay, onBack: () -> Unit, onQueue: () -> Unit, active: Boolean, art: BackdropArt?, lyrics: LyricsFetch.Show, live: () -> DeviceState, shell: Shell?, onBackdrop: ((BackdropArt?) -> Unit)?, swap: () -> VariantMotion.Frame?, swapDir: VariantMotion.Dir?, phoneCover: Pair<Long, ImageBitmap>?) {
+private fun NowPlayingPage(device: DeviceState, control: Control, toast: ToastState, onBack: () -> Unit, onQueue: () -> Unit, active: Boolean, art: BackdropArt?, lyrics: LyricsFetch.Show, live: () -> DeviceState, shell: Shell?, onBackdrop: ((BackdropArt?) -> Unit)?, swap: () -> VariantMotion.Frame?, swapDir: VariantMotion.Dir?, phoneCover: Pair<Long, ImageBitmap>?) {
     val ui = LocalUi.current
     val s = device.playback.state
     val book = s.book == true
@@ -396,7 +399,7 @@ private fun NowPlayingPage(device: DeviceState, control: Control, toast: ToastSt
         target()?.let { lyricTarget = it }
         scope.launch { motion.mutate { elapsed = 0f } }
     }
-    fun held() = SystemClock.elapsedRealtime() < seen.calm || overlay.visible || sheet?.shown == true || pressing || !activeNow
+    fun held() = SystemClock.elapsedRealtime() < seen.calm || plateUp(shell) || sheet?.shown == true || pressing || !activeNow
     fun step(input: Boolean = false) {
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
             settle()
@@ -422,7 +425,6 @@ private fun NowPlayingPage(device: DeviceState, control: Control, toast: ToastSt
         if (!settled && (fade != LyricFade.Dir.Enter || reversing)) return
         val l = lyricsNow
         if (settled && !lyricTarget && !keyable(d, l)) return
-        if (overlay.visible) overlay.hide()
         seen = record(d, l, seen, false)
         when {
             !settled || lyricTarget -> leave()
@@ -489,12 +491,13 @@ private fun NowPlayingPage(device: DeviceState, control: Control, toast: ToastSt
         motion.mutate { elapsed = 0f }
     }
     val blocked = sheet?.shown == true || pressing || !active
-    LaunchedEffect(seen, blocked, overlay.until, fade == null, device.playback.seen) {
-        if (fade != null || blocked) return@LaunchedEffect
+    val plate = plateUp(shell)
+    LaunchedEffect(seen, blocked, plate, fade == null, device.playback.seen) {
+        if (fade != null || blocked || plate) return@LaunchedEffect
         while (true) {
             val r = seen
             val now = SystemClock.elapsedRealtime()
-            var w = maxOf(r.calm - now, overlay.until - SystemClock.uptimeMillis())
+            var w = r.calm - now
             val d = liveNow()
             if (r.track != null && r.f == null && d.playback.seen && !phone(d) && !LyricsFetch.lyrflags(d)) w = maxOf(w, r.at + Proto.stateIntervalMs - now)
             if (w <= 0) break
@@ -533,7 +536,8 @@ private fun NowPlayingPage(device: DeviceState, control: Control, toast: ToastSt
     }
     var touches by remember { mutableIntStateOf(0) }
     var idle by remember { mutableStateOf(false) }
-    LaunchedEffect(touches, overlay.shows, overlay.hides) {
+    val plateOn = shell?.nav?.pages?.overlay?.kind == OverKind.Volume
+    LaunchedEffect(touches, shell?.plateShows, plateOn) {
         idle = false
         delay(Tok.motion_idle.toLong())
         idle = true

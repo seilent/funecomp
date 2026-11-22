@@ -73,8 +73,11 @@ class ArtBlockTest {
         Lyrics.init(app, Http { _, _ -> Response(404, ByteArray(0)) })
     }
 
+    private val built = Built()
+
     @After
     fun tearDown() {
+        built.destroy()
         Remote.stop()
         Remote.shown(false)
         sims.forEach { it.stop() }
@@ -114,7 +117,7 @@ class ArtBlockTest {
         val s = Sim(Options(Board.of("v1")))
         sims += s
         Remote.shown(true)
-        val c = Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:${s.listen(0)}")).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:${s.listen(0)}"))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE && Remote.backdrop?.entry?.key == key }
         val e = Remote.backdrop!!.entry!!
         assertTrue(e.sha.isNotEmpty())
@@ -130,7 +133,6 @@ class ArtBlockTest {
         assertTrue(File(app.filesDir, "artblock.tsv").readText().contains("File:A.jpg"))
         Remote.unblock(Remote.blocked.single())
         assertTrue(Remote.blocked.isEmpty())
-        c.destroy()
     }
 
     @Test
@@ -151,7 +153,7 @@ class ArtBlockTest {
         val s = Sim(Options(Board.of("v1")))
         sims += s
         Remote.shown(true)
-        val c = Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:${s.listen(0)}")).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:${s.listen(0)}"))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE }
         assertTrue(decoding.await(5, TimeUnit.SECONDS))
         Remote.blockArt(e)
@@ -161,7 +163,6 @@ class ArtBlockTest {
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue(Remote.backdrop?.entry?.key != key)
         }
-        c.destroy()
     }
 
     private val mbid = "b539e453-c4fe-47e3-8a07-8517eac74429"
@@ -192,20 +193,19 @@ class ArtBlockTest {
     }
 
     private fun link(port: Int) =
-        Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:$port")).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:$port"))).create().startCommand(0, 1)
 
     @Test
     fun aBlockWhileLiveDeletesTheImageAndPushesTheNextCandidate() {
         val (_, port) = chainSim()
         Remote.shown(true)
-        val c = link(port)
+        link(port)
         waitFor(10_000) { Remote.backdrop?.entry?.key == mbid && stored().isNotEmpty() }
         Remote.blockArt(Remote.backdrop!!.entry!!)
         waitFor(10_000) { deleted().isNotEmpty() && stored().size >= 2 }
         val first = stored()[0]
         assertTrue(stored()[1] != first)
         assertTrue(lines.indexOf("deleted name=Utada Hikaru") < lines.indexOfLast { it.startsWith("stored name=Utada Hikaru ") })
-        c.destroy()
     }
 
     @Test
@@ -215,22 +215,21 @@ class ArtBlockTest {
         val c = link(port)
         waitFor(10_000) { Remote.backdrop?.entry?.key == mbid && stored().isNotEmpty() }
         val e = Remote.backdrop!!.entry!!
-        c.destroy()
+        built.destroy(c)
         waitFor { Remote.phase != Phase.LIVE }
         Remote.blockArt(e)
         Thread.sleep(500)
         assertTrue(deleted().isEmpty())
-        val again = link(port)
+        link(port)
         waitFor(10_000) { deleted().isNotEmpty() && stored().size >= 2 }
         assertTrue(stored()[1] != stored()[0])
-        again.destroy()
     }
 
     @Test
     fun anUndoPushesTheUnblockedImageAgainEvenWithASlowForget() {
         val (_, port) = chainSim()
         Remote.shown(true)
-        val c = link(port)
+        link(port)
         waitFor(10_000) { Remote.backdrop?.entry?.key == mbid && stored().isNotEmpty() }
         Remote.blockArt(Remote.backdrop!!.entry!!)
         waitFor(10_000) { stored().size >= 2 }
@@ -240,7 +239,6 @@ class ArtBlockTest {
         assertTrue(Remote.blocked.isEmpty())
         waitFor(10_000) { stored().size >= 3 }
         assertEquals(first, stored().last())
-        c.destroy()
     }
 
     private val utadaJa = "宇多田ヒカル"
@@ -283,7 +281,7 @@ class ArtBlockTest {
     fun aDeviceBlockRecordsOnceAndTheRepeatIsOk() {
         val (s, port) = chainSim()
         Remote.shown(true)
-        val c = link(port)
+        link(port)
         waitFor(10_000) { stored().isNotEmpty() }
         val q = s.block(block, utadaEn)
         assertEquals("ok", s.askBlock(q))
@@ -294,14 +292,13 @@ class ArtBlockTest {
         waitFor(10_000) { deleted().isNotEmpty() && stored().size >= 2 }
         assertTrue(stored()[1] != stored()[0])
         assertTrue(File(app.filesDir, "artblock.tsv").readText().contains("\t${q.crc}\n"))
-        c.destroy()
     }
 
     @Test
     fun aDeviceBlockOfAFullSourceMatchesThePushedBytes() {
         val (s, port) = chainSim(listOf("img-source"))
         Remote.shown(true)
-        val c = link(port)
+        link(port)
         waitFor(10_000) { s.device.sources.isNotEmpty() }
         val q = s.block(block, utadaEn)
         assertEquals(s.device.sources.values.single().crc, q.crc)
@@ -309,7 +306,6 @@ class ArtBlockTest {
         assertEquals(q.crc, (blocks().single() as ArtBlocks.Block).crc)
         waitFor(10_000) { lines.count { it.startsWith("stored source name=Utada Hikaru ") } >= 2 }
         assertTrue(lines.contains("deleted name=Utada Hikaru"))
-        c.destroy()
     }
 
     @Test
@@ -318,20 +314,19 @@ class ArtBlockTest {
         Remote.phoneA2dp = { playing.get() }
         val (s, port) = chainSim(listOf("img-source"))
         Remote.shown(true)
-        val c = link(port)
+        link(port)
         waitFor(10_000) { stored().isNotEmpty() }
         assertTrue(s.device.sources.isEmpty())
         assertTrue(s.device.fulls.isEmpty())
         playing.set(false)
         Remote.phoneAudio(false)
         waitFor(10_000) { s.device.sources.isNotEmpty() }
-        c.destroy()
     }
 
     @Test
     fun theRepushGatesHoldTheArtWakeWhenOpen() {
         val (_, port) = chainSim(listOf("img-source"))
-        val c = link(port)
+        link(port)
         waitFor(10_000) { Remote.phase == Phase.LIVE && Remote.device.playback.state.output != null }
         Remote.dropWake("art")
         assertTrue(Remote.refetchRearm())
@@ -339,21 +334,19 @@ class ArtBlockTest {
         Remote.dropWake("art")
         waitFor(10_000) { Remote.refetchData() }
         assertTrue("art" in Remote.wakeHeld)
-        c.destroy()
     }
 
     @Test
     fun noRenderedFileIsNotFoundAndANewImageIsStale() {
         val (s, port) = chainSim()
         Remote.shown(true)
-        val c = link(port)
+        link(port)
         waitFor(10_000) { stored().isNotEmpty() }
         val q = s.block(block, utadaEn)
         assertEquals("error 7 stale rev", s.askBlock(q.copy(crc = q.crc!! + 1)))
         File(app.filesDir, "art").listFiles { f -> f.name.endsWith(".240x320.jpg") }!!.forEach { it.delete() }
         assertEquals("error 10 not found", s.askBlock(q))
         assertTrue(blocks().isEmpty())
-        c.destroy()
     }
 
     @Test
@@ -534,7 +527,7 @@ class ArtBlockTest {
         val s = Sim(Options(Board.of("v1"), log = { lines += it }, imgDir = File(app.cacheDir, "img").apply { deleteRecursively() }), track(utadaEn, mbids = listOf(mbid)))
         sims += s
         Remote.shown(true)
-        val c = link(s.listen(0))
+        link(s.listen(0))
         waitFor(10_000) { stored().isNotEmpty() }
         Thread.sleep(300)
         s.device.begins.clear()
@@ -547,7 +540,6 @@ class ArtBlockTest {
         assertTrue(lines.last { it.startsWith("stored name=Utada Hikaru ") }.startsWith("stored name=Utada Hikaru mbid=$mbid "))
         waitFor { File(app.filesDir, "artblock.tsv").readLines().any { it.startsWith("push\t$utadaEn\t$mbid\t") } }
         assertTrue(File(app.filesDir, "artblock.tsv").readLines().none { it.startsWith("origin\t") })
-        c.destroy()
     }
 
     @Test
@@ -596,7 +588,7 @@ class ArtBlockTest {
         hold.countDown()
         waitFor(10_000) { !Firmwares.sending }
         waitFor(10_000) { lines.any { it == "tag name=$utadaJa origin=library" } }
-        c.destroy()
+        built.destroy(c)
         Firmwares.reset()
     }
 

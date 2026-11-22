@@ -63,8 +63,11 @@ class ArtPickAskTest {
         Lyrics.init(app, net.seilent.funekit.artist.Http { _, _ -> net.seilent.funekit.artist.Response(404, ByteArray(0)) })
     }
 
+    private val built = Built()
+
     @After
     fun tearDown() {
+        built.destroy()
         Remote.queuedAsk = {}
         Remote.pickAsk = null
         service?.destroy()
@@ -102,7 +105,7 @@ class ArtPickAskTest {
     }
 
     private fun main(intent: Intent = Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN)): ActivityController<Main> {
-        val a = Robolectric.buildActivity(Main::class.java, intent).create().start().resume().visible()
+        val a = built.main(Robolectric.buildActivity(Main::class.java, intent)).create().start().resume().visible()
         waitFor { !a.get().shell.gated }
         return a
     }
@@ -127,7 +130,6 @@ class ArtPickAskTest {
         assertEquals("TSUKI", a.get().shell.sheet.title)
         assertEquals(listOf("paste link", "browse", "from gallery"), a.get().shell.sheet.items)
         assertNull(notice())
-        a.pause().stop().destroy()
     }
 
     @Test
@@ -140,7 +142,6 @@ class ArtPickAskTest {
         assertEquals("reconnect after update", a.get().shell.sheet.title)
         assertEquals("TSUKI", notice()!!.extras.getCharSequence("android.title").toString())
         assertEquals("pick image", notice()!!.extras.getCharSequence("android.text").toString())
-        a.pause().stop().destroy()
     }
 
     @Test
@@ -150,7 +151,7 @@ class ArtPickAskTest {
         val tap = tapped()
         assertEquals(Main.ACTION_PICK_ART, tap.action)
         assertEquals(dj, tap.getStringExtra(Main.EXTRA_PICK_MBID))
-        val cold = Robolectric.buildActivity(Main::class.java, tap).create().start().resume().visible()
+        val cold = built.main(Robolectric.buildActivity(Main::class.java, tap)).create().start().resume().visible()
         waitFor { cold.get().shell.sheet.shown }
         assertEquals(Page.NowPlaying, cold.get().shell.nav.top)
         assertEquals("TSUKI", cold.get().shell.sheet.title)
@@ -164,7 +165,6 @@ class ArtPickAskTest {
         waitFor { cold.get().shell.sheet.shown }
         assertEquals(Page.NowPlaying, cold.get().shell.nav.top)
         assertEquals("TSUKI", cold.get().shell.sheet.title)
-        cold.pause().stop().destroy()
     }
 
     private fun offer() = net.seilent.funekit.artist.Offer(net.seilent.funekit.artist.ArtPicks.IMAGE, net.seilent.funecomp.sources.YouTubeArt.SOURCE, "https://yt3.googleusercontent.com/a=s900", "https://yt3.googleusercontent.com/a", null, null, "TSUKI", jpeg())
@@ -213,7 +213,7 @@ class ArtPickAskTest {
         assertEquals(both, pickedOrigins(s, target, Enums.Source.phone, both))
         assertEquals("ok shown=false", ask(s, "TSUKI"))
         assertEquals(Enums.ImgOrigin.phone, tapped().getIntExtra(Main.EXTRA_PICK_ORIGIN, -1))
-        val cold = Robolectric.buildActivity(Main::class.java, tapped()).create().start().resume().visible()
+        val cold = built.main(Robolectric.buildActivity(Main::class.java, tapped())).create().start().resume().visible()
         waitFor { cold.get().shell.sheet.shown }
         cold.get().shell.sheet.accept(1)
         waitFor { cold.get().shell.nav.top is Page.Browse }
@@ -274,7 +274,6 @@ class ArtPickAskTest {
         waitFor { a.get().shell.sheet.shown }
         assertNull(notice())
         a.get().shell.sheet.close()
-        a.pause().stop().destroy()
     }
 
     @Test
@@ -314,7 +313,6 @@ class ArtPickAskTest {
         a.restart().resume()
         waitFor { a.get().shell.sheet.shown }
         assertEquals("TSUKI", a.get().shell.sheet.title)
-        a.pause().stop().destroy()
     }
 
     @Test
@@ -353,12 +351,11 @@ class ArtPickAskTest {
         Remote.stop()
         val shadow = shadowOf(app)
         while (shadow.nextStartedService != null) Unit
-        val a = Robolectric.buildActivity(Main::class.java, tap).create().start().resume().visible()
+        val a = built.main(Robolectric.buildActivity(Main::class.java, tap)).create().start().resume().visible()
         shadowOf(Looper.getMainLooper()).idle()
         assertNull(shadow.nextStartedService)
         assertNull(a.get().shell.pick)
         assertFalse(a.get().shell.sheet.shown)
-        a.pause().stop().destroy()
     }
 
     @Test
@@ -372,6 +369,5 @@ class ArtPickAskTest {
         a.resume()
         waitFor { a.get().shell.sheet.shown }
         assertEquals("reconnect after update", a.get().shell.sheet.title)
-        a.pause().stop().destroy()
     }
 }

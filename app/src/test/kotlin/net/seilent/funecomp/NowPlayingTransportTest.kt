@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -69,15 +70,16 @@ class NowPlayingTransportTest {
 
     private lateinit var view: View
 
-    private fun start(art: BackdropArt? = null, wrap: (SimControl) -> Control = { it }): SimControl {
+    private fun start(art: BackdropArt? = null, uptime: Boolean = false, wrap: (SimControl) -> Control = { it }): SimControl {
         val c = SimControl("ap80")
         val control = wrap(c)
         rule.mainClock.autoAdvance = false
-        rule.setContent {
+        val content: @Composable () -> Unit = {
             view = LocalView.current
             val s = size
             Box(Modifier.requiredSize(s.w.dp, s.h.dp)) { App(c.device, LinkView(Phase.LIVE, "AP80", everLive = true), control, shell, art = art, insets = s.bars) }
         }
+        if (uptime) rule.setUptimeContent(content) else rule.setContent(content)
         settle(1000)
         return c
     }
@@ -325,23 +327,23 @@ class NowPlayingTransportTest {
     @Test
     fun aDragOnTheSeekBandSeeksOnceOnEveryWindow() {
         lateinit var seeks: Seeks
-        val c = start { sim -> Seeks(sim).also { seeks = it } }
+        val c = start(uptime = true) { sim -> Seeks(sim).also { seeks = it } }
         val duration = c.device.playback.state.durationMs!!
         for (s in SIZES) {
             size = s
             settle(1000)
             for (overlay in listOf(false, true)) {
                 if (overlay) {
-                    shell.overlay.show()
+                    checkNotNull(shell.volumeKey)(1)
                     settle(200)
-                    assertTrue(s.name, shell.overlay.visible)
+                    assertTrue(s.name, shell.plate())
                 }
                 seeks.seeks.clear()
                 drag(0.25f, 0.75f)
                 assertEquals("${s.name} overlay $overlay ${bounds("np.seek")}", if (overlay) 0 else 1, seeks.seeks.size)
                 if (!overlay) assertEquals(s.name, 0.75f * duration, seeks.seeks.single()!!.toFloat(), 0.01f * duration)
             }
-            shell.overlay.hide()
+            rule.runOnIdle { shell.nav.pages.close() }
             settle(1000)
         }
     }

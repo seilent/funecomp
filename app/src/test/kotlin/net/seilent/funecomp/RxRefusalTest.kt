@@ -51,8 +51,11 @@ class RxRefusalTest {
         kit = KitPlay()
     }
 
+    private val built = Built()
+
     @After
     fun tearDown() {
+        built.destroy()
         Remote.refusals(null)
         Remote.stop()
         kit.close()
@@ -74,7 +77,7 @@ class RxRefusalTest {
     private fun link(lines: List<PhoneLine>, receiver: Boolean = true, faults: List<String> = emptyList()): org.robolectric.android.controller.ServiceController<LinkService> {
         val s = Sim(Options(Board.of("v1"), Faults(faults), log = { logs += it }, phone = lines, receiver = receiver))
         sims += s
-        val c = Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:${s.listen(0)}")).create().startCommand(0, 1)
+        val c = built.service(Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:${s.listen(0)}"))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.queueRev != null }
         Remote.queuePage(0)
         waitFor { Remote.device.queue.rev != null }
@@ -90,7 +93,7 @@ class RxRefusalTest {
 
     @Test
     fun libraryPlayPlayAtAndTheShuffleRingShowTheReceiverToast() {
-        val c = link(listOf(idol))
+        link(listOf(idol))
         kit.songs()
         waitFor { toasts.size == 1 }
         Remote.queueOp(Enums.QueueCmd.playAt, slot = 1)
@@ -99,23 +102,21 @@ class RxRefusalTest {
         waitFor { toasts.size == 3 }
         assertEquals(List(3) { Remote.RECEIVER to "" }, toasts.toList())
         assertEquals(Enums.Source.phone, Remote.device.playback.state.source)
-        c.destroy()
     }
 
     @Test
     fun aPlayWithNothingPlayingShowsTheToast() {
-        val c = link(emptyList())
+        link(emptyList())
         Remote.transport(Enums.TransportCmd.toggle)
         waitFor { toasts.size == 1 }
         Remote.transport(Enums.TransportCmd.play)
         waitFor { toasts.size == 2 }
         assertEquals(List(2) { Remote.RECEIVER to "" }, toasts.toList())
-        c.destroy()
     }
 
     @Test
     fun aRefusalWithNoTextShowsNothing() {
-        val c = link(listOf(idol))
+        link(listOf(idol))
         Remote.transport(Enums.TransportCmd.seek, seekMs = 10_000)
         answered("TRANSPORT")
         Remote.transport(Enums.TransportCmd.shuffle, on = true)
@@ -123,12 +124,11 @@ class RxRefusalTest {
         quiet()
         assertTrue(toasts.isEmpty())
         assertTrue(logs.any { " tx TRANSPORT flags=0x03 " in it })
-        c.destroy()
     }
 
     @Test
     fun withoutTheReceiverPlayPlaysAsBefore() {
-        val c = link(emptyList(), receiver = false)
+        link(emptyList(), receiver = false)
         val track = Remote.device.playback.state.track
         kit.tracks(listOf(Library.synthetic().tracks[2].id))
         waitFor { Remote.device.playback.state.playing == true && Remote.device.playback.state.track != track }
@@ -136,29 +136,26 @@ class RxRefusalTest {
         answered("ACTION")
         quiet()
         assertTrue(toasts.isEmpty())
-        c.destroy()
     }
 
     @Test
     fun noSinkNoToast() {
         Remote.refusals(null)
-        val c = link(listOf(idol))
+        link(listOf(idol))
         kit.songs()
         answered("PLAY")
         quiet()
         assertTrue(toasts.isEmpty())
-        c.destroy()
     }
 
     @Test
     fun aRefusalWithAnotherTextShowsNothing() {
-        val c = link(emptyList(), receiver = false, faults = listOf("refuse=PLAY"))
+        link(emptyList(), receiver = false, faults = listOf("refuse=PLAY"))
         kit.songs()
         answered("PLAY")
         quiet()
         assertTrue(toasts.isEmpty())
         assertTrue(logs.any { " tx PLAY flags=0x03 " in it })
-        c.destroy()
     }
 
     @Test
@@ -168,7 +165,7 @@ class RxRefusalTest {
         Remote.refusals(old)
         Remote.refusals(now)
         Remote.refusals(null, old)
-        val c = link(listOf(idol))
+        link(listOf(idol))
         kit.songs()
         waitFor { toasts.size == 1 }
         assertEquals(listOf(Remote.RECEIVER to ""), toasts.toList())
@@ -177,6 +174,5 @@ class RxRefusalTest {
         answered("PLAY", 2)
         quiet()
         assertEquals(1, toasts.size)
-        c.destroy()
     }
 }

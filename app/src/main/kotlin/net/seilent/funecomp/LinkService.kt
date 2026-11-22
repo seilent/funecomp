@@ -38,7 +38,7 @@ class LinkService : Service() {
     private var address: String? = null
     private var sinkToDap = false
     private val alert = BatteryAlert()
-    private val media by lazy { MediaLink(this, Remote, { track, album ->
+    private val media by lazy { MediaLink(this, Remote, Links.volume, { track, album ->
         Remote.wantArt(Thumbs.MEDIA, track, MediaLink.ART_PX, album)
         Remote.mediaArt(track, MediaLink.ART_PX)
     }, { open() }) { stop() } }

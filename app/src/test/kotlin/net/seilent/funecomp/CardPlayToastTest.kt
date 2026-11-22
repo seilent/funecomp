@@ -54,8 +54,11 @@ class CardPlayToastTest {
         kit = KitPlay()
     }
 
+    private val built = Built()
+
     @After
     fun tearDown() {
+        built.destroy()
         Remote.refusals(null)
         Remote.stop()
         kit.close()
@@ -77,7 +80,7 @@ class CardPlayToastTest {
     private fun link(faults: List<String>, minor: Int = Proto.minor): org.robolectric.android.controller.ServiceController<LinkService> {
         val s = Sim(Options(Board.of("v1"), Faults(faults), minor = minor, log = { logs += it }), lib)
         sims += s
-        val c = Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:${s.listen(0)}")).create().startCommand(0, 1)
+        val c = built.service(Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:${s.listen(0)}"))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.queueRev != null }
         Remote.queuePage(0)
         waitFor { Remote.device.queue.rev != null }
@@ -108,7 +111,7 @@ class CardPlayToastTest {
     }
 
     private fun late14(msg: String, heard: () -> Boolean = { toasts.isNotEmpty() }, toasted: List<Pair<String, String>> = listOf(CardView.REFUSED to ""), send: () -> Unit) {
-        val c = link(listOf("card-run=1000+500@hello", "late-state=500", "play-lag=20000"))
+        link(listOf("card-run=1000+500@hello", "late-state=500", "play-lag=20000"))
         afterReady(2)
         val before = refused(msg)
         assertTrue(!Remote.device.cardDown)
@@ -121,7 +124,6 @@ class CardPlayToastTest {
         val no = logs.indexOfLast { " tx $msg flags=0x03 " in it }
         assertTrue("$ready $busy $no", ready in 0 until busy && busy < no)
         assertEquals(toasted, toasts.toList())
-        c.destroy()
     }
 
     @Test
@@ -142,7 +144,7 @@ class CardPlayToastTest {
 
     @Test
     fun anOldImageBusyAfterTheReadyEdgeStaysSilent() {
-        val c = link(listOf("card-run=1000+500@hello", "card-device=old", "play-lag=20000"))
+        link(listOf("card-run=1000+500@hello", "card-device=old", "play-lag=20000"))
         afterReady()
         val pages = refused("QUEUE_OP")
         plays()
@@ -150,12 +152,11 @@ class CardPlayToastTest {
         assertEquals(3, refused("QUEUE_OP") - pages)
         assertEquals(1, refused("ACTION"))
         assertTrue(toasts.isEmpty())
-        c.destroy()
     }
 
     @Test
     fun aMinor14CardTextOnBusyToastsTheKitPlayAndPlayNextOnly() {
-        val c = link(listOf("card-run=1000+500@hello", "play-lag=20000"), minor = 14)
+        link(listOf("card-run=1000+500@hello", "play-lag=20000"), minor = 14)
         afterReady()
         val pages = refused("QUEUE_OP")
         plays()
@@ -163,12 +164,11 @@ class CardPlayToastTest {
         assertEquals(2, refused("QUEUE_OP") - pages)
         assertEquals(1, refused("ACTION"))
         assertEquals(List(2) { CardView.REFUSED to "" }, toasts.toList())
-        c.destroy()
     }
 
     @Test
     fun anOldImageBusyWhileTheCardIsDownToastsTheKitPlayAndPlayNext() {
-        val c = link(listOf("card-run=30000+0@3000", "card-device=old"))
+        link(listOf("card-run=30000+0@3000", "card-device=old"))
         waitFor { Remote.device.cardDown }
         val play = kit.songs()
         val next = kit.playNext(listOf(lib.tracks[2].id))
@@ -177,12 +177,11 @@ class CardPlayToastTest {
         assertTrue("$next", next is Busy)
         assertEquals(1, refused("PLAY"))
         assertEquals(List(2) { CardView.REFUSED to "" }, toasts.toList())
-        c.destroy()
     }
 
     @Test
     fun aCardRefusalOfOtherCommandsShowsNoPlayToast() {
-        val c = link(listOf("card-run=30000+0@hello"))
+        link(listOf("card-run=30000+0@hello"))
         waitFor { Remote.device.cardDown }
         Remote.queueOp(Enums.QueueCmd.remove, slot = 1)
         answered("QUEUE_OP", 2)
@@ -196,6 +195,5 @@ class CardPlayToastTest {
         assertEquals(3, refused("QUEUE_OP"))
         assertEquals(1, refused("ACTION"))
         assertTrue(toasts.isEmpty())
-        c.destroy()
     }
 }

@@ -301,11 +301,18 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
     SideEffect {
         nav.gate.carry = { x, y -> windowCarry(page.left, paint.carry(x - page.left, y, nav.pages.clock)) }
         nav.gate.holds = { ev -> nav.pages.hold(ev.eventTime, heldTarget(Offset(ev.x - page.left, ev.y)), Gesture.Edge.None) }
+        shell.volumeKey = { d ->
+            if (!shell.sheet.shown) {
+                shell.plateShows++
+                if (nav.pages.overlay?.kind == OverKind.Volume) host.volPress(d) else host.openVolume(now())
+            }
+        }
     }
     DisposableEffect(nav.gate) {
         onDispose {
             nav.gate.carry = null
             nav.gate.holds = null
+            shell.volumeKey = null
         }
     }
     val rest = nav.pages.phase == Phase.Rest
@@ -369,8 +376,9 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
             host.MoveCanvas(painter = !rest && nav.pages.turn != null, status = MoveStatus(homeInk, pageInk, ink, accent.off))
             host.JumpHost({ null }, { _, _ -> })
             host.MenuOverlayHost()
+            host.VolumeHost()
         }
         over()
-        Box(Modifier.offset { IntOffset(page.left, 0) }) { host.ToastHost(hidden = shell.overlay.drawn) }
+        Box(Modifier.offset { IntOffset(page.left, 0) }) { host.ToastHost(hidden = nav.pages.overlay?.kind == OverKind.Volume) }
     }
 }

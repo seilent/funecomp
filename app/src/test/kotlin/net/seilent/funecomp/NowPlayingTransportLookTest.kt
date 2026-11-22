@@ -8,7 +8,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -212,23 +211,6 @@ class NowPlayingTransportLookTest {
         }
     }
 
-    @Test
-    fun theOverlayControlsAndItsLabelsAreLit() {
-        start(listOf(Page.Home))
-        for (s in SIZES) {
-            size = s
-            settle(1000)
-            shell.overlay.show()
-            settle(450)
-            lit(s.name, "overlay.prev")
-            lit(s.name, "overlay.ring")
-            lit(s.name, "overlay.next")
-            assertEquals("${s.name} exit", FULL, luma(rule.onNode(hasText("exit", ignoreCase = true)).pixels().also { System.gc() }), TOLERANCE)
-            assertEquals("${s.name} volume", FULL, luma(rule.onNode(hasText("volume", ignoreCase = true)).pixels().also { System.gc() }), TOLERANCE)
-            settle(OVERLAY_GONE)
-        }
-    }
-
     private companion object {
         const val FULL = 255
         const val MID = 153
@@ -240,6 +222,5 @@ class NowPlayingTransportLookTest {
         const val EMPTY_X = 2f
         const val WOKEN = 600L
         const val FRAME = 16L
-        val OVERLAY_GONE = OVERLAY_SPAN + 300L
     }
 }

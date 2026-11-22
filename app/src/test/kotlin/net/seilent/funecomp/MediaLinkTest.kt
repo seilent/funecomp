@@ -8,6 +8,7 @@ import android.media.session.PlaybackState
 import android.os.Looper
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.gen.Enums
+import net.seilent.funecomp.proto.gen.Tags
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.Playback
 import org.junit.Assert.assertEquals
@@ -28,7 +29,7 @@ class MediaLinkTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val sim = SimControl("ap80")
     private var stops = 0
-    private val link by lazy { MediaLink(app, sim) { stops++ } }
+    private val link by lazy { MediaLink(app, sim, sim.level) { stops++ } }
 
     private val st = State(
         source = Enums.Source.local, track = 7, title = "Airbag", artist = "Radiohead", album = "OK Computer",
@@ -57,7 +58,7 @@ class MediaLinkTest {
     @Test
     fun aServiceRowIsActiveWithItsTextAndAsksNoArt() {
         val asked = ArrayList<Long>()
-        val m = MediaLink(app, sim, { t, _ ->
+        val m = MediaLink(app, sim, sim.level, { t, _ ->
             asked += t
             null
         }) { stops++ }
@@ -79,7 +80,7 @@ class MediaLinkTest {
     fun theSessionTakesTheOpenIntentOnceWhenItIsBuilt() {
         val open = PendingIntent.getActivity(app, 0, Intent(app, Main::class.java).setAction(Main.ACTION_OPEN), PendingIntent.FLAG_IMMUTABLE)
         var asked = 0
-        val withOpen = MediaLink(app, sim, open = {
+        val withOpen = MediaLink(app, sim, sim.level, open = {
             asked++
             open
         }) { stops++ }
@@ -179,6 +180,12 @@ class MediaLinkTest {
 
     private val v12 = st.copy(volume = 123, volumePct = 4, volumeStepPct = 2, maxVolumePct = 5)
 
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    private fun percents() = sim.volumes.mapNotNull { it.int(Tags.Volume.percent) }
+
+    private fun steps() = sim.volumes.mapNotNull { it.int(Tags.Volume.step) }
+
     @Test
     fun absoluteVolumeFromThe12Tags() {
         link.live(device(v12), true, false)
@@ -187,28 +194,47 @@ class MediaLinkTest {
         assertEquals(3, p.maxVolume)
         assertEquals(2, p.currentVolume)
         p.onSetVolumeTo(3)
-        assertEquals(listOf(5), sim.percents)
-        shadowOf(Looper.getMainLooper()).idle()
+        idle()
+        assertEquals(listOf(5), percents())
         p.onSetVolumeTo(1)
-        assertEquals(listOf(5, 2), sim.percents)
+        idle()
+        assertEquals(listOf(5, 2), percents())
         p.onAdjustVolume(0)
-        assertEquals(0, sim.sent.count { it == "VOLUME" } - 2)
+        idle()
+        assertEquals(2, sim.sent.count { it == "VOLUME" })
         p.onAdjustVolume(1)
+        idle()
         assertEquals(3, sim.sent.count { it == "VOLUME" })
+        assertEquals(listOf(1), steps())
     }
 
     @Test
     fun dragsCoalesceToTheLastValue() {
         link.live(device(v12), true, false)
-        sim.hold = true
+        sim.holdVolumes = true
         val p = link.volume!!
         p.onSetVolumeTo(1)
         p.onSetVolumeTo(2)
         p.onSetVolumeTo(3)
-        assertEquals(listOf(2), sim.percents)
-        sim.held!!()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(listOf(2, 5), sim.percents)
+        idle()
+        assertEquals(listOf(2), percents())
+        sim.answer()
+        idle()
+        assertEquals(listOf(2, 5), percents())
+    }
+
+    @Test
+    fun aMediaLinkAdjustStepsAtOnceWithNoPlate() {
+        link.live(device(), true, false)
+        val p = link.volume!!
+        assertEquals(VolumeProvider.VOLUME_CONTROL_RELATIVE, p.volumeControl)
+        p.onAdjustVolume(1)
+        idle()
+        assertEquals(listOf(1), steps())
+        p.onAdjustVolume(-1)
+        idle()
+        assertEquals(listOf(1, -1), steps())
+        assertEquals(emptyList<Int>(), percents())
     }
 
     @Test

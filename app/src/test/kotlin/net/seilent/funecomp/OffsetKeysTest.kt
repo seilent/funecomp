@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.os.Looper
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.compose.runtime.snapshots.ObserverHandle
 import androidx.compose.runtime.snapshots.Snapshot
@@ -43,7 +44,9 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
 import java.io.File
+import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 
@@ -162,19 +165,35 @@ class OffsetKeysTest {
         val shell = a.get().shell
         val e = edit(a)
         e.begin()
-        val shows = shell.overlay.shows
+        val shows = shell.plateShows
         assertTrue(key(a, KeyEvent.KEYCODE_VOLUME_UP))
         waitFor { offset() == 1000 && e.stored == 1000 }
         assertTrue(key(a, KeyEvent.KEYCODE_VOLUME_UP, repeat = 1))
         waitFor { offset() == 2000 && e.stored == 2000 }
         assertTrue(key(a, KeyEvent.KEYCODE_VOLUME_DOWN))
         waitFor { offset() == 1000 && e.stored == 1000 }
-        assertEquals(shows, shell.overlay.shows)
+        assertEquals(shows, shell.plateShows)
+        assertFalse(shell.plate())
         assertEquals(0, volumes())
         e.keep()
         assertTrue(key(a, KeyEvent.KEYCODE_VOLUME_UP))
-        assertEquals(shows + 1, shell.overlay.shows)
-        assertTrue(shell.overlay.visible)
+        Thread.sleep(300)
+        rule.waitForIdle()
+        assertFalse("a key over the open sheet opens no plate", shell.plate())
+        assertEquals(0, volumes())
+        shell.sheet.close()
+        waitFor { shell.nav.pages.overlay == null }
+        rule.mainClock.autoAdvance = false
+        val behind = rule.mainClock.currentTime - SystemClock.uptimeMillis()
+        if (behind > 0) ShadowSystemClock.advanceBy(Duration.ofMillis(behind))
+        assertTrue(key(a, KeyEvent.KEYCODE_VOLUME_UP))
+        var frames = 0
+        while (!shell.plate() && frames++ < MAX_FRAMES) {
+            rule.mainClock.advanceTimeByFrame()
+            shadowOf(Looper.getMainLooper()).idle()
+            rule.waitForIdle()
+        }
+        assertTrue(shell.plate())
         Thread.sleep(300)
         assertEquals(0, volumes())
         assertTrue(key(a, KeyEvent.KEYCODE_VOLUME_UP))
@@ -207,5 +226,6 @@ class OffsetKeysTest {
 
     companion object {
         private const val QUIET_NS = 300_000_000L
+        private const val MAX_FRAMES = 8
     }
 }

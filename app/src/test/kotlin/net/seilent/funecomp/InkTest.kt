@@ -59,11 +59,6 @@ class InkTest {
     private val texts = listOf<Pair<String, Role>>(
         "music" to Roles.pivotActive,
         "artists" to Roles.pivotInactive,
-        "EXIT" to Roles.volExit,
-        "VOLUME" to Roles.volLabel,
-        "07" to Roles.volNumber,
-        "Utada Hikaru" to Roles.volArtist,
-        "First Love" to Roles.volTitle,
         "-30" to Roles.npRingText(TokBoard.v1),
         "+30" to Roles.npRingText(TokBoard.v1),
         "0.75" to Roles.npRingText(TokBoard.v1),

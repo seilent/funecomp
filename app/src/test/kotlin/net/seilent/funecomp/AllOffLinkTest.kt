@@ -115,8 +115,11 @@ class AllOffLinkTest {
         Lyrics.set(LyricSources.NETEASE, false)
     }
 
+    private val built = Built()
+
     @After
     fun tearDown() {
+        built.destroy()
         Remote.stop()
         Remote.shown(false)
         sims.forEach { it.stop() }
@@ -165,7 +168,7 @@ class AllOffLinkTest {
     private fun link(s: Sim, port: Int = s.listen(0)): Sim {
         Remote.artist(app, http)
         sims += s
-        Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:$port")).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:$port"))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE }
         return s
     }

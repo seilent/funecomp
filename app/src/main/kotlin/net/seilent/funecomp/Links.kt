@@ -18,10 +18,12 @@ import net.seilent.funekit.screens.music.MusicSource
 
 object Links {
     val core: LinkCore by lazy { LinkCore(Remote) }
-    val volume: VolumeLevel by lazy { Level(LinkVolume(core)) }
+    val volume: VolumeLevel by lazy { volume(core) }
     val lyricsFetch = MutableStateFlow(true)
     val npShown = MutableStateFlow(false)
     val music: MusicSource by lazy { music(core) }
+
+    fun volume(core: LinkCore): VolumeLevel = Level(LinkVolume(core))
 
     fun music(core: LinkCore): MusicSource =
         MusicSource(LinkLibrary(core), LinkPlayer(core), LinkQuickplay(core), LinkFavorites(core, npShown.asStateFlow()), LinkPlaylists(core), LinkLyrics(core, lyricsFetch.asStateFlow(), npShown.asStateFlow()) { on -> withContext(Dispatchers.Main) { LyricSources.ORDER.forEach { Lyrics.set(it, on) } } })

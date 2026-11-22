@@ -8,19 +8,26 @@ import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.graphics.Bitmap
 import android.media.VolumeProvider
-import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.MediaGate
 import net.seilent.funecomp.state.RemoteVolume
 import net.seilent.funecomp.ui.Control
+import net.seilent.funekit.screens.host.VolumeLevel
 
 class MediaLink(
     private val context: Context,
     private val control: Control,
+    private val level: VolumeLevel,
     private val art: (Long, String?) -> Bitmap? = { _, _ -> null },
     private val open: () -> PendingIntent? = { null },
     private val stop: () -> Unit,
@@ -33,12 +40,11 @@ class MediaLink(
     private var volumeKey: List<Any?>? = null
     private var sending = false
     private var pending: Int? = null
+    private var scope: CoroutineScope? = null
 
     val active: Boolean get() = gate.mode != MediaGate.Mode.OFF
 
     val token: MediaSession.Token? get() = session?.sessionToken
-
-    private val main = Handler(Looper.getMainLooper())
 
     fun live(device: DeviceState, setting: Boolean, sinkToDap: Boolean) {
         gate.live(device.playback.state, setting, sinkToDap)
@@ -53,6 +59,8 @@ class MediaLink(
     fun off() {
         gate.off()
         release()
+        scope?.cancel()
+        scope = null
     }
 
     fun notification(channel: String, open: PendingIntent, device: DeviceState): Notification? {
@@ -118,34 +126,48 @@ class MediaLink(
 
     private fun provider(spec: RemoteVolume.Spec, st: State): VolumeProvider {
         val type = if (spec.absolute) VolumeProvider.VOLUME_CONTROL_ABSOLUTE else VolumeProvider.VOLUME_CONTROL_RELATIVE
+        val jobs = scope ?: CoroutineScope(SupervisorJob() + Dispatchers.Main).also { scope = it }
         return object : VolumeProvider(type, spec.max, spec.current) {
             override fun onAdjustVolume(direction: Int) {
                 if (direction == 0) return
-                control.volume(if (direction > 0) 1 else -1)
+                val d = if (direction > 0) 1 else -1
+                jobs.launch { quiet("volume step $d") { level.step(d) } }
             }
 
             override fun onSetVolumeTo(v: Int) {
                 val pct = RemoteVolume.percent(v, st) ?: return
                 currentVolume = v.coerceIn(0, spec.max)
-                send(pct)
+                send(jobs, pct)
             }
         }
     }
 
-    private fun send(pct: Int) {
+    private fun send(jobs: CoroutineScope, pct: Int) {
         if (sending) {
             pending = pct
             return
         }
         sending = true
-        control.volumePercent(pct) {
-            main.post {
+        jobs.launch {
+            try {
+                quiet("volume set $pct") { level.set(pct) }
+            } finally {
                 sending = false
-                pending?.let {
-                    pending = null
-                    send(it)
-                }
             }
+            pending?.let {
+                pending = null
+                send(jobs, it)
+            }
+        }
+    }
+
+    private suspend fun quiet(what: String, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(Remote.TAG, "$what: $e")
         }
     }
 

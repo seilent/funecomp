@@ -63,6 +63,7 @@ import net.seilent.funekit.artist.AutoEqIndex
 import net.seilent.funekit.artist.AutoEqList
 import net.seilent.funekit.artist.BrowseFeed
 import net.seilent.funekit.artist.Tile
+import net.seilent.funekit.screens.host.VolumeLevel
 import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.overlay.DeleteDone
 import java.io.ByteArrayOutputStream
@@ -114,6 +115,9 @@ class SimControl(
     val holds = ArrayList<Long?>()
 
     var holdPlays = false
+    var holdVolumes = false
+    var stateLate = 0L
+    val volumes = ArrayList<Node>()
     private var port: LinkPort.Listener? = null
     private var serial = 1L
     private var lastState: Node? = null
@@ -122,7 +126,9 @@ class SimControl(
     override val store: String = DELETE_KEY
     override val bindToken: ByteArray? get() = device.hello?.bindToken?.copyOf()
     override val clock: () -> Long = SystemClock::elapsedRealtime
-    override val music: MusicSource by lazy { Links.music(LinkCore(this, Executor { it.run() })) }
+    val core: LinkCore by lazy { LinkCore(this, Executor { it.run() }) }
+    override val music: MusicSource by lazy { Links.music(core) }
+    override val level: VolumeLevel by lazy { Links.volume(core) }
 
     private val out = object : Out {
         override fun push(type: Int, payload: ByteArray) {
@@ -203,7 +209,9 @@ class SimControl(
     }
 
     private fun after(a: Answer) {
-        if (a is Answer.Ok && a.state) out.push(Msg.STATE, sim.state(out = out))
+        if (a !is Answer.Ok || !a.state) return
+        val push = { out.push(Msg.STATE, sim.state(out = out)) }
+        if (stateLate > 0) Handler(Looper.getMainLooper()).postDelayed(push, stateLate) else push()
     }
 
     private fun req(type: Int, payload: ByteArray): Answer = call(type, payload).also { after(it) }
@@ -240,21 +248,6 @@ class SimControl(
         val a = req(Msg.TRANSPORT, Req.transport(Enums.TransportCmd.speed, speedPct = pct)) as? Answer.Fail
         done(a?.code, a?.text)
     }
-
-    override fun volume(detents: Int) {
-        req(Msg.VOLUME, Req.volume(step = detents))
-    }
-
-    val percents = ArrayList<Int>()
-    var held: (() -> Unit)? = null
-
-    override fun volumePercent(pct: Int, done: () -> Unit) {
-        percents += pct
-        req(Msg.VOLUME, Req.volume(percent = pct))
-        if (hold) held = done else done()
-    }
-
-    var hold = false
 
     override fun libGet(view: Int, parent: String, offset: Long) {
         req(Msg.LIB_GET, Req.libGet(view, parent, offset, LIB_PAGE, device.lib.libRev(view), device.lib.snapRev(view)))
@@ -798,8 +791,9 @@ class SimControl(
 
     override fun request(type: Int, payload: ByteArray, done: (Session.Result) -> Unit) {
         if (link == null) return done(Session.Result.Closed)
+        if (type == Msg.VOLUME) volumes += Node.decode("VOLUME", payload)
         val a = call(type, payload)
-        if (holdPlays && type == Msg.PLAY) {
+        if ((holdPlays && type == Msg.PLAY) || (holdVolumes && type == Msg.VOLUME)) {
             parked += Triple(type, Answer.Later(0) { a }, done)
             return
         }

@@ -71,7 +71,7 @@ class NowPlayingIdleTest {
         c = SimControl("ap80")
         val control = wrap(c)
         rule.mainClock.autoAdvance = false
-        rule.setContent {
+        rule.setUptimeContent {
             val s = size
             Box(Modifier.requiredSize(s.w.dp, s.h.dp)) { App(c.device, LinkView(Phase.LIVE, "AP80", everLive = true), control, shell, insets = s.bars) }
         }
@@ -261,9 +261,9 @@ class NowPlayingIdleTest {
         idle(woke)
         dimmed("idle", status, luma(st))
         val at = rule.mainClock.currentTime
-        shell.overlay.show()
+        checkNotNull(shell.volumeKey)(1)
         until(at + OVERLAY_GONE)
-        assertFalse(exists("overlay"))
+        assertFalse(shell.plate())
         assertEquals(status, luma(st))
     }
 

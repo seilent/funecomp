@@ -240,14 +240,6 @@ val Ui.albumTextX: Float get() = when (shape) {
     Shape.L -> NP_COLUMN_RIGHT
 }
 
-val Ui.volPlusY get() = board.vol_plusY
-val Ui.volNumberY get() = board.vol_numberY
-val Ui.volRingY get() = board.vol_ringY
-val Ui.volMinusY get() = board.vol_minusY
-val Ui.volLabelY get() = board.vol_labelY
-val Ui.volExitY get() = board.vol_exitY
-val Ui.volTextY get() = board.vol_textY
-
 val Ui.homePitch: Float get() = when (shape) {
     Shape.P, Shape.SN, Shape.SW -> Tok.homePitch
     Shape.L -> HOME_PITCH_LANDSCAPE

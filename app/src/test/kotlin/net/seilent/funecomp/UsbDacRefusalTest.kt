@@ -50,8 +50,11 @@ class UsbDacRefusalTest {
         kit = KitPlay()
     }
 
+    private val built = Built()
+
     @After
     fun tearDown() {
+        built.destroy()
         Remote.refusals(null)
         Remote.stop()
         kit.close()
@@ -73,7 +76,7 @@ class UsbDacRefusalTest {
     private fun link(faults: List<String>): org.robolectric.android.controller.ServiceController<LinkService> {
         val s = Sim(Options(Board.of("v1"), Faults(faults), log = { logs += it }))
         sims += s
-        val c = Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:${s.listen(0)}")).create().startCommand(0, 1)
+        val c = built.service(Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:${s.listen(0)}"))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.queueRev != null }
         Remote.queuePage(0)
         waitFor { Remote.device.queue.rev != null }
@@ -95,7 +98,7 @@ class UsbDacRefusalTest {
 
     @Test
     fun aLibraryPlayAQueueRowTheHomeRingAndNowPlayingPlayToastTheUsbDac() {
-        val c = link(listOf("usbdac"))
+        link(listOf("usbdac"))
         kit.songs()
         waitFor { toasts.size == 1 }
         Remote.queueOp(Enums.QueueCmd.playAt, slot = 1)
@@ -105,21 +108,19 @@ class UsbDacRefusalTest {
         Remote.transport(Enums.TransportCmd.toggle)
         waitFor { toasts.size == 4 }
         assertEquals(List(4) { Remote.USB_DAC to "" }, toasts.toList())
-        c.destroy()
     }
 
     @Test
     fun anAddToNowPlayingShowsNoToast() {
-        val c = link(listOf("usbdac"))
+        link(listOf("usbdac"))
         assertNull(kit.enqueue(listOf(Library.synthetic().tracks[2].id)))
         quiet()
         assertTrue(toasts.isEmpty())
-        c.destroy()
     }
 
     @Test
     fun withoutTheUsbDacEveryPlayIsTaken() {
-        val c = link(emptyList())
+        link(emptyList())
         val track = Remote.device.playback.state.track
         kit.tracks(listOf(Library.synthetic().tracks[2].id))
         waitFor { Remote.device.playback.state.playing == true && Remote.device.playback.state.track != track }
@@ -129,6 +130,5 @@ class UsbDacRefusalTest {
         quiet()
         assertTrue(toasts.isEmpty())
         assertTrue(logs.none { l -> listOf("QUEUE_OP", "ACTION", "TRANSPORT").any { " tx $it flags=0x03 " in l } })
-        c.destroy()
     }
 }

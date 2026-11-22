@@ -26,8 +26,8 @@ import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.Shell
-import net.seilent.funecomp.ui.Ui
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.overlay.VolumeHud
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -37,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -49,7 +50,6 @@ class VolumeOverlayTouchTest {
     private lateinit var c: SimControl
     private lateinit var shell: Shell
     private val seeks = ArrayList<Long?>()
-    private val steps = ArrayList<Int>()
 
     private fun start() {
         c = SimControl("ap80")
@@ -61,15 +61,10 @@ class VolumeOverlayTouchTest {
                 if (cmd == Enums.TransportCmd.seek) seeks += seekMs
                 c.transport(cmd, seekMs, on, repeat)
             }
-
-            override fun volume(detents: Int) {
-                steps += detents
-                c.volume(detents)
-            }
         }
         shell = Shell(Nav(listOf(Page.Home, Page.NowPlaying)))
         rule.mainClock.autoAdvance = false
-        rule.setContent {
+        rule.setUptimeContent {
             val s = size
             Box(Modifier.requiredSize(s.w.dp, s.h.dp)) {
                 App(c.device, LinkView(Phase.LIVE, "AP80", everLive = true), control, shell, lyrics = LyricsFetch.Show.Lines(track, LyricsFetch.Copy(1, Enums.LyricsKind.synced, lines)), insets = s.bars)
@@ -85,8 +80,9 @@ class VolumeOverlayTouchTest {
     }
 
     private fun open() {
-        shell.overlay.show()
+        checkNotNull(shell.volumeKey)(1)
         settle(400)
+        assertTrue(shell.plate())
     }
 
     private fun exists(tag: String) = rule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
@@ -100,114 +96,16 @@ class VolumeOverlayTouchTest {
 
     private fun red(at: Offset) = rule.onRoot().pixels().also { System.gc() }.getRGB(at.x.toInt(), at.y.toInt()) shr 16 and 0xff
 
-    private fun brightest(tag: String): Offset {
-        val img = rule.onRoot().pixels().also { System.gc() }
-        val b = bounds(tag)
-        var best = Offset(b.center.x, b.center.y)
-        var most = -1
-        for (y in b.top.toInt() until b.bottom.toInt()) for (x in b.left.toInt() until b.right.toInt()) {
-            val r = img.getRGB(x, y) shr 16 and 0xff
-            if (r > most) {
-                most = r
-                best = Offset(x.toFloat(), y.toFloat())
-            }
-        }
-        return best
+    private fun frame(): Offset {
+        val np = bounds("np")
+        return Offset(np.left - checkNotNull(shell.sides?.fits).np.scale.left, np.top)
     }
-
-    private fun ui() = rule.onNodeWithTag("np").fetchSemanticsNode().size.let { Ui.of(it.width.toFloat(), it.height.toFloat()) }
-
-    private fun targets() = listOf("overlay.plus", "overlay.minus", "overlay.prev", "overlay.ring", "overlay.next", "overlay.exit.hit")
-        .mapNotNull { rule.onAllNodesWithTag(it, useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()?.boundsInRoot }
 
     private fun artTap(): Offset {
         val art = bounds("np.art")
         val at = Offset(art.left + art.width / 8, art.top + art.height / 8)
-        assertTrue("$at is under an overlay target", targets().none { it.contains(at) })
+        assertEquals("$at is under a plate control", VolumeHud.Hit.None, shell.plateAt(at, frame()))
         return at
-    }
-
-    @Test
-    fun noTwoTargetBoxesCrossOnEveryWindow() {
-        start()
-        for (s in SIZES) {
-            size = s
-            settle(1000)
-            open()
-            val boxes = listOf("overlay.plus", "overlay.minus", "overlay.prev", "overlay.ring", "overlay.next", "overlay.exit.hit").map { it to bounds(it) }
-            for (i in boxes.indices) for (j in i + 1 until boxes.size) {
-                assertFalse("${s.name} ${boxes[i].first} ${boxes[j].first}", boxes[i].second.deflate(0.5f).overlaps(boxes[j].second.deflate(0.5f)))
-            }
-            val u = ui().u
-            assertEquals(s.name, Tok.vol_ring * u, bounds("overlay.ring").width, 1f)
-            assertEquals(s.name, Tok.vol_hit * u, bounds("overlay.plus").width, 1f)
-            assertEquals(s.name, Tok.adjustExit * u, bounds("overlay.exit.hit").width, 1f)
-            assertEquals(s.name, bounds("overlay.plus.glyph").center.y, bounds("overlay.plus").center.y, 1f)
-            assertEquals(s.name, bounds("overlay.next.glyph").center.x, bounds("overlay.next").center.x, 1f)
-            shell.overlay.hide()
-            settle(1000)
-        }
-    }
-
-    @Test
-    fun aClosingTapFadesOutOverTheTouchCloseAndTheRestHideEndsTheTimeout() {
-        start()
-        open()
-        val glyph = brightest("overlay.number")
-        val full = red(glyph)
-        val ring = bounds("overlay.ring")
-        tap(Offset((ring.right + bounds("overlay.next").left) / 2, ring.center.y))
-        val closed = rule.mainClock.currentTime
-        assertFalse(shell.overlay.visible)
-        var start = red(glyph)
-        repeat(6) {
-            if (start >= full - 2) {
-                rule.mainClock.advanceTimeByFrame()
-                rule.waitForIdle()
-                start = red(glyph)
-            }
-        }
-        repeat(3) { rule.mainClock.advanceTimeByFrame() }
-        rule.waitForIdle()
-        val later = red(glyph)
-        rule.mainClock.advanceTimeBy(closed + Tok.motion_volumeTouchClose.toLong() + 48 - rule.mainClock.currentTime)
-        rule.waitForIdle()
-        assertFalse(exists("overlay"))
-        settle(500)
-        val under = red(glyph)
-        assertFalse(exists("overlay"))
-        assertEquals(3 * 16f / Tok.motion_volumeTouchClose, (start - later).toFloat() / (full - under), 0.06f)
-        open()
-        settle(OVERLAY_SPAN - 400 - 100)
-        assertTrue(exists("overlay"))
-        settle(200)
-        assertFalse(exists("overlay"))
-    }
-
-    @Test
-    fun exitAndTheRingRowBandOffTheBoxesClose() {
-        start()
-        open()
-        tap(bounds("overlay.exit.hit").center)
-        assertFalse(shell.overlay.visible)
-        settle(500)
-        open()
-        val ring = bounds("overlay.ring")
-        val next = bounds("overlay.next")
-        tap(Offset((ring.right + next.left) / 2, ring.center.y))
-        assertFalse(shell.overlay.visible)
-    }
-
-    @Test
-    fun exitStillClosesDuringTheRestHide() {
-        start()
-        open()
-        settle(OVERLAY_REST - 400 + 50)
-        assertTrue(shell.overlay.visible)
-        tap(bounds("overlay.exit.hit").center)
-        assertFalse(shell.overlay.visible)
-        settle(500)
-        assertTrue(exists("np"))
     }
 
     @Test
@@ -217,7 +115,7 @@ class VolumeOverlayTouchTest {
         open()
         tap(artTap())
         settle(1000)
-        assertFalse(shell.overlay.visible)
+        assertFalse(shell.plate())
         assertFalse(exists("np.lyrics"))
     }
 
@@ -227,7 +125,7 @@ class VolumeOverlayTouchTest {
         open()
         rule.onRoot().performTouchInput { longClick(artTap()) }
         settle(1000)
-        assertFalse(shell.overlay.visible)
+        assertFalse(shell.plate())
         assertFalse(shell.sheet.shown)
     }
 
@@ -236,10 +134,15 @@ class VolumeOverlayTouchTest {
         start()
         open()
         val art = bounds("np.art")
-        rule.onRoot().performTouchInput { swipe(Offset(art.left + 4f, art.bottom + 8f), Offset(art.right - 4f, art.bottom + 8f), 300) }
+        val from = Offset(art.left + 4f, art.bottom + 8f)
+        val ppu = checkNotNull(shell.sides?.fits).np.scale.ppu
+        assertTrue("premise: the drag is off the plate's ring row", abs((from.y - frame().y) / ppu - shell.hud.board.vol_ringY) >= Tok.vol_hit / 2)
+        val sent = c.sent.count { it == "TRANSPORT" }
+        rule.onRoot().performTouchInput { swipe(from, Offset(art.right - 4f, art.bottom + 8f), 300) }
         settle(400)
         assertEquals(emptyList<Long?>(), seeks)
-        assertTrue(shell.overlay.visible)
+        assertEquals(sent, c.sent.count { it == "TRANSPORT" })
+        assertTrue(shell.plate())
     }
 
     @Test
@@ -247,8 +150,13 @@ class VolumeOverlayTouchTest {
         start()
         open()
         settle(OVERLAY_OUT - 400 + 50)
-        assertTrue(shell.overlay.visible)
-        tap(artTap())
+        assertTrue(shell.plate())
+        val at = artTap()
+        tap(at)
+        settle(100)
+        assertFalse("the tap cuts the plate", shell.plate())
+        assertFalse(CUT_ONLY, exists("np.lyrics"))
+        tap(at)
         settle(1000)
         assertTrue(exists("np.lyrics"))
     }
@@ -257,37 +165,21 @@ class VolumeOverlayTouchTest {
     fun rightAfterHideTheArtGetsTheTap() {
         start()
         open()
-        shell.overlay.hide()
-        rule.waitForIdle()
-        rule.mainClock.advanceTimeByFrame()
-        rule.waitForIdle()
-        tap(artTap())
+        rule.runOnIdle { shell.nav.pages.close() }
+        var frames = 0
+        while (!shell.hud.hiding && frames++ < MAX_FRAMES) {
+            rule.mainClock.advanceTimeByFrame()
+            rule.waitForIdle()
+        }
+        assertTrue("premise: the plate is hiding", shell.plate() && shell.hud.hiding)
+        val at = artTap()
+        tap(at)
+        settle(100)
+        assertFalse("the tap cuts the plate", shell.plate())
+        assertFalse(CUT_ONLY, exists("np.lyrics"))
+        tap(at)
         settle(1000)
         assertTrue(exists("np.lyrics"))
-    }
-
-    @Test
-    fun duringTheRestHidesOutLegPlusStepsAndShowsAgain() {
-        start()
-        open()
-        settle(OVERLAY_OUT - 400 + 50)
-        steps.clear()
-        tap(bounds("overlay.plus").center)
-        assertTrue(shell.overlay.visible)
-        assertEquals(listOf(1), steps)
-        settle(OVERLAY_REST - 200)
-        assertTrue(exists("overlay"))
-    }
-
-    @Test
-    fun plusStepsOnceAndKeepsItOpen() {
-        start()
-        open()
-        steps.clear()
-        tap(bounds("overlay.plus").center)
-        settle(100)
-        assertEquals(listOf(1), steps)
-        assertTrue(shell.overlay.visible)
     }
 
     @Test
@@ -302,5 +194,10 @@ class VolumeOverlayTouchTest {
         assertEquals(lit.toFloat(), red(shuffle).toFloat(), 4f)
         settle(600 + Tok.motion_idleFade.toLong() + 100)
         assertTrue(red(shuffle) < lit - 20)
+    }
+
+    private companion object {
+        const val CUT_ONLY = "premise: a tap in the plate's hide window only cuts the plate over the own now playing"
+        const val MAX_FRAMES = 8
     }
 }

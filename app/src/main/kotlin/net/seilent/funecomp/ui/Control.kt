@@ -24,6 +24,7 @@ import net.seilent.funekit.artist.BrowseFeed
 import net.seilent.funekit.artist.LyricSources
 import net.seilent.funekit.artist.Offer
 import net.seilent.funekit.artist.Tile
+import net.seilent.funekit.screens.host.VolumeLevel
 import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.overlay.DeleteDone
 
@@ -83,8 +84,6 @@ interface Control {
     fun transport(cmd: Int, seekMs: Long? = null, on: Boolean? = null, repeat: Int? = null)
     fun skip(ms: Int) {}
     fun speed(pct: Int, done: (Int?, String?) -> Unit = { _, _ -> }) = done(-1, null)
-    fun volume(detents: Int)
-    fun volumePercent(pct: Int, done: () -> Unit = {}) = done()
     fun libGet(view: Int, parent: String, offset: Long)
     fun queuePage(offset: Long)
     fun queueOp(cmd: Int, slot: Long? = null, to: Long? = null, tracks: List<Long> = emptyList())
@@ -98,6 +97,7 @@ interface Control {
     fun favorite(s: State, toast: (String, String) -> Unit) {}
     fun refusals(show: ((String, String) -> Unit)?, owner: ((String, String) -> Unit)? = null) {}
     val music: MusicSource? get() = null
+    val level: VolumeLevel? get() = null
     fun bonded(): List<Bonded> = emptyList()
     fun choose(address: String) {}
     fun askPermission() {}

@@ -25,6 +25,7 @@ import net.seilent.funecomp.ui.PressSlots
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -82,11 +83,28 @@ class PressDropTest {
     fun theOverlayShowingDropsAHeldPress() {
         start()
         holdPlay()
-        shell.overlay.show()
+        checkNotNull(shell.volumeKey)(1)
         settle(FRAME * 2)
+        assertTrue(shell.plate())
         assertEquals(0f, look(), 0f)
         rule.onNodeWithTag("np.toggle").performTouchInput { up() }
         settle(3000)
+    }
+
+    @Test
+    fun aKeyOverASheetKeepsAHeldPress() {
+        start()
+        shell.sheet.open("confirm", listOf("apply", "cancel")) {}
+        settle(600)
+        rule.onNodeWithTag("sheet.item.0").performTouchInput { down(center) }
+        settle(Tok.motion_pressGlow.toLong() + FRAME)
+        assertEquals("held", 1f, look(), 0f)
+        checkNotNull(shell.volumeKey)(1)
+        settle(FRAME * 2)
+        assertFalse("the key opens no plate over the sheet", shell.plate())
+        assertEquals("the key leaves the held press", 1f, look(), 0f)
+        rule.onNodeWithTag("sheet.item.0").performTouchInput { cancel() }
+        settle(600)
     }
 
     @Test

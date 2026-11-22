@@ -59,8 +59,11 @@ class CardTransportTest {
         Remote.refusals({ line, title -> toasts += line to title })
     }
 
+    private val built = Built()
+
     @After
     fun tearDown() {
+        built.destroy()
         Remote.refusals(null)
         Remote.stop()
         Lyrics.reset()
@@ -87,7 +90,7 @@ class CardTransportTest {
     private fun link(faults: List<String>, receiver: Boolean = false, phone: List<PhoneLine> = emptyList()): Sim {
         val s = Sim(Options(Board.of("v1"), Faults(faults), minor = Proto.minor, receiver = receiver, phone = phone, log = { logs += it }), lib)
         sims += s
-        Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:${s.listen(0)}")).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:${s.listen(0)}"))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.queueRev != null }
         return s
     }

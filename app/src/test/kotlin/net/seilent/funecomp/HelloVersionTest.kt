@@ -44,8 +44,11 @@ class HelloVersionTest {
         Lyrics.set(LyricSources.NETEASE, false)
     }
 
+    private val built = Built()
+
     @After
     fun tearDown() {
+        built.destroy()
         Remote.stop()
         Remote.shown(false)
         sims.forEach { it.stop() }
@@ -69,7 +72,7 @@ class HelloVersionTest {
         Remote.artist(app, Http { _, _ -> Response(404, ByteArray(0)) })
         val s = Sim(Options(Board.of("v1"), log = { lines += it }))
         sims += s
-        Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:${s.listen(0)}")).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:${s.listen(0)}"))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE }
         assertTrue(lines.toString(), lines.any { " hello app " in it && " version=9.8.7-test " in it })
     }

@@ -66,6 +66,7 @@ import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
 import net.seilent.funekit.artist.ArtCache
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.overlay.VolumeHud
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1458,44 +1459,53 @@ class NowPlayingLyricsTest {
     @Test
     fun theKeyUnderTheVolumeOverlayHidesItFirst() {
         val shell = start(on = false, copy = null)
-        shell.overlay.show()
+        checkNotNull(shell.volumeKey)(1)
         settle(OVERLAY_OUT + 50)
-        assertTrue(exists("overlay"))
+        assertTrue(shell.plate())
         val art = rule.onNodeWithTag("np.art").fetchSemanticsNode().boundsInRoot
-        rule.onRoot().performTouchInput { click(Offset(art.left + art.width / 8, art.top + art.height / 8)) }
-        assertFalse(shell.overlay.visible)
+        val at = Offset(art.left + art.width / 8, art.top + art.height / 8)
+        rule.onRoot().performTouchInput { click(at) }
+        settle(100)
+        assertFalse("the tap cuts the plate", shell.plate())
+        assertFalse(CUT_ONLY, c.mode)
+        rule.onRoot().performTouchInput { click(at) }
         settle(100)
         assertTrue(c.mode)
         assertEquals("lyrics mode on", shell.toast.artist)
-        settle(OVERLAY_SPAN - OVERLAY_OUT)
-        assertFalse(exists("overlay"))
         flags(true)
         settle(1000)
         lyricsOn()
         back()
         settle(1000)
         normal()
-        shell.overlay.show()
+        checkNotNull(shell.volumeKey)(1)
         settle(OVERLAY_OUT + 50)
-        rule.onNodeWithTag("np.art").fetchSemanticsNode().boundsInRoot.let { a -> rule.onRoot().performTouchInput { click(Offset(a.left + a.width / 8, a.top + a.height / 8)) } }
-        assertFalse(shell.overlay.visible)
+        assertTrue(shell.plate())
+        rule.onRoot().performTouchInput { click(at) }
+        settle(100)
+        assertFalse("the tap cuts the plate", shell.plate())
+        assertFalse(CUT_ONLY, exists("np.lyrics"))
+        rule.onRoot().performTouchInput { click(at) }
         settle(1000)
         lyricsOn()
-        shell.overlay.show()
-        settle(200)
-        val before = c.sent.size
-        rule.onNodeWithTag("overlay.plus").performClick()
-        settle(100)
-        assertTrue(c.sent.size > before)
-        assertTrue(shell.overlay.visible)
-        lyricsOn()
-        shell.overlay.show()
-        settle(OVERLAY_OUT - Tok.motion_volumeOpenEnd.toLong() - 350)
-        back()
+    }
+
+    @Test
+    fun anArtTapOnALivePlateClosesItWithNoLyricsToggle() {
+        val shell = start(on = false, copy = null)
+        checkNotNull(shell.volumeKey)(1)
         settle(400)
-        val hides = shell.overlay.hides
-        rule.onNodeWithTag("np.art").performClick()
-        assertEquals(hides, shell.overlay.hides)
+        assertTrue(shell.plate())
+        val art = rule.onNodeWithTag("np.art").fetchSemanticsNode().boundsInRoot
+        val at = Offset(art.left + art.width / 8, art.top + art.height / 8)
+        assertEquals("premise: the tap is off the plate's controls", VolumeHud.Hit.None, shell.plateAt(at))
+        rule.onRoot().performTouchInput { click(at) }
+        settle(16)
+        assertTrue("the plate takes the tap and closes on its up", shell.plate() && shell.hud.hiding)
+        settle(VolumeHud.closeMs() + 100)
+        assertFalse(shell.plate())
+        assertFalse(c.mode)
+        assertTrue(exists("np.title"))
     }
 
     @Test
@@ -1707,7 +1717,7 @@ class NowPlayingLyricsTest {
         track(3, true)
         settle(2000)
         lyricsOn()
-        shell.overlay.show()
+        checkNotNull(shell.volumeKey)(1)
         track(4, false)
         val hold = OVERLAY_SPAN
         settle(hold - 100)
@@ -1918,5 +1928,9 @@ class NowPlayingLyricsTest {
         assertTrue(c.mode)
         settle(15_000)
         lyricsOn()
+    }
+
+    private companion object {
+        const val CUT_ONLY = "premise: a tap in the plate's hide window only cuts the plate over the own now playing"
     }
 }

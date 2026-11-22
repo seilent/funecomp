@@ -557,8 +557,7 @@ class Main : ComponentActivity() {
             it.coarse(detents)
             return true
         }
-        if (shell.overlay.visible || event.repeatCount > 0) Remote.volume(detents)
-        shell.overlay.show()
+        shell.volumeKey?.invoke(detents)
         return true
     }
 

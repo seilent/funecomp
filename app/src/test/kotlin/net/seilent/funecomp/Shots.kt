@@ -183,7 +183,7 @@ internal val NP_SIZES = listOf(
     Size("sn411x604", 411, 604, NO_BARS),
 )
 
-private val NP_SET = setOf("nowplaying", "nowplaying-v1", "nowplaying-playing", "nowplaying-long", "nowplaying-longtrack", "nowplaying-repeat-one", "nowplaying-art", "nowplaying-overlay", "nowplaying-last-all", "rxnp-phone", "rxnp-phone-cover", "lyrmark-mode")
+private val NP_SET = setOf("nowplaying", "nowplaying-v1", "nowplaying-playing", "nowplaying-long", "nowplaying-longtrack", "nowplaying-repeat-one", "nowplaying-art", "nowplaying-last-all", "rxnp-phone", "rxnp-phone-cover", "lyrmark-mode")
 
 private val HOME = listOf(Page.Home)
 private const val HELD_AT = 100L
@@ -852,7 +852,6 @@ val SHOTS = listOf(
     Shot("nowplaying-art", pages = NP, prep = ::playing, art = true),
     Shot("nowplaying-art-v1", board = "v1", pages = NP, prep = ::playing, art = true),
     Shot("nowplaying-backdrop", pages = NP, prep = ::playing, backdrop = true),
-    Shot("nowplaying-overlay", pages = NP, prep = ::playing, after = 450) { it.overlay.show() },
     Shot("nowplaying-linkdown", pages = NP, prep = ::playing, link = LinkView(Phase.DOWN, "AP80", everLive = true)),
     Shot("nowplaying-playing", pages = NP, prep = { c -> playing(c); c.transport(Enums.TransportCmd.toggle) }),
     Shot("nowplaying-long", pages = NP, prep = { c -> playing(c); longTitle(c) }),
@@ -864,21 +863,6 @@ val SHOTS = listOf(
     Shot("nowplaying-tap-play", pages = NP, prep = ::opened, after = 600) { rule.onNodeWithTag("np.toggle").performClick() },
     Shot("nowplaying-tap-next", pages = NP, prep = ::opened, after = 600) { rule.onNodeWithTag("np.nextTrack").performClick() },
     Shot("nowplaying-repeat-one", pages = NP, prep = { c -> opened(c); c.transport(Enums.TransportCmd.repeat, repeat = Enums.Repeat.one) }),
-    Shot("nowplaying-overlay-open", pages = NP, prep = ::opened, after = 450) { it.overlay.show() },
-    Shot("overlay-phone", board = "v1", pages = NP, prep = phoneTrack(), lyrics = phoneShown(null, follow = false), after = 450) { it.overlay.show() },
-    Shot("overlay-long", pages = NP, prep = { c -> playing(c); longTitle(c) }, after = 450) { it.overlay.show() },
-    Shot("overlay-100", pages = NP, prep = { c -> playing(c); c.volumePercent(100) {} }, after = 450) { it.overlay.show() },
-    Shot("overlay-home", pages = HOME, prep = ::playing, after = 450) { it.overlay.show() },
-    Shot("overlay-press-prev", pages = NP, prep = ::playing, held = true, after = 150) {
-        it.overlay.show()
-        settle(400)
-        rule.onNodeWithTag("overlay.prev").performTouchInput { down(center) }
-    },
-    Shot("overlay-press-ring", pages = NP, prep = ::playing, held = true, after = 150) {
-        it.overlay.show()
-        settle(400)
-        rule.onNodeWithTag("overlay.ring").performTouchInput { down(center) }
-    },
     Shot("heart-unlit", pages = NP, prep = ::playing),
     Shot("heart-lit", pages = NP, prep = ::favorite),
     Shot("heart-unknown", pages = NP, prep = ::playing, faults = listOf("favs-busy=1")),

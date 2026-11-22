@@ -21,9 +21,6 @@ import androidx.compose.ui.unit.round
 import net.seilent.funekit.gen.Tok
 import kotlin.math.roundToInt
 
-internal var glowsBuilt = 0
-    private set
-
 internal var glowMasksBuilt = 0
     private set
 
@@ -128,8 +125,6 @@ fun Modifier.pressGlow(ui: Ui, word: GlowWord, press: () -> PressState?): Modifi
     drawContent()
 }
 
-internal fun glyphGlow(name: GlyphName, side: Int, reach: Float) = glyphMask(name, side, (reach / 3).roundToInt().coerceAtLeast(1), 0)
-
 internal fun pressGlyphGlow(name: GlyphName, side: Int, spread: Int, grow: Int) = glyphMask(name, side, maxOf(1, grow / 3), spread)
 
 private fun glyphMask(name: GlyphName, side: Int, r: Int, spread: Int): ImageBitmap {
@@ -146,8 +141,6 @@ private fun glyphMask(name: GlyphName, side: Int, r: Int, spread: Int): ImageBit
     }
     return glow(side, r, 0f, spread) { it.drawPath(path(name, k).asAndroidPath(), paint) }
 }
-
-internal fun ringGlow(side: Int, stroke: Float, reach: Float) = ringMask(side, stroke, (reach / 3).roundToInt().coerceAtLeast(1))
 
 internal fun ringHalo(side: Int, stroke: Float, grow: Int) = ringMask(side, stroke, maxOf(1, grow / 3))
 
@@ -196,6 +189,5 @@ private fun glow(side: Int, r: Int, inside: Float, spread: Int, cover: (android.
         px[y * b.width + x] = a shl 24 or 0xFFFFFF
     }
     b.setPixels(px, 0, b.width, 0, 0, b.width, b.height)
-    glowsBuilt++
     return b.asImageBitmap()
 }

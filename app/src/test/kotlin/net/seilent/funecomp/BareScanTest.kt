@@ -57,8 +57,11 @@ class BareScanTest {
         Lyrics.init(app, Http { _, _ -> Response(404, ByteArray(0)) })
     }
 
+    private val built = Built()
+
     @After
     fun tearDown() {
+        built.destroy()
         Remote.stop()
         Remote.shown(false)
         sims.forEach { it.stop() }
@@ -109,18 +112,17 @@ class BareScanTest {
     }
 
     private fun link(port: Int) =
-        Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:$port")).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:$port"))).create().startCommand(0, 1)
 
     @Test
     fun aBareScanDropDoesNotHoldBackThePlayingArtist() {
         seed(false)
-        val c = link(sim(Library(listOf(track(1, utada, utadaMbid)))))
+        link(sim(Library(listOf(track(1, utada, utadaMbid)))))
         waitFor(10_000) { lines.any { it.startsWith("stored name=$utada ") } }
         waitFor { logs().any { it.startsWith("art current DONE") } }
         assertTrue(logs().contains("art bare scan dropped 1"))
         assertFalse(logs().any { it.startsWith("art current PREEMPTED") })
         assertEquals(0, http.asked.get())
-        c.destroy()
     }
 
     @Test
@@ -129,16 +131,15 @@ class BareScanTest {
         val port = sim(Library(listOf(track(1, iris, irisMbid))))
         val c = link(port)
         waitFor(10_000) { lines.any { it.startsWith("stored name=$iris ") } }
-        c.destroy()
+        built.destroy(c)
         waitFor { Remote.phase != Phase.LIVE }
         prefs().edit().putBoolean("barescan", false).commit()
-        val again = link(port)
+        link(port)
         waitFor(10_000) { lines.contains("deleted name=$iris") }
         assertTrue(logs().contains("art bare scan dropped 1"))
         assertFalse(logs().any { it.startsWith("art current PREEMPTED") })
         assertFalse(logs().contains("art del list failed"))
         assertTrue(prefs().getBoolean("barescan", false))
-        again.destroy()
     }
 
     @Test
@@ -146,12 +147,11 @@ class BareScanTest {
         seed(true)
         val port = sim(Library(listOf(track(1, iris, irisMbid))))
         Remote.shown(true)
-        val c = link(port)
+        link(port)
         waitFor(10_000) { Remote.phase == Phase.LIVE && Remote.backdrop?.entry?.key == irisMbid }
         prefs().edit().putBoolean("barescan", false).commit()
         Remote.reordered()
         waitFor(10_000) { logs().contains("art bare scan dropped 1") }
         waitFor { Remote.backdrop?.entry?.key != irisMbid }
-        c.destroy()
     }
 }

@@ -21,6 +21,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -38,7 +39,6 @@ import androidx.compose.ui.platform.ViewConfiguration
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import kotlinx.coroutines.delay
 import net.seilent.funecomp.Links
 import net.seilent.funecomp.Lyrics
 import net.seilent.funecomp.proto.gen.Enums
@@ -82,7 +82,6 @@ private class Touch(base: ViewConfiguration, private val slop: Float) : ViewConf
 
 class Shell(
     val nav: Nav = Nav(),
-    val overlay: Overlay = Overlay(),
     val sheet: SheetState = SheetState(),
     val toast: ToastState = ToastState(),
     gated: Boolean = false,
@@ -93,6 +92,9 @@ class Shell(
     var pick by mutableStateOf<PickFor?>(null)
     val keys = KeysFlow()
     var offset by mutableStateOf<OffsetEdit?>(null)
+    var volumeKey: ((Int) -> Unit)? = null
+    var plateShows by mutableIntStateOf(0)
+        internal set
     val shuffle = HomeShuffle()
     val music = MusicModels()
     val hostToast = KitToast()
@@ -143,7 +145,7 @@ fun App(
     detected: Detected? = null,
     apps: AppsView = AppsView(),
     update: UpdateView = UpdateView(),
-    volume: VolumeLevel = Links.volume,
+    volume: VolumeLevel = control.level ?: Links.volume,
     music: MusicSource? = control.music ?: Links.music,
 ) {
     val density = LocalDensity.current
@@ -188,7 +190,7 @@ fun App(
                     cutAsk[0] = if (busy) -1 else nav.pages.asked
                 }
                 shell.sheet.ready = { nav.pages.overlay?.moving(nav.pages.clock) != true }
-                shell.sheet.settled = { nav.pages.phase == StackPhase.Rest }
+                shell.sheet.settled = { nav.pages.phase == StackPhase.Rest && !(nav.pages.overlay?.kind == OverKind.Volume || shell.host?.hud?.visible(nav.pages.clock) == true) }
             }
             LaunchedEffect(nav.pages) {
                 var was: KitOverlay? = null
@@ -205,11 +207,7 @@ fun App(
             val lifecycle = LocalLifecycleOwner.current.lifecycle
             val main = remember { Handler(Looper.getMainLooper()) }
             fun openNowPlaying() {
-                if (nav.top == Page.Home && !shell.sheet.shown && nav.pages.overlay == null && !(shell.overlay.visible || shell.overlay.drawn)) nav.push(Page.NowPlaying)
-            }
-            LaunchedEffect(shell.overlay.shows) {
-                slots.drop()
-                shell.shuffle.end()
+                if (nav.top == Page.Home && !shell.sheet.shown && nav.pages.overlay == null) nav.push(Page.NowPlaying)
             }
             LaunchedEffect(Unit) { snapshotFlow { Lyrics.on }.collect { Links.lyricsFetch.value = it } }
             LaunchedEffect(nav.top, shell.sheet.shown, link.phase) {
@@ -266,12 +264,10 @@ fun App(
             LaunchedEffect(detected) {
                 prompted?.takeIf { it != detected }?.let { shell.sheet.closeIf(it) }
             }
-            LaunchedEffect(detected, link.phase, link.askBattery, link.askReconnect, shell.sheet.shown, nav.pages.overlay, shell.pick, nav.turning, shell.overlay.until) {
+            LaunchedEffect(detected, link.phase, link.askBattery, link.askReconnect, shell.sheet.shown, nav.pages.overlay, shell.pick, nav.turning) {
                 val d = detected ?: return@LaunchedEffect
                 if (shell.sheet.shown || nav.pages.overlay != null || shell.pick != null || nav.turning) return@LaunchedEffect
                 if ((link.askBattery || link.askReconnect) && link.phase == Phase.LIVE) return@LaunchedEffect
-                val wait = shell.overlay.until - SystemClock.uptimeMillis()
-                if (wait > 0) delay(wait)
                 prompted = d
                 shell.sheet.open(d.name.lowercase(), listOf(PAIR, CANCEL), info = listOf(DETECTED), owner = d, onDismiss = { control.laterBoard(d.address) }, guard = PROMPT_GUARD_MS) {
                     if (it == 0) control.pairBoard(d.address) else control.cancelBoard(d.address)
@@ -300,10 +296,9 @@ fun App(
                 slots.drop()
                 shell.shuffle.end()
             }, {
-                InFit(fits.volume, bleed) { VolumeOverlay(shell.overlay, device, control) }
                 InFit(fits.page, bleed) {
                     Sheet(shell.sheet, remember(ime, insets) { ime.exclude(insets) })
-                    Toast(shell.toast, held, shell.overlay.drawn || shell.toast.grid, shell.sheet.shown || ime.getBottom(density) > 0, nav.top == Page.NowPlaying)
+                    Toast(shell.toast, held, nav.pages.overlay?.kind == OverKind.Volume || shell.toast.grid, shell.sheet.shown || ime.getBottom(density) > 0, nav.top == Page.NowPlaying)
                 }
             }) {
                 BackHandler(shell.sheet.shown) {
@@ -313,7 +308,7 @@ fun App(
                 Pages(nav, browse, shell.own) { page ->
                     InFit(fits.of(page), bleed) {
                         when (page) {
-                            Page.NowPlaying -> NowPlaying(device, control, shell.toast, shell.overlay, { nav.pop() }, { nav.push(Page.Queue) }, nav.top == Page.NowPlaying, art, lyrics, liveDevice, shell) { held -> artSheet(ctx, held, picks) }
+                            Page.NowPlaying -> NowPlaying(device, control, shell.toast, { nav.pop() }, { nav.push(Page.Queue) }, nav.top == Page.NowPlaying, art, lyrics, liveDevice, shell) { held -> artSheet(ctx, held, picks) }
                             Page.Home -> Home(homeItems(device, link), device.loaded, {
                                 if (!playRefused(device, shell.toast)) {
                                     val t = shell.shuffle.tap(liveDevice().playback.state.queueRev)
@@ -342,8 +337,6 @@ fun App(
         }
     }
 }
-
-internal val Fits.volume get() = np
 
 internal fun Fits.of(p: Page) = when (p) {
     Page.Home -> home

@@ -6,7 +6,6 @@ import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Shape
 import net.seilent.funecomp.ui.Ui
 import net.seilent.funecomp.ui.of
-import net.seilent.funecomp.ui.volume
 import net.seilent.funekit.Dpi
 import net.seilent.funekit.Insets
 import net.seilent.funekit.Nav
@@ -161,13 +160,5 @@ class ScaleTest {
         assertSame(fits.home, fits.of(Page.Home))
         assertSame(fits.np, fits.of(Page.NowPlaying))
         for (p in listOf(Page.Music, Page.Queue, Page.Settings, Page.Connection)) assertSame("$p", fits.page, fits.of(p))
-    }
-
-    @Test
-    fun theVolumeOverlayTakesTheNowPlayingSurface() {
-        val ppi = 403.411f
-        val fits = Fits(1080, 2520, Dpi(ppi, ppi, 440, 1080, 2520, 1, 1080, 2520))
-        assertSame(fits.np, fits.volume)
-        assertEquals(1080f / Tok.canvasW, fits.volume.ui.u, 1e-4f)
     }
 }

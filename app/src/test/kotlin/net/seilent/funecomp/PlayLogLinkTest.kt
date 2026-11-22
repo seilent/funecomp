@@ -87,8 +87,11 @@ class PlayLogLinkTest {
         kit = KitPlay()
     }
 
+    private val built = Built()
+
     @After
     fun tearDown() {
+        built.destroy()
         Remote.stop()
         kit.close()
         peers.forEach { it.close("test") }
@@ -111,7 +114,7 @@ class PlayLogLinkTest {
     }
 
     private fun link(port: Int, live: Boolean = true) {
-        Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:$port")).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:$port"))).create().startCommand(0, 1)
         if (live) waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.track != null }
     }
 

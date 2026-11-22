@@ -191,6 +191,31 @@ class KitMusicTest {
         assertFalse("the pop shuts it", Links.npShown.value)
     }
 
+    @Test
+    fun aTapInThePlatesHideWindowCutsItAndPlaysTheHubRowUnderIt() {
+        start(listOf(Page.Home, Page.Music))
+        val hub = checkNotNull(shell.models[top().music.entry]) as HubModel
+        rule.runOnIdle { hub.select(HUB_SONGS) }
+        settle(1000)
+        val count = hub.pane.map?.count ?: 0
+        val row = checkNotNull((SONG_ROW until count).firstOrNull { hub.rowModel(HUB_SONGS, it)?.kind == RowKind.Item }) { "premise: the songs pane holds an item from row $SONG_ROW in $count rows" }
+        c.holdPlays = true
+        checkNotNull(shell.volumeKey)(1)
+        settle(OVERLAY_OUT + 50)
+        assertTrue("premise: the plate is in its hide window", shell.plate() && shell.hud.closing(rule.mainClock.currentTime))
+        val s = checkNotNull(shell.sides?.fits).page.scale
+        val geo = HubGeo(s)
+        val pitch = geo.pitch(HUB_SONGS)
+        tap(s.left + s.widthPx / 2f, geo.top + row * pitch + pitch / 2f)
+        var left = MAX_FRAMES
+        while (shell.nav.pages.turn?.kind != MoveKind.T7 && left-- > 0) frame()
+        assertFalse("the tap cuts the plate", shell.plate())
+        assertEquals("the hub row under the plate plays", listOf("PLAY"), c.parkedNames)
+        assertEquals("the play opens now playing", MoveKind.T7, shell.nav.pages.turn?.kind)
+        rule.runOnIdle { c.answer() }
+        settle(2000)
+    }
+
     private companion object {
         const val FRAME = 16L
         const val SONG_ROW = 2

@@ -5,7 +5,9 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
+import net.seilent.funecomp.proto.Req
 import net.seilent.funecomp.proto.gen.Enums
+import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.sim.Board
 import net.seilent.funecomp.sim.Faults
 import net.seilent.funecomp.sim.Options
@@ -115,7 +117,7 @@ class BookRemoteTest {
         Remote.skip(30_000)
         repeat(2) {
             val answered = AtomicBoolean()
-            Remote.volumePercent(50) { answered.set(true) }
+            Remote.request(Msg.VOLUME, Req.volume(percent = 50)) { answered.set(true) }
             waitFor { answered.get() }
         }
         assertEquals(2, sent("TRANSPORT"))
@@ -131,7 +133,7 @@ class BookRemoteTest {
         Remote.skip(30_000)
         repeat(2) {
             val answered = AtomicBoolean()
-            Remote.volumePercent(50) { answered.set(true) }
+            Remote.request(Msg.VOLUME, Req.volume(percent = 50)) { answered.set(true) }
             waitFor { answered.get() }
         }
         assertEquals(1, sent("TRANSPORT"))

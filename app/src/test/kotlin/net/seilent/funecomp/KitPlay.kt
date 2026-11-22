@@ -32,6 +32,7 @@ internal class KitPlay {
 
     fun close() {
         Remote.listen(NONE)
+        Remote.listen(Links.core)
         inbox.shutdownNow()
     }
 

@@ -93,8 +93,11 @@ class ArtClearLinkTest {
         Lyrics.set(LyricSources.NETEASE, false)
     }
 
+    private val built = Built()
+
     @After
     fun tearDown() {
+        built.destroy()
         Remote.stop()
         Remote.shown(false)
         sims.forEach { it.stop() }
@@ -154,7 +157,7 @@ class ArtClearLinkTest {
         val s = Sim(Options(Board.of("v1"), Faults(faults.toList()), log = { lines += it }, imgDir = File(app.cacheDir, "img").apply { deleteRecursively() }))
         sims += s
         port = s.listen(0)
-        Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:$port")).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:$port"))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE }
         return s
     }
@@ -312,7 +315,7 @@ class ArtClearLinkTest {
         waitFor { sims.single().device.sources.values.any { it.name == other } }
         Remote.stop()
         otherApp(other)
-        Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:$port")).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:$port"))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE }
         val done = logged().count { it.startsWith("art DONE ") }
         waitFor { logged().count { it.startsWith("art DONE ") } > done }

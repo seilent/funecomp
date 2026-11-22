@@ -65,8 +65,11 @@ class CardBusyTest {
         Lyrics.init(app, Http { _, _ -> Response(404, ByteArray(0)) })
     }
 
+    private val built = Built()
+
     @After
     fun tearDown() {
+        built.destroy()
         Remote.dapLyrics.shown(false)
         Remote.stop()
         Remote.shown(false)
@@ -121,7 +124,7 @@ class CardBusyTest {
         return s
     }
 
-    private fun link(s: Sim) = Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:${s.listen(0)}")).create().startCommand(0, 1)
+    private fun link(s: Sim) = built.service(Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:${s.listen(0)}"))).create().startCommand(0, 1)
 
     private fun index(prefix: String, from: Int = 0) = lines.withIndex().drop(from).firstOrNull { it.value.startsWith(prefix) }?.index ?: -1
 
@@ -147,7 +150,7 @@ class CardBusyTest {
         val busy = index("card gate busy")
         val ready = index("card gate ready", busy)
         assertTrue("$busy $ready", busy in 0 until ready)
-        c.destroy()
+        built.destroy(c)
         return busy to ready
     }
 
@@ -217,7 +220,7 @@ class CardBusyTest {
         Remote.artist(app, http)
         val s = sim(Library.synthetic(), if (down) listOf("card-run=6000+0@manual") else emptyList())
         Remote.shown(true)
-        val c = link(s)
+        link(s)
         waitFor { Remote.phase == Phase.LIVE && Remote.backdrop?.entry?.key == key && name in stored(s) }
         s.output(Enums.Output.btHeadset)
         waitFor { Remote.device.playback.state.output == Enums.Output.btHeadset }
@@ -232,7 +235,6 @@ class CardBusyTest {
         }
         waitFor { lines.contains("deleted name=$name") }
         if (down) assertTrue(index("card gate ready") < index("deleted name=$name"))
-        c.destroy()
     }
 
     @Test
@@ -255,7 +257,7 @@ class CardBusyTest {
     fun theLyricsViewShowsThePlayingTrackDuringATwentySecondRun() {
         val lib = Library.synthetic()
         val s = sim(lib, listOf("card-run=12000+8000@manual"), lrcDir(lib))
-        val c = link(s)
+        link(s)
         waitFor { Remote.phase == Phase.LIVE }
         s.device.startCard()
         waitFor { Remote.device.cardDown }
@@ -267,7 +269,6 @@ class CardBusyTest {
         val ready = index("card gate ready", busy)
         assertEquals(1, lyrGets(busy, ready).size)
         assertEquals(emptyList<String>(), lyrRefusals(0, lines.size))
-        c.destroy()
     }
 
     @Test
@@ -275,19 +276,18 @@ class CardBusyTest {
         val lib = Library.synthetic()
         val s = sim(lib, listOf("card-run=60000+0@hello"), lrcDir(lib))
         Remote.dapLyrics.shown(true)
-        val c = link(s)
+        link(s)
         waitFor { Remote.dapLyrics.show is LyricsFetch.Show.Lines }
         assertEquals(-1, index("card gate ready"))
         assertEquals(1, lyrGets(0, lines.size).size)
         assertEquals(emptyList<String>(), lyrRefusals(0, lines.size))
-        c.destroy()
     }
 
     private fun aTrackChangeDuringTheRunWaits(late: Long, coalesce: Boolean = false) {
         val lib = Library((1..4).map { Library.track("Lyrartist", "Lyralbum", "Lyrsong $it", it, if (it == 1) 2_500L else 60_000L) })
         val s = sim(lib, listOf("card-run=6000+1000@play") + (if (late > 0) listOf("late-state=$late") else emptyList()) + (if (coalesce) listOf("card-coalesce") else emptyList()), lrcDir(lib))
         Remote.dapLyrics.shown(true)
-        val c = link(s)
+        link(s)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.track != null }
         val first = Remote.device.playback.state.track
         Remote.transport(Enums.TransportCmd.play)
@@ -300,7 +300,6 @@ class CardBusyTest {
         val asks = lyrGets(ready, lines.size)
         assertEquals("$asks", 1, asks.size)
         assertEquals(track, Remote.device.playback.state.track)
-        c.destroy()
     }
 
     @Test
@@ -330,7 +329,7 @@ class CardBusyTest {
         Lyrics.set(LyricSources.LRCLIB, true)
         val s = sim(three, listOf("card-run=4000+2000@manual"), kotlin.io.path.createTempDirectory("lrc").toFile())
         started = s
-        val c = link(s)
+        link(s)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.track != null }
         Remote.queuePage(0)
         waitFor(30_000) { lines.count { it.startsWith("stored lrc") } == 3 }
@@ -340,7 +339,6 @@ class CardBusyTest {
         assertEquals(1, between(busy, ready, Regex("rx LRC_PUT ")).size)
         assertEquals(0, lines.toList().subList(0, busy).count { it.startsWith("stored lrc") })
         Lyrics.set(LyricSources.LRCLIB, false)
-        c.destroy()
     }
 
     @Test
@@ -352,7 +350,7 @@ class CardBusyTest {
         Remote.artist(app, http)
         val s = sim(lib, listOf("card-run=15000+2000@hello"), lrcDir(lib))
         Remote.dapLyrics.shown(true)
-        val c = link(s)
+        link(s)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.cardDown }
         val hellos = lines.count { "rx HELLO" in it }
         s.current!!.close("drop")
@@ -364,7 +362,6 @@ class CardBusyTest {
         assertEquals(emptyList<String>(), between(0, ready, img))
         assertEquals(emptyList<String>(), lyrRefusals(0, ready))
         assertTrue(edges() >= 1)
-        c.destroy()
     }
 
     @Test
@@ -376,7 +373,7 @@ class CardBusyTest {
         Remote.artist(app, http)
         val s = sim(lib, listOf("card-seq=busy:2000,out:2000,busy:2000,ready"), lrcDir(lib))
         Remote.dapLyrics.shown(true)
-        val c = link(s)
+        link(s)
         waitFor(20_000) { name in stored(s) && Remote.dapLyrics.show is LyricsFetch.Show.Lines }
         val out = index("card gate out")
         val ready = index("card gate ready")
@@ -385,7 +382,6 @@ class CardBusyTest {
         assertEquals(emptyList<String>(), lyrRefusals(0, ready))
         settle(1000)
         assertEquals(1, edges())
-        c.destroy()
     }
 
     private class Upd(val image: File, val card: File)
@@ -412,7 +408,7 @@ class CardBusyTest {
 
     private fun updStop(minor: Int) {
         val u = upd()
-        val c = link(sim(Library.synthetic(), listOf("card-run=8000+4000@upd:150000", "late-state=1500"), minor = minor, updDir = u.card))
+        link(sim(Library.synthetic(), listOf("card-run=8000+4000@upd:150000", "late-state=1500"), minor = minor, updDir = u.card))
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.battery != null }
         Firmwares.send(u.image, if (minor >= 15) FwStatementBuilder.forFile("v1", u.image) else null)
         waitFor(20_000) { Firmwares.view.info == Heart.CARD }
@@ -425,7 +421,6 @@ class CardBusyTest {
         assertEquals(stop.substringAfter("at=").toLong(), begins.last().substringAfter("offset=").toLong())
         assertTrue(begins.last().substringAfter("offset=").toLong() >= 150_000)
         assertTrue(index("card gate ready") < lines.indexOf(begins.last()))
-        c.destroy()
     }
 
     @Test
@@ -437,7 +432,7 @@ class CardBusyTest {
     @Test
     fun anUpdateEndRefusedByARunPausesKeepsThePickAndResumes() {
         val u = upd()
-        val c = link(sim(Library.synthetic(), listOf("card-run=4000+1000@end"), updDir = u.card))
+        link(sim(Library.synthetic(), listOf("card-run=4000+1000@end"), updDir = u.card))
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.battery != null }
         Firmwares.send(u.image, FwStatementBuilder.forFile("v1", u.image))
         waitFor(30_000) { Firmwares.view.info == Heart.CARD }
@@ -447,14 +442,13 @@ class CardBusyTest {
         val begins = lines.filter { it.startsWith("upd begin") }
         assertEquals(400_000L, begins.last().substringAfter("offset=").toLong())
         assertTrue(index("card gate ready") < lines.indexOf(begins.last()))
-        c.destroy()
     }
 
     @Test
     fun anUpdateTappedDuringTheRunIsNotSentUntilReady() {
         val u = upd()
         val s = sim(Library.synthetic(), listOf("card-run=4000+2000@manual"), updDir = u.card)
-        val c = link(s)
+        link(s)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.battery != null }
         s.device.startCard()
         waitFor { Remote.device.cardDown }
@@ -462,14 +456,13 @@ class CardBusyTest {
         waitFor { Firmwares.view.info == Heart.CARD }
         stored(u)
         assertEquals(emptyList<String>(), between(0, index("card gate ready"), Regex("rx UPD_BEGIN ")))
-        c.destroy()
     }
 
     @Test
     fun anUpdateBeginRefused14InACoalescedRunResumesAtTheFirstReadyState() {
         val u = upd()
         val s = sim(Library.synthetic(), listOf("card-run=4000+2000@manual", "card-coalesce"), updDir = u.card)
-        val c = link(s)
+        link(s)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.battery != null }
         s.device.startCard()
         waitFor { lines.contains("card gate busy") }
@@ -481,14 +474,13 @@ class CardBusyTest {
         assertEquals(1, between(0, ready, Regex("rx UPD_BEGIN ")).size)
         assertEquals(1, between(0, ready, Regex("tx UPD_BEGIN flags=0x03 ")).size)
         assertTrue(ready < lines.indexOfFirst { "tx UPD_BEGIN flags=0x01 " in it })
-        c.destroy()
     }
 
     @Test
     fun anUpdateBeginRefusedWithBusyBelowTheCardTagPausesAndResumes() {
         val u = upd()
         val s = sim(Library.synthetic(), listOf("card-run=4000+2000@manual"), minor = 13, updDir = u.card)
-        val c = link(s)
+        link(s)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.battery != null }
         s.device.startCard()
         waitFor { lines.contains("card gate busy") }
@@ -498,14 +490,13 @@ class CardBusyTest {
         assertTrue(Firmwares.view.send.startsWith("paused") || Firmwares.view.send.isEmpty())
         stored(u)
         assertTrue(between(0, index("card gate ready"), Regex("rx UPD_BEGIN ")).isNotEmpty())
-        c.destroy()
     }
 
     @Test
     fun anUpdateBeginRefused14PausesKeepsThePickAndResumes() {
         val u = upd()
         val s = sim(Library.synthetic(), listOf("fail=UPD_BEGIN:14:1"), updDir = u.card)
-        val c = link(s)
+        link(s)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.battery != null }
         Firmwares.send(u.image, FwStatementBuilder.forFile("v1", u.image))
         waitFor { Firmwares.view.info == Heart.CARD }
@@ -515,14 +506,13 @@ class CardBusyTest {
         s.current!!.push(Msg.STATE, s.device.state())
         stored(u)
         assertEquals(2, lines.count { "rx UPD_BEGIN" in it })
-        c.destroy()
     }
 
     @Test
     fun anUpdateBeginRefused14ThenAReconnectResumesAtTheNewSessionsReady() {
         val u = upd()
         val s = sim(Library.synthetic(), listOf("fail=UPD_BEGIN:14:1"), updDir = u.card)
-        val c = link(s)
+        link(s)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.battery != null }
         Firmwares.send(u.image, FwStatementBuilder.forFile("v1", u.image))
         waitFor { Firmwares.view.info == Heart.CARD }
@@ -534,7 +524,6 @@ class CardBusyTest {
         val hello = lines.withIndex().filter { "rx HELLO" in it.value }.map { it.index }[1]
         assertEquals(1, begins.count { it < hello })
         assertTrue(begins.any { it > hello })
-        c.destroy()
     }
 
     private fun albumArt(dir: File, lib: Library, track: Long) {
@@ -550,7 +539,7 @@ class CardBusyTest {
         val track = lib.tracks.first().id
         if (artFirst) albumArt(dir, lib, track)
         val s = sim(lib, faults, artDir = dir)
-        val c = link(s)
+        link(s)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.track == track }
         s.device.startCard()
         waitFor { if (coalesce) lines.contains("card gate busy") else Remote.device.cardDown }
@@ -562,7 +551,6 @@ class CardBusyTest {
         assertEquals(null, Remote.mediaArt(track, MediaLink.ART_PX))
         waitFor(15_000) { Remote.mediaArt(track, MediaLink.ART_PX) != null }
         assertTrue(index("card gate ready") < lines.indexOfLast { "rx ART_GET" in it })
-        c.destroy()
     }
 
     @Test
@@ -578,9 +566,9 @@ class CardBusyTest {
         Remote.resetArtist()
         Remote.artist(app, http)
         val lib = Library.synthetic()
-        val c = link(sim(lib, faults))
+        link(sim(lib, faults))
         waitFor { Remote.phase == Phase.LIVE && (Remote.device.playback.state.slots ?: 0) > 0 }
-        val a = Robolectric.buildActivity(Main::class.java, Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN).putExtra(Main.EXTRA_PAGE, "queue")).create().start().resume().visible()
+        built.main(Robolectric.buildActivity(Main::class.java, Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN).putExtra(Main.EXTRA_PAGE, "queue"))).create().start().resume().visible()
         waitFor { lines.any { "rx QUEUE_OP" in it } }
         waitFor(15_000) { if (coalesce) lines.contains("card gate busy") else Remote.device.cardDown }
         waitFor { lines.any { " tx QUEUE_OP " in it } }
@@ -588,8 +576,6 @@ class CardBusyTest {
         assertEquals(null, Remote.device.queue.items[0L])
         waitFor(30_000) { Remote.device.queue.items[0L] != null }
         assertTrue(index("card gate ready") < lines.indexOfLast { "rx QUEUE_OP" in it })
-        a.pause().stop().destroy()
-        c.destroy()
     }
 
     @Test

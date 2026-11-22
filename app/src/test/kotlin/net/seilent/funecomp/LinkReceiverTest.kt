@@ -47,8 +47,11 @@ class LinkReceiverTest {
         Lyrics.init(app, net.seilent.funekit.artist.Http { _, _ -> net.seilent.funekit.artist.Response(404, ByteArray(0)) })
     }
 
+    private val built = Built()
+
     @After
     fun tearDown() {
+        built.destroy()
         Remote.stop()
         Remote.shown(false)
         Lyrics.reset()
@@ -85,19 +88,17 @@ class LinkReceiverTest {
 
     @Test
     fun theBluetoothStacksActionsAreExported() {
-        val c = Robolectric.buildService(LinkService::class.java).create()
+        built.service(Robolectric.buildService(LinkService::class.java)).create()
         stack.forEach { assertEquals(it, Context.RECEIVER_EXPORTED, flags(it) and Context.RECEIVER_EXPORTED) }
-        c.destroy()
     }
 
     @Test
     fun theOwnAndSystemActionsStayPrivate() {
-        val c = Robolectric.buildService(LinkService::class.java).create()
+        built.service(Robolectric.buildService(LinkService::class.java)).create()
         own.forEach {
             assertEquals(it, Context.RECEIVER_NOT_EXPORTED, flags(it) and Context.RECEIVER_NOT_EXPORTED)
             assertEquals(it, 0, flags(it) and Context.RECEIVER_EXPORTED)
         }
-        c.destroy()
     }
 
     @Test
@@ -105,23 +106,22 @@ class LinkReceiverTest {
     fun belowTiramisuTheOwnAndSystemActionsNeedThePackagePermission() {
         val permission = "${app.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
         shadowOf(app).grantPermissions(permission)
-        val c = Robolectric.buildService(LinkService::class.java).create()
+        built.service(Robolectric.buildService(LinkService::class.java)).create()
         fun wrapper(action: String) = shadowOf(app).registeredReceivers.single { it.intentFilter.hasAction(action) }
         own.forEach { assertEquals(it, permission, wrapper(it).broadcastPermission) }
         stack.forEach { assertEquals(it, null, wrapper(it).broadcastPermission) }
-        c.destroy()
     }
 
     @Test
     fun destroyDropsBothFilters() {
-        Robolectric.buildService(LinkService::class.java).create().destroy()
+        built.destroy(built.service(Robolectric.buildService(LinkService::class.java)).create())
         assertTrue(shadowOf(app).registeredReceivers.none { w -> (stack + own).any { w.intentFilter.hasAction(it) } })
     }
 
     @Test
     fun anA2dpSinkToTheLinkHidesThePhoneControlsAndItsDropShowsThem() {
         MediaLink.controls(app, true)
-        val c = Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, sim())).create().startCommand(0, 1)
+        val c = built.service(Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, sim()))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.title != null }
         waitFor { channel() == "media" }
         LinkService::class.java.getDeclaredField("address").apply { isAccessible = true }.set(c.get(), DAP)
@@ -132,7 +132,6 @@ class LinkReceiverTest {
         waitFor { channel() == "link" }
         sink(DAP, BluetoothProfile.STATE_DISCONNECTED)
         waitFor { channel() == "media" }
-        c.destroy()
     }
 
     private companion object {

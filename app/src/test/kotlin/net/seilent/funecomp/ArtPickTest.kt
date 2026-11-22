@@ -105,8 +105,11 @@ class ArtPickTest {
         Lyrics.init(app, Http { _, _ -> Response(404, ByteArray(0)) })
     }
 
+    private val built = Built()
+
     @After
     fun tearDown() {
+        built.destroy()
         gate.countDown()
         Remote.stop()
         Remote.shown(false)
@@ -143,7 +146,7 @@ class ArtPickTest {
     }
 
     private fun link(s: Sim, port: Int = s.listen(0)) =
-        Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:$port")).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:$port"))).create().startCommand(0, 1)
 
     private fun stored(name: String) = lines.filter { it.startsWith("stored name=$name ") }.map { it.substringAfterLast('/').removeSuffix(".jpg") }
 
@@ -157,7 +160,7 @@ class ArtPickTest {
     fun aPickWhileLivePushesAtOnceAndAnUndoPushesTheChainImageAgain() {
         val s = sim(track(1, "TSUKI"))
         Remote.shown(true)
-        val c = link(s)
+        link(s)
         waitFor { Remote.phase == Phase.LIVE && stored("TSUKI").isNotEmpty() }
         val chain = stored("TSUKI").last()
         Remote.pick(PickFor("TSUKI"), offer())
@@ -170,7 +173,6 @@ class ArtPickTest {
         waitFor { stored("TSUKI").size >= 3 }
         assertEquals(chain, stored("TSUKI").last())
         assertTrue(Remote.picks.isEmpty())
-        c.destroy()
     }
 
     @Test
@@ -179,19 +181,18 @@ class ArtPickTest {
         Remote.shown(true)
         Remote.pick(PickFor("TSUKI"), offer())
         waitFor { Remote.picks.isNotEmpty() }
-        val c = link(s)
+        link(s)
         waitFor { stored("TSUKI").isNotEmpty() }
         assertTrue("TSUKI" !in Remote.device.playback.state.artists)
         assertEquals(crc(ArtCache(File(app.filesDir, "art")).rendered("pick:name:tsuki", 240, 320)!!), stored("TSUKI").single())
         assertTrue("tsuki" in s.device.stored.keys)
-        c.destroy()
     }
 
     @Test
     fun aDapBlockOfAPickedImageLeavesNoImage() {
         val s = sim(track(1, "TSUKI"))
         Remote.shown(true)
-        val c = link(s)
+        link(s)
         waitFor { Remote.phase == Phase.LIVE && stored("TSUKI").isNotEmpty() }
         Remote.pick(PickFor("TSUKI"), offer())
         waitFor { stored("TSUKI").size >= 2 }
@@ -213,28 +214,26 @@ class ArtPickTest {
         waitFor { Remote.picks.singleOrNull()?.kind == ArtPicks.IMAGE }
         waitFor { stored("TSUKI").size >= 3 }
         assertEquals(crc(ArtCache(File(app.filesDir, "art")).rendered("pick:name:tsuki", 240, 320)!!), stored("TSUKI").last())
-        c.destroy()
     }
 
     @Test
     fun aLibraryViewPickPushesLibraryWithoutReadingTheRows() {
         val s = sim(*(1L..8L).map { track(it, "Other $it") }.toTypedArray(), track(9, "TSUKI"))
         Remote.shown(true)
-        val c = link(s)
+        link(s)
         waitFor { Remote.phase == Phase.LIVE }
         Thread.sleep(500)
         Remote.pick(PickFor("TSUKI", library = true), offer())
         waitFor { stored("TSUKI").isNotEmpty() }
         assertEquals("TSUKI" to Enums.ImgOrigin.library, s.device.begins.single { it.first == "TSUKI" })
         assertTrue(lines.none { "rx LIB_GET" in it })
-        c.destroy()
     }
 
     @Test
     fun aPickKeepsItsOriginAndItsUndoTakesTheRows() {
         val s = sim(track(1, "TSUKI"))
         Remote.shown(true)
-        val c = link(s)
+        link(s)
         waitFor { Remote.phase == Phase.LIVE && stored("TSUKI").isNotEmpty() && Remote.artIdle }
         s.device.begins.clear()
         Remote.pick(PickFor("TSUKI", origin = Enums.ImgOrigin.phone), offer())
@@ -246,7 +245,6 @@ class ArtPickTest {
         waitFor { stored("TSUKI").size >= 3 }
         assertEquals("TSUKI" to Enums.ImgOrigin.library, s.device.begins.first())
         assertTrue(lines.any { "rx LIB_GET" in it })
-        c.destroy()
     }
 
     @Test
@@ -255,12 +253,11 @@ class ArtPickTest {
         Remote.shown(true)
         Remote.pick(PickFor("TSUKI"), Offer(ArtPicks.ARTIST, Sources.MUSICBRAINZ, "https://musicbrainz.org/artist/$pinned", pinned, null, pinned, "tsuki", null))
         waitFor { Remote.picks.isNotEmpty() }
-        val c = link(s)
+        link(s)
         waitFor { Remote.backdrop?.entry?.key == pinned && stored("TSUKI").isNotEmpty() }
         assertEquals(Sources.THE_AUDIO_DB, Remote.backdrop!!.entry!!.source)
         assertEquals(crc(ArtCache(File(app.filesDir, "art")).rendered(pinned, 240, 320)!!), stored("TSUKI").last())
         assertTrue(lines.any { it.startsWith("stored name=TSUKI mbid=$pinned ") })
-        c.destroy()
     }
 
     @Test
@@ -270,14 +267,13 @@ class ArtPickTest {
         Remote.shown(true)
         Remote.pick(PickFor("TSUKI", dj, library = true), offer())
         waitFor { Remote.picks.isNotEmpty() }
-        val c = link(s)
+        link(s)
         waitFor { stored("TSUKI").isNotEmpty() }
         assertEquals("ok", s.askBlock(s.block(Enums.BlockCmd.blockImage, "TSUKI")))
         assertEquals(setOf(dj, "name:tsuki"), Remote.blocked.map { it.key }.toSet())
         waitFor { Remote.picks.singleOrNull()?.kind == ArtPicks.NONE }
         Remote.unblock(Remote.blocked.first())
         waitFor { Remote.picks.singleOrNull()?.kind == ArtPicks.IMAGE && Remote.blocked.isEmpty() }
-        c.destroy()
     }
 
     @Test
@@ -359,7 +355,7 @@ class ArtPickTest {
     fun noResolveWritesAnythingAndOnlyThePickStoresAndPushes() {
         val s = sim(track(1, "TSUKI"))
         Remote.shown(true)
-        val c = link(s)
+        link(s)
         waitFor { Remote.phase == Phase.LIVE && stored("TSUKI").isNotEmpty() }
         Thread.sleep(800)
         shadowOf(Looper.getMainLooper()).idle()
@@ -390,7 +386,6 @@ class ArtPickTest {
         assertEquals("TSUKI" to Enums.ImgOrigin.library, s.device.begins.last())
         Remote.undoPick(Remote.picks.single())
         waitFor { stored("TSUKI").size >= 3 && File(app.filesDir, "pickimg").list()!!.isEmpty() }
-        c.destroy()
     }
 
     @Test
@@ -487,23 +482,21 @@ class ArtPickTest {
 
     @Test
     fun aPickBelowTheBackdropPreviewsAtTheDeviceAspect() {
-        val (_, c) = liveWide(16)
+        liveWide(16)
         val link = previewed { Remote.pickLink(steam, "TSUKI", it) } as Previewed.Ok
         assertEquals(680 to 1210, size(link.previews.single().image))
         val g = previewed { Remote.galleryPicked({ Gallery(structured(1920, 1210), "IMG_2.jpg") }, it) } as Previewed.Ok
         assertEquals(680 to 1210, size(g.previews.single().image))
         val tile = previewed { Remote.takeTile(Tile(Sources.DEEZER, "TSUKI", ByteArray(0), square, "sq", null), it) } as Previewed.Ok
         assertEquals(506 to 900, size(tile.previews.single().image))
-        c.destroy()
     }
 
     @Test
     fun aMusicBrainzLinkWhosePhotoIsBelowTheBackdropPreviewsIt() {
-        val (_, c) = liveWide()
+        liveWide()
         val mb = previewed { Remote.pickLink("https://musicbrainz.org/artist/$pinned", "TSUKI", it) } as Previewed.Ok
         assertEquals(ArtPicks.ARTIST, mb.previews.single().offer.kind)
         assertNotNull(mb.previews.single().image)
-        c.destroy()
     }
 
     @Test
@@ -526,11 +519,10 @@ class ArtPickTest {
 
     @Test
     fun aPickOnALargeBackdropPushesTheFullSource() {
-        val (_, c) = liveWide()
+        liveWide()
         val g = previewed { Remote.galleryPicked({ Gallery(structured(1920, 1210), "IMG_4.jpg") }, it) } as Previewed.Ok
         Remote.pick(PickFor("TSUKI"), g.previews.single().offer)
         waitFor { lines.any { it.startsWith("stored source name=TSUKI 1920x1210 ") } }
-        c.destroy()
     }
 
     @Test
@@ -543,7 +535,7 @@ class ArtPickTest {
             Remote.pick(PickFor("TSUKI"), g.previews.single().offer)
             waitFor { lines.any { it.startsWith("stored name=TSUKI ") && " 720x1280 " in it && "source=gallery" in it } }
             assertTrue(lines.none { it.startsWith("stored source name=TSUKI 1920x1210 ") })
-            c.destroy()
+            built.destroy(c)
         } finally {
             Remote.phoneA2dp = before
         }
@@ -560,7 +552,7 @@ class ArtPickTest {
 
     @Test
     fun withTheFocusBitAPickPreviewKeepsTheSourceAndAPickPushesItsPointAsTheFocus() {
-        val (_, c) = liveWide()
+        liveWide()
         val g = previewed { Remote.galleryPicked({ Gallery(structured(1920, 1210), "IMG_6.jpg") }, it) } as Previewed.Ok
         val p = g.previews.single()
         assertEquals(1920 to 1210, size(p.source))
@@ -569,18 +561,16 @@ class ArtPickTest {
         Remote.pick(PickFor("TSUKI"), p.offer, 120 to 333)
         waitFor { lines.any { it.startsWith("stored source name=TSUKI 1920x1210 ") && it.endsWith(" focus=120,333") } }
         waitFor { Remote.backdrop?.point == (120 to 333) }
-        c.destroy()
     }
 
     @Test
     fun aPickAtTheDefaultWindowPushesTodaysFocus() {
-        val (_, c) = liveWide()
+        liveWide()
         val g = previewed { Remote.galleryPicked({ Gallery(structured(1920, 1210), "IMG_7.jpg") }, it) } as Previewed.Ok
         Remote.pick(PickFor("TSUKI"), g.previews.single().offer, null)
         waitFor { lines.any { it.startsWith("stored source name=TSUKI 1920x1210 ") } }
         assertTrue(lines.single { it.startsWith("stored source name=TSUKI 1920x1210 ") }.endsWith(" focus=none"))
         assertEquals("", File(app.filesDir, "artcrop.tsv").let { if (it.isFile) it.readText() else "" })
-        c.destroy()
     }
 
     @Test
@@ -589,11 +579,10 @@ class ArtPickTest {
         val old = previewed { Remote.galleryPicked({ Gallery(structured(1920, 1210), "IMG_8.jpg") }, it) } as Previewed.Ok
         assertNull(old.previews.single().source)
         assertEquals(680 to 1210, size(old.previews.single().image))
-        c.destroy()
-        val (_, d) = liveWide()
+        built.destroy(c)
+        liveWide()
         val turned = previewed { Remote.galleryPicked({ Gallery(exif(structured(1920, 1210), 6), "IMG_9.jpg") }, it) } as Previewed.Ok
         assertNull(turned.previews.single().source)
         assertNotNull(turned.previews.single().image)
-        d.destroy()
     }
 }

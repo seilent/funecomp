@@ -1370,11 +1370,6 @@ object Remote : Control, LinkPort {
         })
     }
 
-    override fun volume(detents: Int) = send(Msg.VOLUME, Req.volume(step = detents), "volume step $detents")
-
-    override fun volumePercent(pct: Int, done: () -> Unit) =
-        send(Msg.VOLUME, Req.volume(percent = pct), "volume percent $pct", ok = { done() }, fail = done)
-
     fun lrcPut(track: Long, libRev: Long?, snapRev: Long?, text: ByteArray, crc: Long, synced: Boolean, source: String, done: (Int?) -> Unit) {
         val s = link?.session ?: return done(-1)
         s.request(Msg.LRC_PUT, Req.lrcPut(track, libRev, text, crc, snapRev)) { r ->
@@ -1413,8 +1408,6 @@ object Remote : Control, LinkPort {
     }
 
     fun lyrGet(track: Long): LyrGet.Outcome? = link?.session?.let { LyrGet(it).run(track) }
-
-    fun volumeSet(n: Int) = send(Msg.VOLUME, Req.volume(set = n), "volume set $n")
 
     override fun libGet(view: Int, parent: String, offset: Long) {
         val lib = device.lib

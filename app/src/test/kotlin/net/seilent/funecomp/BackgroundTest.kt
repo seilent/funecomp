@@ -44,6 +44,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -57,6 +58,7 @@ private const val STACK_FRAMES_MS = 100L
 @Config(sdk = [35])
 class BackgroundTest {
     private val sims = ArrayList<Sim>()
+    private val built = Built()
     private val app get() = RuntimeEnvironment.getApplication()
 
     @Before
@@ -72,6 +74,7 @@ class BackgroundTest {
 
     @After
     fun tearDown() {
+        built.destroy()
         Remote.stop()
         Remote.shown(false)
         Lyrics.reset()
@@ -119,7 +122,7 @@ class BackgroundTest {
         for (cb in shadowOf(app.getSystemService(ConnectivityManager::class.java)).networkCallbacks) cb.onCapabilitiesChanged(wire, caps)
     }
 
-    private fun sweepLink(urls: MutableList<String>, sweep: Int?, faults: List<String> = emptyList(), onUrl: (String) -> Unit = {}): org.robolectric.android.controller.ServiceController<LinkService> {
+    private fun sweepLink(urls: MutableList<String>, sweep: Int?, faults: List<String> = emptyList(), onUrl: (String) -> Unit = {}): ServiceController<LinkService> {
         val e = artPrefs().edit().putInt("defaults", 2)
         for (k in listOf("theaudiodb", "discogs", "fanarttv", "deezer", "youtube")) e.putBoolean(k, false)
         if (sweep != null) e.putInt("sweep", sweep)
@@ -134,7 +137,7 @@ class BackgroundTest {
         val lib = net.seilent.funecomp.sim.Library(names.mapIndexed { i, n -> net.seilent.funecomp.sim.Track(i + 1L, n, listOf(n), "A$i", n, "T$i", 200_000, "a", "t$i.flac") })
         val s = Sim(Options(Board.of("v1"), net.seilent.funecomp.sim.Faults(faults), log = { logs += it }), lib)
         sims += s
-        return Robolectric.buildService(LinkService::class.java, startIntent("tcp:127.0.0.1:${s.listen(0)}")).create().startCommand(0, 1)
+        return built.service(Robolectric.buildService(LinkService::class.java, startIntent("tcp:127.0.0.1:${s.listen(0)}"))).create().startCommand(0, 1)
     }
 
     private fun looked(urls: List<String>, name: String) = urls.any { "query=$name&" in it }
@@ -144,12 +147,11 @@ class BackgroundTest {
         Lyrics.set(LyricSources.LRCLIB, false)
         Lyrics.set(LyricSources.NETEASE, false)
         val urls = java.util.concurrent.CopyOnWriteArrayList<String>()
-        val c = sweepLink(urls, null, faults = listOf("busy=QUEUE_OP:1"))
+        sweepLink(urls, null, faults = listOf("busy=QUEUE_OP:1"))
         waitFor { Remote.phase == Phase.LIVE }
         network(false)
         waitFor(15_000) { logs.any { " rx QUEUE_OP " in it } && looked(urls, "Now") }
         waitFor(30_000) { looked(urls, "Q") }
-        c.destroy()
     }
 
     private fun pageTries(offset: Long? = null) = org.robolectric.shadows.ShadowLog.getLogsForTag(Remote.TAG)
@@ -162,7 +164,7 @@ class BackgroundTest {
         Lyrics.set(LyricSources.LRCLIB, false)
         Lyrics.set(LyricSources.NETEASE, false)
         val urls = java.util.concurrent.CopyOnWriteArrayList<String>()
-        val c = sweepLink(urls, null, faults = listOf("fail=QUEUE_OP:${Err.noLibrary}"))
+        sweepLink(urls, null, faults = listOf("fail=QUEUE_OP:${Err.noLibrary}"))
         waitFor { Remote.phase == Phase.LIVE }
         network(false)
         waitFor(15_000) { pageTries().contains(1 to "error ${Err.noLibrary}") }
@@ -170,7 +172,6 @@ class BackgroundTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(pageTries().none { it.first >= 2 })
         assertFalse(looked(urls, "Q"))
-        c.destroy()
     }
 
     @Test
@@ -178,14 +179,13 @@ class BackgroundTest {
         Lyrics.set(LyricSources.LRCLIB, false)
         Lyrics.set(LyricSources.NETEASE, false)
         val urls = java.util.concurrent.CopyOnWriteArrayList<String>()
-        val c = sweepLink(urls, null, faults = listOf("busy=QUEUE_OP:100"))
+        sweepLink(urls, null, faults = listOf("busy=QUEUE_OP:100"))
         waitFor { Remote.phase == Phase.LIVE }
         network(true)
         waitFor(40_000) { artPrefs().getInt("sweep", 0) == 2 }
         assertTrue(swept.all { looked(urls, it) })
         assertTrue(pageTries().any { it.first == 4 })
         assertTrue(pageTries().none { it.first >= 5 })
-        c.destroy()
     }
 
     @Test
@@ -193,7 +193,7 @@ class BackgroundTest {
         Lyrics.set(LyricSources.LRCLIB, false)
         Lyrics.set(LyricSources.NETEASE, false)
         val urls = java.util.concurrent.CopyOnWriteArrayList<String>()
-        val c = sweepLink(urls, null, faults = listOf("busy-page=0"))
+        sweepLink(urls, null, faults = listOf("busy-page=0"))
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.queueRev != null }
         network(false)
         Remote.transport(Enums.TransportCmd.repeat, null, null, Enums.Repeat.all)
@@ -203,13 +203,12 @@ class BackgroundTest {
         waitFor(15_000) { pageTries(0).any { it.first == 4 } }
         assertTrue(pageTries(8).contains(1 to "ok"))
         assertTrue(pageTries(0).none { it.first >= 5 })
-        c.destroy()
     }
 
     @Test
     fun theFirstSweepWaitsForAnUnmeteredNetworkAndThenMarksItsPass() {
         val urls = java.util.concurrent.CopyOnWriteArrayList<String>()
-        val c = sweepLink(urls, null)
+        sweepLink(urls, null)
         waitFor { Remote.phase == Phase.LIVE }
         network(false)
         try {
@@ -227,24 +226,22 @@ class BackgroundTest {
         network(true)
         waitFor(20_000) { artPrefs().getInt("sweep", 0) == 2 }
         assertTrue(swept.all { looked(urls, it) })
-        c.destroy()
     }
 
     @Test
     fun aSweptInstallSweepsOnAMeteredNetwork() {
         val urls = java.util.concurrent.CopyOnWriteArrayList<String>()
-        val c = sweepLink(urls, 2)
+        sweepLink(urls, 2)
         waitFor { Remote.phase == Phase.LIVE }
         network(false)
         waitFor(20_000) { swept.all { looked(urls, it) } }
-        c.destroy()
     }
 
     @Test
     fun aSweepCutByAMeteredNetworkLeavesThePassOpenAndGoesOnLater() {
         val urls = java.util.concurrent.CopyOnWriteArrayList<String>()
         val cut = java.util.concurrent.atomic.AtomicBoolean(false)
-        val c = sweepLink(urls, null) { u -> if (swept.any { "query=$it&" in u } && cut.compareAndSet(false, true)) network(false) }
+        sweepLink(urls, null) { u -> if (swept.any { "query=$it&" in u } && cut.compareAndSet(false, true)) network(false) }
         waitFor { Remote.phase == Phase.LIVE }
         network(true)
         waitFor(20_000) { cut.get() }
@@ -255,13 +252,12 @@ class BackgroundTest {
         network(true)
         waitFor(20_000) { artPrefs().getInt("sweep", 0) == 2 }
         assertTrue(swept.all { looked(urls, it) })
-        c.destroy()
     }
 
     @Test
     fun serviceStaysUpAcrossADropAndStopClearsThePhase() {
         val spec = sim()
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(spec)).create().startCommand(0, 1)
+        val c = built.service(Robolectric.buildService(LinkService::class.java, startIntent(spec))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE && text() == "connected, dap 87%" }
         sims.forEach { it.stop() }
         waitFor { Remote.phase != Phase.LIVE && text() != "connected, dap 87%" }
@@ -270,13 +266,12 @@ class BackgroundTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(shadowOf(c.get()).isStoppedBySelf)
         assertEquals(Phase.NONE, Remote.phase)
-        c.destroy()
+        built.destroy(c)
         shadowOf(Looper.getMainLooper()).idle()
         assertNull(Remote.onPhase)
 
-        val again = Robolectric.buildService(LinkService::class.java, startIntent(sim())).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim()))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE && text() == "connected, dap 87%" }
-        again.destroy()
     }
 
     @Test
@@ -288,18 +283,17 @@ class BackgroundTest {
         for (t in lib.tracks) javax.imageio.ImageIO.write(jpeg, "jpg", java.io.File(dir, "${lib.albumKey(t.id)}.jpg"))
         val s = Sim(Options(Board.of("v1"), artDir = dir))
         sims += s
-        val c = Robolectric.buildService(LinkService::class.java, startIntent("tcp:127.0.0.1:${s.listen(0)}")).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, startIntent("tcp:127.0.0.1:${s.listen(0)}"))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.track != null }
         val track = Remote.device.playback.state.track!!
         Remote.wantArt(Thumbs.MEDIA, track, MediaLink.ART_PX, Remote.device.playback.state.album)
         waitFor { Remote.mediaArt(track, MediaLink.ART_PX) != null }
         assertEquals(MediaLink.ART_PX, Remote.mediaArt(track, MediaLink.ART_PX)!!.width)
-        c.destroy()
     }
 
     @Test
     fun eqPresetSaveRepliesWithTheKeyOnce() {
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(sim())).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim()))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE }
         val got = java.util.concurrent.CopyOnWriteArrayList<Pair<Int?, String?>>()
         Remote.eqPreset(Enums.EqPresetOp.save, EqSlots.HEADPHONES, null, "HD 650", null, false) { code, key -> got += code to key }
@@ -308,24 +302,22 @@ class BackgroundTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(listOf<Pair<Int?, String?>>(null to "/data/funeos/eq/HD 650.txt"), got.toList())
         assertTrue(logs.any { it == "eq preset 0 key=null -> ok /data/funeos/eq/HD 650.txt" })
-        c.destroy()
     }
 
     @Test
     fun eqPresetWithoutTheBitFailsWithoutAFrame() {
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(sim(minor = 4))).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim(minor = 4)))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE }
         val got = java.util.concurrent.CopyOnWriteArrayList<Pair<Int?, String?>>()
         Remote.eqPreset(Enums.EqPresetOp.save, EqSlots.HEADPHONES, null, "HD 650", null, false) { code, key -> got += code to key }
         waitFor { got.isNotEmpty() }
         assertEquals(listOf<Pair<Int?, String?>>(-1 to null), got.toList())
         assertTrue(logs.none { "EQ_PRESET" in it })
-        c.destroy()
     }
 
     @Test
     fun bluetoothOffPausesAndOnResumes() {
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(sim())).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim()))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE }
         app.sendBroadcast(Intent(BluetoothAdapter.ACTION_STATE_CHANGED).putExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.STATE_OFF))
         waitFor { Remote.phase == Phase.DOWN && text() == "bluetooth off" }
@@ -334,13 +326,12 @@ class BackgroundTest {
         assertEquals(Phase.DOWN, Remote.phase)
         app.sendBroadcast(Intent(BluetoothAdapter.ACTION_STATE_CHANGED).putExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.STATE_ON))
         waitFor { Remote.phase == Phase.LIVE && text() == "connected, dap 87%" }
-        c.destroy()
     }
 
     @Test
     fun mediaNotificationShowsTheSongWhileThePhoneControlsAreOn() {
         MediaLink.controls(app, true)
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(sim())).create().startCommand(0, 1)
+        val c = built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim()))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.title != null }
         waitFor { title() == Remote.device.playback.state.title }
         val n = shadowOf(app.getSystemService(NotificationManager::class.java)).getNotification(1)!!
@@ -349,12 +340,11 @@ class BackgroundTest {
         c.withIntent(Intent(app, LinkService::class.java).setAction(LinkService.ACTION_MEDIA)).startCommand(0, 2)
         waitFor { text() == "connected, dap 87%" }
         assertEquals("link", shadowOf(app.getSystemService(NotificationManager::class.java)).getNotification(1)!!.channelId)
-        c.destroy()
     }
 
     @Test
     fun lowDapBatteryNotifiesOnceAndTheLinkTextCarriesIt() {
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(sim(Battery.parse("17:14@300")))).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim(Battery.parse("17:14@300"))))).create().startCommand(0, 1)
         val nm = shadowOf(app.getSystemService(NotificationManager::class.java))
         waitFor { Remote.phase == Phase.LIVE && text()?.startsWith("connected, dap ") == true }
         waitFor { nm.getNotification(2) != null }
@@ -363,7 +353,6 @@ class BackgroundTest {
         assertEquals("dap", first.channelId)
         waitFor { text() == "connected, dap 14%" }
         assertSame(first, nm.getNotification(2))
-        c.destroy()
     }
 
     @Test
@@ -376,7 +365,7 @@ class BackgroundTest {
         })
         Lyrics.set(LyricSources.NETEASE, false)
         Lyrics.set(LyricSources.LRCLIB, true)
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(sim(lrcDir = dir))).create().startCommand(0, 1)
+        val c = built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim(lrcDir = dir)))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.track != null }
         Remote.queuePage(0)
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
@@ -390,8 +379,8 @@ class BackgroundTest {
         waitFor { Remote.phase != Phase.LIVE }
         logs.clear()
         c.withIntent(Intent(app, LinkService::class.java).setAction(LinkService.ACTION_STOP)).startCommand(0, 2)
-        c.destroy()
-        val again = Robolectric.buildService(LinkService::class.java, startIntent(sim(lrcDir = dir))).create().startCommand(0, 3)
+        built.destroy(c)
+        built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim(lrcDir = dir)))).create().startCommand(0, 3)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.track != null }
         Remote.queuePage(0)
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
@@ -401,7 +390,6 @@ class BackgroundTest {
         assertEquals(second.toSet().size, second.size)
         assertTrue(second.none { it in first })
         Lyrics.set(LyricSources.LRCLIB, false)
-        again.destroy()
     }
 
     @Test
@@ -411,7 +399,7 @@ class BackgroundTest {
         })
         Lyrics.set(LyricSources.NETEASE, false)
         Lyrics.set(LyricSources.LRCLIB, true)
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(sim(faults = listOf("refuse=LRC_PUT")))).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim(faults = listOf("refuse=LRC_PUT"))))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.track != null }
         Remote.queuePage(0)
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
@@ -431,7 +419,6 @@ class BackgroundTest {
         }
         assertEquals(first, logs.count { it.contains("rx LRC_PUT") })
         Lyrics.set(LyricSources.LRCLIB, false)
-        c.destroy()
     }
 
     private val syntheticPlainBody = "{\"plainLyrics\":\"First line\\nSecond line\\n\",\"syncedLyrics\":null,\"instrumental\":false}"
@@ -450,8 +437,8 @@ class BackgroundTest {
         return calls
     }
 
-    private fun live(spec: String): org.robolectric.android.controller.ServiceController<LinkService> {
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(spec)).create().startCommand(0, 1)
+    private fun live(spec: String): ServiceController<LinkService> {
+        val c = built.service(Robolectric.buildService(LinkService::class.java, startIntent(spec))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.track != null }
         Remote.queuePage(0)
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
@@ -504,14 +491,13 @@ class BackgroundTest {
         val gets = java.util.concurrent.CopyOnWriteArrayList<String>()
         val posts = java.util.concurrent.CopyOnWriteArrayList<String>()
         neteaseFor({ net.seilent.funekit.artist.Response(404, ByteArray(0)) }, gets, posts)
-        val c = live(sim())
+        live(sim())
         waitFor(30_000) { stored().size >= 3 }
         Thread.sleep(1500)
         assertTrue(stored().all { it.endsWith("kind=synced") })
         putsMatchStored("netease")
         assertTrue(posts.any { it.startsWith(net.seilent.funecomp.sources.NetEase.LYRIC) })
         Lyrics.set(LyricSources.NETEASE, false)
-        c.destroy()
     }
 
     @Test
@@ -520,7 +506,7 @@ class BackgroundTest {
         val posts = java.util.concurrent.CopyOnWriteArrayList<String>()
         neteaseFor({ net.seilent.funekit.artist.Response(404, ByteArray(0)) }, gets, posts)
         Lyrics.set(LyricSources.NETEASE, false)
-        val c = live(sim())
+        live(sim())
         waitFor(30_000) { gets.size >= 1 + LyricsPlan.AHEAD }
         Thread.sleep(1000)
         assertTrue(posts.isEmpty())
@@ -529,7 +515,6 @@ class BackgroundTest {
         waitFor(60_000) { stored().size >= 1 + LyricsPlan.AHEAD }
         putsMatchStored("netease")
         Lyrics.set(LyricSources.NETEASE, false)
-        c.destroy()
     }
 
     @Test
@@ -537,20 +522,19 @@ class BackgroundTest {
         val gets = java.util.concurrent.CopyOnWriteArrayList<String>()
         val posts = java.util.concurrent.CopyOnWriteArrayList<String>()
         neteaseFor({ net.seilent.funekit.artist.Response(500, ByteArray(0)) }, gets, posts)
-        val c = live(sim())
+        live(sim())
         waitFor(60_000) { stored().size >= 1 + LyricsPlan.AHEAD }
         Thread.sleep(1000)
         assertEquals(3, gets.size)
         putsMatchStored("netease")
         assertEquals(0, puts("lrclib"))
         Lyrics.set(LyricSources.NETEASE, false)
-        c.destroy()
     }
 
     @Test
     fun aPlainOnlyTrackGetsOnePlainPutOnA14Device() {
         lyricsFrom(syntheticPlainBody)
-        val c = live(sim())
+        live(sim())
         waitFor { stored().size >= 3 }
         Thread.sleep(1500)
         val s = stored()
@@ -559,7 +543,6 @@ class BackgroundTest {
         assertEquals(s.map { it.substringBefore(" bytes") }.toSet().size, s.size)
         assertEquals(s.size, logs.count { it.contains("rx LRC_PUT") })
         Lyrics.set(LyricSources.LRCLIB, false)
-        c.destroy()
     }
 
     private fun plainDir() = kotlin.io.path.createTempDirectory("lrc").toFile().also { it.resolve("$head.lrc").writeText("Device words\n") }
@@ -567,40 +550,37 @@ class BackgroundTest {
     @Test
     fun aDevicePlainGetsNoPlainPut() {
         lyricsFrom(syntheticPlainBody)
-        val c = live(sim(lrcDir = plainDir()))
+        live(sim(lrcDir = plainDir()))
         waitFor { stored().size >= 3 }
         Thread.sleep(1500)
         assertTrue(stored().none { it.startsWith("stored lrc track=$head ") })
         assertEquals(stored().size, logs.count { it.contains("rx LRC_PUT") })
         Lyrics.set(LyricSources.LRCLIB, false)
-        c.destroy()
     }
 
     @Test
     fun aDevicePlainStillGetsASyncedPut() {
         lyricsFrom(syntheticSyncedBody)
-        val c = live(sim(lrcDir = plainDir()))
+        live(sim(lrcDir = plainDir()))
         waitFor { stored().any { it.startsWith("stored lrc track=$head ") } }
         assertTrue(stored().single { it.startsWith("stored lrc track=$head ") }.endsWith("kind=synced"))
         Lyrics.set(LyricSources.LRCLIB, false)
-        c.destroy()
     }
 
     @Test
     fun aMinor3DeviceGetsNoPlainPut() {
         val calls = lyricsFrom(syntheticPlainBody)
-        val c = live(sim(minor = 3))
+        live(sim(minor = 3))
         waitFor(30_000) { calls.size >= 1 + LyricsPlan.AHEAD }
         Thread.sleep(1500)
         assertEquals(0, logs.count { it.contains("rx LRC_PUT") })
         Lyrics.set(LyricSources.LRCLIB, false)
-        c.destroy()
     }
 
     @Test
     fun aRefusedPlainPutIsNotSentAgain() {
         lyricsFrom(syntheticPlainBody)
-        val c = live(sim(faults = listOf("refuse=LRC_PUT")))
+        live(sim(faults = listOf("refuse=LRC_PUT")))
         val end = System.currentTimeMillis() + 30_000
         while (logs.count { it.contains("rx LRC_PUT") } < 1 + LyricsPlan.AHEAD) {
             check(System.currentTimeMillis() < end) { "puts: ${logs.count { it.contains("rx LRC_PUT") }}" }
@@ -617,7 +597,6 @@ class BackgroundTest {
         }
         assertEquals(first, logs.count { it.contains("rx LRC_PUT") })
         Lyrics.set(LyricSources.LRCLIB, false)
-        c.destroy()
     }
 
     private fun puts() = logs.count { it.contains("rx LRC_PUT") }
@@ -652,7 +631,7 @@ class BackgroundTest {
     @Test
     fun aRefusedPutIsNotSentAgainInTheNextSessionToTheSameDevice() {
         lyricsFrom(syntheticPlainBody)
-        val c = live(sim(faults = listOf("refuse=LRC_PUT")))
+        live(sim(faults = listOf("refuse=LRC_PUT")))
         val first = allPut()
         nextSession { sims.last().current!!.close("drop") }
         assertTrue(logs.count { it.contains("rx QUEUE_OP") } > 0)
@@ -661,18 +640,16 @@ class BackgroundTest {
         settleLyrics()
         assertEquals(2 * first, puts())
         Lyrics.set(LyricSources.LRCLIB, false)
-        c.destroy()
     }
 
     @Test
     fun aPutErrorThatCanClearIsSentAgainInTheNextSession() {
         lyricsFrom(syntheticPlainBody)
-        val c = live(sim(faults = listOf("fail=LRC_PUT:${Err.noSpace}")))
+        live(sim(faults = listOf("fail=LRC_PUT:${Err.noSpace}")))
         val first = allPut()
         nextSession { sims.last().current!!.close("drop") }
         assertEquals(2 * first, puts())
         Lyrics.set(LyricSources.LRCLIB, false)
-        c.destroy()
     }
 
     private val synth = net.seilent.funecomp.sim.Library.synthetic().tracks
@@ -728,7 +705,7 @@ class BackgroundTest {
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
     }
 
-    private fun heldLive(i: Int, body: String, code: Int = 200, copy: String = oldSynced, faults: List<String> = emptyList(), minor: Int = Proto.minor, late: Boolean = false, lib: net.seilent.funecomp.sim.Library = net.seilent.funecomp.sim.Library.synthetic()): org.robolectric.android.controller.ServiceController<LinkService> {
+    private fun heldLive(i: Int, body: String, code: Int = 200, copy: String = oldSynced, faults: List<String> = emptyList(), minor: Int = Proto.minor, late: Boolean = false, lib: net.seilent.funecomp.sim.Library = net.seilent.funecomp.sim.Library.synthetic()): ServiceController<LinkService> {
         lyricsFrom(body, code)
         if (late) Lyrics.set(LyricSources.LRCLIB, false)
         mark(i)
@@ -742,7 +719,7 @@ class BackgroundTest {
     }
 
     private fun aSyncedCopyTakesASyncedAnswer(i: Int) {
-        val c = heldLive(i, syntheticSyncedBody, late = i == 0)
+        heldLive(i, syntheticSyncedBody, late = i == 0)
         waitFor(15_000) { putLines(i).any { it.endsWith("-> ok") } }
         drainLyrics()
         settle()
@@ -752,7 +729,6 @@ class BackgroundTest {
         assertEquals(1, resets(i))
         assertEquals(0, offsetSends())
         if (i == 0) assertTrue(appLog("lrc put ").first().startsWith("lrc put ${uid(0)} "))
-        c.destroy()
     }
 
     @Test
@@ -762,7 +738,7 @@ class BackgroundTest {
     fun aMarkedQueueSyncedCopyIsReplaced() = aSyncedCopyTakesASyncedAnswer(2)
 
     private fun aSyncedCopyTakesAPlainAnswer(i: Int) {
-        val c = heldLive(i, syntheticPlainBody)
+        heldLive(i, syntheticPlainBody)
         waitFor(15_000) { stored().any { it.startsWith("stored lrc track=${uid(i)} ") } }
         drainLyrics()
         settle()
@@ -774,7 +750,6 @@ class BackgroundTest {
         assertFalse(marker(i).exists())
         assertEquals(1, resets(i))
         assertEquals(0, offsetSends())
-        c.destroy()
     }
 
     @Test
@@ -784,7 +759,7 @@ class BackgroundTest {
     fun aMarkedQueueSyncedCopyWithAPlainAnswerIsDeletedThenPut() = aSyncedCopyTakesAPlainAnswer(2)
 
     private fun aPlainCopyTakesAPlainAnswer(i: Int) {
-        val c = heldLive(i, syntheticPlainBody, copy = oldPlain)
+        heldLive(i, syntheticPlainBody, copy = oldPlain)
         waitFor(15_000) { stored().any { it.startsWith("stored lrc track=${uid(i)} ") } }
         drainLyrics()
         settle()
@@ -792,7 +767,6 @@ class BackgroundTest {
         assertTrue(putLines(i).single().endsWith("plain lrclib -> ok"))
         assertEquals(0, dels())
         assertFalse(marker(i).exists())
-        c.destroy()
     }
 
     @Test
@@ -803,17 +777,16 @@ class BackgroundTest {
 
     @Test
     fun aMarkedQueuePlainCopyTakesOneSyncedPutAndNoWant() {
-        val c = heldLive(2, syntheticSyncedBody, copy = oldPlain)
+        heldLive(2, syntheticSyncedBody, copy = oldPlain)
         waitFor(15_000) { stored().any { it.startsWith("stored lrc track=${uid(2)} ") } }
         drainLyrics()
         settle()
         assertTrue(putLines(2).toString(), matches(lines(2, "synced lrclib -> ok"), putLines(2)))
         assertEquals(0, dels())
         assertFalse(marker(2).exists())
-        c.destroy()
     }
 
-    private fun aCopyWithNoAnswer(i: Int, faults: List<String> = emptyList(), minor: Int = Proto.minor): org.robolectric.android.controller.ServiceController<LinkService> {
+    private fun aCopyWithNoAnswer(i: Int, faults: List<String> = emptyList(), minor: Int = Proto.minor): ServiceController<LinkService> {
         val c = heldLive(i, "", code = 404, copy = oldPlain, faults = faults, minor = minor)
         waitFor(15_000) { appLog("lrc del ${uid(i)} ").isNotEmpty() }
         drainLyrics()
@@ -822,14 +795,13 @@ class BackgroundTest {
     }
 
     private fun aCopyWithNoAnswerIsDeleted(i: Int) {
-        val c = aCopyWithNoAnswer(i)
+        aCopyWithNoAnswer(i)
         assertEquals(1, dels())
         assertEquals(listOf("lrc del ${uid(i)} han -> ok flags false false"), delLines(i))
         assertEquals(listOf("lrc del ${uid(i)} verdict gone"), verdicts(i))
         assertFalse(marker(i).exists())
         assertEquals(0, resets(i))
         assertEquals(0, offsetSends())
-        c.destroy()
     }
 
     @Test
@@ -839,12 +811,11 @@ class BackgroundTest {
     fun aMarkedQueuePlainCopyWithNoAnswerIsDeleted() = aCopyWithNoAnswerIsDeleted(2)
 
     private fun aDeleteThatLeavesTheUsersLyricsDropsTheMarker(i: Int) {
-        val c = aCopyWithNoAnswer(i, listOf("del-beside"))
+        aCopyWithNoAnswer(i, listOf("del-beside"))
         assertEquals(1, dels())
         assertEquals(listOf("lrc del ${uid(i)} han -> ok flags false true"), delLines(i))
         assertEquals(listOf("lrc del ${uid(i)} verdict gone"), verdicts(i))
         assertFalse(marker(i).exists())
-        c.destroy()
     }
 
     @Test
@@ -854,7 +825,7 @@ class BackgroundTest {
     fun aQueueDeleteThatLeavesTheUsersLyricsDropsTheMarker() = aDeleteThatLeavesTheUsersLyricsDropsTheMarker(2)
 
     private fun anUntaggedDeleteKeepsTheMarker(i: Int) {
-        val c = aCopyWithNoAnswer(i, listOf("del-untagged"))
+        aCopyWithNoAnswer(i, listOf("del-untagged"))
         settle()
         assertEquals(1, dels())
         assertEquals(listOf("lrc del ${uid(i)} han -> ok"), delLines(i))
@@ -863,7 +834,6 @@ class BackgroundTest {
         nextSession { sims.last().current!!.close("drop") }
         assertEquals(2, dels())
         assertTrue(marker(i).exists())
-        c.destroy()
     }
 
     @Test
@@ -873,14 +843,13 @@ class BackgroundTest {
     fun aQueueUntaggedDeleteKeepsTheMarker() = anUntaggedDeleteKeepsTheMarker(2)
 
     private fun aPre15CopyThatNeedsADeleteGetsNothing(i: Int, body: String, code: Int) {
-        val c = heldLive(i, body, code = code, minor = 14)
+        heldLive(i, body, code = code, minor = 14)
         waitFor(15_000) { appLog("lrc del ${uid(i)} ").isNotEmpty() }
         settle()
         assertEquals(listOf("lrc del ${uid(i)} kept, link below 1.15"), appLog("lrc del ${uid(i)} "))
         assertEquals(0, dels())
         assertEquals(emptyList<String>(), putLines(i))
         assertTrue(marker(i).exists())
-        c.destroy()
     }
 
     @Test
@@ -894,14 +863,13 @@ class BackgroundTest {
 
     @Test
     fun aPre15QueueSyncedCopyTakesASyncedAnswer() {
-        val c = heldLive(2, syntheticSyncedBody, minor = 14)
+        heldLive(2, syntheticSyncedBody, minor = 14)
         waitFor(15_000) { putLines(2).any { it.endsWith("-> ok") } }
         drainLyrics()
         settle()
         assertTrue(putLines(2).toString(), matches(lines(2, "synced lrclib -> ok"), putLines(2)))
         assertEquals(0, dels())
         assertFalse(marker(2).exists())
-        c.destroy()
     }
 
     @Test
@@ -913,18 +881,17 @@ class BackgroundTest {
         mark(second)
         org.robolectric.shadows.ShadowLog.clear()
         val dir = kotlin.io.path.createTempDirectory("lrc").toFile().also { it.resolve("1.lrc").writeText(oldSynced) }
-        val c = live(sim(lrcDir = dir, lib = lib))
+        live(sim(lrcDir = dir, lib = lib))
         waitFor(15_000) { appLog("lrc put 1 ").any { it.endsWith("-> ok") } }
         drainLyrics()
         settle()
         assertEquals(1, appLog("lrc put 1 ").size)
         assertFalse(second.exists())
-        c.destroy()
     }
 
     @Test
     fun aReadOnlyCardGetsOneDeletePerSession() {
-        val c = heldLive(2, "", code = 404, copy = oldPlain, faults = listOf("fail=LRC_DEL:${Err.readOnly}"))
+        heldLive(2, "", code = 404, copy = oldPlain, faults = listOf("fail=LRC_DEL:${Err.readOnly}"))
         waitFor(15_000) { dels() >= 1 }
         settle(5)
         assertEquals(1, dels())
@@ -933,12 +900,11 @@ class BackgroundTest {
         nextSession { sims.last().current!!.close("drop") }
         assertEquals(2, dels())
         assertTrue(marker(2).exists())
-        c.destroy()
     }
 
     @Test
     fun aBusyDeleteIsTriedTwicePerSession() {
-        val c = heldLive(2, "", code = 404, copy = oldPlain, faults = listOf("busy=LRC_DEL:50"), lib = net.seilent.funecomp.sim.Library(listOf(synth[2])))
+        heldLive(2, "", code = 404, copy = oldPlain, faults = listOf("busy=LRC_DEL:50"), lib = net.seilent.funecomp.sim.Library(listOf(synth[2])))
         waitFor(15_000) { dels() >= 1 }
         Lyrics.poke()
         waitFor(15_000) { dels() >= 2 }
@@ -947,16 +913,14 @@ class BackgroundTest {
         assertTrue(marker(2).exists())
         nextSession { sims.last().current!!.close("drop") }
         assertEquals(4, dels())
-        c.destroy()
     }
 
     private fun aFailedHeldPutIsNotRepeated(code: Int) {
-        val c = heldLive(2, syntheticSyncedBody, faults = listOf("fail=LRC_PUT:$code"))
+        heldLive(2, syntheticSyncedBody, faults = listOf("fail=LRC_PUT:$code"))
         waitFor(15_000) { putLines(2).isNotEmpty() }
         settle()
         assertTrue(putLines(2).toString(), matches(lines(2, "synced lrclib -> error $code"), putLines(2)))
         assertTrue(marker(2).exists())
-        c.destroy()
     }
 
     @Test
@@ -973,7 +937,7 @@ class BackgroundTest {
 
     @Test
     fun aNoCardAnswerToAHeldPutIsNotATry() {
-        val c = heldLive(0, syntheticSyncedBody, faults = listOf("fail=LRC_PUT:${Err.noCard}:2"), lib = net.seilent.funecomp.sim.Library(listOf(synth[0])))
+        heldLive(0, syntheticSyncedBody, faults = listOf("fail=LRC_PUT:${Err.noCard}:2"), lib = net.seilent.funecomp.sim.Library(listOf(synth[0])))
         waitFor(15_000) { putLines(0).isNotEmpty() }
         Lyrics.poke()
         waitFor(15_000) { putLines(0).size >= 2 }
@@ -982,29 +946,26 @@ class BackgroundTest {
         drainLyrics()
         assertTrue(putLines(0).toString(), matches(lines(0, "synced lrclib -> error ${Err.noCard}", "synced lrclib -> error ${Err.noCard}", "synced lrclib -> ok"), putLines(0)))
         assertFalse(marker(0).exists())
-        c.destroy()
     }
 
     @Test
     fun aBusyHeldPutIsTriedTwicePerSession() {
-        val c = heldLive(0, syntheticSyncedBody, faults = listOf("busy=LRC_PUT:50"), lib = net.seilent.funecomp.sim.Library(listOf(synth[0])))
+        heldLive(0, syntheticSyncedBody, faults = listOf("busy=LRC_PUT:50"), lib = net.seilent.funecomp.sim.Library(listOf(synth[0])))
         waitFor(15_000) { putLines(0).isNotEmpty() }
         Lyrics.poke()
         waitFor(15_000) { putLines(0).size >= 2 }
         settle(5)
         assertTrue(putLines(0).toString(), matches(lines(0, "synced lrclib -> error ${Err.busy}", "synced lrclib -> error ${Err.busy}"), putLines(0)))
         assertTrue(marker(0).exists())
-        c.destroy()
     }
 
     private fun aDapCopyIsJudgedBeforeADelete(copy: String, verdict: String, deleted: Boolean) {
-        val c = heldLive(0, "", code = 404, copy = copy)
+        heldLive(0, "", code = 404, copy = copy)
         waitFor(15_000) { appLog("lrc del ${uid(0)} ").isNotEmpty() }
         drainLyrics()
         settle()
         assertEquals(if (deleted) 1 else 0, dels())
         assertTrue(appLog("lrc del ${uid(0)} ").toString(), appLog("lrc del ${uid(0)} ").contains(verdict))
-        c.destroy()
     }
 
     @Test
@@ -1015,14 +976,13 @@ class BackgroundTest {
 
     @Test
     fun anAbsentDapCopyDropsTheMarkersWithNothingSent() {
-        val c = heldLive(0, "", code = 404, copy = oldSynced, faults = listOf("lyrget-absent"))
+        heldLive(0, "", code = 404, copy = oldSynced, faults = listOf("lyrget-absent"))
         waitFor(15_000) { appLog("lrc del ${uid(0)} ").isNotEmpty() }
         drainLyrics()
         settle()
         assertEquals(0, dels())
         assertEquals(listOf("lrc del ${uid(0)} skipped, dap copy clean"), appLog("lrc del ${uid(0)} "))
         assertFalse(marker(0).exists())
-        c.destroy()
     }
 
     @Test
@@ -1039,21 +999,20 @@ class BackgroundTest {
 
     @Test
     fun aGlyphOnlySyncedCopyIsKeptOverAPlainAnswer() {
-        val c = heldLive(0, syntheticPlainBody, copy = glyphSynced)
+        heldLive(0, syntheticPlainBody, copy = glyphSynced)
         waitFor(15_000) { appLog("lrc del ${uid(0)} ").isNotEmpty() }
         settle()
         assertEquals(listOf("lrc del ${uid(0)} kept, dap copy glyphs only"), appLog("lrc del ${uid(0)} "))
         assertEquals(0, dels())
         assertEquals(emptyList<String>(), putLines(0))
         assertTrue(marker(0).exists())
-        c.destroy()
     }
 
     private fun reads() = logs.count { it.contains("rx LYR_GET") }
 
     @Test
     fun aBusyDapReadKeepsTheCopyAndIsTriedTwicePerSession() {
-        val c = heldLive(2, "", code = 404, copy = oldPlain, faults = listOf("busy=LYR_GET:50"), lib = net.seilent.funecomp.sim.Library(listOf(synth[2])))
+        heldLive(2, "", code = 404, copy = oldPlain, faults = listOf("busy=LYR_GET:50"), lib = net.seilent.funecomp.sim.Library(listOf(synth[2])))
         waitFor(15_000) { reads() >= 1 }
         Lyrics.poke()
         waitFor(15_000) { reads() >= 2 }
@@ -1061,25 +1020,23 @@ class BackgroundTest {
         assertEquals(2, reads())
         assertEquals(0, dels())
         assertTrue(marker(2).exists())
-        c.destroy()
     }
 
     @Test
     fun aDapReadWithNoCardWaitsForTheCard() {
-        val c = heldLive(2, "", code = 404, copy = oldPlain, faults = listOf("card-run=2000+0@msg:LYR_GET"))
+        heldLive(2, "", code = 404, copy = oldPlain, faults = listOf("card-run=2000+0@msg:LYR_GET"))
         waitFor(15_000) { appLog("lrc del ${uid(2)} verdict ").isNotEmpty() }
         drainLyrics()
         settle()
         assertEquals(2, reads())
         assertEquals(1, dels())
         assertFalse(marker(2).exists())
-        c.destroy()
     }
 
     @Test
     fun anAnswerOverTheSizeLimitCountsAsNoAnswer() {
         val big = (1..500).joinToString("\\n") { "[${"%02d".format(it / 60)}:${"%02d".format(it % 60)}.00]line number $it of a long text" }
-        val c = heldLive(0, "{\"syncedLyrics\":\"$big\",\"instrumental\":false}", copy = oldSynced)
+        heldLive(0, "{\"syncedLyrics\":\"$big\",\"instrumental\":false}", copy = oldSynced)
         waitFor(15_000) { appLog("lrc del ${uid(0)} ").any { "verdict" in it } }
         drainLyrics()
         settle()
@@ -1087,7 +1044,6 @@ class BackgroundTest {
         assertEquals(1, dels())
         assertEquals(emptyList<String>(), putLines(0))
         assertFalse(marker(0).exists())
-        c.destroy()
     }
 
     private fun twoKeyLib(): net.seilent.funecomp.sim.Library = net.seilent.funecomp.sim.Library(
@@ -1111,7 +1067,7 @@ class BackgroundTest {
         mark(second)
         org.robolectric.shadows.ShadowLog.clear()
         val dir = kotlin.io.path.createTempDirectory("lrc").toFile().also { it.resolve("2.lrc").writeText(oldSynced) }
-        val c = live(sim(lrcDir = dir, lib = twoKeyLib()))
+        live(sim(lrcDir = dir, lib = twoKeyLib()))
         waitFor(15_000) { appLog("lrc put 2 ").any { it.endsWith("-> ok") } }
         drainLyrics()
         settle()
@@ -1126,7 +1082,6 @@ class BackgroundTest {
         assertEquals(0, dels())
         assertEquals(listOf("lrc del 2 skipped, dap copy clean"), appLog("lrc del 2 "))
         assertFalse(first.exists())
-        c.destroy()
     }
 
     @Test
@@ -1138,13 +1093,12 @@ class BackgroundTest {
         keys.forEach { mark(it) }
         org.robolectric.shadows.ShadowLog.clear()
         val dir = kotlin.io.path.createTempDirectory("lrc").toFile().also { it.resolve("2.lrc").writeText(oldSynced) }
-        val c = live(sim(lrcDir = dir, lib = net.seilent.funecomp.sim.Library(listOf(song) + lib.tracks.filter { it != song })))
+        live(sim(lrcDir = dir, lib = net.seilent.funecomp.sim.Library(listOf(song) + lib.tracks.filter { it != song })))
         waitFor(15_000) { appLog("lrc put 2 ").any { it.endsWith("-> ok") } }
         drainLyrics()
         settle()
         assertEquals(1, appLog("lrc put 2 ").size)
         assertTrue(keys.none { it.exists() })
-        c.destroy()
     }
 
     @Test
@@ -1156,17 +1110,16 @@ class BackgroundTest {
         mark(first)
         org.robolectric.shadows.ShadowLog.clear()
         val dir = kotlin.io.path.createTempDirectory("lrc").toFile().also { it.resolve("2.lrc").writeText(oldSynced) }
-        val c = live(sim(lrcDir = dir, lib = net.seilent.funecomp.sim.Library(listOf(song) + lib.tracks.filter { it != song })))
+        live(sim(lrcDir = dir, lib = net.seilent.funecomp.sim.Library(listOf(song) + lib.tracks.filter { it != song })))
         waitFor(15_000) { appLog("lrc put 2 ").any { it.endsWith("-> ok") } }
         settle()
         assertEquals(1, appLog("lrc put 2 ").size)
         assertFalse(first.exists())
-        c.destroy()
     }
 
     @Test
     fun aPlainPutRefusedAfterADeleteIsNotSentAgainNextSession() {
-        val c = heldLive(2, syntheticPlainBody, faults = listOf("refuse=LRC_PUT"))
+        heldLive(2, syntheticPlainBody, faults = listOf("refuse=LRC_PUT"))
         waitFor(15_000) { putLines(2).isNotEmpty() }
         settle()
         assertEquals(1, dels())
@@ -1175,29 +1128,26 @@ class BackgroundTest {
         assertEquals(1, putLines(2).size)
         assertEquals(1, dels())
         assertTrue(marker(2).exists())
-        c.destroy()
     }
 
     @Test
     fun aFailedSourceSendsNothingForAMarkedCopy() {
-        val c = heldLive(0, "", code = 500)
+        heldLive(0, "", code = 500)
         waitFor(15_000) { appLog("lyrics lrclib ").isNotEmpty() }
         settle(5)
         assertEquals(emptyList<String>(), putLines(0))
         assertEquals(0, dels())
         assertTrue(marker(0).exists())
-        c.destroy()
     }
 
     @Test
     fun aCopyWithoutAMarkerIsLeftAlone() {
         lyricsFrom(syntheticSyncedBody)
-        val c = live(sim(lrcDir = copy(2, oldSynced)))
+        live(sim(lrcDir = copy(2, oldSynced)))
         waitFor(15_000) { stored().size >= 3 }
         settle()
         assertEquals(emptyList<String>(), putLines(2))
         assertEquals(0, dels())
-        c.destroy()
     }
 
     @Test
@@ -1205,25 +1155,23 @@ class BackgroundTest {
         lyricsFrom("", code = 404)
         Lyrics.set(LyricSources.LRCLIB, false)
         mark(2)
-        val c = live(sim(lrcDir = copy(2, oldPlain)))
+        live(sim(lrcDir = copy(2, oldPlain)))
         settle(4)
         assertEquals(0, dels())
         assertEquals(0, puts())
         assertTrue(marker(2).exists())
-        c.destroy()
     }
 
     @Test
     fun aWantPutDropsAMarker() {
         lyricsFrom(syntheticSyncedBody)
         mark(2)
-        val c = live(sim())
+        live(sim())
         waitFor(15_000) { stored().any { it.startsWith("stored lrc track=${uid(2)} ") } }
         drainLyrics()
         settle()
         assertFalse(marker(2).exists())
         assertEquals(0, dels())
-        c.destroy()
     }
 
     private val mixedBody = "rule=1\n" + (1..5).joinToString("\n") { "[00:0$it.00]あめが 视る$it" }
@@ -1240,7 +1188,7 @@ class BackgroundTest {
         Lyrics.init(app, net.seilent.funekit.artist.Http { _, _ -> net.seilent.funekit.artist.Response(200, syntheticSyncedBody.toByteArray()) })
         Lyrics.set(LyricSources.NETEASE, false)
         Lyrics.set(LyricSources.LRCLIB, true)
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(sim())).create().startCommand(0, 1)
+        val c = built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim()))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.track != null }
         Lyrics.poke()
         gate.countDown()
@@ -1250,7 +1198,7 @@ class BackgroundTest {
         assertEquals("han", dir.resolve("abc.ne.bad").readText().substringAfter('\n'))
         assertFalse(dir.resolve("abc.ne.lrc").exists())
         assertEquals(net.seilent.funecomp.sources.NeMix.VERSION, app.getSharedPreferences("lyrics", Context.MODE_PRIVATE).getInt("nemix", 0))
-        c.destroy()
+        built.destroy(c)
         Lyrics.reset()
         dir.resolve("def.ne.lrc").writeText(mixedBody)
         Lyrics.init(app, net.seilent.funekit.artist.Http { _, _ -> net.seilent.funekit.artist.Response(404, ByteArray(0)) })
@@ -1313,7 +1261,7 @@ class BackgroundTest {
         val old = Sim(Options(Board.of("v1"), net.seilent.funecomp.sim.Faults(listOf("refuse=LRC_PUT")), log = { logs += it }))
         sims += old
         val port = listenBelowEphemeral(old)
-        val c = live("tcp:127.0.0.1:$port")
+        live("tcp:127.0.0.1:$port")
         val first = allPut()
         nextSession {
             old.stop()
@@ -1324,7 +1272,6 @@ class BackgroundTest {
         assertEquals("sim.v1.next", Remote.device.hello?.version)
         assertEquals(2 * first, puts())
         Lyrics.set(LyricSources.LRCLIB, false)
-        c.destroy()
     }
 
     @Test
@@ -1332,7 +1279,7 @@ class BackgroundTest {
         val calls = lyricsFrom(syntheticPlainBody)
         val blocked = java.io.File(app.filesDir, "lyrics")
         blocked.writeText("not a dir")
-        val c = live(sim())
+        live(sim())
         waitFor(30_000) {
             Lyrics.poke()
             Thread.sleep(200)
@@ -1343,7 +1290,6 @@ class BackgroundTest {
         assertEquals(0, logs.count { it.contains("rx LRC_PUT") })
         Lyrics.set(LyricSources.LRCLIB, false)
         blocked.delete()
-        c.destroy()
     }
 
     @Test
@@ -1353,7 +1299,7 @@ class BackgroundTest {
         val card = java.io.File(dir, "card")
         shadowOf(app.getSystemService(android.os.BatteryManager::class.java)).setIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY, 80)
         Firmwares.init(app)
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(sim(faults = listOf("drop-after-bytes=150000"), updDir = card))).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim(faults = listOf("drop-after-bytes=150000"), updDir = card)))).create().startCommand(0, 1)
         Firmwares.send(image, FwStatementBuilder.forFile("v1", image))
         val done = java.io.File(card, "v1.upt")
         val end = System.currentTimeMillis() + 30_000
@@ -1367,7 +1313,6 @@ class BackgroundTest {
         val resumed = trace.zipWithNext().filter { (a, _) -> a.endsWith("closed drop-after-bytes") }.map { it.second }
         assertTrue("$trace", resumed.isNotEmpty() && resumed.all { it.startsWith("upd begin") && !it.endsWith("offset=0") })
         waitFor { Firmwares.view.info == "ready on the dap" }
-        c.destroy()
     }
 
     @Test
@@ -1377,7 +1322,7 @@ class BackgroundTest {
         val card = java.io.File(dir, "card")
         shadowOf(app.getSystemService(android.os.BatteryManager::class.java)).setIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY, 80)
         Firmwares.init(app)
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(sim(faults = listOf("busy=UPD_BEGIN:1"), updDir = card))).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim(faults = listOf("busy=UPD_BEGIN:1"), updDir = card)))).create().startCommand(0, 1)
         Firmwares.send(image, FwStatementBuilder.forFile("v1", image))
         waitFor { Firmwares.view.info == "dap busy" }
         val done = java.io.File(card, "v1.upt")
@@ -1389,7 +1334,6 @@ class BackgroundTest {
         }
         assertArrayEquals(image.readBytes(), done.readBytes())
         waitFor { Firmwares.view.info == "ready on the dap" }
-        c.destroy()
     }
 
     @Test
@@ -1399,7 +1343,7 @@ class BackgroundTest {
         val card = java.io.File(dir, "card")
         shadowOf(app.getSystemService(android.os.BatteryManager::class.java)).setIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY, 80)
         Firmwares.init(app)
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(sim(faults = listOf("upd-abort-at=150000"), updDir = card))).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim(faults = listOf("upd-abort-at=150000"), updDir = card)))).create().startCommand(0, 1)
         Firmwares.send(image, FwStatementBuilder.forFile("v1", image))
         val done = java.io.File(card, "v1.upt")
         val end = System.currentTimeMillis() + 30_000
@@ -1412,7 +1356,6 @@ class BackgroundTest {
         val begins = logs.filter { it.startsWith("upd begin") }
         assertTrue("$begins", begins.last().substringAfter("offset=").toLong() >= 150_000)
         waitFor { Firmwares.view.info == "ready on the dap" }
-        c.destroy()
     }
 
     private val idol = listOf(PhoneLine("Idol", "YOASOBI", "THE BOOK 3", 213_000, 0, true))
@@ -1421,7 +1364,7 @@ class BackgroundTest {
         val card = java.io.File(kotlin.io.path.createTempDirectory("upd").toFile(), "card")
         shadowOf(app.getSystemService(android.os.BatteryManager::class.java)).setIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY, 80)
         Firmwares.init(app)
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(sim(faults = faults, updDir = card, phone = phone, receiver = phone.isNotEmpty(), output = output))).create().startCommand(0, 1)
+        val c = built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim(faults = faults, updDir = card, phone = phone, receiver = phone.isNotEmpty(), output = output)))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.battery != null }
         return c to java.io.File(card, "v1.upt")
     }
@@ -1441,29 +1384,27 @@ class BackgroundTest {
 
     @Test
     fun aFirmwareSendRunsWhileThePhoneStreams() {
-        val (c, done) = upd()
+        val (_, done) = upd()
         assertTrue(PushGate.receiver(Remote.device))
         assertEquals(true, Remote.device.playback.state.receiver)
         val bytes = image(300_000)
         Firmwares.send(HeldSource(bytes, Int.MAX_VALUE).source())
         landed(done, bytes)
         assertFalse(logs.any { it.startsWith("upd begin") && !it.endsWith("offset=0") })
-        c.destroy()
     }
 
     @Test
     fun aCardRunDuringAStreamSendPausesWithCardNotAvailable() {
-        val (c, done) = upd(listOf("card-run=3000+1000@upd:150000"))
+        val (_, done) = upd(listOf("card-run=3000+1000@upd:150000"))
         val bytes = image(400_000)
         Firmwares.send(HeldSource(bytes, Int.MAX_VALUE).source())
         waitFor(10_000) { Firmwares.view.info == CardView.REFUSED }
         landed(done, bytes)
-        c.destroy()
     }
 
     @Test
     fun thePageExitMidSendPausesThenResumes() {
-        val (c, done) = upd(listOf("phone-exit=4000"))
+        val (_, done) = upd(listOf("phone-exit=4000"))
         val bytes = image(400_000)
         val held = HeldSource(bytes, 150_000)
         Firmwares.send(held.source())
@@ -1474,17 +1415,15 @@ class BackgroundTest {
         waitFor(10_000) { Firmwares.view.info == "waiting for playback to settle" }
         landed(done, bytes)
         assertTrue(logs.filter { it.startsWith("upd begin") }.last().substringAfter("offset=").toLong() >= 150_000)
-        c.destroy()
     }
 
     @Test
     fun aFirmwareSendStaysRefusedOnBluetoothHeadphones() {
-        val (c, _) = upd(phone = emptyList(), output = Enums.Output.btHeadset)
+        upd(phone = emptyList(), output = Enums.Output.btHeadset)
         Firmwares.send(HeldSource(image(1000), Int.MAX_VALUE).source())
         waitFor { Firmwares.view.info == "dap on bluetooth output" }
         assertFalse(Firmwares.sending)
         assertFalse(logs.any { it.startsWith("upd begin") })
-        c.destroy()
     }
 
     @Test
@@ -1494,7 +1433,7 @@ class BackgroundTest {
         val card = java.io.File(dir, "card")
         shadowOf(app.getSystemService(android.os.BatteryManager::class.java)).setIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY, 80)
         Firmwares.init(app)
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(sim(updDir = card))).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim(updDir = card)))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.battery != null }
         Firmwares.send(Firmwares.Source("picked.upt", 1000, null) { throw SecurityException("grant revoked") })
         waitFor { Firmwares.view.info == "send failed" && !Firmwares.sending }
@@ -1507,7 +1446,6 @@ class BackgroundTest {
             Thread.sleep(100)
         }
         assertArrayEquals(image.readBytes(), done.readBytes())
-        c.destroy()
     }
 
     @Test
@@ -1518,7 +1456,7 @@ class BackgroundTest {
         val card = java.io.File(dir, "card")
         shadowOf(app.getSystemService(android.os.BatteryManager::class.java)).setIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY, 80)
         Firmwares.init(app)
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(sim(faults = listOf("slow-bps=200000"), updDir = card))).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim(faults = listOf("slow-bps=200000"), updDir = card)))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.battery != null }
         Firmwares.send(first, FwStatementBuilder.forFile("v1", first))
         val end = System.currentTimeMillis() + 30_000
@@ -1535,7 +1473,6 @@ class BackgroundTest {
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(100)
         }
-        c.destroy()
     }
 
     @Test
@@ -1544,7 +1481,7 @@ class BackgroundTest {
         val image = java.io.File(dir, "image.upt").apply { writeBytes(ByteArray(10_000)) }
         shadowOf(app.getSystemService(android.os.BatteryManager::class.java)).setIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY, 80)
         Firmwares.init(app)
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(sim(faults = listOf("busy=UPD_BEGIN:100000"), updDir = java.io.File(dir, "card")))).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim(faults = listOf("busy=UPD_BEGIN:100000"), updDir = java.io.File(dir, "card"))))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.battery != null }
         Firmwares.send(image, FwStatementBuilder.forFile("v1", image))
         val start = System.currentTimeMillis()
@@ -1560,7 +1497,6 @@ class BackgroundTest {
         val begins = logs.count { it.contains("rx UPD_BEGIN") }
         assertEquals("dap busy", Firmwares.view.info)
         assertTrue("$begins", begins <= 1 + pokes + 30_000 / Firmwares.BUSY_RETRY_MS.toInt() + 1)
-        c.destroy()
     }
 
     @Test
@@ -1572,7 +1508,7 @@ class BackgroundTest {
         Firmwares.init(app)
         Firmwares.send(image, FwStatementBuilder.forFile("v1", image))
         image.delete()
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(sim(updDir = card))).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim(updDir = card)))).create().startCommand(0, 1)
         waitFor { Firmwares.view.info == "send failed" }
         repeat(4) {
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
@@ -1580,7 +1516,6 @@ class BackgroundTest {
         }
         assertEquals(1, org.robolectric.shadows.ShadowLog.getLogsForTag(Remote.TAG).count { it.msg.startsWith("firmware send: ") })
         assertEquals("send failed", Firmwares.view.info)
-        c.destroy()
     }
 
     private fun title(): String? =
@@ -1590,13 +1525,13 @@ class BackgroundTest {
     fun aWholeSourceShufflePlayStartsInsideTheSourceAndIsSentOnce() {
         val kit = KitPlay()
         try {
-            val c = Robolectric.buildService(LinkService::class.java, startIntent(sim())).create().startCommand(0, 1)
+            val c = built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim()))).create().startCommand(0, 1)
             waitFor { Remote.phase == Phase.LIVE && Remote.device.lib.rev != null && Remote.device.playback.state.queueRev != null }
             val rev = Remote.device.playback.state.queueRev!!
             assertNull(kit.shuffle())
             waitFor { Remote.device.playback.state.queueRev != rev }
             assertEquals(1, logs.count { " rx PLAY " in it })
-            c.destroy()
+            built.destroy(c)
         } finally {
             kit.close()
         }
@@ -1607,47 +1542,64 @@ class BackgroundTest {
     fun theFirstVolumeKeyOnlyShowsTheOverlay() {
         val spec = sim()
         app.getSharedPreferences(Main.PREFS, Context.MODE_PRIVATE).edit().putString(Main.EXTRA_LINK, spec).commit()
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(spec)).create().startCommand(0, 1)
+        app.getSharedPreferences(Main.DEVICE_PREFS, Context.MODE_PRIVATE).edit().putBoolean("batteryAsked", true).commit()
+        built.service(Robolectric.buildService(LinkService::class.java, startIntent(spec))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.hello != null }
-        val a = Robolectric.buildActivity(Main::class.java, Intent(app, Main::class.java)).create().start().resume().visible()
+        val a = built.main(Robolectric.buildActivity(Main::class.java, Intent(app, Main::class.java))).create().start().resume().visible()
         val main = a.get()
         fun volumes() = logs.count { " rx VOLUME " in it }
         fun key(repeat: Int = 0) = main.onKeyDown(android.view.KeyEvent.KEYCODE_VOLUME_UP, android.view.KeyEvent(0, 0, android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_VOLUME_UP, repeat))
+        fun shown() = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(STACK_FRAMES_MS))
         fun quiet() {
             Thread.sleep(300)
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(OVERLAY_SPAN + 100))
         }
+        fun closed() {
+            main.shell.nav.pages.close()
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(OVERLAY_SPAN + 500))
+            assertFalse("the plate is closed", main.shell.plate())
+        }
+        waitFor { !main.shell.gated }
+        shown()
+        assertNull("premise: no ask sheet is up", main.shell.nav.pages.overlay)
         assertTrue(key())
+        shown()
+        assertTrue(main.shell.plate())
         Thread.sleep(1000)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(0, volumes())
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(OVERLAY_SPAN + 500))
+        closed()
         assertTrue(key())
+        shown()
         key()
         waitFor { volumes() == 1 }
         quiet()
         assertEquals(1, volumes())
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(OVERLAY_SPAN + 500))
+        closed()
         key()
         quiet()
         assertEquals(1, volumes())
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(OVERLAY_SPAN + 500))
+        closed()
+        key(repeat = 1)
+        shown()
+        assertTrue("a repeat with no plate up opens it", main.shell.plate())
+        Thread.sleep(300)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, volumes())
         key(repeat = 1)
         waitFor { volumes() == 2 }
-        a.pause().stop().destroy()
-        c.destroy()
     }
 
-    private fun running(): org.robolectric.android.controller.ActivityController<Main> {
+    private fun running(): ActivityController<Main> {
         app.getSharedPreferences(Main.PREFS, Context.MODE_PRIVATE).edit().putString(Main.EXTRA_LINK, "tcp:127.0.0.1:1").commit()
-        val a = Robolectric.buildActivity(Main::class.java, Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN)).create().start().resume().visible()
+        val a = built.main(Robolectric.buildActivity(Main::class.java, Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN))).create().start().resume().visible()
         a.get().shell.gated = false
         a.get().shell.nav.reset(listOf(Page.Home, Page.Settings, Page.Eq(0)))
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(STACK_FRAMES_MS))
         return a
     }
 
-    private fun reopen(a: org.robolectric.android.controller.ActivityController<Main>, intent: Intent) {
+    private fun reopen(a: ActivityController<Main>, intent: Intent) {
         a.pause().stop()
         a.newIntent(intent)
         a.restart().resume()
@@ -1663,7 +1615,6 @@ class BackgroundTest {
         assertEquals(listOf(Page.Home, Page.NowPlaying), a.get().shell.nav.stack.toList())
         assertFalse(a.get().shell.sheet.shown)
         assertEquals(0, dismissed)
-        a.pause().stop().destroy()
     }
 
     @Test
@@ -1671,7 +1622,6 @@ class BackgroundTest {
         val a = running()
         reopen(a, Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN))
         assertEquals(listOf(Page.Home, Page.NowPlaying), a.get().shell.nav.stack.toList())
-        a.pause().stop().destroy()
     }
 
     @Test
@@ -1679,7 +1629,6 @@ class BackgroundTest {
         val a = running()
         reopen(a, Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY))
         assertEquals(listOf(Page.Home, Page.Settings, Page.Eq(0)), a.get().shell.nav.stack.toList())
-        a.pause().stop().destroy()
     }
 
     @Test
@@ -1689,7 +1638,6 @@ class BackgroundTest {
         a.get().shell.nav.reset(listOf(Page.Connection))
         reopen(a, Intent(app, Main::class.java).setAction(Main.ACTION_OPEN))
         assertEquals(listOf(Page.Connection), a.get().shell.nav.stack.toList())
-        a.pause().stop().destroy()
     }
 
     @Test
@@ -1697,32 +1645,29 @@ class BackgroundTest {
         val a = running()
         reopen(a, Intent(app, Main::class.java).setAction(Main.ACTION_OPEN).putExtra(Main.EXTRA_PAGE, "settings"))
         assertEquals(listOf(Page.Home, Page.Settings), a.get().shell.nav.stack.toList())
-        a.pause().stop().destroy()
     }
 
     @Test
     fun aStartedLinkIsWantedUntilStop() {
         val prefs = app.getSharedPreferences(Main.PREFS, Context.MODE_PRIVATE)
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(sim())).create().startCommand(0, 1)
+        val c = built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim()))).create().startCommand(0, 1)
         assertTrue(prefs.getBoolean(Main.WANTED, false))
         c.withIntent(Intent(app, LinkService::class.java).setAction(LinkService.ACTION_STOP)).startCommand(0, 2)
         assertFalse(prefs.contains(Main.WANTED))
-        c.destroy()
     }
 
     @Test
     fun anUnusableSpecLeavesNothingWanted() {
         val prefs = app.getSharedPreferences(Main.PREFS, Context.MODE_PRIVATE)
         prefs.edit().putBoolean(Main.WANTED, true).commit()
-        val c = Robolectric.buildService(LinkService::class.java, startIntent("bogus:1")).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, startIntent("bogus:1"))).create().startCommand(0, 1)
         assertFalse(prefs.contains(Main.WANTED))
-        c.destroy()
     }
 
     @Test
     fun aDestroyWithoutStopKeepsWanted() {
         val prefs = app.getSharedPreferences(Main.PREFS, Context.MODE_PRIVATE)
-        Robolectric.buildService(LinkService::class.java, startIntent(sim())).create().startCommand(0, 1).destroy()
+        built.destroy(built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim()))).create().startCommand(0, 1))
         assertTrue(prefs.getBoolean(Main.WANTED, false))
     }
 
@@ -1730,11 +1675,10 @@ class BackgroundTest {
     fun aServiceStartedWithoutMainReadsTheLyricsPref() {
         Lyrics.reset()
         app.getSharedPreferences("lyrics", Context.MODE_PRIVATE).edit().putBoolean("netease", false).commit()
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(sim(faults = listOf("stall-ms=60000"))).putExtra(LinkService.EXTRA_UPDATED, true)).create().startCommand(0, 1)
+        val c = built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim(faults = listOf("stall-ms=60000"))).putExtra(LinkService.EXTRA_UPDATED, true))).create().startCommand(0, 1)
         assertEquals(LyricSources(lrclib = true, netease = false), Lyrics.sources)
         Lyrics.set(LyricSources.LRCLIB, false)
         c.withIntent(Intent(app, LinkService::class.java).setAction(LinkService.ACTION_STOP)).startCommand(0, 2)
-        c.destroy()
     }
 
     @Test
@@ -1743,9 +1687,9 @@ class BackgroundTest {
         val spec = sim()
         prefs.edit().putString(Main.EXTRA_LINK, spec).commit()
         app.getSharedPreferences(Main.DEVICE_PREFS, Context.MODE_PRIVATE).edit().putBoolean("batteryAsked", true).commit()
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(spec)).create().startCommand(0, 1)
+        val c = built.service(Robolectric.buildService(LinkService::class.java, startIntent(spec))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE }
-        val a = Robolectric.buildActivity(Main::class.java, Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN)).create()
+        val a = built.main(Robolectric.buildActivity(Main::class.java, Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN))).create()
         prefs.edit().putBoolean(Main.RECONNECT_ASK, true).commit()
         a.start().resume().visible()
         waitFor { a.get().shell.sheet.shown }
@@ -1756,7 +1700,6 @@ class BackgroundTest {
         assertFalse(prefs.contains(Main.RECONNECT_ASK))
         a.pause().stop().destroy()
         c.withIntent(Intent(app, LinkService::class.java).setAction(LinkService.ACTION_STOP)).startCommand(0, 2)
-        c.destroy()
     }
 
     @Test
@@ -1764,9 +1707,9 @@ class BackgroundTest {
         val prefs = app.getSharedPreferences(Main.PREFS, Context.MODE_PRIVATE)
         val spec = sim()
         prefs.edit().putString(Main.EXTRA_LINK, spec).commit()
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(spec)).create().startCommand(0, 1)
+        val c = built.service(Robolectric.buildService(LinkService::class.java, startIntent(spec))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE }
-        val a = Robolectric.buildActivity(Main::class.java, Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN)).create()
+        val a = built.main(Robolectric.buildActivity(Main::class.java, Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN))).create()
         a.start().resume().visible()
         waitFor { a.get().shell.sheet.shown }
         assertEquals("background", a.get().shell.sheet.title)
@@ -1776,7 +1719,6 @@ class BackgroundTest {
         assertFalse(prefs.contains("batteryAsked"))
         a.pause().stop().destroy()
         c.withIntent(Intent(app, LinkService::class.java).setAction(LinkService.ACTION_STOP)).startCommand(0, 2)
-        c.destroy()
     }
 
     @Test
@@ -1795,7 +1737,7 @@ class BackgroundTest {
         app.getSharedPreferences(Main.PREFS, Context.MODE_PRIVATE).edit().putString(Main.EXTRA_LINK, "tcp:127.0.0.1:1").commit()
         val shadow = shadowOf(app)
         while (shadow.nextStartedService != null) Unit
-        val a = Robolectric.buildActivity(Main::class.java, Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN)).create().start().resume()
+        val a = built.main(Robolectric.buildActivity(Main::class.java, Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN))).create().start().resume()
         assertEquals(LinkService::class.java.name, shadow.nextStartedService?.component?.className)
         a.pause().stop()
         assertNull(shadow.nextStartedService)
@@ -1805,7 +1747,6 @@ class BackgroundTest {
         a.newIntent(Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN))
         a.restart().resume()
         assertEquals(LinkService::class.java.name, shadow.nextStartedService?.component?.className)
-        a.pause().stop().destroy()
     }
 
     @Test
@@ -1817,7 +1758,7 @@ class BackgroundTest {
         for (t in lib.tracks) javax.imageio.ImageIO.write(jpeg, "jpg", java.io.File(dir, "${lib.albumKey(t.id)}.jpg"))
         val s = Sim(Options(Board.of("v1"), net.seilent.funecomp.sim.Faults(listOf("stale-state")), artDir = dir, log = { logs += it }), lib)
         sims += s
-        val c = Robolectric.buildService(LinkService::class.java, startIntent("tcp:127.0.0.1:${s.listen(0)}")).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, startIntent("tcp:127.0.0.1:${s.listen(0)}"))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.track != null }
         val st = Remote.device.playback.state
         Remote.wantArt(Thumbs.NOW_PLAYING, st.track!!, Thumbs.SMALL, st.album)
@@ -1833,31 +1774,29 @@ class BackgroundTest {
         Remote.wantArt(Thumbs.MEDIA, st.track!!, Thumbs.SMALL, st.album)
         waitFor { Remote.mediaArt(st.track!!, Thumbs.SMALL) != null }
         assertEquals(gets, logs.count { it.contains("rx ART_GET") })
-        c.destroy()
     }
 
     @Test
     fun aHeartTapSendsNothingWithoutTheSnapRev() {
         val s = Sim(Options(Board.of("v1"), minor = 2, log = { logs += it }))
         sims += s
-        val c = Robolectric.buildService(LinkService::class.java, startIntent("tcp:127.0.0.1:${s.listen(0)}")).create().startCommand(0, 1)
+        built.service(Robolectric.buildService(LinkService::class.java, startIntent("tcp:127.0.0.1:${s.listen(0)}"))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.track != null }
         Remote.favorite(Remote.device.playback.state) { _, _ -> }
         Thread.sleep(300)
         assertEquals(0, logs.count { it.contains("rx ACTION") })
-        c.destroy()
     }
 
     @Test
     fun anActionAnswersDoneOnce() {
-        val c = Robolectric.buildService(LinkService::class.java, startIntent(sim(faults = listOf("refuse=ACTION")))).create().startCommand(0, 1)
+        val c = built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim(faults = listOf("refuse=ACTION"))))).create().startCommand(0, 1)
         waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.track != null }
         val calls = java.util.concurrent.CopyOnWriteArrayList<Pair<Int?, String?>>()
         Remote.action(Enums.ActionCmd.favorite, Remote.device.playback.state.track) { code, text -> calls += code to text }
         waitFor { calls.isNotEmpty() }
         Thread.sleep(300)
         assertEquals(listOf(Err.refused to "refused"), calls)
-        c.destroy()
+        built.destroy(c)
         Remote.stop()
         val closed = ArrayList<Pair<Int?, String?>>()
         Remote.action(Enums.ActionCmd.favorite, 1) { code, text -> closed += code to text }
