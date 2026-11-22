@@ -14,8 +14,6 @@ class DeleteAsk(
     val first: Long,
     val count: Long?,
     val name: String,
-    val key: String?,
-    val artist: String?,
     val snap: Long,
     val bootId: Long,
     val hello: HelloReply,
@@ -23,12 +21,9 @@ class DeleteAsk(
     val what: String get() = if (album) "album" else "song"
 }
 
-class Owed(val store: String, val bootId: Long, val album: String?, val artist: String?, val base: Long?)
-
 object LibDelete {
     const val NOT_ALLOWED = "not allowed"
     const val CUE = "part of a cue image"
-    const val READ_ONLY = "card is read only"
 
     enum class Unanswered { TIMEOUT, CLOSED, NOT_READY, UNSUPPORTED }
 
@@ -37,9 +32,15 @@ object LibDelete {
     sealed interface Outcome {
         val log: String
 
-        data class Toast(val line: String, val title: String, override val log: String) : Outcome
+        data class Done(override val log: String) : Outcome
 
-        data class Quiet(override val log: String) : Outcome
+        data class Partly(val kept: Long, override val log: String) : Outcome
+
+        data class Refused(override val log: String) : Outcome
+
+        data class ReadOnly(override val log: String) : Outcome
+
+        data class Cue(override val log: String) : Outcome
 
         data class NotAllowed(override val log: String) : Outcome
 
@@ -50,20 +51,6 @@ object LibDelete {
         data class Wait(val why: Why, override val log: String) : Outcome
     }
 
-    sealed interface Exit {
-        data object Pop : Exit
-
-        data class Artist(val name: String) : Exit
-
-        data object End : Exit
-    }
-
-    enum class Due { WAIT, DUE, DROP }
-
-    fun albumPage(key: String) = "album:$key"
-
-    fun artistPage(name: String) = "artist:$name"
-
     fun ask(device: DeviceState, row: LibRow, album: Boolean, store: String, session: Any? = null, waiting: Boolean = false): DeleteAsk? {
         val hello = device.hello ?: return null
         val boot = hello.bootId ?: return null
@@ -71,7 +58,7 @@ object LibDelete {
         val first = row.first ?: return null
         if (waiting) return null
         if (album && (row.count == null || row.noDelete == true)) return null
-        return DeleteAsk(store, session, album, first, row.count.takeIf { album }, row.name.orEmpty(), row.key, row.artist.takeIf { album }, snap, boot, hello)
+        return DeleteAsk(store, session, album, first, row.count.takeIf { album }, row.name.orEmpty(), snap, boot, hello)
     }
 
     fun stale(ask: DeleteAsk, device: DeviceState) = device.hello !== ask.hello || device.lib.snap != ask.snap
@@ -79,33 +66,31 @@ object LibDelete {
     fun request(ask: DeleteAsk, token: ByteArray): ByteArray =
         Req.libDelete(ask.first.takeIf { !ask.album }, ask.first.takeIf { ask.album }, ask.count.takeIf { ask.album }, ask.snap, token, ask.bootId)
 
-    private fun no(ask: DeleteAsk, title: String, log: String) = Outcome.Toast("${ask.what} not deleted", title, log)
+    private fun ended(u: Unanswered, log: String): Outcome = if (u == Unanswered.TIMEOUT || u == Unanswered.CLOSED) Outcome.Wait(Why.NO_ANSWER, log) else Outcome.Refused(log)
 
     fun outcome(ask: DeleteAsk, reply: LibDeleteReply?, code: Int?, text: String?, unanswered: Unanswered? = null): Outcome {
         val head = "lib delete ${ask.what}"
-        if (unanswered != null) return Outcome.Quiet("$head -> ${unanswered.name.lowercase()}")
+        if (unanswered != null) return ended(unanswered, "$head -> ${unanswered.name.lowercase()}")
         if (code == null) {
             val failed = reply?.failed ?: 0
             val n = (reply?.deleted ?: 0) + failed
             val log = "$head -> ${reply?.deleted ?: 0} deleted, $failed failed"
             return when {
-                failed <= 0 -> Outcome.Quiet(log)
-                failed >= n -> no(ask, ask.name, log)
-                else -> Outcome.Toast(if (failed == 1L) "1 song not deleted" else "$failed songs not deleted", ask.name, log)
+                failed <= 0 -> Outcome.Done(log)
+                failed >= n -> Outcome.Refused(log)
+                else -> Outcome.Partly(failed, log)
             }
         }
         val log = "$head -> error $code ${text.orEmpty()}".trimEnd()
         return when (code) {
             Err.refused -> when (text) {
                 NOT_ALLOWED -> Outcome.NotAllowed(log)
-                CUE -> no(ask, CUE, log)
-                else -> no(ask, ask.name, log)
+                CUE -> Outcome.Cue(log)
+                else -> Outcome.Refused(log)
             }
-            Err.readOnly -> no(ask, READ_ONLY, log)
-            Err.staleRev -> no(ask, ask.name, log)
-            Err.notFound -> if (ask.album) no(ask, ask.name, log) else Outcome.Quiet(log)
+            Err.readOnly -> Outcome.ReadOnly(log)
             Err.noCard -> Outcome.Card(log)
-            else -> Outcome.Quiet(log)
+            else -> Outcome.Refused(log)
         }
     }
 
@@ -117,34 +102,12 @@ object LibDelete {
             else -> "$head -> token ${token?.size ?: 0} bytes"
         }
         return when {
-            unanswered == Unanswered.TIMEOUT || unanswered == Unanswered.CLOSED -> Outcome.Wait(Why.NO_ANSWER, log)
-            unanswered != null -> no(ask, ask.name, log)
-            code == null -> if (token?.size == Proto.bindTokenBytes) Outcome.Send(log) else no(ask, ask.name, log)
+            unanswered != null -> ended(unanswered, log)
+            code == null -> if (token?.size == Proto.bindTokenBytes) Outcome.Send(log) else Outcome.Refused(log)
             code == Err.busy && text == SCREEN_OFF -> Outcome.Wait(Why.SCREEN_OFF, log)
             code == Err.busy -> Outcome.Wait(Why.BUSY, log)
             code == Err.refused && text == DECLINED -> Outcome.Wait(Why.DECLINED, log)
-            else -> no(ask, ask.name, log)
-        }
-    }
-
-    fun owe(ask: DeleteAsk, reply: LibDeleteReply, snap: Long?): Owed? =
-        if (ask.album && (reply.failed ?: 0) == 0L) Owed(ask.store, ask.bootId, ask.key, ask.artist, snap) else null
-
-    fun due(owed: Owed, device: DeviceState, store: String): Due {
-        val hello = device.hello ?: return Due.WAIT
-        return when {
-            store != owed.store || hello.bootId != owed.bootId -> Due.DROP
-            device.lib.snap != owed.base -> Due.DUE
-            else -> Due.WAIT
-        }
-    }
-
-    fun next(owed: Owed, keys: List<String>): Exit {
-        val top = keys.lastOrNull() ?: return Exit.End
-        return when {
-            owed.album != null && top == albumPage(owed.album) -> Exit.Pop
-            owed.artist != null && top == artistPage(owed.artist) -> Exit.Artist(owed.artist)
-            else -> Exit.End
+            else -> Outcome.Refused(log)
         }
     }
 

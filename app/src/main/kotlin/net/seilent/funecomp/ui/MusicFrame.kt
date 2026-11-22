@@ -1,5 +1,7 @@
 package net.seilent.funecomp.ui
 
+import android.os.SystemClock
+import android.util.Log
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -13,6 +15,7 @@ import androidx.compose.runtime.currentRecomposeScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -33,13 +36,20 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import net.seilent.funecomp.Links
+import net.seilent.funecomp.Remote
+import net.seilent.funecomp.linkapi.LinkLibrary
+import net.seilent.funecomp.proto.LibRow
+import net.seilent.funecomp.state.DeviceState
+import net.seilent.funecomp.state.LibDelete
 import net.seilent.funecomp.windowCarry
+import net.seilent.funekit.api.Kind
 import net.seilent.funekit.kept
 import net.seilent.funekit.kit.Band
 import net.seilent.funekit.kit.Covers
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.Play
 import net.seilent.funekit.kit.StatusState
+import net.seilent.funekit.kit.Toast as KitToast
 import net.seilent.funekit.kit.chromeOf
 import net.seilent.funekit.kit.groundBands
 import net.seilent.funekit.kit.motion.MoveEnds
@@ -73,6 +83,10 @@ import net.seilent.funekit.screens.host.Shown
 import net.seilent.funekit.screens.host.VolumeLevel
 import net.seilent.funekit.screens.host.rememberMusicHost
 import net.seilent.funekit.screens.music.MusicSource
+import net.seilent.funekit.screens.music.overlay.SheetDelete
+import net.seilent.funekit.screens.music.overlay.SheetExtra
+import net.seilent.funekit.screens.music.overlay.SheetKind
+import net.seilent.funekit.screens.music.overlay.SheetTarget
 import net.seilent.funekit.screens.music.pivotBy
 import net.seilent.funekit.screens.music.pivotPan
 import net.seilent.funekit.screens.music.pivotSwitch
@@ -83,7 +97,13 @@ import net.seilent.funekit.screens.settings.SettingsPage
 import net.seilent.funekit.screens.settings.SettingsRows
 import net.seilent.funekit.screens.settings.SettingsScreen
 
-class FrameApp(private val homeItem: () -> List<String>, private val cancelled: () -> Unit, override val settingsPages: List<SettingsPage> = emptyList()) : MusicApp<Screen> {
+class FrameApp(
+    private val homeItem: () -> List<String>,
+    private val cancelled: () -> Unit,
+    override val settingsPages: List<SettingsPage> = emptyList(),
+    private val delete: (SheetTarget) -> SheetDelete? = { null },
+    private val extras: (SheetTarget) -> List<SheetExtra> = { emptyList() },
+) : MusicApp<Screen> {
     override fun music(s: Screen): MusicEntry? = (s as? Screen.Music)?.music
 
     override fun screen(e: MusicEntry): Screen = Screen.Music(e)
@@ -106,10 +126,35 @@ class FrameApp(private val homeItem: () -> List<String>, private val cancelled: 
 
     override fun settings(s: Screen): SettingsScreen? = (s as? Screen.Settings)?.let { SettingsScreen(it.entry, it.id, it.pivot) }
 
+    override fun sheetDelete(t: SheetTarget): SheetDelete? = delete(t)
+
+    override fun sheetExtras(t: SheetTarget): List<SheetExtra> = extras(t)
+
+    override fun log(line: String) {
+        Log.i(Remote.TAG, line)
+    }
+
     private companion object {
         const val MUSIC = "music"
         const val PLAYLISTS = "playlists"
     }
+}
+
+private fun sheetDelete(ctx: Ctx, src: MusicSource?, toast: KitToast, t: SheetTarget): SheetDelete? {
+    val lib = src?.library as? LinkLibrary ?: return null
+    val (store, session) = ctx.control.deleteTarget() ?: return null
+    val album = t.kind == SheetKind.Album
+    val row = if (album) lib.row(t.generation, Kind.Album, t.id) else t.track?.let { LibRow(t.title, 1, it, null) }
+    val ask = row?.let { LibDelete.ask(ctx.live(), it, album, store, session, ctx.control.deleteWaiting) } ?: return null
+    val confirm = KitConfirm(ctx.control, ask) { toast.show(SystemClock.uptimeMillis(), DeviceState.CONFIRM, ask.name) }
+    return SheetDelete((ask.count ?: 1L).toInt(), if (album) lib.albumArtist(t.generation, t.id) else null, confirm::press)
+}
+
+private fun sheetExtras(ctx: Ctx, src: MusicSource?, t: SheetTarget): List<SheetExtra> {
+    if (t.kind != SheetKind.Artist) return emptyList()
+    val mbid = (src?.library as? LinkLibrary)?.row(t.generation, Kind.Artist, t.id)?.mbid
+    val target = PickFor(t.title, mbid, library = true)
+    return listOf(SheetExtra(PICK_IMAGE) { pickExtra(ctx, target) })
 }
 
 private class HostHooks(private val host: MusicHost<Screen>, private val paint: MovePaint, private val nav: Nav, private val own: OwnSides, private val sheet: SheetState, private val fits: () -> Fits) : NavHooks {
@@ -188,7 +233,8 @@ internal class OwnSides(private val measurer: TextMeasurer, private val fonts: F
 }
 
 @Composable
-internal fun MusicFrame(nav: Nav, shell: Shell, fits: Fits, accent: AccentState, volume: VolumeLevel, settings: SettingsRows, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, src: MusicSource?, cancel: () -> Unit, over: @Composable () -> Unit, pages: @Composable () -> Unit) {
+internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState, volume: VolumeLevel, settings: SettingsRows, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, src: MusicSource?, cancel: () -> Unit, over: @Composable () -> Unit, pages: @Composable () -> Unit) {
+    val nav = ctx.nav
     val measurer = rememberTextMeasurer()
     val fonts = LocalFontFamilyResolver.current
     val density = LocalDensity.current
@@ -205,7 +251,11 @@ internal fun MusicFrame(nav: Nav, shell: Shell, fits: Fits, accent: AccentState,
     val menuHost = shell.menuHost
     val paint = remember(nav) { MovePaint(nav.move) }
     val homeNow by rememberUpdatedState(homeItems)
-    val app = remember(settings) { FrameApp({ homeNow().map { it.name } }, cancel, listOf(SettingsPage(SettingsId(SETTINGS), settings, HeaderLook.Settings))) }
+    val ctxNow by rememberUpdatedState(ctx)
+    val srcNow by rememberUpdatedState(src)
+    val app = remember(settings) {
+        FrameApp({ homeNow().map { it.name } }, cancel, listOf(SettingsPage(SettingsId(SETTINGS), settings, HeaderLook.Settings)), { sheetDelete(ctxNow, srcNow, toast, it) }) { sheetExtras(ctxNow, srcNow, it) }
+    }
     val own = remember(measurer, fonts, density, covers) { OwnSides(measurer, fonts, density, covers, shell.own) }
     SideEffect {
         own.model = model
@@ -223,6 +273,20 @@ internal fun MusicFrame(nav: Nav, shell: Shell, fits: Fits, accent: AccentState,
     remember(nav, host, own) {
         host.stack = nav.pages
         nav.hooks = HostHooks(host, paint, nav, own, shell.sheet) { fitsNow }
+        shell.host = host
+    }
+    LaunchedEffect(host) {
+        var hello = ctxNow.device.hello
+        var snap = ctxNow.device.lib.snap
+        var card = hello?.let { ctxNow.control.deleteTarget()?.first to it.bootId }
+        snapshotFlow { ctxNow.device }.collect { d ->
+            if (d.hello === hello && d.lib.snap == snap) return@collect
+            hello = d.hello
+            snap = d.lib.snap
+            val now = d.hello?.let { ctxNow.control.deleteTarget()?.first to it.bootId }
+            host.closeLibrarySheets(newCard = now != null && card != null && now != card)
+            if (now != null) card = now
+        }
     }
     SideEffect {
         nav.pages.forms = MoveForms.board(page.board)

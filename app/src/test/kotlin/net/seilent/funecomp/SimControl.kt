@@ -47,7 +47,6 @@ import net.seilent.funecomp.state.DeleteAsk
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.EqSlots
 import net.seilent.funecomp.state.Heart
-import net.seilent.funecomp.state.Owed
 import net.seilent.funecomp.state.PhoneKey
 import net.seilent.funecomp.state.SvcOpens
 import net.seilent.funecomp.ui.Bonded
@@ -65,9 +64,11 @@ import net.seilent.funekit.artist.AutoEqList
 import net.seilent.funekit.artist.BrowseFeed
 import net.seilent.funekit.artist.Tile
 import net.seilent.funekit.screens.music.MusicSource
+import net.seilent.funekit.screens.music.overlay.DeleteDone
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicInteger
 
 internal val NO_UPDATER_FAULTS = listOf("features=${Groups.all and Groups.mask("update", "updSig", "svcLogin", "svcAccount", "appPkg").inv()}")
 
@@ -725,13 +726,11 @@ class SimControl(
         }
     }
 
-    private var refusal: ((String, String) -> Unit)? = null
     private var link: Any? = Any()
     private val parked = ArrayList<Triple<Int, Answer.Later, (Session.Result) -> Unit>>()
     val deleteSent = ArrayList<Pair<String, Node>>()
     val deleteTimeouts = ArrayList<Long>()
     val deleteLogs = ArrayList<String>()
-    var holdLists = false
     val parkedNames: List<String> get() = parked.map { Msg.info.getValue(it.first).name }
 
     private fun result(type: Int, a: Answer): Session.Result = when (a) {
@@ -750,7 +749,7 @@ class SimControl(
         } else {
             when (val a = sim.request(type, Node.decode(name, payload), out)) {
                 is Answer.Later -> parked += Triple(type, a, done)
-                else -> if (holdLists && type == Msg.LIB_GET) parked += Triple(type, Answer.Later(0) { a }, done) else {
+                else -> {
                     done(result(type, a))
                     after(a)
                 }
@@ -760,7 +759,12 @@ class SimControl(
 
     val bindAsk = BindAsk(deleteRequest) { deleteLogs += it }
 
-    val deletes = LibDeletes(Executor { it.run() }, deleteRequest, bindAsk, { device }, { refusal }, { it() }, now, log = { deleteLogs += it })
+    val deletes = LibDeletes(Executor { it.run() }, deleteRequest, bindAsk, { device }, { it() }, log = { deleteLogs += it })
+
+    fun fail(type: Int, code: Int, times: Int) {
+        faultSet.fail[type] = code
+        faultSet.failLeft[type] = AtomicInteger(times)
+    }
 
     fun answer(i: Int = 0) {
         val (type, later, done) = parked.removeAt(i)
@@ -816,20 +820,11 @@ class SimControl(
 
     override fun ids(): File? = null
 
-    override fun refusals(show: ((String, String) -> Unit)?, owner: ((String, String) -> Unit)?) {
-        if (owner == null || refusal === owner) refusal = show
-        if (show != null) deletes.started()
-    }
-
     override fun deleteTarget(): Pair<String, Any?>? = link?.let { DELETE_KEY to it }
 
     override val deleteWaiting: Boolean get() = deletes.waiting
 
-    override fun libDelete(ask: DeleteAsk, tap: Tap) = deletes.delete(ask, tap)
-
-    override val deleteOwed: Owed? get() = deletes.owed
-
-    override fun deleteExits(stack: () -> List<String>, sheet: () -> Boolean, pop: () -> Boolean) = deletes.exits(link?.let { DELETE_KEY }, link, LibDeletes.Exits(stack, sheet, pop))
+    override suspend fun libDelete(ask: DeleteAsk, tap: Tap, asking: () -> Unit): DeleteDone = deletes.delete(ask, tap, asking).await()
 
     companion object {
         const val DELETE_KEY = "tcp:127.0.0.1:7700"

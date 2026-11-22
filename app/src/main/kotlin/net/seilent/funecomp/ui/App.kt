@@ -43,10 +43,8 @@ import net.seilent.funecomp.Links
 import net.seilent.funecomp.Lyrics
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.sources.ArtSources
-import net.seilent.funecomp.state.DeleteAsk
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.HomeShuffle
-import net.seilent.funecomp.state.LibDelete
 import net.seilent.funecomp.state.LibKey
 import net.seilent.funecomp.state.LyricsFetch
 import net.seilent.funekit.artist.ArtBlocks
@@ -59,6 +57,7 @@ import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay as KitOverlay
 import net.seilent.funekit.kit.stack.Phase as StackPhase
 import net.seilent.funekit.screens.host.MenuHost
+import net.seilent.funekit.screens.host.MusicHost
 import net.seilent.funekit.screens.host.MusicModels
 import net.seilent.funekit.screens.host.VolumeLevel
 import net.seilent.funekit.screens.host.pageModels
@@ -101,6 +100,7 @@ class Shell(
     val models = pageModels { e, p -> musicModel(e, p as MusicPage, music.hub) }
     internal val own = OwnStates()
     internal var sides: OwnSides? = null
+    internal var host: MusicHost<Screen>? = null
 }
 
 fun homeItems(device: DeviceState, link: LinkView): List<HomeItem> {
@@ -278,17 +278,9 @@ fun App(
                 }
             }
             SvcSheets(ctx, shell, svc, ime.getBottom(density) > 0)
-            val asked = shell.sheet.owner as? DeleteAsk
-            LaunchedEffect(asked, device.hello, device.lib.snap) {
-                if (asked != null && LibDelete.stale(asked, ctx.live())) shell.sheet.closeIf(asked)
-            }
-            val owed = control.deleteOwed
-            LaunchedEffect(owed, device.hello, device.lib.snap, shell.sheet.shown) {
-                if (owed != null) control.deleteExits({ nav.stack.map(Page::toString) }, { shell.sheet.shown }) { nav.pop() }
-            }
             if (link.phase == Phase.LIVE) libList(device, control, Enums.View.playlists, "")
             val settingRows = rememberSettingsRows(ctx, firmware, liveDevice)
-            MusicFrame(nav, shell, fits, accent, volume, settingRows, { homeItems(device, link) }, { p, st ->
+            MusicFrame(ctx, shell, fits, accent, volume, settingRows, { homeItems(device, link) }, { p, st ->
                 when (p) {
                     Page.Connection -> connectionModel(connectionLines(link, control.bonded(), shell.gated, PHONE_APP_PATH, update), st)
                     Page.Firmware -> firmwareModel(firmwareItems(ctx, firmware) { null }, st)

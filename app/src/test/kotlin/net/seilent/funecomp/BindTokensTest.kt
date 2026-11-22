@@ -213,19 +213,31 @@ class BindTokensTest {
     }
 
     @Test
-    fun onlySheetStateMintsATap() {
+    fun onlyTheSheetPickAndTheKitDeleteConfirmMintATap() {
         val root = generateSequence(File(System.getProperty("user.dir")).absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
         val mint = Regex("\\bTap\\(")
         val outside = ArrayList<String>()
-        var inside = 0
+        val inside = HashMap<String, Int>()
+        val builds = ArrayList<String>()
+        val presses = ArrayList<String>()
         File(root, "app/src/main/kotlin").walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { f ->
             val text = f.readText()
-            val start = text.indexOf("class SheetState")
-            val end = if (start < 0) start else blockEnd(text, start)
-            for (m in mint.findAll(text)) if (m.range.first in start until end) inside++ else outside += "${f.name}: ${m.range.first}"
+            val blocks = listOf("class SheetState", "class KitConfirm").mapNotNull { c -> text.indexOf(c).takeIf { it >= 0 }?.let { c to (it until blockEnd(text, it)) } }
+            for (m in mint.findAll(text)) {
+                val b = blocks.firstOrNull { m.range.first in it.second }
+                if (b != null) inside.merge(b.first, 1, Int::plus) else outside += "${f.name}: ${m.range.first}"
+            }
+            val sheet = text.indexOf("private fun sheetDelete(").let { if (it < 0) IntRange.EMPTY else it until blockEnd(text, it) }
+            for (m in Regex("(?<!class )\\bKitConfirm\\(").findAll(text)) builds += if (m.range.first in sheet) "sheetDelete" else "${f.name}: ${m.range.first}"
+            for (m in Regex("::press\\b").findAll(text)) {
+                val line = text.substring(text.lastIndexOf('\n', m.range.first) + 1, text.indexOf('\n', m.range.first).let { if (it < 0) text.length else it })
+                presses += if (m.range.first in sheet && "SheetDelete(" in line) "sheetDelete" else "${f.name}: ${m.range.first}"
+            }
         }
         assertEquals(emptyList<String>(), outside)
-        assertEquals(1, inside)
+        assertEquals(mapOf("class SheetState" to 1, "class KitConfirm" to 1), inside)
+        assertEquals(listOf("sheetDelete"), builds)
+        assertEquals(listOf("sheetDelete"), presses)
     }
 
     private fun blockEnd(text: String, from: Int): Int {

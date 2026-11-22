@@ -63,6 +63,7 @@ import net.seilent.funekit.artist.PickLink
 import net.seilent.funekit.artist.Rect
 import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.screens.music.overlay.ExtraSheet
 
 const val PICK_IMAGE = "pick image"
 const val UNDO_PICK = "undo pick"
@@ -83,6 +84,7 @@ private const val NEXT_IMAGE = "next image"
 private const val RESET = "reset"
 private const val EXCLUDE_DP = 200f
 private const val FROM_GALLERY = "from gallery"
+private val PICKS = listOf(PASTE_LINK, BROWSE, FROM_GALLERY)
 private const val NO_IMAGES = "no images"
 private const val YOUTUBE_UNAVAILABLE = "youtube search unavailable"
 private const val CANCEL = "cancel"
@@ -104,8 +106,16 @@ fun artistChooser(ctx: Ctx, owner: Any? = null) {
     }
 }
 
-fun pickSheet(ctx: Ctx, target: PickFor, owner: Any? = null) = ctx.sheet.open(target.name, listOf(PASTE_LINK, BROWSE, FROM_GALLERY), owner = owner) {
-    when (it) {
+fun pickSheet(ctx: Ctx, target: PickFor, owner: Any? = null) = ctx.sheet.open(target.name, PICKS, owner = owner) { pickAt(ctx, target, it) }
+
+fun pickExtra(ctx: Ctx, target: PickFor) = ExtraSheet(target.name, PICKS) {
+    ctx.nav.pages.cut()
+    pickAt(ctx, target, it)
+    false
+}
+
+private fun pickAt(ctx: Ctx, target: PickFor, i: Int) {
+    when (i) {
         0 -> pasteLink(ctx, target)
         1 -> ctx.nav.push(Page.Browse(target))
         else -> resolving(ctx, target) { done -> ctx.control.pickGallery(done) }

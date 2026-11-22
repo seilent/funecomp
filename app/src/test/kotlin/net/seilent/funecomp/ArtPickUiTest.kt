@@ -30,6 +30,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
+import kotlinx.coroutines.runBlocking
 import net.seilent.funecomp.proto.Node
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Msg
@@ -45,6 +46,7 @@ import net.seilent.funecomp.ui.Control
 import net.seilent.funecomp.ui.LOADING
 import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.Nav
+import net.seilent.funecomp.ui.PICK_IMAGE
 import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.PickFor
@@ -54,6 +56,8 @@ import net.seilent.funecomp.ui.Screen
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
 import net.seilent.funecomp.ui.VariantMotion
+import net.seilent.funekit.api.Kind
+import net.seilent.funekit.api.Listing
 import net.seilent.funekit.artist.ArtCache
 import net.seilent.funekit.artist.ArtPicks
 import net.seilent.funekit.artist.BrowseFeed
@@ -63,6 +67,9 @@ import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.artist.Tile
 import net.seilent.funekit.artist.Wikimedia
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.screens.music.overlay.SheetFrom
+import net.seilent.funekit.screens.music.overlay.SheetKind
+import net.seilent.funekit.screens.music.overlay.SheetTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1023,6 +1030,32 @@ class ArtPickUiTest {
         shell.nav.pop()
         settle(1000)
         rule.onNodeWithTag("art.picked").assertDoesNotExist()
+    }
+
+    @Test
+    fun theArtistsKitSheetEndsWithPickImageAndItsBrowseOpensTheBrowsePage() {
+        val (shell, c) = start(listOf(Page.Home, Page.Music))
+        val view = c.music.library.view()
+        val other = runBlocking { view.page(Listing.Artists, 0, view.page(Listing.Artists, 0, 0).total).rows }.first { it.title == "Other" }
+        val t = SheetTarget(SheetKind.Artist, other.title, Listing.ArtistTracks(other.id), view.generation, pin = Kind.Artist, id = other.id, from = SheetFrom.Hub, pinned = false)
+        assertTrue(rule.runOnIdle { checkNotNull(shell.host).openMusic(t) })
+        settle(1000)
+        assertEquals(PICK_IMAGE, shell.menuHost.menu.items.last())
+        act(shell, PICK_IMAGE)
+        assertEquals("Other", shell.menuHost.menu.title)
+        assertEquals(listOf("paste link", "browse", "from gallery"), shell.menuHost.menu.items)
+        act(shell, "browse")
+        assertEquals(Page.Browse(PickFor("Other", dj, library = true)), shell.nav.top)
+        assertEquals("browse Other $dj", calls.single())
+    }
+
+    private fun act(shell: Shell, word: String) {
+        rule.runOnIdle {
+            val i = shell.menuHost.menu.items.indexOf(word)
+            check(i >= 0) { "$word not in ${shell.menuHost.menu.items}" }
+            if (shell.menuHost.act(i)) shell.nav.pages.accept()
+        }
+        settle(1000)
     }
 
     private val suisei = PickFor("Suisei Channel", "8b5c8a5e-1f4e-4b39-9f2a-2f3d2b1c0e11")

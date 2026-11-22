@@ -79,7 +79,6 @@ import net.seilent.funecomp.state.EqSlots
 import net.seilent.funecomp.state.Heart
 import net.seilent.funecomp.state.LastSent
 import net.seilent.funecomp.state.LibKey
-import net.seilent.funecomp.state.Owed
 import net.seilent.funecomp.state.PhoneKey
 import net.seilent.funecomp.state.PushGate
 import net.seilent.funecomp.state.Reconnect
@@ -119,6 +118,7 @@ import net.seilent.funekit.artist.Sweep
 import net.seilent.funekit.artist.Targets
 import net.seilent.funekit.artist.Tile
 import net.seilent.funekit.artist.UrlHttp
+import net.seilent.funekit.screens.music.overlay.DeleteDone
 import java.io.File
 import java.io.IOException
 import java.time.ZoneId
@@ -290,7 +290,6 @@ object Remote : Control, LinkPort {
         sessionRequest,
         binder,
         { device },
-        { refusalToast.get() },
         { main.post(it) },
         log = { Log.i(TAG, it) },
     )
@@ -1538,7 +1537,6 @@ object Remote : Control, LinkPort {
 
     override fun refusals(show: ((String, String) -> Unit)?, owner: ((String, String) -> Unit)?) {
         if (owner == null) refusalToast.set(show) else refusalToast.compareAndSet(owner, show)
-        if (show != null) deletes.started()
     }
 
     private fun playRefused(code: Int?, text: String?) {
@@ -1688,14 +1686,7 @@ object Remote : Control, LinkPort {
 
     override val deleteWaiting: Boolean get() = deletes.waiting
 
-    override fun libDelete(ask: DeleteAsk, tap: Tap) = deletes.delete(ask, tap)
-
-    override val deleteOwed: Owed? get() = deletes.owed
-
-    override fun deleteExits(stack: () -> List<String>, sheet: () -> Boolean, pop: () -> Boolean) {
-        val (store, session) = deleteTarget() ?: (null to null)
-        deletes.exits(store, session, LibDeletes.Exits(stack, sheet, pop))
-    }
+    override suspend fun libDelete(ask: DeleteAsk, tap: Tap, asking: () -> Unit): DeleteDone = deletes.delete(ask, tap, asking).await()
 
     private fun listener(gen: Int, dap: String) = object : Link.Listener {
         private val live get() = gen == generation

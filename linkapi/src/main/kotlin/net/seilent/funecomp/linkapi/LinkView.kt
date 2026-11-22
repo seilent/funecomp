@@ -14,10 +14,14 @@ import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funekit.api.ArtRef
+import net.seilent.funekit.api.Busy
+import net.seilent.funekit.api.Disconnected
 import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.LibraryView
 import net.seilent.funekit.api.Listing
+import net.seilent.funekit.api.NoCard
 import net.seilent.funekit.api.Page
+import net.seilent.funekit.api.Refused
 import net.seilent.funekit.api.Row
 import net.seilent.funekit.api.TrackIds
 import net.seilent.funekit.api.TrackInfo
@@ -42,13 +46,25 @@ class LinkView internal constructor(private val core: LinkCore, override val gen
 
     override suspend fun page(listing: Listing, offset: Int, count: Int): Page = core.read { serial ->
         when (val s = Rows.src(core, listing)) {
-            is Src.At -> at(listing, s, offset, count, serial)
+            is Src.At -> if (s.view in EXITS) held { at(listing, s, offset, count, serial) } else at(listing, s, offset, count, serial)
             is Src.Joined -> joined(s, offset, count, serial)
             is Src.Quick -> quick(s.section, offset, count, serial)
             Src.Queued -> queue(offset, count, serial)
             Src.None -> empty(listing)
             Src.Off -> throw UnsupportedOperationException(listing.toString())
         }
+    }
+
+    private suspend fun held(read: suspend () -> Page): Page = try {
+        read()
+    } catch (e: NoCard) {
+        throw Busy(e.message.orEmpty())
+    } catch (e: Refused) {
+        throw Busy(e.text)
+    } catch (e: IllegalArgumentException) {
+        throw Busy(e.message.orEmpty())
+    } catch (e: UnsupportedOperationException) {
+        throw Busy(e.message.orEmpty())
     }
 
     private suspend fun at(listing: Listing?, s: Src.At, offset: Int, count: Int, serial: Long): Page {
@@ -63,13 +79,13 @@ class LinkView internal constructor(private val core: LinkCore, override val gen
             val rev = lib?.let { core.withEpoch(it) } ?: 0L
             try {
                 val f = fetch(s, offset.toLong(), count.toLong(), lib, snap, serial)
-                val page = Page(g, offset, f.total.toInt(), f.rows.mapNotNull { Rows.lib(core, s, it) }, rev)
+                val page = Page(g, offset, f.total.toInt(), f.rows.mapNotNull { Rows.lib(core, s, it, g) }, rev)
                 if (listing != null && s.live) core.serve(listing, page)
                 if (listing == Listing.Playlists && offset == 0 && page.rows.size >= page.total) core.watches.forEach { w -> w.lists(page.rows.map { it.id }.toSet()) }
                 return page
             } catch (e: Fail) {
                 when (e.code) {
-                    Err.noLibrary -> return Page(g, 0, 0, emptyList(), rev)
+                    Err.noLibrary -> if (s.view in EXITS) throw Busy(e.text.orEmpty()) else return Page(g, 0, 0, emptyList(), rev)
                     Err.badValue -> if (offset > 0) return past(s, offset, lib, snap, serial, g, rev) else throw LinkCore.outcome(e.code, e.text)
                     Err.staleRev -> when {
                         s.live -> {
@@ -92,7 +108,11 @@ class LinkView internal constructor(private val core: LinkCore, override val gen
     }
 
     private suspend fun past(s: Src.At, offset: Int, lib: Long?, snap: Long?, serial: Long, g: Long, rev: Long): Page {
-        val total = fetch(s, 0, 0, lib, snap, serial).total.toInt()
+        val total = try {
+            fetch(s, 0, 0, lib, snap, serial).total.toInt()
+        } catch (e: Fail) {
+            throw if (core.live.value == serial) Busy(e.text.orEmpty()) else Disconnected()
+        }
         if (offset < total) throw IllegalArgumentException("offset $offset")
         return Page(g, total, total, emptyList(), rev)
     }
@@ -324,6 +344,7 @@ class LinkView internal constructor(private val core: LinkCore, override val gen
 
     companion object {
         const val WALK = 100
+        private val EXITS = setOf(Enums.View.albums, Enums.View.artistAlbums, Enums.View.albumTracks)
         private const val REREADS = 2
         private const val QP_COUNT = 5000L
         private const val PATH = " / "

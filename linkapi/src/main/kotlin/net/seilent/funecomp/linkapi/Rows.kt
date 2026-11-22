@@ -73,7 +73,7 @@ internal object Rows {
         }
     }
 
-    fun lib(core: LinkCore, at: Src.At, r: LibRow): Row? {
+    fun lib(core: LinkCore, at: Src.At, r: LibRow, generation: Long): Row? {
         val ids = core.ids
         val name = r.name.orEmpty()
         val count = r.count?.toInt()
@@ -84,7 +84,7 @@ internal object Rows {
             V.genres -> if (at.key.isEmpty()) Row(ids.of(Kind.Genre, r.key ?: name), Kind.Genre, name, "", null, count = count) else song(core, at, r)
             V.folders -> if (r.first?.let { r.key == unsigned(it) } == true) song(core, at, r) else Row(ids.of(Kind.Folder, r.key.orEmpty()), Kind.Folder, name, "", null, count = count)
             else -> song(core, at, r)
-        }
+        }?.also { if (it.kind == Kind.Artist || it.kind == Kind.Album) core.listed(generation, it.kind, it.id, r) }
     }
 
     private fun song(core: LinkCore, at: Src.At, r: LibRow): Row? {

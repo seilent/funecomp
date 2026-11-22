@@ -3,9 +3,11 @@ package net.seilent.funecomp.linkapi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import net.seilent.funecomp.proto.LibRow
 import net.seilent.funecomp.proto.Req
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Msg
+import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.Library
 import net.seilent.funekit.api.LibraryCaps
 import net.seilent.funekit.api.LibraryState
@@ -36,6 +38,10 @@ class LinkLibrary(private val core: LinkCore) : Library {
     override suspend fun rescan() {
         core.edit(Msg.ACTION, Req.action(Enums.ActionCmd.rescan))
     }
+
+    fun row(generation: Long, kind: Kind, id: Long): LibRow? = core.listedRow(generation, kind, id)
+
+    fun albumArtist(generation: Long, album: Long): Long? = row(generation, Kind.Album, album)?.artist?.let { core.ids.of(Kind.Artist, it) }
 
     companion object {
         val CAPS = LibraryCaps(genreAlbums = false, folderTracks = false, trackSetIds = false, unindexed = setOf(Listing.Songs::class, Listing.Search::class))

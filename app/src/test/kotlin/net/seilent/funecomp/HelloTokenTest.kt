@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.Looper
 import android.os.SystemClock
+import kotlinx.coroutines.runBlocking
 import net.seilent.funecomp.art.Thumbs
 import net.seilent.funecomp.link.Session
 import net.seilent.funecomp.proto.LibRow
@@ -22,6 +23,8 @@ import net.seilent.funecomp.state.LibDelete
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funekit.artist.Http
 import net.seilent.funekit.artist.Response
+import net.seilent.funekit.screens.music.overlay.DeleteDone
+import net.seilent.funekit.screens.music.overlay.SONG_NOT_DELETED
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -191,29 +194,28 @@ class HelloTokenTest {
         assertEquals(spec, store)
         val t = s.device.lib.tracks.last()
         val ask = LibDelete.ask(Remote.device, LibRow(t.title, 1, t.id, java.lang.Long.toUnsignedString(t.id)), false, store, session, false)!!
-        Remote.libDelete(ask, tap())
+        val done = Remote.deletes.delete(ask, tap()) {}
         waitFor { logs.any { it == "bind ask open" } }
         assertTrue(Remote.deleteWaiting)
         Remote.stop()
-        waitFor { !Remote.deleteWaiting && !Remote.bindAsking }
+        waitFor { !Remote.deleteWaiting && !Remote.bindAsking && done.isCompleted }
+        assertEquals(DeleteDone.Words(SONG_NOT_DELETED, Apps.NO_ANSWER), runBlocking { done.await() })
     }
 
     @Test
-    fun aRemoteDeleteReadsTheHelloTokenAndToastsThroughTheRefusalSink() {
+    fun aRemoteDeleteReadsTheHelloTokenAndAnswersItsOutcome() {
         val (s, spec) = live("bind-window", "del-failed=1")
         waitFor { Remote.device.lib.snap != null && BindTokens.get(BindTokens.key(spec)) != null }
         val (store, session) = Remote.deleteTarget()!!
         assertArrayEquals(s.device.bindToken, BindTokens.get(store))
-        val toasts = CopyOnWriteArrayList<Pair<String, String>>()
-        val sink: (String, String) -> Unit = { l, t -> toasts += l to t }
-        Remote.refusals(sink)
         val t = s.device.lib.tracks.last()
         val ask = LibDelete.ask(Remote.device, LibRow(t.title, 1, t.id, java.lang.Long.toUnsignedString(t.id)), false, store, session, false)!!
-        Remote.libDelete(ask, tap())
-        waitFor { toasts.isNotEmpty() }
-        assertEquals(listOf("song not deleted" to t.title), toasts)
+        var asked = 0
+        val done = Remote.deletes.delete(ask, tap()) { asked++ }
+        waitFor { done.isCompleted }
+        assertEquals(DeleteDone.Refused, runBlocking { done.await() })
+        assertEquals(0, asked)
         assertTrue(logs.none { it == "bind ask open" })
-        Remote.refusals(null, sink)
     }
 
     @Test

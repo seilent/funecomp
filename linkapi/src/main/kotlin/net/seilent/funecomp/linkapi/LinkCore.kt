@@ -4,6 +4,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -145,6 +146,9 @@ class LinkCore(
     private val known = object : LinkedHashMap<Long, Known>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Known>?): Boolean = size > Ids.CAP
     }
+    private val listed = object : LinkedHashMap<Triple<Long, Kind, Long>, LibRow>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Triple<Long, Kind, Long>, LibRow>?): Boolean = size > Ids.CAP
+    }
     private val served = HashMap<Listing, Served>()
     private val walks = HashMap<Pair<Listing, Long>, Walk>()
     private val jumps = HashMap<Pair<Listing, Long>, Long>()
@@ -202,7 +206,13 @@ class LinkCore(
     internal suspend fun expire(g: Long): Nothing {
         if (g > _generation.value && epochOf(g) != epoch.value) throw Expired(g)
         post { if (g > dead) dead = g }
-        _generation.first { it > g }
+        if (currentCoroutineContext()[FailFast] == null) {
+            _generation.first { it > g }
+            throw Expired(g)
+        }
+        val serial = live.value
+        combine(_generation, live) { now, at -> now > g || serial == 0L || at != serial }.first { it }
+        if (_generation.value <= g) throw Disconnected()
         throw Expired(g)
     }
 
@@ -310,6 +320,10 @@ class LinkCore(
     internal fun albumOf(track: Long): Long? = synchronized(known) { known[track]?.album }
 
     internal fun artistsOf(track: Long): String? = synchronized(known) { known[track]?.artists }
+
+    internal fun listed(generation: Long, kind: Kind, id: Long, r: LibRow) = synchronized(listed) { listed[Triple(generation, kind, id)] = r }
+
+    internal fun listedRow(generation: Long, kind: Kind, id: Long): LibRow? = synchronized(listed) { listed[Triple(generation, kind, id)] }
 
     internal fun serve(listing: Listing, page: Page) = synchronized(served) {
         val s = served[listing]?.takeIf { it.revision == page.revision } ?: Served(page.revision, HashMap()).also { served[listing] = it }

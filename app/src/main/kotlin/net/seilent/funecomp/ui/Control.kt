@@ -12,7 +12,6 @@ import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.SvcKey
 import net.seilent.funecomp.Tap
 import net.seilent.funecomp.state.DeleteAsk
-import net.seilent.funecomp.state.Owed
 import net.seilent.funecomp.state.PhoneKey
 import net.seilent.funecomp.state.SvcOpens
 import net.seilent.funekit.artist.Accounts
@@ -26,6 +25,7 @@ import net.seilent.funekit.artist.LyricSources
 import net.seilent.funekit.artist.Offer
 import net.seilent.funekit.artist.Tile
 import net.seilent.funekit.screens.music.MusicSource
+import net.seilent.funekit.screens.music.overlay.DeleteDone
 
 enum class Phase { NONE, CONNECTING, LIVE, DOWN, STOPPED }
 
@@ -187,9 +187,7 @@ interface Control {
     fun secure(on: Boolean) {}
     fun deleteTarget(): Pair<String, Any?>? = null
     val deleteWaiting: Boolean get() = false
-    fun libDelete(ask: DeleteAsk, tap: Tap) {}
-    val deleteOwed: Owed? get() = null
-    fun deleteExits(stack: () -> List<String>, sheet: () -> Boolean, pop: () -> Boolean) {}
+    suspend fun libDelete(ask: DeleteAsk, tap: Tap, asking: () -> Unit): DeleteDone = DeleteDone.Refused
 }
 
 const val LIB_PAGE = 100L
