@@ -103,6 +103,7 @@ private const val END_OF_TRACK = "END OF TRACK"
 private const val END_LEFT = "end of track"
 private const val OFF_VALUE = "0"
 private const val ABOUT_KEY = "about"
+private const val PHONE_APP_KEY = "companion"
 private const val RESCAN_KEY = "rescan"
 private const val CHECK_CARD_KEY = "checkCard"
 private const val SYSTEM = "system"
@@ -326,6 +327,7 @@ private fun DeviceState.settingRow(r: Row, minutes: Int, off: Boolean): SettingR
         key, r.label ?: key, text, kind,
         values = r.values, words = words, shows = r.titleWords() - words.toSet(), at = at, focus = focus, wrap = key !in NO_WRAP,
         min = r.min ?: 0, max = r.max ?: 0, step = (r.step ?: 1).coerceAtLeast(1), level = v?.toIntOrNull() ?: 0, flags = flags,
+        pressLook = key != PHONE_APP_KEY,
     )
 }
 
