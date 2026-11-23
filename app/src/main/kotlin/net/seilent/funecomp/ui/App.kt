@@ -192,7 +192,7 @@ fun App(
                     cutAsk[0] = if (busy) -1 else nav.pages.asked
                 }
                 shell.sheet.ready = { nav.pages.overlay?.moving(nav.pages.clock) != true }
-                shell.sheet.settled = { nav.pages.phase == StackPhase.Rest && !(nav.pages.overlay?.kind == OverKind.Volume || shell.host?.hud?.visible(nav.pages.clock) == true) }
+                shell.sheet.settled = { nav.pages.phase == StackPhase.Rest && nav.pages.overlay?.kind != OverKind.Volume }
             }
             LaunchedEffect(nav.pages) {
                 var was: KitOverlay? = null
