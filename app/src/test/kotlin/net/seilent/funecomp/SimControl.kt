@@ -44,6 +44,7 @@ import net.seilent.funecomp.sim.Faults
 import net.seilent.funecomp.sim.Library
 import net.seilent.funecomp.sim.Options
 import net.seilent.funecomp.sim.Out
+import net.seilent.funecomp.sim.SHUFFLE_SEED
 import net.seilent.funecomp.sim.SvcAcct
 import net.seilent.funecomp.state.DeleteAsk
 import net.seilent.funecomp.state.DeviceState
@@ -94,7 +95,7 @@ class SimControl(
     accounts: List<SvcAcct> = emptyList(),
 ) : Control, LinkPort {
     private val faultSet = Faults(faults)
-    val sim = Device(Options(Board.of(board).let { b -> if (schema == null) b else Board(b.name, b.screenW, b.screenH, b.backdropW, b.backdropH, schema) }, faultSet, artDir = artDir, minor = minor, cardEq = cardEq, services = services, accounts = accounts, btRole = btRole, through = through), lib, now)
+    val sim = Device(Options(Board.of(board).let { b -> if (schema == null) b else Board(b.name, b.screenW, b.screenH, b.backdropW, b.backdropH, schema) }, faultSet, artDir = artDir, minor = minor, cardEq = cardEq, services = services, accounts = accounts, btRole = btRole, through = through, shuffleSeed = SHUFFLE_SEED), lib, now)
     var device by mutableStateOf(DeviceState())
     val sent = ArrayList<String>()
     val pushed = ArrayList<Int>()
@@ -119,6 +120,7 @@ class SimControl(
     var holdPlays = false
     var cutLyrics = false
     var holdVolumes = false
+    var holdQueue = false
     var stateLate = 0L
     val volumes = ArrayList<Node>()
     private var port: LinkPort.Listener? = null
@@ -803,14 +805,16 @@ class SimControl(
         port?.onClosed(serial)
     }
 
-    fun rehello() {
+    fun rehello(greet: Boolean = true) {
         link = Any()
         _up.value = ++serial
         sim.linked(out, appFeatures)
         device = device.withHello(HelloReply.from(Node.decode("HELLO.reply", sim.helloReply(out).encode())), appFeatures)
         device.hello?.let { port?.onHello(serial, it) }
-        sim.greet(out)
+        if (greet) sim.greet(out)
     }
+
+    fun greet() = sim.greet(out)
 
     override fun request(type: Int, payload: ByteArray, done: (Session.Result) -> Unit) {
         if (link == null) return done(Session.Result.Closed)
@@ -821,7 +825,7 @@ class SimControl(
         }
         if (type == Msg.VOLUME) volumes += Node.decode("VOLUME", payload)
         val a = call(type, payload)
-        if ((holdPlays && type == Msg.PLAY) || (holdVolumes && type == Msg.VOLUME)) {
+        if ((holdPlays && type == Msg.PLAY) || (holdVolumes && type == Msg.VOLUME) || (holdQueue && type == Msg.QUEUE_OP)) {
             parked += Triple(type, Answer.Later(0) { a }, done)
             return
         }

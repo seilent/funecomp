@@ -222,8 +222,8 @@ fun debugPages(name: String): List<Page>? {
     val base = listOf(Page.Home)
     return when (name) {
         "home" -> base
-        "nowplaying" -> base + Page.NowPlaying
-        "queue" -> base + Page.NowPlaying + Page.Queue
+        "nowplaying" -> base + Page.Kit(MusicPage.NowPlaying)
+        "queue" -> base + Page.Kit(MusicPage.NowPlaying) + Page.Queue
         "music" -> base + Page.Music
         "playlists" -> base + Page.Playlists
         "settings" -> base + Page.Settings

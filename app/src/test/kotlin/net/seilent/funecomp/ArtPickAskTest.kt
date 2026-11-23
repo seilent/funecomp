@@ -153,7 +153,7 @@ class ArtPickAskTest {
         assertEquals(dj, tap.getStringExtra(Main.EXTRA_PICK_MBID))
         val cold = built.main(Robolectric.buildActivity(Main::class.java, tap)).create().start().resume().visible()
         waitFor { cold.get().shell.sheet.shown }
-        assertEquals(Page.NowPlaying, cold.get().shell.nav.top)
+        assertEquals("the pick shows over Home, the now playing open after it", Page.Home, cold.get().shell.nav.top)
         assertEquals("TSUKI", cold.get().shell.sheet.title)
         assertNull(notice())
         cold.get().shell.sheet.close()
@@ -163,7 +163,7 @@ class ArtPickAskTest {
         cold.newIntent(tapped())
         cold.restart().resume()
         waitFor { cold.get().shell.sheet.shown }
-        assertEquals(Page.NowPlaying, cold.get().shell.nav.top)
+        assertEquals("the pick shows over Home, the now playing open after it", Page.Home, cold.get().shell.nav.top)
         assertEquals("TSUKI", cold.get().shell.sheet.title)
     }
 

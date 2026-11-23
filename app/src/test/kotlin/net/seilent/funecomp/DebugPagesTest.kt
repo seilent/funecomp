@@ -6,6 +6,7 @@ import net.seilent.funecomp.ui.ONLINE_SCROBBLING
 import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.PickFor
 import net.seilent.funecomp.ui.debugPages
+import net.seilent.funekit.screens.music.MusicPage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -17,8 +18,8 @@ class DebugPagesTest {
     fun everyNameMapsToItsStack() {
         val want = mapOf(
             "home" to home,
-            "nowplaying" to home + Page.NowPlaying,
-            "queue" to home + Page.NowPlaying + Page.Queue,
+            "nowplaying" to home + Page.Kit(MusicPage.NowPlaying),
+            "queue" to home + Page.Kit(MusicPage.NowPlaying) + Page.Queue,
             "music" to home + Page.Music,
             "playlists" to home + Page.Playlists,
             "settings" to home + Page.Settings,

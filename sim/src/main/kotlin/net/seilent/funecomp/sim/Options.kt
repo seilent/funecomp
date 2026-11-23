@@ -507,6 +507,7 @@ class Options(
     val cardKey: String = CardLog.KEY,
     val bind: Boolean = true,
     val bootId: Long = BOOT_ID,
+    val shuffleSeed: Int? = null,
 ) {
     init {
         if (minor < 2) faults.features = faults.features and Groups.mask("art", "lyrics", "update", "clockAuto").inv()

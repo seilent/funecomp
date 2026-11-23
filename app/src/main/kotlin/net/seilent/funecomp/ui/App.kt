@@ -39,6 +39,10 @@ import androidx.compose.ui.platform.ViewConfiguration
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import net.seilent.funecomp.Links
 import net.seilent.funecomp.Lyrics
 import net.seilent.funecomp.proto.gen.Enums
@@ -53,6 +57,7 @@ import net.seilent.funekit.artist.ArtPicks
 import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Toast as KitToast
+import net.seilent.funekit.kit.motion.NpForm
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay as KitOverlay
 import net.seilent.funekit.kit.stack.Phase as StackPhase
@@ -92,6 +97,9 @@ class Shell(
     var pick by mutableStateOf<PickFor?>(null)
     val keys = KeysFlow()
     var offset by mutableStateOf<OffsetEdit?>(null)
+    var npOpens by mutableIntStateOf(0)
+    var npDone by mutableIntStateOf(0)
+    val npDue: Boolean get() = npOpens != npDone
     var volumeKey: ((Int) -> Unit)? = null
     var offsetEnd: (() -> Unit)? = null
     var plateShows by mutableIntStateOf(0)
@@ -208,14 +216,23 @@ fun App(
             val ctx = Ctx(device, control, nav, shell.sheet, shell.toast, browse) { current }
             val lifecycle = LocalLifecycleOwner.current.lifecycle
             val main = remember { Handler(Looper.getMainLooper()) }
-            fun openNowPlaying() {
-                if (nav.top == Page.Home && !shell.sheet.shown && nav.pages.overlay == null) nav.push(Page.NowPlaying)
+            suspend fun ringPlay(s: MusicSource): Boolean {
+                val rev = s.player.state.value.queueRevision
+                val done = CompletableDeferred<Boolean>()
+                val t = shell.shuffle.tap { done.complete(it) }
+                control.action(Enums.ActionCmd.shuffleLibrary) { code, _ -> main.post { shell.shuffle.replied(t, code) } }
+                return coroutineScope {
+                    val land = launch { s.player.state.first { it.queueRevision != rev }.let { p -> shell.shuffle.landed(t, p.playing && p.shuffle) } }
+                    done.await().also { land.cancel() }
+                }
             }
             LaunchedEffect(Unit) { snapshotFlow { Lyrics.on }.collect { Links.lyricsFetch.value = it } }
-            LaunchedEffect(nav.top, shell.sheet.shown, link.phase) {
-                if (nav.top != Page.Home || shell.sheet.shown || link.phase != Phase.LIVE) shell.shuffle.end()
+            LaunchedEffect(nav.top, nav.pages.armed, shell.sheet.shown, link.phase) {
+                if ((nav.top != Page.Home && !nav.pages.armed) || shell.sheet.shown || link.phase != Phase.LIVE) shell.shuffle.end()
             }
-            LaunchedEffect(device.playback.state) { if (shell.shuffle.state(device.playback.state)) openNowPlaying() }
+            LaunchedEffect(shell.npDue, link.phase, link.device, device.playback.seen) {
+                if (shell.npDue && !device.playback.seen && ((link.phase == Phase.STOPPED) || ((link.phase == Phase.NONE) && (link.device == null)))) shell.npDone = shell.npOpens
+            }
             LaunchedEffect(shell.sheet.shown) { if (shell.sheet.shown) slots.drop() }
             DisposableEffect(control, shell.hostToast, lifecycle) {
                 val sink: (String, String) -> Unit = { line, title -> shell.hostToast.show(SystemClock.uptimeMillis(), line, title) }
@@ -239,7 +256,8 @@ fun App(
                     shell.gated = false
                     if (nav.top == Page.Connection) {
                         shell.sheet.close()
-                        nav.reset(listOf(Page.Home, Page.NowPlaying))
+                        nav.reset(listOf(Page.Home))
+                        shell.npOpens++
                     } else {
                         nav.replaceRoot(Page.Home)
                         shell.sheet.restack()
@@ -301,7 +319,7 @@ fun App(
             }, {
                 InFit(fits.page, bleed) {
                     Sheet(shell.sheet, remember(ime, insets) { ime.exclude(insets) })
-                    Toast(shell.toast, held, nav.pages.overlay?.kind == OverKind.Volume || shell.toast.grid, shell.sheet.shown || ime.getBottom(density) > 0, nav.top == Page.NowPlaying)
+                    Toast(shell.toast, held, (nav.pages.overlay?.kind == OverKind.Volume) || shell.toast.grid, shell.sheet.shown || (ime.getBottom(density) > 0), (nav.top == Page.NowPlaying) || (nav.pages.top?.let { s -> shell.host?.isNp(s) } == true))
                 }
             }) {
                 BackHandler(shell.sheet.shown) {
@@ -314,10 +332,10 @@ fun App(
                             Page.NowPlaying -> NowPlaying(device, control, shell.toast, { nav.pop() }, { nav.push(Page.Queue) }, nav.top == Page.NowPlaying, art, lyrics, liveDevice, shell) { held -> artSheet(ctx, held, picks) }
                             Page.Home -> Home(homeItems(device, link), device.loaded, {
                                 if (!playRefused(device, shell.toast)) {
-                                    val t = shell.shuffle.tap(liveDevice().playback.state.queueRev)
-                                    control.action(Enums.ActionCmd.shuffleLibrary) { code, _ -> main.post { if (shell.shuffle.replied(t, code)) openNowPlaying() } }
+                                    val host = shell.host
+                                    if ((nav.top != Page.Home) || (host?.playOpen(NpForm.Ring) { s -> ringPlay(s) } != true)) control.action(Enums.ActionCmd.shuffleLibrary)
                                 }
-                            }) { nav.push(it) }
+                            }) { if (it == Page.NowPlaying) shell.npOpens++ else nav.push(it) }
                             Page.Music, Page.Playlists, is Page.Kit -> {}
                             Page.Queue -> Queue(ctx)
                             Page.Settings, Page.Notification, is Page.Eq -> {}

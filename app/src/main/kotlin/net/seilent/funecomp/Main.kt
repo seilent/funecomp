@@ -74,6 +74,7 @@ import net.seilent.funekit.artist.AutoEqList
 import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.artist.Wikimedia
 import net.seilent.funekit.kit.stack.InputGate
+import net.seilent.funekit.screens.music.MusicPage
 import java.util.UUID
 import java.util.regex.Pattern
 
@@ -448,7 +449,18 @@ class Main : ComponentActivity() {
             val signIn = intent.action == ACTION_SIGN_IN
             if (!signIn) Remote.cancelPick()
             shell.sheet.close(dismissed = false)
-            if (!signIn) shell.nav.reset(if (intent.action == ACTION_UPDATE) listOf(Page.Home) else listOf(Page.Home, Page.NowPlaying))
+            if (!signIn) {
+                shell.offsetEnd?.invoke()
+                val np = Page.Kit(MusicPage.NowPlaying)
+                when {
+                    intent.action == ACTION_UPDATE -> shell.nav.reset(listOf(Page.Home))
+                    np in shell.nav.stack -> shell.nav.reset(listOf(Page.Home, np))
+                    else -> {
+                        shell.nav.reset(listOf(Page.Home))
+                        shell.npOpens++
+                    }
+                }
+            }
         }
         pickFrom(intent)
         svcFrom(intent)

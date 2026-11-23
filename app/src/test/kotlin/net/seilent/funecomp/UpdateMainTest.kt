@@ -15,6 +15,7 @@ import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funekit.artist.Http
 import net.seilent.funekit.artist.Response
+import net.seilent.funekit.screens.host.npHasTrack
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -29,6 +30,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -79,8 +81,8 @@ class UpdateMainTest {
 
     private fun notice() = Intent(app, Main::class.java).setAction(Main.ACTION_UPDATE)
 
-    private fun cold(): ActivityController<Main> {
-        val a = Robolectric.buildActivity(Main::class.java, notice()).create().start().resume().visible()
+    private fun cold(intent: Intent = notice()): ActivityController<Main> {
+        val a = Robolectric.buildActivity(Main::class.java, intent).create().start().resume().visible()
         open += a
         waitFor { true }
         return a
@@ -113,5 +115,26 @@ class UpdateMainTest {
         a.newIntent(notice())
         waitFor { true }
         assertEquals(listOf(Page.Home, Page.Update), stack(a))
+    }
+
+    @Test
+    fun withTheKitNowPlayingUpTheNoticeOpensTheUpdatePageOverHome() {
+        val s = Sim(Options(Board.of("v1"), Faults(emptyList())))
+        sims += s
+        val spec = "tcp:127.0.0.1:${listenBelowEphemeral(s)}"
+        app.getSharedPreferences(Main.PREFS, Context.MODE_PRIVATE).edit().putString(Main.EXTRA_LINK, spec).commit()
+        service = Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, spec)).create().startCommand(0, 1)
+        waitFor { (Remote.phase == Phase.LIVE) && (Remote.device.playback.state.track != null) }
+        val a = cold(Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN))
+        waitFor { !a.get().shell.gated && npHasTrack(a.get().shell.music.np) }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(OPEN_MS))
+        assertEquals("premise: the cold start opens the kit now playing", KIT_NP, stack(a))
+        a.newIntent(notice())
+        waitFor { true }
+        assertEquals("the notice takes no now playing along", listOf(Page.Home, Page.Update), stack(a))
+    }
+
+    private companion object {
+        const val OPEN_MS = 2000L
     }
 }

@@ -107,6 +107,19 @@ class NewBoardPromptTest {
     }
 
     @Test
+    fun aPromptRaisedWithANowPlayingOpenShowsFirstAndTheOpenFollowsIt() {
+        start()
+        rule.onNodeWithTag("home.now playing").performClick()
+        detected = r1
+        settle(1000)
+        assertTrue("no turn runs yet, so the board shows first", prompted())
+        assertEquals("the open waits under it", listOf(Page.Home), shell.nav.stack.toList())
+        shell.sheet.accept(1)
+        settle(2000)
+        assertEquals("now playing opens once the prompt is gone", KIT_NP, shell.nav.stack.toList())
+    }
+
+    @Test
     fun theBackgroundAskGoesFirst() {
         start()
         link = link.copy(battery = Battery.OPTIMIZED, askBattery = true)

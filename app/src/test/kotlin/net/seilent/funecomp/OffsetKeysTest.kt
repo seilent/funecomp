@@ -21,10 +21,14 @@ import net.seilent.funecomp.sim.Library
 import net.seilent.funecomp.sim.Options
 import net.seilent.funecomp.sim.Sim
 import net.seilent.funecomp.state.LyricsFetch
+import net.seilent.funecomp.state.OffsetSend
 import net.seilent.funecomp.ui.OffsetEdit
+import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funekit.artist.Http
 import net.seilent.funekit.artist.Response
+import net.seilent.funekit.kit.motion.OverKind
+import net.seilent.funekit.screens.host.npHasTrack
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -132,6 +136,7 @@ class OffsetKeysTest {
         val a = Robolectric.buildActivity(Main::class.java, Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN)).create().start().resume().visible()
         open += a
         waitFor { !a.get().shell.gated }
+        a.get().shell.nav.reset(listOf(Page.Home, Page.NowPlaying))
         return a
     }
 
@@ -224,7 +229,33 @@ class OffsetKeysTest {
         a.destroy()
     }
 
+    @Test
+    fun aResetWithAnOffsetEntryOpenEndsTheEditAndReopensNothing() {
+        live()
+        val a = main()
+        val shell = a.get().shell
+        rule.runOnIdle { shell.nav.reset(KIT_NP) }
+        waitFor { shell.kitNp(shell.nav.pages.top) && npHasTrack(shell.music.np) && !shell.nav.pages.moving }
+        val host = checkNotNull(shell.host)
+        rule.runOnIdle { host.showLyrics(true) }
+        waitFor { shell.music.np.lyrics.has(track) }
+        rule.runOnIdle { host.openOffset() }
+        waitFor { (host.fieldSheet != null) && (shell.nav.pages.overlay?.kind == OverKind.Sheet) }
+        assertTrue("premise: the row hold opens the entry", rule.runOnIdle { checkNotNull(shell.menuHost.hold)(0) })
+        waitFor { shell.sheet.shown && (shell.sheet.title == OffsetSend.TITLE) }
+        a.pause()
+        a.newIntent(Intent(app, Main::class.java).setAction(Main.ACTION_OPEN))
+        a.resume()
+        waitFor { !shell.sheet.shown && !shell.nav.pages.moving }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(SETTLE_MS))
+        rule.waitForIdle()
+        assertNull("the reset ends the kit edit", host.fieldSheet)
+        assertNull("so the entry's close reopens nothing", shell.nav.pages.overlay)
+        assertEquals("the open keeps the kit now playing it found", KIT_NP, shell.nav.stack.toList())
+    }
+
     companion object {
+        private const val SETTLE_MS = 1000L
         private const val QUIET_NS = 300_000_000L
         private const val MAX_FRAMES = 8
     }

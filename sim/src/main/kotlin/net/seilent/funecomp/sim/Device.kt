@@ -121,7 +121,7 @@ private val DAC_TRANSPORT = setOf(Enums.TransportCmd.toggle, Enums.TransportCmd.
 private const val BIND_COOL_MS = 60_000L
 private const val BIND_COOL_MAX_MS = 3_600_000L
 private const val QP_PIN_MAX = 4096
-private const val SHUFFLE_SEED = 7
+const val SHUFFLE_SEED = 7
 private const val SEARCH_KEPT = 4
 private const val FAVORITES = "Playlists/favorites.m3u8"
 private const val FAVORITES_NAME = "favorites"
@@ -2199,7 +2199,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 stream.refuse()?.let { return it }
                 dacRefuse()?.let { return it }
                 if (lib.tracks.isEmpty()) return Answer.Fail(Err.noLibrary, "no library")
-                val o = lib.tracks.indices.shuffled().toMutableList()
+                val o = lib.tracks.indices.shuffled(opts.shuffleSeed?.let { kotlin.random.Random(it) } ?: kotlin.random.Random.Default).toMutableList()
                 queue = o.mapTo(ArrayList()) { lib.tracks[it].id }
                 rowOf = o
                 bookPlay = false

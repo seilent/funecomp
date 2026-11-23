@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -44,6 +45,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import net.seilent.funecomp.KitPhoneLyrics
 import net.seilent.funecomp.Links
 import net.seilent.funecomp.Remote
@@ -102,6 +104,7 @@ import net.seilent.funekit.screens.host.MusicHost
 import net.seilent.funekit.screens.host.PhoneSession
 import net.seilent.funekit.screens.host.Shown
 import net.seilent.funekit.screens.host.VolumeLevel
+import net.seilent.funekit.screens.host.npHasTrack
 import net.seilent.funekit.screens.host.rememberMusicHost
 import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.nowplaying.NpFocus
@@ -440,6 +443,16 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
         host.applied()
     }
     host.StackClock { MoveKind.T4n }
+    LaunchedEffect(host, shell.npOpens, shell.npDone) {
+        if (!shell.npDue) return@LaunchedEffect
+        val t = shell.npOpens
+        do {
+            while (nav.pages.moving) withFrameMillis {}
+            snapshotFlow { (nav.pages.top != null) || ((nav.pages.overlay == null) && ctxNow.live().playback.let { it.seen && ((npHasTrack(shell.music.np) && (shell.music.np.variant || (shell.music.np.shown.track == it.state.library))) || ((it.state.slots ?: 0L) == 0L)) }) }.first { it }
+        } while (nav.pages.moving)
+        if (nav.pages.top == null) host.goNp()
+        shell.npDone = t
+    }
     val playing = play(ctx.device.playback.state)
     val status = remember { StatusState("", -1, false, Play.None, false, -1, -1) }
     val npStatus = remember(battery, playing) { StatusState("", battery, false, playing, false, -1, -1) }

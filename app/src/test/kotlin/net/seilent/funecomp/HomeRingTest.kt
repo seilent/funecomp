@@ -34,7 +34,10 @@ import net.seilent.funecomp.ui.homeItems
 import net.seilent.funecomp.ui.homePitch
 import net.seilent.funecomp.ui.homeSlotTop
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.motion.MoveKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -65,6 +68,11 @@ class HomeRingTest {
         return shell
     }
 
+    private fun frame() {
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+    }
+
     private fun settle(ms: Long) {
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(ms)
@@ -84,13 +92,13 @@ class HomeRingTest {
 
     private fun slotCenter(index: Int) = ui().let { it.homeSlotTop(index) + it.homePitch / 2 }
 
-    private fun frame(): Bitmap {
+    private fun shot(): Bitmap {
         val view = rule.activity.window.decorView
         return Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }.also { System.gc() }
     }
 
     private fun brightest(r: Rect): Int {
-        val b = frame()
+        val b = shot()
         var max = 0
         for (y in r.top.toInt() until r.bottom.toInt()) for (x in r.left.toInt() until r.right.toInt()) max = maxOf(max, (b.getPixel(x, y) shr 16) and 0xff)
         return max
@@ -134,13 +142,63 @@ class HomeRingTest {
     fun aRingTapShufflesTheLibraryAndOpensNowPlaying() {
         val shell = start()
         rule.onNodeWithTag("home.ring").performClick()
-        settle(1000)
+        settle(2000)
         assertEquals(listOf(Enums.ActionCmd.shuffleLibrary to null), sim.actions)
-        assertEquals(listOf(Page.Home, Page.NowPlaying), shell.nav.stack.toList())
+        assertEquals(KIT_NP, shell.nav.stack.toList())
         val s = sim.device.playback.state
         assertEquals(sim.sim.lib.tracks.size.toLong(), s.slots)
         assertEquals(true, s.shuffle)
         assertEquals(true, s.playing)
+    }
+
+    @Test
+    fun aRingShuffleFromAnIdleUnitOpensTheKitNowPlayingOnTheNewTrack() {
+        val shell = start()
+        sim.queueOp(Enums.QueueCmd.clear)
+        settle(1000)
+        assertNull("premise: the unit holds no track", sim.device.playback.state.track)
+        assertNull("premise: the kit now playing shows no track", shell.music.np.shown.track)
+        rule.onNodeWithTag("home.ring").performClick()
+        settle(2000)
+        assertEquals("the shuffle opens now playing once it shows the new track", KIT_NP, shell.nav.stack.toList())
+        val track = sim.device.playback.state.library
+        assertNotNull("premise: the shuffle plays a track", track)
+        assertEquals(track, shell.music.np.shown.track)
+    }
+
+    @Test
+    fun aRingShuffleOnAPlayingUnitDrawsTheKitNowPlayingOnTheNewTrack() {
+        val shell = start()
+        sim.action(Enums.ActionCmd.shuffleLibrary)
+        settle(1000)
+        val first = sim.device.playback.state.library
+        assertNotNull("premise: the seeded shuffle starts on a track", first)
+        val old = sim.sim.lib.tracks.first { it.id != first }.id
+        sim.play(null, null, 0, false, listOf(old))
+        sim.transport(Enums.TransportCmd.play)
+        settle(1000)
+        assertEquals("premise: the unit plays a track other than the seeded first", old, sim.device.playback.state.library)
+        assertEquals("premise: the kit now playing shows it", old, shell.music.np.shown.track)
+        sim.holdQueue = true
+        rule.onNodeWithTag("home.ring").performClick()
+        var drawn: Long? = null
+        var held = 0
+        var left = SETTLE_FRAMES
+        while (((drawn == null) || (held < HELD_FRAMES)) && (left-- > 0)) {
+            frame()
+            if (sim.parkedNames.isNotEmpty() && (++held == HELD_FRAMES)) {
+                sim.holdQueue = false
+                rule.runOnIdle { sim.answer() }
+            }
+            val t = shell.nav.pages.turn
+            if ((drawn == null) && (t?.kind == MoveKind.T7) && !shell.nav.pages.armed) drawn = shell.music.np.shown.track
+        }
+        assertTrue("premise: the queue read after the landing was held $HELD_FRAMES frames", (held >= HELD_FRAMES))
+        val now = sim.device.playback.state.library
+        assertEquals("premise: the ring's shuffle starts on the seeded first", first, now)
+        assertEquals("the kit now playing first draws on the new track", now, drawn)
+        settle(2000)
+        assertEquals(KIT_NP, shell.nav.stack.toList())
     }
 
     private fun lit(p: Int) = (p shr 16 and 0xff) > (Tok.alpha_mid * 255 / 2).toInt()
@@ -153,7 +211,7 @@ class HomeRingTest {
         val ui = ui()
         val u = ui.u
         val o = rule.onNodeWithTag("home").fetchSemanticsNode().boundsInWindow
-        val b = frame()
+        val b = shot()
         val row = (o.top + ui.px(146.6f)).roundToInt()
         val xs = (o.left.roundToInt() until (o.left + ui.px(50f)).roundToInt()).filter { lit(b.getPixel(it, row)) }
         val left = xs.first()
@@ -168,7 +226,7 @@ class HomeRingTest {
         assertEquals(146.6f, ((ys.first() + ys.last() + 1) / 2f - o.top) / u, 0.5f)
     }
 
-    private fun red(at: Offset) = frame().getPixel(at.x.roundToInt(), at.y.roundToInt()) shr 16 and 0xff
+    private fun red(at: Offset) = shot().getPixel(at.x.roundToInt(), at.y.roundToInt()) shr 16 and 0xff
 
     @Test
     fun aHeldRingDrawsLit() {
@@ -202,8 +260,8 @@ class HomeRingTest {
         assertEquals("no disc after the up", inBase.toFloat(), red(inside).toFloat(), 3f)
         assertEquals(listOf(Enums.ActionCmd.shuffleLibrary to null), sim.actions)
         assertEquals(1f, ringWidth() / width, 0.002f)
-        settle(1000)
-        assertEquals(listOf(Page.Home, Page.NowPlaying), shell.nav.stack.toList())
+        settle(2000)
+        assertEquals(KIT_NP, shell.nav.stack.toList())
         shell.nav.pop()
         settle(1000)
         sim.queueOp(Enums.QueueCmd.clear)
@@ -246,7 +304,8 @@ class HomeRingTest {
     fun tapsJustRightOfTheRingBoxOpenTheItems() {
         val shell = start()
         tapHome(45f, slotCenter(0))
-        assertEquals(listOf(Page.Home, Page.NowPlaying), shell.nav.stack.toList())
+        settle(1000)
+        assertEquals(KIT_NP, shell.nav.stack.toList())
         shell.nav.pop()
         settle(1000)
         tapHome(45f, slotCenter(1))
@@ -255,8 +314,9 @@ class HomeRingTest {
         shell.nav.pop()
         settle(1000)
         tapHome(43.5f, slotCenter(1))
+        settle(1000)
         assertEquals(listOf(Enums.ActionCmd.shuffleLibrary to null), sim.actions)
-        assertEquals(listOf(Page.Home, Page.NowPlaying), shell.nav.stack.toList())
+        assertEquals(KIT_NP, shell.nav.stack.toList())
         shell.nav.pop()
         settle(1000)
         assertEquals(listOf(Page.Home), shell.nav.stack.toList())
@@ -305,5 +365,7 @@ class HomeRingTest {
     private companion object {
         const val DISC_IN = 1.5f
         const val HALO_OUT = 0.5f
+        const val HELD_FRAMES = 6
+        const val SETTLE_FRAMES = 40
     }
 }

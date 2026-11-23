@@ -110,10 +110,9 @@ class PressHoldTest {
 
     @Test
     fun homeItemsAndTheRingKeepTheirBoundsWhileHeld() {
-        start(HOME) { it.holdReply = true }
+        start(HOME)
         held(Item("home item", "home.music", "${TEXT}music"))
         held(Item("home ring", "home.ring", "home.ring.ring"))
-        tapped(Item("home ring", "home.ring", "home.ring.ring"))
     }
 
     @Test

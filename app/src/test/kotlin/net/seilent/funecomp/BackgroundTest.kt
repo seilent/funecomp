@@ -10,6 +10,7 @@ import android.content.pm.ApplicationInfo
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Looper
+import androidx.compose.runtime.snapshots.Snapshot
 import net.seilent.funecomp.art.Forward
 import net.seilent.funecomp.art.Thumbs
 import net.seilent.funecomp.proto.FwStatementBuilder
@@ -28,7 +29,11 @@ import net.seilent.funecomp.state.LyricsPlan
 import net.seilent.funecomp.state.PushGate
 import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
+import net.seilent.funecomp.ui.Screen
 import net.seilent.funekit.artist.LyricSources
+import net.seilent.funekit.kit.motion.MoveKind
+import net.seilent.funekit.kit.stack.Turn
+import net.seilent.funekit.screens.host.npHasTrack
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -53,6 +58,7 @@ import org.robolectric.shadows.ShadowNetworkCapabilities
 import java.util.concurrent.TimeUnit
 
 private const val STACK_FRAMES_MS = 100L
+private const val OPEN_MS = 2000L
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -1633,22 +1639,127 @@ class BackgroundTest {
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(STACK_FRAMES_MS))
     }
 
+    private fun liveMain(rest: List<Page>? = listOf(Page.Home, Page.Settings)): ActivityController<Main> {
+        app.getSharedPreferences(Main.DEVICE_PREFS, Context.MODE_PRIVATE).edit().putBoolean("batteryAsked", true).commit()
+        val spec = sim()
+        app.getSharedPreferences(Main.PREFS, Context.MODE_PRIVATE).edit().putString(Main.EXTRA_LINK, spec).commit()
+        live(spec)
+        val a = built.main(Robolectric.buildActivity(Main::class.java, Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN))).create().start().resume().visible()
+        waitFor { !a.get().shell.gated && npHasTrack(a.get().shell.music.np) }
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(OPEN_MS))
+        assertEquals("premise: the cold start opens the kit now playing at the gate", KIT_NP, a.get().shell.nav.stack.toList())
+        if (rest != null) {
+            a.get().shell.nav.reset(rest)
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(OPEN_MS))
+            assertEquals("premise: the running app rests on its page", rest, a.get().shell.nav.stack.toList())
+        }
+        return a
+    }
+
+    private fun turnsDuring(a: ActivityController<Main>, act: () -> Unit): List<Turn<Screen>> {
+        val nav = a.get().shell.nav
+        val seen = java.util.concurrent.CopyOnWriteArrayList<Turn<Screen>>()
+        val h = Snapshot.registerApplyObserver { _, _ -> nav.pages.turn?.let { if (seen.lastOrNull() !== it) seen += it } }
+        try {
+            act()
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(OPEN_MS))
+        } finally {
+            h.dispose()
+        }
+        return seen
+    }
+
     @Test
-    fun aNotificationTapWhileRunningOpensNowPlayingAndClosesTheSheet() {
-        val a = running()
+    fun aNotificationTapWhileRunningOpensTheKitNowPlayingByT7AndClosesTheSheet() {
+        val a = liveMain()
         var dismissed = 0
         a.get().shell.sheet.open("background", listOf("allow", "not now"), onDismiss = { dismissed++ }) {}
-        reopen(a, Intent(app, Main::class.java).setAction(Main.ACTION_OPEN))
-        assertEquals(listOf(Page.Home, Page.NowPlaying), a.get().shell.nav.stack.toList())
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(STACK_FRAMES_MS))
+        assertTrue("premise: a sheet is up", a.get().shell.sheet.shown)
+        val turn = turnsDuring(a) { reopen(a, Intent(app, Main::class.java).setAction(Main.ACTION_OPEN)) }.firstOrNull()
+        assertEquals("the tap opens now playing by T7", MoveKind.T7, turn?.kind)
+        assertNull("from Home", turn?.from)
+        assertTrue("onto the kit now playing", a.get().shell.kitNp(turn?.to))
+        assertEquals(KIT_NP, a.get().shell.nav.stack.toList())
         assertFalse(a.get().shell.sheet.shown)
         assertEquals(0, dismissed)
     }
 
     @Test
-    fun aLauncherOpenWhileRunningOpensNowPlaying() {
+    fun anOpenWhileTheKitNowPlayingIsUpKeepsItWithNoTurn() {
+        val a = liveMain(rest = null)
+        val np = a.get().shell.nav.pages.top
+        val turns = turnsDuring(a) { reopen(a, Intent(app, Main::class.java).setAction(Main.ACTION_OPEN)) }
+        assertTrue("the open turns nothing: $turns", turns.isEmpty())
+        assertEquals(KIT_NP, a.get().shell.nav.stack.toList())
+        assertSame("the same kit now playing stays", np, a.get().shell.nav.pages.top)
+        assertFalse("no open is left due", a.get().shell.npDue)
+    }
+
+    private fun stopped(a: ActivityController<Main>) {
+        built.service(Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).setAction(LinkService.ACTION_STOP))).create().startCommand(0, 1)
+        assertEquals("premise: no link runs", Phase.NONE, Remote.phase)
+        val shadow = shadowOf(app)
+        while (shadow.nextStartedService != null) Unit
+        assertFalse("premise: the stop leaves no open due", a.get().shell.npDue)
+    }
+
+    private fun restarted(a: ActivityController<Main>) {
+        a.pause().stop()
+        a.newIntent(Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN))
+        a.restart().resume()
+        val start = checkNotNull(shadowOf(app).nextStartedService) { "premise: the launcher open restarts the link" }
+        built.service(Robolectric.buildService(LinkService::class.java, start)).create().startCommand(0, 1)
+    }
+
+    @Test
+    fun aLauncherOpenAfterANotificationStopWithNoLinkSetDropsTheOpen() {
         val a = running()
+        stopped(a)
+        app.getSharedPreferences(Main.PREFS, Context.MODE_PRIVATE).edit().remove(Main.EXTRA_LINK).commit()
         reopen(a, Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN))
-        assertEquals(listOf(Page.Home, Page.NowPlaying), a.get().shell.nav.stack.toList())
+        assertNull("premise: with no link set nothing starts", shadowOf(app).nextStartedService)
+        assertEquals(listOf(Page.Home), a.get().shell.nav.stack.toList())
+        assertFalse("with no link set and no STATE the open is dropped, not left waiting", a.get().shell.npDue)
+    }
+
+    @Test
+    fun aLauncherOpenAfterANotificationStopWaitsThroughConnecting() {
+        val a = running()
+        stopped(a)
+        restarted(a)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(STACK_FRAMES_MS))
+        assertTrue("premise: the restarted link is trying: ${Remote.phase}", (Remote.phase == Phase.CONNECTING) || (Remote.phase == Phase.DOWN))
+        assertEquals(listOf(Page.Home), a.get().shell.nav.stack.toList())
+        assertTrue("a link that is trying keeps the open waiting for its first STATE", a.get().shell.npDue)
+    }
+
+    @Test
+    fun aLauncherOpenThatRestartsTheLinkAfterANotificationStopOpensTheKitNowPlayingByT7() {
+        val a = liveMain()
+        stopped(a)
+        var at: Phase? = null
+        val h = Snapshot.registerApplyObserver { _, _ -> if ((at == null) && (a.get().shell.nav.pages.turn != null)) at = Remote.phase }
+        val turn = try {
+            turnsDuring(a) {
+                restarted(a)
+                waitFor { (Remote.phase == Phase.LIVE) && npHasTrack(a.get().shell.music.np) }
+            }.firstOrNull()
+        } finally {
+            h.dispose()
+        }
+        assertEquals("the open waits for the restarted session's first STATE, not the last session's track", Phase.LIVE, at)
+        assertEquals("the restarted link's first track opens now playing by T7", MoveKind.T7, turn?.kind)
+        assertTrue("onto the kit now playing", a.get().shell.kitNp(turn?.to))
+        assertEquals(KIT_NP, a.get().shell.nav.stack.toList())
+    }
+
+    @Test
+    fun aLauncherOpenWhileRunningOpensTheKitNowPlaying() {
+        val a = liveMain()
+        val turn = turnsDuring(a) { reopen(a, Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN)) }.firstOrNull()
+        assertEquals(MoveKind.T7, turn?.kind)
+        assertEquals(KIT_NP, a.get().shell.nav.stack.toList())
     }
 
     @Test

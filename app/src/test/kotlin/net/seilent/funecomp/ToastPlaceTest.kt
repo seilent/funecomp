@@ -189,10 +189,11 @@ class ToastPlaceTest {
     }
 
     @Test
-    fun aToastOnNowPlayingSitsAtTheTop() {
+    fun aToastOnTheKitNowPlayingSitsAtTheTop() {
         start("home", Page.Home)
-        shell.nav.push(Page.NowPlaying)
-        settle(1000)
+        rule.onNodeWithTag("home.now playing").performClick()
+        settle(2000)
+        assertEquals("premise: the row opens the kit now playing", KIT_NP, shell.nav.stack.toList())
         show()
         rise()
         assertEquals("now playing: off the top place", 0f, offTop(), 1f)
@@ -246,13 +247,14 @@ class ToastPlaceTest {
     }
 
     @Test
-    fun aHeldToastOnNowPlayingGoesToTheTop() {
+    fun aHeldToastOnTheKitNowPlayingGoesToTheTop() {
         start("home", Page.Home)
         show()
         rise()
         link = LinkView(Phase.CONNECTING, "V1", everLive = true)
-        shell.nav.push(Page.NowPlaying)
-        settle(500)
+        rule.onNodeWithTag("home.now playing").performClick()
+        settle(2000)
+        assertEquals("premise: the row opens the kit now playing", KIT_NP, shell.nav.stack.toList())
         assertTrue(shown())
         assertEquals("held: off the top place", 0f, offTop(), 1f)
     }

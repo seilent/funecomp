@@ -43,7 +43,10 @@ import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
 import kotlinx.coroutines.CompletableDeferred
 import net.seilent.funecomp.proto.gen.Enums
+import net.seilent.funecomp.proto.gen.Err
+import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
+import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.EqSlots
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.Battery
@@ -63,7 +66,9 @@ import net.seilent.funecomp.ui.statusText
 import net.seilent.funekit.artist.AutoEqList
 import net.seilent.funekit.core.Section
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.motion.MoveKind
 import net.seilent.funekit.screens.eq.EqKind
+import net.seilent.funekit.screens.host.npHasTrack
 import net.seilent.funekit.screens.music.MusicPage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -104,6 +109,11 @@ class BehaviorTest {
         rule.waitForIdle()
     }
 
+    private fun frame() {
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+    }
+
     @Test
     fun connectionGateOpensNowPlayingOnTheFirstLiveAndStaysOnADrop() {
         val c = SimControl("ap80")
@@ -120,12 +130,12 @@ class BehaviorTest {
         settle(1000)
         assertEquals(listOf(Page.Connection), shell.nav.stack.toList())
         link = LinkView(Phase.LIVE, "AP80", everLive = true)
-        settle(1000)
-        assertEquals(listOf(Page.Home, Page.NowPlaying), shell.nav.stack.toList())
+        settle(2000)
+        assertEquals(KIT_NP, shell.nav.stack.toList())
         assertFalse(shell.gated)
         link = LinkView(Phase.DOWN, "AP80", everLive = true)
         settle(1000)
-        assertEquals(listOf(Page.Home, Page.NowPlaying), shell.nav.stack.toList())
+        assertEquals(KIT_NP, shell.nav.stack.toList())
         shell.nav.pop()
         shell.nav.push(Page.Connection)
         link = LinkView(Phase.LIVE, "AP80", everLive = true)
@@ -158,7 +168,7 @@ class BehaviorTest {
     }
 
     @Test
-    fun liveOverTheGatedConnectionLandsHomeAndNowPlayingWithNoTurn() {
+    fun liveOverTheGatedConnectionLandsHomeThenOpensTheKitNowPlayingByT7() {
         val c = SimControl("ap80")
         val shell = Shell(Nav(listOf(Page.Connection)), gated = true)
         var link by mutableStateOf(LinkView(Phase.CONNECTING, "AP80"))
@@ -170,19 +180,106 @@ class BehaviorTest {
         assertEquals(listOf(Screen.Own(Page.Connection, root = true)), shell.nav.pages.pages.toList())
         link = LinkView(Phase.LIVE, "AP80", everLive = true)
         rule.waitForIdle()
-        val end = rule.mainClock.currentTime + 1000
-        while (rule.mainClock.currentTime < end) {
-            rule.mainClock.advanceTimeByFrame()
-            assertNull(shell.nav.pages.turn)
-        }
+        val turn = firstTurn(shell, GATE_FRAMES) { frame() }
         assertFalse(shell.gated)
-        assertEquals(listOf(Page.Home, Page.NowPlaying), shell.nav.stack.toList())
-        assertEquals(listOf(Screen.Own(Page.NowPlaying)), shell.nav.pages.pages.toList())
-        rule.runOnIdle { shell.nav.push(Page.Queue) }
-        rule.waitForIdle()
-        rule.mainClock.advanceTimeByFrame()
-        rule.mainClock.advanceTimeByFrame()
-        assertEquals(Screen.Own(Page.Queue), shell.nav.pages.turn?.to)
+        assertEquals("the gate opens now playing by T7", MoveKind.T7, turn?.kind)
+        assertNull("from the Home the gate lands on", turn?.from)
+        assertTrue("onto the kit now playing", shell.kitNp(turn?.to))
+        settle(2000)
+        assertEquals(KIT_NP, shell.nav.stack.toList())
+        assertTrue("no own now playing under it", shell.nav.pages.pages.none { it is Screen.Own })
+    }
+
+    @Test
+    fun aGateEndBeforeTheFirstStateOpensTheKitNowPlayingWhenATrackLands() {
+        val c = SimControl("ap80")
+        c.queueOp(Enums.QueueCmd.clear)
+        var device by mutableStateOf(DeviceState(hello = c.device.hello))
+        val shell = Shell(Nav(listOf(Page.Connection)), gated = true)
+        var link by mutableStateOf(LinkView(Phase.CONNECTING, "AP80"))
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            Box(Modifier.requiredSize(411.dp, 960.dp)) { App(device, link, c, shell) }
+        }
+        settle(1000)
+        assertNull("premise: the kit now playing shows no track", shell.music.np.shown.track)
+        link = LinkView(Phase.LIVE, "AP80", everLive = true)
+        settle(1000)
+        assertFalse(shell.gated)
+        assertEquals("with no STATE yet the gate rests on Home", listOf(Page.Home), shell.nav.stack.toList())
+        rule.runOnIdle {
+            c.action(Enums.ActionCmd.shuffleLibrary)
+            device = c.device
+        }
+        settle(2000)
+        assertEquals("the first STATE with a track opens now playing", KIT_NP, shell.nav.stack.toList())
+    }
+
+    @Test
+    fun aPageOpenedWhileTheGateEndWaitsForItsFirstStateDropsTheOpen() {
+        val c = SimControl("ap80")
+        c.queueOp(Enums.QueueCmd.clear)
+        var device by mutableStateOf(DeviceState(hello = c.device.hello))
+        val shell = Shell(Nav(listOf(Page.Connection)), gated = true)
+        var link by mutableStateOf(LinkView(Phase.CONNECTING, "AP80"))
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            Box(Modifier.requiredSize(411.dp, 960.dp)) { App(device, link, c, shell) }
+        }
+        settle(1000)
+        link = LinkView(Phase.LIVE, "AP80", everLive = true)
+        settle(1000)
+        assertTrue("premise: the gate end's open waits for the first STATE", shell.npDue)
+        shell.nav.push(Page.Online())
+        settle(1000)
+        assertFalse("a page over Home ends the waiting open", shell.npDue)
+        shell.nav.pop()
+        settle(1000)
+        rule.runOnIdle {
+            c.action(Enums.ActionCmd.shuffleLibrary)
+            device = c.device
+        }
+        settle(2000)
+        assertEquals("the first STATE back on Home opens nothing", listOf(Page.Home), shell.nav.stack.toList())
+    }
+
+    @Test
+    fun aPlateAskedAsTheWaitedTrackLandsHoldsTheOpenUntilItCloses() {
+        val c = SimControl("ap80")
+        c.queueOp(Enums.QueueCmd.clear)
+        var device by mutableStateOf(DeviceState(hello = c.device.hello))
+        val shell = Shell(Nav(listOf(Page.Connection)), gated = true)
+        var link by mutableStateOf(LinkView(Phase.CONNECTING, "AP80"))
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            Box(Modifier.requiredSize(411.dp, 960.dp)) { App(device, link, c, shell) }
+        }
+        settle(1000)
+        link = LinkView(Phase.LIVE, "AP80", everLive = true)
+        settle(1000)
+        assertTrue("premise: the gate end's open waits for the first STATE", shell.npDue)
+        var asked = false
+        val h = Snapshot.registerApplyObserver { _, _ ->
+            if (!asked && npHasTrack(shell.music.np)) {
+                asked = true
+                checkNotNull(shell.volumeKey)(1)
+            }
+        }
+        try {
+            rule.runOnIdle {
+                c.action(Enums.ActionCmd.shuffleLibrary)
+                device = c.device
+            }
+            settle(500)
+        } finally {
+            h.dispose()
+        }
+        assertTrue("premise: the plate is asked in the apply that shows the waited track", asked)
+        assertTrue("premise: the plate is up", shell.plate())
+        assertEquals("the open waits under the plate", listOf(Page.Home), shell.nav.stack.toList())
+        rule.runOnIdle { shell.nav.pages.close() }
+        settle(2000)
+        assertEquals("and opens once the plate is gone", KIT_NP, shell.nav.stack.toList())
     }
 
     @Test
@@ -275,7 +372,7 @@ class BehaviorTest {
     }
 
     @Test
-    fun backgroundSheetOpensOnLiveAndBackCountsAsNotNow() {
+    fun backgroundSheetOpensOnLiveBeforeNowPlayingSinceNoTurnHoldsItAndBackCountsAsNotNow() {
         val c = SimControl("v1")
         val shell = Shell(Nav(listOf(Page.Connection)), gated = true)
         var link by mutableStateOf(LinkView(Phase.CONNECTING, "V1", battery = Battery.OPTIMIZED, askBattery = true))
@@ -287,7 +384,7 @@ class BehaviorTest {
         assertFalse(shell.sheet.shown)
         link = link.copy(phase = Phase.LIVE, everLive = true)
         settle(1000)
-        assertEquals(listOf(Page.Home, Page.NowPlaying), shell.nav.stack.toList())
+        assertEquals("the ask opens over Home at the gate end", listOf(Page.Home), shell.nav.stack.toList())
         assertTrue(shell.sheet.shown)
         assertEquals("background", shell.sheet.title)
         shell.sheet.close()
@@ -296,6 +393,39 @@ class BehaviorTest {
         assertEquals(1, c.laters)
         assertEquals(0, c.allows)
         assertFalse(shell.sheet.shown)
+        settle(2000)
+        assertEquals("now playing opens once the ask is gone", KIT_NP, shell.nav.stack.toList())
+    }
+
+    @Test
+    fun aFailedKitQueueReadOnAPausedUnitLeavesTheGateSheetsFree() {
+        val c = SimControl("v1")
+        c.transport(Enums.TransportCmd.pause)
+        c.fail(Msg.QUEUE_OP, Err.busy, FAILS)
+        val shell = Shell(Nav(listOf(Page.Connection)), gated = true)
+        var link by mutableStateOf(LinkView(Phase.CONNECTING, "V1", battery = Battery.OPTIMIZED, askBattery = true))
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            Box(Modifier.requiredSize(411.dp, 960.dp)) { App(c.device, link, c, shell) }
+        }
+        settle(1000)
+        assertTrue("premise: the unit names a queue", ((c.device.playback.state.slots ?: 0L) > 0L))
+        assertNull("premise: the failed read leaves the kit now playing with no track", shell.music.np.shown.track)
+        link = link.copy(phase = Phase.LIVE, everLive = true)
+        settle(1000)
+        assertTrue("premise: the open still waits for a track", shell.npDue)
+        assertTrue("the ask shows while the open waits", shell.sheet.shown)
+        assertEquals("background", shell.sheet.title)
+        shell.sheet.close()
+        link = link.copy(askBattery = false)
+        settle(1000)
+        assertFalse(shell.sheet.shown)
+        assertTrue("the open still waits on Home once the ask is gone", shell.npDue)
+        assertEquals(listOf(Page.Home), shell.nav.stack.toList())
+        link = link.copy(askReconnect = true)
+        settle(1000)
+        assertTrue("a second ask shows while the open waits", shell.sheet.shown)
+        assertEquals("reconnect after update", shell.sheet.title)
     }
 
     @Test
@@ -1296,5 +1426,100 @@ class BehaviorTest {
         assertEquals(listOf("send", "cancel"), shell.sheet.items)
         tapSheetItem(0)
         assertEquals("send picked", c.firmware.last())
+    }
+
+    @Test
+    fun anOpenBetweenAReconnectsHelloAndItsFirstStateWaitsForThatState() {
+        val c = SimControl("ap80")
+        var device by mutableStateOf(c.device)
+        val shell = Shell(Nav(listOf(Page.Home)))
+        var link by mutableStateOf(LinkView(Phase.LIVE, "AP80", everLive = true))
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            Box(Modifier.requiredSize(411.dp, 960.dp)) { App(device, link, c, shell) }
+        }
+        settle(1000)
+        assertTrue("premise: the kit now playing shows the unit's track", npHasTrack(shell.music.np))
+        rule.runOnIdle {
+            c.unlink()
+            device = c.device
+            link = LinkView(Phase.DOWN, "AP80", everLive = true)
+        }
+        settle(1000)
+        assertTrue("premise: the drop keeps the kit now playing's track", npHasTrack(shell.music.np))
+        assertTrue("premise: the drop keeps the session's STATE", device.playback.seen)
+        rule.runOnIdle {
+            c.rehello(greet = false)
+            device = c.device
+            link = LinkView(Phase.LIVE, "AP80", everLive = true)
+        }
+        settle(1000)
+        assertFalse("premise: the reconnect's HELLO brings no STATE yet", device.playback.seen)
+        assertTrue("premise: the kit now playing still shows the kept track", npHasTrack(shell.music.np))
+        rule.onNodeWithTag("home.now playing").performClick()
+        settle(1000)
+        assertEquals("an open before the reconnect's first STATE waits on Home", listOf(Page.Home), shell.nav.stack.toList())
+        assertTrue("the open stays due", shell.npDue)
+        rule.runOnIdle {
+            c.greet()
+            device = c.device
+        }
+        settle(2000)
+        assertEquals("the reconnect's first STATE opens the kit now playing", KIT_NP, shell.nav.stack.toList())
+    }
+
+    @Test
+    fun aTrackTheUnitChangedDuringTheDropIsTheOneTheReconnectsOpenDraws() {
+        val c = SimControl("ap80")
+        var device by mutableStateOf(c.device)
+        val shell = Shell(Nav(listOf(Page.Home)))
+        var link by mutableStateOf(LinkView(Phase.LIVE, "AP80", everLive = true))
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            Box(Modifier.requiredSize(411.dp, 960.dp)) { App(device, link, c, shell) }
+        }
+        settle(1000)
+        val kept = checkNotNull(shell.music.np.shown.track) { "premise: the kit now playing shows the unit's track" }
+        rule.runOnIdle {
+            c.unlink()
+            device = c.device
+            link = LinkView(Phase.DOWN, "AP80", everLive = true)
+        }
+        settle(1000)
+        val other = c.sim.lib.tracks.first { it.id != kept }.id
+        rule.runOnIdle { c.play(null, null, 0, false, listOf(other)) }
+        assertEquals("premise: the unit plays another track during the drop", other, c.device.playback.state.library)
+        assertEquals("premise: the kit now playing keeps the dropped session's track", kept, shell.music.np.shown.track)
+        c.holdQueue = true
+        rule.runOnIdle {
+            c.rehello(greet = false)
+            device = c.device
+            link = LinkView(Phase.LIVE, "AP80", everLive = true)
+        }
+        settle(1000)
+        rule.onNodeWithTag("home.now playing").performClick()
+        settle(1000)
+        assertTrue("premise: the open waits for the reconnect's STATE", shell.npDue)
+        rule.runOnIdle {
+            c.greet()
+            device = c.device
+        }
+        settle(1000)
+        assertEquals("premise: the reconnect's STATE names the new track", other, device.playback.state.library)
+        assertTrue("premise: the kit queue read is held", "QUEUE_OP" in c.parkedNames)
+        assertEquals("premise: the kit now playing still shows the kept track", kept, shell.music.np.shown.track)
+        assertEquals("the open waits on Home while the kit now playing shows another track than the STATE's", listOf(Page.Home), shell.nav.stack.toList())
+        c.holdQueue = false
+        rule.runOnIdle { while (c.parkedNames.isNotEmpty()) c.answer() }
+        val turn = firstTurn(shell) { frame() }
+        assertEquals("premise: the open turns by T7", MoveKind.T7, turn?.kind)
+        assertEquals("the T7 draws the track the unit changed to during the drop", other, shell.music.np.shown.track)
+        settle(2000)
+        assertEquals(KIT_NP, shell.nav.stack.toList())
+    }
+
+    private companion object {
+        const val FAILS = 1000
+        const val GATE_FRAMES = 6
     }
 }
