@@ -258,9 +258,9 @@ class BackgroundTest {
     fun serviceStaysUpAcrossADropAndStopClearsThePhase() {
         val spec = sim()
         val c = built.service(Robolectric.buildService(LinkService::class.java, startIntent(spec))).create().startCommand(0, 1)
-        waitFor { Remote.phase == Phase.LIVE && text() == "connected, dap 87%" }
+        waitFor { Remote.phase == Phase.LIVE && text() == "connected" }
         sims.forEach { it.stop() }
-        waitFor { Remote.phase != Phase.LIVE && text() != "connected, dap 87%" }
+        waitFor { Remote.phase != Phase.LIVE && text() != "connected" }
         assertFalse(shadowOf(c.get()).isStoppedBySelf)
         c.withIntent(Intent(app, LinkService::class.java).setAction(LinkService.ACTION_STOP)).startCommand(0, 2)
         shadowOf(Looper.getMainLooper()).idle()
@@ -271,7 +271,7 @@ class BackgroundTest {
         assertNull(Remote.onPhase)
 
         built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim()))).create().startCommand(0, 1)
-        waitFor { Remote.phase == Phase.LIVE && text() == "connected, dap 87%" }
+        waitFor { Remote.phase == Phase.LIVE && text() == "connected" }
     }
 
     @Test
@@ -325,7 +325,7 @@ class BackgroundTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(Phase.DOWN, Remote.phase)
         app.sendBroadcast(Intent(BluetoothAdapter.ACTION_STATE_CHANGED).putExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.STATE_ON))
-        waitFor { Remote.phase == Phase.LIVE && text() == "connected, dap 87%" }
+        waitFor { Remote.phase == Phase.LIVE && text() == "connected" }
     }
 
     @Test
@@ -338,7 +338,7 @@ class BackgroundTest {
         assertEquals("media", n.channelId)
         MediaLink.controls(app, false)
         c.withIntent(Intent(app, LinkService::class.java).setAction(LinkService.ACTION_MEDIA)).startCommand(0, 2)
-        waitFor { text() == "connected, dap 87%" }
+        waitFor { text() == "connected" }
         assertEquals("link", shadowOf(app.getSystemService(NotificationManager::class.java)).getNotification(1)!!.channelId)
     }
 
@@ -347,12 +347,39 @@ class BackgroundTest {
         built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim(Battery.parse("17:14@300"))))).create().startCommand(0, 1)
         val nm = shadowOf(app.getSystemService(NotificationManager::class.java))
         waitFor { Remote.phase == Phase.LIVE && text()?.startsWith("connected, dap ") == true }
+        assertTrue(text(), text() in setOf("connected, dap 15%", "connected, dap 14%"))
         waitFor { nm.getNotification(2) != null }
         val first = nm.getNotification(2)!!
         assertTrue(first.extras.getCharSequence("android.title")?.toString() in setOf("v1 battery 15%", "v1 battery 14%"))
         assertEquals("dap", first.channelId)
         waitFor { text() == "connected, dap 14%" }
         assertSame(first, nm.getNotification(2))
+    }
+
+    @Test
+    fun aNotificationSettingChangeRepostsAtOnce() {
+        val c = built.service(Robolectric.buildService(LinkService::class.java, startIntent(sim()))).create().startCommand(0, 1)
+        val nm = shadowOf(app.getSystemService(NotificationManager::class.java))
+        waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.battery == 87 && text() == "connected" }
+        assertEquals("link", nm.getNotification(1)!!.channelId)
+        LinkNotice.battery(app, LinkNotice.ALWAYS)
+        c.withIntent(Intent(app, LinkService::class.java).setAction(LinkService.ACTION_MEDIA)).startCommand(0, 2)
+        assertEquals("connected, dap 87%", text())
+        LinkNotice.battery(app, LinkNotice.OFF)
+        c.withIntent(Intent(app, LinkService::class.java).setAction(LinkService.ACTION_MEDIA)).startCommand(0, 3)
+        assertEquals("link", nm.getNotification(1)!!.channelId)
+        assertEquals("connected", text())
+    }
+
+    @Test
+    fun aServiceStartDeletesTheHiddenChannelOfAnEarlierBuildAndPostsOnLink() {
+        val nm = app.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(android.app.NotificationChannel("link_hidden", "Link hidden", NotificationManager.IMPORTANCE_NONE))
+        app.getSharedPreferences(Main.PREFS, Context.MODE_PRIVATE).edit().putString("linkNotice", "hidden").commit()
+        val c = built.service(Robolectric.buildService(LinkService::class.java)).create().startCommand(0, 1)
+        assertNull(nm.getNotificationChannel("link_hidden"))
+        assertEquals(NotificationManager.IMPORTANCE_MIN, nm.getNotificationChannel("link").importance)
+        assertEquals("link", shadowOf(c.get()).lastForegroundNotification.channelId)
     }
 
     @Test

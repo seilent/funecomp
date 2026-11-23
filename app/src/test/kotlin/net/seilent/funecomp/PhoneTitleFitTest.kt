@@ -13,11 +13,18 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.font.createFontFamilyResolver
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.proto.SvcInfo
 import net.seilent.funecomp.ui.App
+import net.seilent.funecomp.ui.LEVEL_KEY
 import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.LocalUi
+import net.seilent.funecomp.ui.NOTICE_KEY
+import net.seilent.funecomp.ui.NOTICE_SUB
+import net.seilent.funecomp.ui.NOTIFICATION
 import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.ONLINE_ART
 import net.seilent.funecomp.ui.ONLINE_LYRICS
@@ -28,12 +35,18 @@ import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.SettingsRow
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
+import net.seilent.funekit.kit.Ink
+import net.seilent.funekit.kit.penPx
+import net.seilent.funekit.screens.settings.SettingsId
+import net.seilent.funekit.screens.settings.SettingsModel
+import net.seilent.funekit.screens.settings.settingsDraw
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -45,6 +58,8 @@ class PhoneTitleFitTest {
     val rule = createComposeRule()
 
     private lateinit var shell: Shell
+
+    private val kit = KitSettings(rule) { shell }
 
     private val services = listOf(
         SvcInfo("tidal", "TIDAL", listOf("client_id", "client_secret", "pkce_client_id", "pkce_client_secret"), true),
@@ -132,5 +147,33 @@ class PhoneTitleFitTest {
             found += cut(leg)
         }
         assertEquals(emptyList<String>(), found)
+    }
+
+    @Test
+    fun everyNotificationTitleAndTheSubLineFitOneLineAtTheNarrowestPortrait() {
+        val c = SimControl("v1")
+        shell = Shell(Nav(listOf(Page.Home, Page.Connection, Page.Notification)))
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            Box(Modifier.requiredSize(411.dp, 960.dp)) {
+                App(c.device, LinkView(Phase.LIVE, "V1", everLive = true), c, shell)
+            }
+        }
+        settle()
+        val fonts = createFontFamilyResolver(RuntimeEnvironment.getApplication())
+        val d = settingsDraw(SettingsModel(1L, SettingsId(NOTIFICATION)), kit.scale, TextMeasurer(fonts, rule.density, LayoutDirection.Ltr), fonts, rule.density, null, Ink.white, true)
+        val rows = kit.rows()
+        assertEquals(listOf(LinkNotice.BATTERY, LEVEL_KEY, NOTICE_KEY), rows.map { it.key })
+        val found = rows.flatMap { r ->
+            val k = d.ink(r)
+            val x = penPx(k.titleX64)
+            listOfNotNull(
+                "${r.title}: ${k.title.size} lines".takeIf { k.title.size != 1 },
+                "${r.title} cut".takeIf { k.title.any { x + it.width > k.glowClip.x1 + 0.5f } },
+                "${r.sub} cut".takeIf { k.sub?.let { x + it.width > k.right + 0.5f } == true },
+            )
+        }
+        assertEquals(emptyList<String>(), found)
+        assertEquals(NOTICE_SUB, rows.last().sub)
     }
 }

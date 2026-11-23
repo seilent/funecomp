@@ -86,6 +86,8 @@ class Main : ComponentActivity() {
     private var reconnectAsk by mutableStateOf(false)
     private var granted by mutableStateOf(true)
     private var mediaControls by mutableStateOf(true)
+    private var notifyBattery by mutableStateOf(LinkNotice.BELOW)
+    private var notifyLevel by mutableStateOf(LinkNotice.LEVEL)
     private var lyricsMode by mutableStateOf(false)
     private var spec by mutableStateOf<String?>(null)
     private var sources by mutableStateOf(ArtSources.DEFAULT)
@@ -281,7 +283,31 @@ class Main : ComponentActivity() {
         override fun mediaControls(on: Boolean) {
             MediaLink.controls(this@Main, on)
             mediaControls = on
-            if (Remote.phase != Phase.NONE) startService(Intent(this@Main, LinkService::class.java).setAction(LinkService.ACTION_MEDIA))
+            repost()
+        }
+
+        override fun notifyBattery() = notifyBattery
+
+        override fun notifyBattery(value: String) {
+            LinkNotice.battery(this@Main, value)
+            notifyBattery = value
+            repost()
+        }
+
+        override fun notifyLevel() = notifyLevel
+
+        override fun notifyLevel(value: Int) {
+            LinkNotice.level(this@Main, value)
+            notifyLevel = value
+            repost()
+        }
+
+        override fun openLinkNotice() {
+            LinkService.channels(this@Main)
+            try {
+                startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName).putExtra(Settings.EXTRA_CHANNEL_ID, LinkService.CHANNEL))
+            } catch (_: ActivityNotFoundException) {
+            }
         }
 
         override fun lyricsMode() = lyricsMode
@@ -383,6 +409,8 @@ class Main : ComponentActivity() {
         windowManager.maximumWindowMetrics.bounds.let { Remote.window(this, it.width(), it.height()) }
         batteryAsked = batteryAsked(this)
         mediaControls = MediaLink.controls(this)
+        notifyBattery = LinkNotice.battery(this)
+        notifyLevel = LinkNotice.level(this)
         lyricsMode = LyricsMode.on(this)
         remember(intent)
         launch = opens(intent, Remote.debuggable(this), Remote.phase != Phase.NONE)
@@ -575,6 +603,10 @@ class Main : ComponentActivity() {
     }
 
     private fun prefs() = getSharedPreferences(PREFS, MODE_PRIVATE)
+
+    private fun repost() {
+        if (Remote.phase != Phase.NONE) startService(Intent(this, LinkService::class.java).setAction(LinkService.ACTION_MEDIA))
+    }
 
     private fun store(value: String) {
         prefs().edit().putString(EXTRA_LINK, value).apply()

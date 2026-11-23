@@ -27,7 +27,6 @@ import net.seilent.funecomp.art.Thumbs
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.state.BatteryAlert
 import net.seilent.funecomp.ui.LinkView
-import net.seilent.funecomp.ui.batteryText
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.statusText
 
@@ -131,10 +130,9 @@ class LinkService : Service() {
             if (foreground) refresh() else stopSelf(startId)
             return START_NOT_STICKY
         }
+        channels(this)
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Link", NotificationManager.IMPORTANCE_MIN))
-        nm.createNotificationChannel(NotificationChannel(MEDIA, "Media controls", NotificationManager.IMPORTANCE_LOW))
-        nm.createNotificationChannel(NotificationChannel(DAP, "DAP battery", NotificationManager.IMPORTANCE_DEFAULT))
+        if (nm.getNotificationChannel(HIDDEN_CHANNEL) != null) nm.deleteNotificationChannel(HIDDEN_CHANNEL)
         try {
             startForeground(ID, notification(text()), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
             foreground = true
@@ -183,7 +181,7 @@ class LinkService : Service() {
         return when {
             Remote.bluetoothOff -> "bluetooth off"
             phase != Phase.LIVE && getSystemService(ActivityManager::class.java)?.isBackgroundRestricted == true -> "restricted"
-            phase == Phase.LIVE && Remote.device.playback.state.battery != null -> "${statusText(LinkView(phase, "", Remote.bye))}, dap ${batteryText(Remote.device.playback.state)}"
+            phase == Phase.LIVE -> LinkNotice.text(statusText(LinkView(phase, "", Remote.bye)), Remote.device.playback.state, LinkNotice.battery(this), LinkNotice.level(this))
             else -> statusText(LinkView(phase, "", Remote.bye))
         }
     }
@@ -303,7 +301,15 @@ class LinkService : Service() {
         private const val ALERT_ID = 2
         private const val RFCOMM = "rfcomm:"
         private const val ACTION_ALARM = "net.seilent.funecomp.ALARM"
-        private const val CHANNEL = "link"
+        const val CHANNEL = "link"
+        private const val HIDDEN_CHANNEL = "link_hidden"
         private const val ID = 1
+
+        fun channels(c: Context) {
+            val nm = c.getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Link", NotificationManager.IMPORTANCE_MIN))
+            nm.createNotificationChannel(NotificationChannel(MEDIA, "Media controls", NotificationManager.IMPORTANCE_LOW))
+            nm.createNotificationChannel(NotificationChannel(DAP, "DAP battery", NotificationManager.IMPORTANCE_DEFAULT))
+        }
     }
 }

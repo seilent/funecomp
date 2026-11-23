@@ -217,6 +217,8 @@ class PrefsUpgradeTest {
         assertEquals(upgraded, Main.sources(app))
         assertEquals(Accounts(true, "fixtureapikey", "fixturesecret", "fixtureuser", "fixturesession", true, "fixturetoken", "fixturelbuser"), Scrobbles.accounts(app))
         assertFalse(MediaLink.controls(app))
+        assertEquals(LinkNotice.BELOW, LinkNotice.battery(app))
+        assertEquals(LinkNotice.LEVEL, LinkNotice.level(app))
         Lyrics.reset()
         Lyrics.init(app)
         assertEquals(LyricSources(false, false, listOf("netease", "lrclib")), Lyrics.sources)
@@ -225,6 +227,23 @@ class PrefsUpgradeTest {
         Firmwares.init(app)
         assertTrue(Firmwares.view.checkDaily)
         assertFalse(Firmwares.view.prereleases)
+    }
+
+    @Test
+    fun theNotificationSettingsReadTheirDefaultsUntilSetInTheLinkStore() {
+        val link = app.getSharedPreferences(Main.PREFS, Context.MODE_PRIVATE)
+        link.edit().clear().putBoolean(Main.RECONNECT, true).putString("linkNotice", "hidden").commit()
+        assertEquals(LinkNotice.BELOW, LinkNotice.battery(app))
+        assertEquals(LinkNotice.LEVEL, LinkNotice.level(app))
+        assertEquals(setOf(Main.RECONNECT, "linkNotice"), link.all.keys)
+        LinkNotice.level(app, 30)
+        LinkNotice.battery(app, LinkNotice.ALWAYS)
+        assertEquals(LinkNotice.ALWAYS, LinkNotice.battery(app))
+        assertEquals(30, LinkNotice.level(app))
+        assertEquals(mapOf(Main.RECONNECT to true, "linkNotice" to "hidden", LinkNotice.BATTERY to LinkNotice.ALWAYS, LinkNotice.BATTERY_LEVEL to 30), link.all)
+        LinkNotice.battery(app, LinkNotice.BELOW)
+        assertEquals(LinkNotice.BELOW, LinkNotice.battery(app))
+        assertEquals(30, LinkNotice.level(app))
     }
 
     private fun excludes(id: Int): List<String> {

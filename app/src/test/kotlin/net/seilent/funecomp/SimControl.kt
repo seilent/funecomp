@@ -525,6 +525,26 @@ class SimControl(
         medias += on
     }
 
+    var notifyBatteryValue by mutableStateOf(LinkNotice.BELOW)
+    var notifyLevelValue by mutableStateOf(LinkNotice.LEVEL)
+    var noticeOpens = 0
+
+    override fun notifyBattery() = notifyBatteryValue
+
+    override fun notifyBattery(value: String) {
+        notifyBatteryValue = value
+    }
+
+    override fun notifyLevel() = notifyLevelValue
+
+    override fun notifyLevel(value: Int) {
+        notifyLevelValue = value
+    }
+
+    override fun openLinkNotice() {
+        noticeOpens++
+    }
+
     var mode by mutableStateOf(false)
 
     override fun lyricsMode() = mode

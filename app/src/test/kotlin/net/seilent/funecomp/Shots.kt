@@ -62,6 +62,7 @@ import net.seilent.funecomp.ui.Flight
 import net.seilent.funecomp.ui.REMEDY
 import net.seilent.funecomp.ui.BrowseTile
 import net.seilent.funecomp.ui.FirmwareView
+import net.seilent.funecomp.ui.LEVEL_KEY
 import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.LyricSlide
 import net.seilent.funecomp.ui.Nav
@@ -643,6 +644,14 @@ private fun Shots.tapRow(tag: String) {
     settle(600)
 }
 
+private val NOTIFY = HOME + Page.Connection + Page.Notification
+
+private fun Shots.kitTap(key: String) {
+    kit.show(key)
+    settle(600)
+    kit.tap(key)
+}
+
 private fun Shots.holdRow(tag: String) {
     scrollTo(tag)
     rule.onNodeWithTag(tag).performTouchInput { longClick() }
@@ -1147,6 +1156,9 @@ val SHOTS = listOf(
     Shot("reconnect", board = "v1", pages = NP, prep = ::playing, link = LinkView(Phase.LIVE, "V1", everLive = true, battery = Battery.UNRESTRICTED, askReconnect = true)),
     Shot("connection-reconnect-sheet", board = "v1", pages = HOME + Page.Connection, link = LinkView(Phase.LIVE, "V1", everLive = true, battery = Battery.UNRESTRICTED, reconnect = true)) { tapRow("conn.reconnect") },
     Shot("connection-media-sheet", board = "v1", pages = HOME + Page.Connection, link = LinkView(Phase.LIVE, "V1", everLive = true, battery = Battery.UNRESTRICTED)) { tapRow("conn.media") },
+    Shot("notification", board = "v1", pages = NOTIFY),
+    Shot("notification-battery-sheet", board = "v1", pages = NOTIFY) { kitTap(LinkNotice.BATTERY) },
+    Shot("notification-level-sheet", board = "v1", pages = NOTIFY) { kitTap(LEVEL_KEY) },
     Shot("np-block", pages = NP, prep = ::held, artEntry = HELD) { holdBackdrop() },
     Shot("artphoto-on", pages = NP, prep = photo(true), artEntry = HELD),
     Shot("artphoto-off", pages = NP, prep = photo(false), artEntry = HELD),

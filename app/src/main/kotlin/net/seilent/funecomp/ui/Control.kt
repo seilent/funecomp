@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.IntRect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.seilent.funecomp.KitPhoneLyrics
+import net.seilent.funecomp.LinkNotice
 import net.seilent.funecomp.Lyrics
 import net.seilent.funecomp.proto.GraphicBand
 import net.seilent.funecomp.proto.Profile
@@ -127,6 +128,11 @@ interface Control {
     suspend fun autoEqView(list: AutoEqList, query: String): AutoEqList.View = withContext(Dispatchers.Default) { list.view(query) }
     fun autoEqProfile(entry: AutoEqIndex.Entry, done: (String?) -> Unit) {}
     fun mediaControls(on: Boolean) {}
+    fun notifyBattery(): String = LinkNotice.BELOW
+    fun notifyBattery(value: String) {}
+    fun notifyLevel(): Int = LinkNotice.LEVEL
+    fun notifyLevel(value: Int) {}
+    fun openLinkNotice() {}
     fun lyricsMode(): Boolean
     fun lyricsMode(on: Boolean)
     fun lyricSource(id: String, on: Boolean) {}

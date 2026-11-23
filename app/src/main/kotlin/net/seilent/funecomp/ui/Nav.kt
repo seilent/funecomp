@@ -46,6 +46,7 @@ sealed interface Page {
     data object Playlists : Page
     data object Settings : Page
     data object Connection : Page
+    data object Notification : Page
     data object ArtPicked : Page
     data object ArtBlocked : Page
     data object ArtCredits : Page
@@ -197,6 +198,7 @@ class Nav(start: List<Page> = listOf(Page.Home, Page.NowPlaying), val gate: Inpu
 
     private fun screen(p: Page): Screen = when (p) {
         Page.Settings -> Screen.Settings(pages.entry(), SettingsId(SETTINGS))
+        Page.Notification -> Screen.Settings(pages.entry(), SettingsId(NOTIFICATION))
         Page.Music -> Screen.Music(MusicEntry(pages.entry(), MusicPage.Hub))
         Page.Playlists -> Screen.Music(MusicEntry(pages.entry(), MusicPage.Playlists))
         is Page.Kit -> Screen.Music(MusicEntry(pages.entry(), p.page))
@@ -206,7 +208,7 @@ class Nav(start: List<Page> = listOf(Page.Home, Page.NowPlaying), val gate: Inpu
 
     private fun pageOf(s: Screen): Page = when (s) {
         is Screen.Own -> s.page
-        is Screen.Settings -> Page.Settings
+        is Screen.Settings -> if (s.id.header == NOTIFICATION) Page.Notification else Page.Settings
         is Screen.Eq -> Page.Eq(s.pivot, EqStage.entries.first { eqHeader(it) == s.id.header })
         is Screen.Music -> when (val p = s.music.page) {
             MusicPage.Hub -> Page.Music
