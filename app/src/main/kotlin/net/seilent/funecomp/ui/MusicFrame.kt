@@ -230,7 +230,7 @@ private fun offsetEdit(ctx: Ctx, shell: Shell, track: Long): OffsetEdit? {
 
 private fun phoneOffsetEdit(ctx: Ctx, shell: Shell, key: PhoneKey): OffsetEdit? {
     val host = shell.host ?: return null
-    return kitOffset(shell, ctx.control, host, 0, 0, key) { true }
+    return kitOffset(shell, ctx.control, host, 0, shell.music.np.lyrics.offsetMs, key) { true }
 }
 
 private fun sheetDelete(ctx: Ctx, src: MusicSource?, toast: KitToast, t: SheetTarget): SheetDelete? {

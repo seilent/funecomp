@@ -25,9 +25,11 @@ import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.sim.Out
 import net.seilent.funecomp.state.OffsetSend
+import net.seilent.funecomp.state.PhoneKey
 import net.seilent.funecomp.state.SettingsMirror
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.BackdropArt
+import net.seilent.funecomp.ui.Control
 import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.Page
@@ -75,14 +77,15 @@ class KitNowPlayingTest {
         Links.npShown.value = false
     }
 
-    private fun start(pages: List<Page> = listOf(Page.Home), lyrics: String? = BODY) {
+    private fun start(pages: List<Page> = listOf(Page.Home), lyrics: String? = BODY, control: (SimControl) -> Control = { it }) {
         c = SimControl("v1", now = { SystemClock.elapsedRealtime() })
         lyrics?.let { put(it) }
+        val ctl = control(c)
         shell = Shell(Nav(pages))
         shell.music.np.workContext = Dispatchers.Unconfined
         rule.mainClock.autoAdvance = false
         rule.setUptimeContent {
-            Box(Modifier.requiredSize(411.dp, 960.dp)) { App(c.device, LinkView(Phase.LIVE, "V1", everLive = true), c, shell, art = art) }
+            Box(Modifier.requiredSize(411.dp, 960.dp)) { App(c.device, LinkView(Phase.LIVE, "V1", everLive = true), ctl, shell, art = art) }
         }
         settle(1000)
     }
@@ -281,6 +284,49 @@ class KitNowPlayingTest {
         settle(2000)
         assertTrue("after the hello the kit now playing shows the lines", np().lyrics.has(track()))
         assertEquals(PAGED, np().lyrics.lines.size)
+    }
+
+    private fun offset(ms: Int) {
+        c.sim.request(Msg.LYR_OFFSET, Node.decode("LYR_OFFSET", Req.lyrOffset(track(), ms)), sink)
+        c.push(Msg.STATE, c.sim.state())
+    }
+
+    @Test
+    fun aSetOffsetShowsTheLinesAtTheUnitsTimesOnTheKitNowPlaying() {
+        start()
+        offset(1500)
+        settle(500)
+        assertEquals("premise: the unit holds the offset", 1500, c.device.playback.state.lyricsOffsetMs)
+        lyricsUp()
+        assertEquals("the kit shows the lines at the unit's times", listOf(0L, 1500L), np().lyrics.lines.map { it.ms })
+        assertEquals("the lines carry the unit's offset", 1500, np().lyrics.offsetMs)
+    }
+
+    @Test
+    fun aPhoneOffsetSheetOpensAtThePhoneCopysOffset() {
+        val sched = ManualScheduler()
+        lateinit var kit: KitPhoneLyrics
+        val phone = PhoneLyrics({ sched.execute(it); true }, { PhoneLyrics.Found.Copy(BODY, "lrclib") }, { kit.poke() })
+        phone.mode = true
+        start(lyrics = null) { s ->
+            kit = KitPhoneLyrics(phone, { s.device.playback.state }, Links.npShown, { sched.now }, sched)
+            object : Control by s {
+                override val phoneKit: KitPhoneLyrics get() = kit
+            }
+        }
+        variant()
+        val key = checkNotNull(PhoneKey.of(c.device.playback.state)) { "premise: the phone STATE keys a copy" }
+        phone.offset(key, 500)
+        c.phoneOffsets[key] = 500
+        kit.poke()
+        sched.advance(PhoneLyrics.SETTLE_MS)
+        settle(1000)
+        assertTrue("premise: the kit shows the phone lyrics view", np().lyricsShown())
+        val before = np().lyrics.lines.map { it.ms }
+        assertEquals("premise: the kit shifts the phone copy by its offset", listOf(500L, 2500L), before)
+        val s = sheet()
+        assertEquals("the sheet opens at the phone copy's offset", 500, s.edit.shownMs)
+        assertEquals("the lines stay where the copy's offset puts them", before, np().lyrics.lines.map { it.ms })
     }
 
     @Test

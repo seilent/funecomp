@@ -24,11 +24,17 @@ import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.SeamContract
 import net.seilent.funekit.api.Subject
 import net.seilent.funekit.api.Wait
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LinkContractTest : SeamContract() {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
     override fun TestScope.open(edge: Edge): Subject {
         val clock = { testScheduler.currentTime }
         val lib = when (edge) {
@@ -38,7 +44,7 @@ class LinkContractTest : SeamContract() {
             Edge.Unavailable -> throw UnsupportedOperationException("the link has no roots")
         }
         val faults = Faults(listOf("bind-window", "scan-ticks=$SCAN_TICKS", "busy=LIB_GET:0"))
-        val sim = Sim(Options(Board.of("v1"), faults, deviceClock = clock, rescanLib = if (edge == Edge.Empty) Library.main() else null), lib)
+        val sim = Sim(Options(Board.of("v1"), faults, deviceClock = clock, lrcDir = if (edge == Edge.Main) lrc(lib) else null, rescanLib = if (edge == Edge.Empty) Library.main() else null), lib)
         val timers = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "simport-after").apply { isDaemon = true } }
         val inbox = Executors.newSingleThreadExecutor { r -> Thread(r, "linkapi").apply { isDaemon = true } }
         val port = SimPort(sim, clock, { ms, block -> timers.schedule(Runnable { block() }, ms, TimeUnit.MILLISECONDS) })
@@ -96,6 +102,8 @@ class LinkContractTest : SeamContract() {
         )
     }
 
+    private fun lrc(lib: Library): File = tmp.newFolder().also { File(it, "${java.lang.Long.toUnsignedString(lib.tracks[1].id)}.lrc").writeText(LRC) }
+
     private fun main(): Library {
         val m = Library.main()
         val lists = m.playlists.map { if (it.name == HELD) Playlist(it.name, it.source.removeSuffix("8"), it.tracks) else it }
@@ -108,6 +116,7 @@ class LinkContractTest : SeamContract() {
         const val SCAN_TICKS = 4
         const val BUSY_ANSWERS = 2
         const val HELD = "お気に入り"
+        const val LRC = "[00:01.00]a0\n[00:03.00]a1\n"
         val FAVORED = setOf("Wave", "Yew")
         val REAL = object : Wait {
             override suspend fun <T> within(block: suspend () -> T): T = withContext(Dispatchers.Default) { withTimeout(WAIT_MS) { block() } }

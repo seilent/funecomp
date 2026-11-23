@@ -14,7 +14,7 @@ class LyrGet(private val request: (Int, ByteArray, (Session.Result) -> Unit) -> 
     constructor(session: Session, cancelled: () -> Boolean = { false }) : this({ t, p, d -> session.request(t, p, done = d) }, cancelled, { session.checkNotOwn("LyrGet.run") })
 
     sealed class Outcome {
-        data class Lines(val crc: Long, val kind: Int, val lines: List<LyrLine>) : Outcome()
+        data class Lines(val crc: Long, val kind: Int, val lines: List<LyrLine>, val offsetMs: Int? = null) : Outcome()
         data class None(val crc: Long) : Outcome()
         data class Have(val crc: Long) : Outcome()
         data class Failed(val code: Int?) : Outcome()
@@ -73,7 +73,7 @@ class LyrGet(private val request: (Int, ByteArray, (Session.Result) -> Unit) -> 
             }
             val kept = if (h.kind == Enums.LyricsKind.plain) lines.map { LyrLine(null, it.text) } else lines
             if (lyricsCrc(h.kind, kept) != h.crc) return Outcome.Failed(null)
-            return Outcome.Lines(h.crc, h.kind, kept)
+            return Outcome.Lines(h.crc, h.kind, kept, r.offsetMs)
         }
         return Outcome.Failed(null)
     }

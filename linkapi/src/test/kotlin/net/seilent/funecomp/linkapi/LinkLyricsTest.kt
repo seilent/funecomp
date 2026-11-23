@@ -31,6 +31,8 @@ import net.seilent.funecomp.sim.Library
 import net.seilent.funecomp.sim.Options
 import net.seilent.funecomp.sim.Out
 import net.seilent.funecomp.sim.Sim
+import net.seilent.funekit.api.LyricCopy
+import net.seilent.funekit.core.Lrc
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -415,6 +417,31 @@ class LinkLyricsTest {
         assertEquals(15, got.size)
         assertTrue(got.all { it.length == Proto.lyrLineMax })
         assertEquals(8, p.asked(Msg.LYR_GET))
+    }
+
+    private fun ms(c: LyricCopy?) = Lrc.parse(checkNotNull(c) { "no copy read" }.text.toByteArray()).lines.map { it.ms }
+
+    @Test(timeout = 30_000)
+    fun anOffsetSetShiftsTheLinesOnceAndADifferentBodyResetsIt() = runBlocking {
+        lrc("[00:01.00]one\n[00:03.00]two\n")
+        val (p, lyrics) = open()
+        val first = withTimeout(WAIT_MS) { lyrics.copy(track) }
+        assertEquals(listOf(1000L, 3000L), ms(first))
+        assertEquals("premise: the copy is read at no offset", 0, withTimeout(WAIT_MS) { lyrics.offsetMs(track) })
+        val set = lyrics.revision.value
+        withTimeout(WAIT_MS) { lyrics.setOffset(track, 1500) }
+        withTimeout(WAIT_MS) { lyrics.revision.first { it > set } }
+        val shifted = withTimeout(WAIT_MS) { lyrics.copy(track) }
+        assertEquals("the copy carries the offset its lines hold", 1500, shifted?.carriedMs)
+        assertEquals("the lines are the unit's, shifted once", listOf(0L, 1500L), ms(shifted))
+        assertEquals("the offset reads back", 1500, withTimeout(WAIT_MS) { lyrics.offsetMs(track) })
+        val body = "[00:01.00]one\n[00:03.00]two\n[00:05.00]three\n".toByteArray()
+        val put = lyrics.revision.value
+        p.request(Msg.LRC_PUT, Req.lrcPut(track, lib.rev, body, CRC32().apply { update(body) }.value)) {}
+        withTimeout(WAIT_MS) { lyrics.revision.first { it > put } }
+        val reset = withTimeout(WAIT_MS) { lyrics.copy(track) }
+        assertEquals("a different body carries no offset", 0, reset?.carriedMs)
+        assertEquals(listOf(1000L, 3000L, 5000L), ms(reset))
     }
 
     private companion object {

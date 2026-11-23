@@ -25,6 +25,7 @@ import net.seilent.funecomp.state.LyricsFetch
 import net.seilent.funecomp.state.OffsetSend
 import net.seilent.funekit.api.Card
 import net.seilent.funekit.api.Disconnected
+import net.seilent.funekit.api.LyricCopy
 import net.seilent.funekit.api.Lyrics
 import kotlin.coroutines.CoroutineContext
 
@@ -90,7 +91,11 @@ class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boole
         failedOn = null
     }
 
-    override suspend fun lyrics(track: Long): String? {
+    override suspend fun lyrics(track: Long): String? = read(track)?.text
+
+    override suspend fun copy(track: Long): LyricCopy? = read(track)
+
+    private suspend fun read(track: Long): LyricCopy? {
         var tries = 0
         while (true) {
             shown.first { it }
@@ -113,7 +118,7 @@ class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boole
                         return null
                     }
                     failedOn = null
-                    return text(got.lines)
+                    return LyricCopy(text(got.lines), got.offsetMs ?: 0)
                 }
                 LyrGet.Outcome.Cancelled -> {
                     tries = 0
