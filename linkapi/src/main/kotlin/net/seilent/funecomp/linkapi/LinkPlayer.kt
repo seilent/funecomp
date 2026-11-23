@@ -41,6 +41,8 @@ class LinkPlayer(private val core: LinkCore) : Player {
 
             override fun state(s: State) = onState(s)
 
+            override fun stopped() = onStopped()
+
             override fun scan(p: ScanProgress) = onScan(p)
 
             override fun lists(ids: Set<Long>) = onLists(ids)
@@ -79,6 +81,12 @@ class LinkPlayer(private val core: LinkCore) : Player {
             if ((moved || again || replayed) && p.track != null) _events.tryEmit(EngineEvent.Started(p.track!!))
         }
         _state.update { cur -> p.copy(origin = cur.origin) }
+    }
+
+    private fun onStopped() {
+        last = null
+        ended = false
+        _state.value = PlayerState()
     }
 
     private fun onScan(p: ScanProgress) {

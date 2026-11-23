@@ -11,6 +11,9 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Looper
 import androidx.compose.runtime.snapshots.Snapshot
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import net.seilent.funecomp.art.Forward
 import net.seilent.funecomp.art.Thumbs
 import net.seilent.funecomp.proto.FwStatementBuilder
@@ -30,6 +33,8 @@ import net.seilent.funecomp.state.PushGate
 import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.Screen
+import net.seilent.funekit.api.Anchor
+import net.seilent.funekit.api.Player
 import net.seilent.funekit.artist.LyricSources
 import net.seilent.funekit.kit.motion.MoveKind
 import net.seilent.funekit.kit.stack.Turn
@@ -59,6 +64,7 @@ import java.util.concurrent.TimeUnit
 
 private const val STACK_FRAMES_MS = 100L
 private const val OPEN_MS = 2000L
+private const val EVENT_MS = 5000L
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -1752,6 +1758,60 @@ class BackgroundTest {
         assertEquals("the restarted link's first track opens now playing by T7", MoveKind.T7, turn?.kind)
         assertTrue("onto the kit now playing", a.get().shell.kitNp(turn?.to))
         assertEquals(KIT_NP, a.get().shell.nav.stack.toList())
+    }
+
+    private fun playingKit(): Player {
+        val p = Links.music.player
+        Remote.transport(Enums.TransportCmd.play)
+        waitFor { p.state.value.playing && p.state.value.anchor.running }
+        assertTrue("premise: the kit player holds the session's track", (p.state.value.track != null))
+        return p
+    }
+
+    private fun cleared(p: Player) {
+        val s = checkNotNull(runBlocking { withTimeoutOrNull(EVENT_MS) { p.state.first { it.track == null } } }) { "the kit player's track clears" }
+        assertFalse("and its playing", s.playing)
+        assertEquals("and its position", Anchor.NONE, s.anchor)
+        assertEquals("and its queue view", -1 to 0, s.index to s.queueSize)
+    }
+
+    @Test
+    fun aLauncherOpenAfterANotificationStopWithTheDapAwayShowsNoOldTrackOrRunningPosition() {
+        val a = liveMain()
+        val p = playingKit()
+        stopped(a)
+        sims.last().stop()
+        restarted(a)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(STACK_FRAMES_MS))
+        assertTrue("premise: the DAP is away: ${Remote.phase}", (Remote.phase != Phase.LIVE))
+        cleared(p)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(STACK_FRAMES_MS))
+        assertNull("the kit now playing shows no old track", a.get().shell.music.np.shown.track)
+        assertEquals("the open waits on Home for the DAP", listOf(Page.Home), a.get().shell.nav.stack.toList())
+    }
+
+    @Test
+    fun aNotificationStopWhileTheLinkIsDownClearsTheTrackTheDropKept() {
+        val a = liveMain()
+        val p = playingKit()
+        val track = p.state.value.track
+        sims.last().stop()
+        waitFor { Remote.phase != Phase.LIVE }
+        assertEquals("premise: the drop keeps the kit player's track", track, p.state.value.track)
+        stopped(a)
+        cleared(p)
+    }
+
+    @Test
+    fun aSwitchToAnotherDapShowsNoTrackOfTheFirstBeforeTheSecondsState() {
+        val a = liveMain()
+        val p = playingKit()
+        val spec = sim(faults = listOf("stall-ms=60000"))
+        built.service(Robolectric.buildService(LinkService::class.java, startIntent(spec))).create().startCommand(0, 1)
+        assertTrue("premise: the second DAP holds its HELLO, so no STATE of it comes: ${Remote.phase}", (Remote.phase != Phase.LIVE))
+        cleared(p)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(STACK_FRAMES_MS))
+        assertNull("the kit now playing shows no track of the first DAP", a.get().shell.music.np.shown.track)
     }
 
     @Test

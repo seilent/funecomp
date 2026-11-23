@@ -21,5 +21,6 @@ interface LinkPort {
         fun onHello(serial: Long, hello: HelloReply)
         fun onPush(serial: Long, type: Int, body: Node)
         fun onClosed(serial: Long)
+        fun onStop() {}
     }
 }

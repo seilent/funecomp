@@ -1316,6 +1316,7 @@ object Remote : Control, LinkPort {
         generation++
         sessions++
         portClosed()
+        synchronized(portLock) { port?.onStop() }
         main.post {
             skips.closed()
             lastSent.clear()

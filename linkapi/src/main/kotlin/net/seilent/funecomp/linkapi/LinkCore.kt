@@ -112,6 +112,7 @@ class LinkCore(
         fun hello(stepped: Boolean) {}
         fun state(s: State) {}
         fun closed() {}
+        fun stopped() {}
         fun scan(p: ScanProgress) {}
         fun lists(ids: Set<Long>) {}
         fun gone(playlist: Long) {}
@@ -402,6 +403,10 @@ class LinkCore(
         last = null
         watches.forEach { it.closed() }
         settle(false)
+    }
+
+    override fun onStop() = post {
+        watches.forEach { it.stopped() }
     }
 
     private fun state(s: State) {

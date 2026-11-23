@@ -93,6 +93,8 @@ class FakePort(override var store: String? = "dap", private val dir: File? = nul
         listener.onClosed(s)
     }
 
+    fun stop() = listener.onStop()
+
     fun push(type: Int, payload: ByteArray) = listener.onPush(serial, type, Node.decode(Msg.info.getValue(type).name, payload))
 
     fun state(s: State) = push(Msg.STATE, s.encode())
