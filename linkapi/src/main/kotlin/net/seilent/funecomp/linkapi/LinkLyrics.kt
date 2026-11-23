@@ -1,23 +1,34 @@
 package net.seilent.funecomp.linkapi
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import net.seilent.funecomp.link.LyrGet
 import net.seilent.funecomp.link.Session
+import net.seilent.funecomp.proto.LyrLine
 import net.seilent.funecomp.proto.LyrOffsetReply
 import net.seilent.funecomp.proto.Req
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.gen.Err
+import net.seilent.funecomp.proto.gen.Feature
 import net.seilent.funecomp.proto.gen.Msg
+import net.seilent.funecomp.proto.gen.Proto
+import net.seilent.funecomp.state.LyricsFetch
 import net.seilent.funecomp.state.OffsetSend
+import net.seilent.funekit.api.Card
 import net.seilent.funekit.api.Disconnected
 import net.seilent.funekit.api.Lyrics
+import kotlin.coroutines.CoroutineContext
 
-class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boolean>, private val shown: StateFlow<Boolean>, private val fetching: suspend (Boolean) -> Unit) : Lyrics {
+class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boolean>, private val shown: StateFlow<Boolean>, private val work: CoroutineContext = Dispatchers.IO, private val fetching: suspend (Boolean) -> Unit) : Lyrics {
     private class Edit(val send: OffsetSend) {
         val settled = MutableStateFlow(true)
         @Volatile var failed: Int? = null
@@ -28,16 +39,41 @@ class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boole
     override val revision: StateFlow<Long> = _revision.asStateFlow()
     private val edits = HashMap<Long, Edit>()
     private var crc: Pair<Long, Long?>? = null
+    private var snap: Long? = null
+    private var present = true
+    private val last = MutableStateFlow<State?>(null)
+    private val ready = MutableStateFlow(0L)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    @Volatile private var failedOn: Long? = null
+    @Volatile private var again: Job? = null
 
     init {
         core.watch(object : LinkCore.Watch {
+            override fun hello(stepped: Boolean) = onHello()
+
             override fun state(s: State) = onState(s)
 
             override fun closed() = onClosed()
         })
     }
 
+    private fun onHello() {
+        again?.cancel()
+        failedOn = null
+        crc = null
+        snap = null
+        last.value = null
+        _revision.value++
+    }
+
     private fun onState(s: State) {
+        last.value = s
+        val up = core.cardState.value.card == Card.Present
+        if (up && !present) ready.value++
+        present = up
+        val was = snap
+        snap = s.snapRev ?: was
+        if (was != null && snap != was) _revision.value++
         val track = s.library ?: return
         val seen = track to s.lyricsCrc
         if (crc?.first == track && crc != seen) _revision.value++
@@ -49,21 +85,78 @@ class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boole
 
     private fun onClosed() {
         synchronized(edits) { edits.clear() }
+        last.value = null
+        again?.cancel()
+        failedOn = null
     }
 
     override suspend fun lyrics(track: Long): String? {
-        shown.first { it }
-        val serial = core.awaitLive()
-        val got = runInterruptible(Dispatchers.IO) {
-            LyrGet({ t, p, d -> if (core.live.value == serial) core.port.request(t, p, d) else d(Session.Result.Closed) }).run(track)
-        }
-        return when (got) {
-            is LyrGet.Outcome.Lines -> got.lines.joinToString("\n") { l -> l.ms?.let { "[%02d:%02d.%02d]%s".format(it / MINUTE, it / SECOND % 60, it % SECOND / 10, l.text) } ?: l.text }
-            is LyrGet.Outcome.Failed -> when (val code = got.code) {
-                null, Err.staleRev, Err.noLibrary, Err.notFound -> null
-                else -> throw LinkCore.outcome(code, null)
+        var tries = 0
+        while (true) {
+            shown.first { it }
+            val serial = core.awaitLive()
+            if (!core.has(Feature.lyricsGet)) return null
+            val s = last.filterNotNull().first { it.library != track || none(it) || flagged(it) }
+            if (s.library == track && none(s)) return null
+            if (!shown.value || core.live.value != serial) {
+                tries = 0
+                continue
             }
-            else -> null
+            val at = ready.value
+            val got = runInterruptible(work) {
+                LyrGet({ t, p, d -> if (core.live.value == serial) core.port.request(t, p, d) else d(Session.Result.Closed) }, { !shown.value || core.live.value != serial }).run(track)
+            }
+            val code = when (got) {
+                is LyrGet.Outcome.Lines -> {
+                    if (s.library == track && s.lyricsCrc != null && got.crc != s.lyricsCrc) {
+                        askAgain(serial)
+                        return null
+                    }
+                    failedOn = null
+                    return text(got.lines)
+                }
+                LyrGet.Outcome.Cancelled -> {
+                    tries = 0
+                    continue
+                }
+                is LyrGet.Outcome.Failed -> got.code
+                else -> return null
+            }
+            if (code in LyricsFetch.CARD_CODES && ready.value > at) {
+                tries = 0
+                continue
+            }
+            if (code == Err.noCard || (code in LyricsFetch.CARD_CODES && core.cardState.value.card != Card.Present)) {
+                core.post { present = false }
+                ready.first { it > at }
+                tries = 0
+                continue
+            }
+            if (code == Err.busy && tries < Proto.backoffMs.size) {
+                core.pause(Proto.backoffMs[tries++])
+                continue
+            }
+            if (code == Err.notFound) return null
+            askAgain(serial)
+            return null
+        }
+    }
+
+    private fun none(s: State) = s.book == true || (s.lyrics == false && s.lyricsPlain == false)
+
+    private fun flagged(s: State) = (s.lyrics == true || s.lyricsPlain == true) && s.lyricsCrc != null
+
+    private fun askAgain(serial: Long) {
+        failedOn = serial
+        if (again?.isActive == true) return
+        again = scope.launch {
+            if (shown.value) shown.first { !it }
+            shown.first { it }
+            core.post {
+                if (failedOn != core.live.value) return@post
+                failedOn = null
+                _revision.value++
+            }
         }
     }
 
@@ -124,5 +217,7 @@ class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boole
     companion object {
         private const val SECOND = 1000L
         private const val MINUTE = 60_000L
+
+        fun text(lines: List<LyrLine>): String = lines.joinToString("\n") { l -> l.ms?.let { "[%02d:%02d.%02d]%s".format(it / MINUTE, it / SECOND % 60, it % SECOND / 10, l.text) } ?: l.text }
     }
 }

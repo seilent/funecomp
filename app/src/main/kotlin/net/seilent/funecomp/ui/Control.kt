@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.IntRect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import net.seilent.funecomp.KitPhoneLyrics
 import net.seilent.funecomp.Lyrics
 import net.seilent.funecomp.proto.GraphicBand
 import net.seilent.funecomp.proto.Profile
@@ -138,6 +139,7 @@ interface Control {
     fun phoneLyricsMode(on: Boolean) {}
     fun phoneOffset(key: PhoneKey, ms: Int?, done: (Int?, Int?) -> Unit) = done(-1, null)
     fun phoneCover(crc: Long): ImageBitmap? = null
+    val phoneKit: KitPhoneLyrics? get() = null
     fun reconnect(on: Boolean) {}
     fun wantArt(slot: Int, track: Long, px: Int, album: String?) {}
     fun art(track: Long, px: Int): ImageBitmap? = null

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import net.seilent.funecomp.proto.Groups
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.Nav
@@ -28,6 +29,7 @@ import net.seilent.funekit.screens.music.hub.HUB_SONGS
 import net.seilent.funekit.screens.music.hub.HubGeo
 import net.seilent.funekit.screens.music.hub.HubModel
 import net.seilent.funekit.screens.music.hub.rowModel
+import net.seilent.funekit.screens.music.nowplaying.NowPlayingModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -214,6 +216,28 @@ class KitMusicTest {
         assertEquals("the play opens now playing", MoveKind.T7, shell.nav.pages.turn?.kind)
         rule.runOnIdle { c.answer() }
         settle(2000)
+    }
+
+    @Test
+    fun aBookPlayedFromAKitMusicPageOpensTheKitNowPlayingWithNoBookControls() {
+        c = SimControl("v1", minor = 21, faults = listOf("bookplay"), appFeatures = LINK_FEATURES or Groups.mask("books"))
+        shell = Shell(Nav(listOf(Page.Home, Page.Music)))
+        rule.mainClock.autoAdvance = false
+        rule.setUptimeContent {
+            Box(Modifier.requiredSize(411.dp, 960.dp)) { App(c.device, LinkView(Phase.LIVE, "V1", everLive = true), c, shell) }
+        }
+        settle(1000)
+        assertTrue("premise: a book plays", c.device.playback.state.book == true)
+        assertTrue("premise: the kit now playing opens from the kit hub", rule.runOnIdle { checkNotNull(shell.host).openNowPlaying() })
+        settle(2000)
+        assertTrue("premise: the kit now playing is on top", shell.nav.pages.top?.let(checkNotNull(shell.host)::isNp) == true)
+        val np = shell.music.np
+        assertEquals("premise: the kit now playing holds the book", c.device.playback.state.library, np.shown.track)
+        assertEquals(
+            "premise: until the kit draws book controls the kit now playing draws shuffle, repeat and the heart, and no skip or speed ring",
+            listOf(NowPlayingModel.SHUFFLE, NowPlayingModel.REPEAT, NowPlayingModel.HEART),
+            (0 until np.rings()).map(np::glyph),
+        )
     }
 
     private companion object {

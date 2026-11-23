@@ -1,5 +1,10 @@
 package net.seilent.funecomp
 
+import android.os.SystemClock
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import net.seilent.funecomp.linkapi.LinkLyrics
 import net.seilent.funecomp.proto.LyrLine
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.gen.Enums
@@ -9,6 +14,12 @@ import net.seilent.funekit.artist.Lrclib
 import net.seilent.funekit.artist.LyricChain
 import net.seilent.funekit.artist.LyricSources
 import net.seilent.funekit.core.Lrc
+import net.seilent.funekit.screens.music.nowplaying.PhoneLyrics as NpPhoneLyrics
+import net.seilent.funekit.screens.music.nowplaying.PhoneTrack
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 import java.util.zip.CRC32
 
 class PhoneLyrics(
@@ -54,7 +65,13 @@ class PhoneLyrics(
     private var gen = 0
     private var served: Triple<PhoneKey, Int, LyricsFetch.Copy>? = null
 
-    @Volatile var mode = false
+    private val _mode = MutableStateFlow(false)
+    val modes: StateFlow<Boolean> = _mode.asStateFlow()
+    var mode: Boolean
+        get() = _mode.value
+        set(on) {
+            _mode.value = on
+        }
     var settled: PhoneKey? = null
         get() = synchronized(lock) { field }
         private set
@@ -224,4 +241,49 @@ class PhoneLyrics(
             return if (asked) Found.Miss else Found.Unavailable
         }
     }
+}
+
+class KitPhoneLyrics(
+    private val phone: PhoneLyrics,
+    private val state: () -> State,
+    private val shown: StateFlow<Boolean>,
+    private val clock: () -> Long = SystemClock::elapsedRealtime,
+    private val exec: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { Thread(it, "phonelyrics").apply { isDaemon = true } },
+) : NpPhoneLyrics {
+    private val _revision = MutableStateFlow(0L)
+    override val mode: StateFlow<Boolean> = phone.modes
+    override val revision: StateFlow<Long> = _revision.asStateFlow()
+    private var settle: ScheduledFuture<*>? = null
+    private var show: LyricsFetch.Show = LyricsFetch.Show.Off
+
+    override fun setMode(on: Boolean) {
+        phone.mode = on
+    }
+
+    fun poke() = exec.execute { pump() }
+
+    internal fun idle() {
+        exec.submit {}.get()
+    }
+
+    private fun pump() {
+        phone.see(state(), clock(), shown.value)?.let { wait ->
+            settle?.cancel(false)
+            settle = exec.schedule({ pump() }, wait, TimeUnit.MILLISECONDS)
+        }
+        val now = phone.show()
+        if (now == show) return
+        show = now
+        _revision.value++
+    }
+
+    fun key(): PhoneKey? = phone.settled?.takeIf { it == PhoneKey.of(state()) }
+
+    override suspend fun lyrics(t: PhoneTrack): String? {
+        val key = key()?.takeIf { it.title == t.title && it.artist == t.artist } ?: return null
+        val p = phone.entry(key)?.takeIf { it.has }?.copy ?: return null
+        return LinkLyrics.text(if (p.have == Lrc.Have.Synced) p.lines.map { LyrLine(it.ms, Lrc.cut(it.text)) } else p.plain.map { LyrLine(null, Lrc.cut(it)) })
+    }
+
+    override fun offsetMs(t: PhoneTrack): Int = key()?.let { phone.offset(it) } ?: 0
 }

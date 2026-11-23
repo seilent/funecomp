@@ -115,7 +115,6 @@ private const val SKIP_MS = 30_000
 private const val SPEED_TITLE = "speed"
 private const val MODE_ON = "lyrics mode on"
 private const val MODE_OFF = "lyrics mode off"
-private const val ARTIST_PHOTO = "artistPhoto"
 private const val WINDOW_MS = (Held.Track.motion_trackHide + Held.Track.motion_trackShow).toLong()
 
 private object SpeedSheet

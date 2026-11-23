@@ -484,6 +484,7 @@ class Main : ComponentActivity() {
         if (!isChangingConfigurations) {
             Remote.boards.away()
             shell.offset?.let { it.end(it.phone != null || Remote.device.has(OffsetEdit.GROUP)) }
+            shell.offsetEnd?.invoke()
             Remote.shown(false)
         }
     }

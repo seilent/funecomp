@@ -2,6 +2,7 @@ package net.seilent.funecomp.ui
 
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -10,6 +11,9 @@ import androidx.compose.runtime.setValue
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.state.OffsetSend
 import net.seilent.funecomp.state.PhoneKey
+import net.seilent.funekit.screens.host.MusicHost
+import net.seilent.funekit.screens.music.nowplaying.OffsetSheet
+import net.seilent.funekit.screens.music.nowplaying.OffsetEdit as KitOffsetEdit
 
 private const val SHEET = "lyrics"
 private const val ITEM = "offset"
@@ -27,6 +31,32 @@ fun lyricsSheet(shell: Shell, control: Control, track: Long, shown: Int, phone: 
     e.open()
 }
 
+fun kitOffset(shell: Shell, control: Control, host: MusicHost<Screen>, track: Long, shown: Int, phone: PhoneKey? = null, up: () -> Boolean): OffsetEdit {
+    lateinit var e: OffsetEdit
+    e = OffsetEdit(track, shown, control, { line, title -> shell.hostToast.show(SystemClock.uptimeMillis(), line, title) }, phone = phone, up = up, entered = { adjust ->
+        val start = e.shown.toString()
+        val opened = shell.sheet.openEntry(OffsetSend.TITLE, owner = e, closed = { host.fieldReturn(adjust) }) {
+            Entry(start, unit = UNIT) { text ->
+                if (text != start) {
+                    val ms = OffsetSend.parse(text)
+                    if (ms == null) {
+                        shell.hostToast.show(SystemClock.uptimeMillis(), OffsetSend.TITLE, OffsetSend.RANGE)
+                        return@Entry
+                    }
+                    e.typed(ms)
+                }
+                shell.sheet.close()
+            }
+        }
+        if (!opened) host.fieldReturn(adjust)
+    }) {
+        if ((host.fieldSheet as? OffsetSheet)?.edit === e) host.fieldEnd()
+    }
+    if (phone == null) control.lyricsOffsetEdit(e)
+    e.open()
+    return e
+}
+
 @Stable
 class OffsetEdit(
     val track: Long,
@@ -35,8 +65,10 @@ class OffsetEdit(
     private val toast: (String, String) -> Unit = { _, _ -> },
     val phone: PhoneKey? = null,
     private val input: () -> Unit = {},
+    private val up: () -> Boolean = { false },
+    private val entered: (Boolean) -> Unit = {},
     private val closed: () -> Unit = {},
-) {
+) : KitOffsetEdit {
     private val send = OffsetSend(track, shown)
     private val main = Handler(Looper.getMainLooper())
     private var ended = false
@@ -44,8 +76,9 @@ class OffsetEdit(
 
     var shown by mutableIntStateOf(shown)
         private set
-    var editing by mutableStateOf(false)
+    override var editing by mutableStateOf(false)
         private set
+    override val shownMs: Int get() = shown
     val stored: Int? get() = send.stored
 
     private fun ui(f: () -> Unit) {
@@ -146,23 +179,23 @@ class OffsetEdit(
         }
     }
 
-    fun begin() = run(send.begin())
+    override fun begin() = run(send.begin())
 
-    fun step(d: Int) = run(send.step(d))
+    override fun step(d: Int) = run(send.step(d))
 
-    fun coarse(d: Int) {
+    override fun coarse(d: Int) {
         input()
         run(send.coarse(d))
     }
 
     fun typed(ms: Int) = run(send.typed(ms))
 
-    fun keep() {
+    override fun keep() {
         send.keep()
         sync()
     }
 
-    fun restore() = run(send.restore())
+    override fun restore() = run(send.restore())
 
     fun mark() = send.mark()
 
@@ -171,6 +204,10 @@ class OffsetEdit(
     }
 
     fun replaced(track: Long) = run(send.replaced(track))
+
+    override fun entry(adjust: Boolean) = entered(adjust)
+
+    override fun end() = end(phone != null || up())
 
     fun end(sessionUp: Boolean) {
         entry = false

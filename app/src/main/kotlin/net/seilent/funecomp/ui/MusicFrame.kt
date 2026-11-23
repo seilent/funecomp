@@ -19,6 +19,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -34,13 +35,16 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
+import net.seilent.funecomp.KitPhoneLyrics
 import net.seilent.funecomp.Links
 import net.seilent.funecomp.Remote
 import net.seilent.funecomp.linkapi.LinkLibrary
 import net.seilent.funecomp.proto.LibRow
+import net.seilent.funecomp.proto.State
+import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.LibDelete
+import net.seilent.funecomp.state.PhoneKey
 import net.seilent.funecomp.windowCarry
 import net.seilent.funekit.api.Kind
 import net.seilent.funekit.kept
@@ -83,6 +87,12 @@ import net.seilent.funekit.screens.host.Shown
 import net.seilent.funekit.screens.host.VolumeLevel
 import net.seilent.funekit.screens.host.rememberMusicHost
 import net.seilent.funekit.screens.music.MusicSource
+import net.seilent.funekit.screens.music.nowplaying.NpFocus
+import net.seilent.funekit.screens.music.nowplaying.NpPicture
+import net.seilent.funekit.screens.music.nowplaying.OffsetEdit as KitOffsetEdit
+import net.seilent.funekit.screens.music.nowplaying.PhoneLyrics as NpPhoneLyrics
+import net.seilent.funekit.screens.music.nowplaying.PhoneRepeat
+import net.seilent.funekit.screens.music.nowplaying.PhoneTrack
 import net.seilent.funekit.screens.music.overlay.SheetDelete
 import net.seilent.funekit.screens.music.overlay.SheetExtra
 import net.seilent.funekit.screens.music.overlay.SheetKind
@@ -103,7 +113,13 @@ class FrameApp(
     override val settingsPages: List<SettingsPage> = emptyList(),
     private val delete: (SheetTarget) -> SheetDelete? = { null },
     private val extras: (SheetTarget) -> List<SheetExtra> = { emptyList() },
+    private val edit: (Long) -> OffsetEdit? = { null },
+    phoneKit: KitPhoneLyrics? = null,
+    private val phoneEdit: (PhoneKey) -> OffsetEdit? = { null },
 ) : MusicApp<Screen> {
+    var handed: OffsetEdit? = null
+        private set
+
     override fun music(s: Screen): MusicEntry? = (s as? Screen.Music)?.music
 
     override fun screen(e: MusicEntry): Screen = Screen.Music(e)
@@ -122,7 +138,19 @@ class FrameApp(
 
     override fun cancel(top: Screen?) = cancelled()
 
-    override val phone: StateFlow<PhoneSession?> = MutableStateFlow(null)
+    override val phone = MutableStateFlow<PhoneSession?>(null)
+
+    override val backdrop = MutableStateFlow<NpPicture?>(null)
+
+    override val lyricsView: Boolean get() = true
+
+    override fun offset(track: Long): KitOffsetEdit? = edit(track)?.also { handed = it }
+
+    override val phoneLyrics: NpPhoneLyrics? = phoneKit?.let { pk ->
+        object : NpPhoneLyrics by pk {
+            override fun offset(t: PhoneTrack): KitOffsetEdit? = pk.key()?.let(phoneEdit)?.also { handed = it }
+        }
+    }
 
     override fun settings(s: Screen): SettingsScreen? = (s as? Screen.Settings)?.let { SettingsScreen(it.entry, it.id, it.pivot) }
 
@@ -138,6 +166,61 @@ class FrameApp(
         const val MUSIC = "music"
         const val PLAYLISTS = "playlists"
     }
+}
+
+internal const val ARTIST_PHOTO = "artistPhoto"
+private const val PER_MILLE = 1000f
+private const val HALF = 0.5f
+private const val THIRD = 1f / 3
+
+private fun picture(a: BackdropArt): NpPicture = NpPicture(a.image, a.point?.let { NpFocus(it.first / PER_MILLE, it.second / PER_MILLE) } ?: NpFocus(HALF, a.face?.second?.toFloat() ?: THIRD))
+
+private fun play(s: State): Play = when {
+    s.playing == true -> Play.Playing
+    s.source == Enums.Source.phone || (s.slots ?: 0L) > 0L -> Play.Paused
+    else -> Play.None
+}
+
+private fun phoneTrack(d: DeviceState, control: Control): PhoneTrack? {
+    val s = d.playback.state
+    if (s.source != Enums.Source.phone) return null
+    val playing = s.playing == true
+    val repeat = when (s.repeat) {
+        Enums.Repeat.all -> PhoneRepeat.All
+        Enums.Repeat.one -> PhoneRepeat.One
+        else -> PhoneRepeat.Off
+    }
+    val art = s.phoneArtCrc?.let(control::phoneCover)?.asAndroidBitmap()
+    return PhoneTrack(s.phoneName ?: "", s.title ?: "", s.artist ?: "", s.album ?: "", playing, !playing, s.durationMs ?: 0L, d.positionMs(d.playback.receivedAt), d.playback.receivedAt, (s.speedPct ?: 100) / 100f, s.shuffle == true, repeat, (s.phoneTrackNo ?: 0L).toInt(), (s.phoneTracks ?: 0L).toInt(), art)
+}
+
+private fun phoneSession(t: PhoneTrack, control: () -> Control) = PhoneSession(
+    t,
+    { control().transport(Enums.TransportCmd.toggle) },
+    { on -> control().transport(Enums.TransportCmd.shuffle, on = on) },
+    { r ->
+        control().transport(
+            Enums.TransportCmd.repeat,
+            repeat = when (r) {
+                PhoneRepeat.All -> Enums.Repeat.all
+                PhoneRepeat.One -> Enums.Repeat.one
+                PhoneRepeat.Off -> Enums.Repeat.off
+            },
+        )
+    },
+) { d -> control().transport(if (d > 0) Enums.TransportCmd.next else Enums.TransportCmd.prev) }
+
+private fun offsetEdit(ctx: Ctx, shell: Shell, track: Long): OffsetEdit? {
+    val host = shell.host ?: return null
+    val d = ctx.live()
+    val s = d.playback.state
+    if (!d.has(OffsetEdit.GROUP) || s.source != Enums.Source.local || s.library != track) return null
+    return kitOffset(shell, ctx.control, host, track, s.lyricsOffsetMs ?: 0) { ctx.live().has(OffsetEdit.GROUP) }
+}
+
+private fun phoneOffsetEdit(ctx: Ctx, shell: Shell, key: PhoneKey): OffsetEdit? {
+    val host = shell.host ?: return null
+    return kitOffset(shell, ctx.control, host, 0, 0, key) { true }
 }
 
 private fun sheetDelete(ctx: Ctx, src: MusicSource?, toast: KitToast, t: SheetTarget): SheetDelete? {
@@ -233,7 +316,7 @@ internal class OwnSides(private val measurer: TextMeasurer, private val fonts: F
 }
 
 @Composable
-internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState, volume: VolumeLevel, settings: SettingsRows, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, src: MusicSource?, cancel: () -> Unit, over: @Composable () -> Unit, pages: @Composable () -> Unit) {
+internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState, volume: VolumeLevel, settings: SettingsRows, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, src: MusicSource?, art: BackdropArt?, cancel: () -> Unit, over: @Composable () -> Unit, pages: @Composable () -> Unit) {
     val nav = ctx.nav
     val measurer = rememberTextMeasurer()
     val fonts = LocalFontFamilyResolver.current
@@ -253,8 +336,24 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
     val homeNow by rememberUpdatedState(homeItems)
     val ctxNow by rememberUpdatedState(ctx)
     val srcNow by rememberUpdatedState(src)
+    val artNow by rememberUpdatedState(art)
     val app = remember(settings) {
-        FrameApp({ homeNow().map { it.name } }, cancel, listOf(SettingsPage(SettingsId(SETTINGS), settings, HeaderLook.Settings)), { sheetDelete(ctxNow, srcNow, toast, it) }) { sheetExtras(ctxNow, srcNow, it) }
+        FrameApp(
+            { homeNow().map { it.name } },
+            cancel,
+            listOf(SettingsPage(SettingsId(SETTINGS), settings, HeaderLook.Settings)),
+            delete = { sheetDelete(ctxNow, srcNow, toast, it) },
+            extras = { sheetExtras(ctxNow, srcNow, it) },
+            edit = { offsetEdit(ctxNow, shell, it) },
+            phoneKit = ctx.control.phoneKit,
+            phoneEdit = { phoneOffsetEdit(ctxNow, shell, it) },
+        )
+    }
+    LaunchedEffect(app) {
+        snapshotFlow { phoneTrack(ctxNow.device, ctxNow.control) }.collect { t -> app.phone.value = t?.let { phoneSession(it) { ctxNow.control } } }
+    }
+    LaunchedEffect(app) {
+        snapshotFlow { artNow?.takeIf { ctxNow.device.settings.values[ARTIST_PHOTO] != "off" } }.collect { a -> app.backdrop.value = a?.let(::picture) }
     }
     val own = remember(measurer, fonts, density, covers) { OwnSides(measurer, fonts, density, covers, shell.own) }
     SideEffect {
@@ -272,8 +371,11 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
     val fitsNow by rememberUpdatedState(fits)
     remember(nav, host, own) {
         host.stack = nav.pages
-        nav.hooks = HostHooks(host, paint, nav, own, shell.sheet) { fitsNow }
-        shell.host = host
+        HostHooks(host, paint, nav, own, shell.sheet) { fitsNow }.also {
+            nav.hooks = it
+            shell.host = host
+            shell.frame = app
+        }
     }
     LaunchedEffect(host) {
         var hello = ctxNow.device.hello
@@ -293,7 +395,9 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
         host.applied()
     }
     host.StackClock { MoveKind.T4n }
+    val playing = play(ctx.device.playback.state)
     val status = remember { StatusState("", -1, false, Play.None, false, -1, -1) }
+    val npStatus = remember(battery, playing) { StatusState("", battery, false, playing, false, -1, -1) }
     val homeInk = rememberStatusInk(status, fits.home.scale, pageStatus())
     val pageInk = rememberStatusInk(status, page, pageStatus())
     val heldTarget by rememberUpdatedState { o: Offset -> host.heldTarget(nav.pages.turn?.from, o) ?: false }
@@ -302,17 +406,19 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
         nav.gate.carry = { x, y -> windowCarry(page.left, paint.carry(x - page.left, y, nav.pages.clock)) }
         nav.gate.holds = { ev -> nav.pages.hold(ev.eventTime, heldTarget(Offset(ev.x - page.left, ev.y)), Gesture.Edge.None) }
         shell.volumeKey = { d ->
-            if (!shell.sheet.shown) {
+            if (!host.fieldKey(d) && !shell.sheet.shown) {
                 shell.plateShows++
                 if (nav.pages.overlay?.kind == OverKind.Volume) host.volPress(d) else host.openVolume(now())
             }
         }
+        shell.offsetEnd = { app.handed?.end() }
     }
     DisposableEffect(nav.gate) {
         onDispose {
             nav.gate.carry = null
             nav.gate.holds = null
             shell.volumeKey = null
+            shell.offsetEnd = null
         }
     }
     val rest = nav.pages.phase == Phase.Rest
@@ -323,10 +429,12 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
         if (!npOn) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             Links.npShown.value = true
+            ctxNow.control.phoneKit?.poke()
             try {
                 awaitCancellation()
             } finally {
                 Links.npShown.value = false
+                ctxNow.control.phoneKit?.poke()
             }
         }
     }
@@ -371,7 +479,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
             val shown = listOfNotNull(kit.lastOrNull(), turn?.from, turn?.to).distinct().filter { it !is Screen.Own }.associateWith { s -> (rest && s === kit.lastOrNull() && !nav.pages.jumpSettled).let { Shown(it, !it || modal) } }
             Box(Modifier.graphicsLayer { alpha = if (nav.pages.overlay === jump && !nav.pages.jumpSettled) jump.jumpLook(nav.pages.clock).page else 1f }) {
                 host.SettingsPages(shown)
-                host.MusicPages(shown, status)
+                host.MusicPages(shown, npStatus)
             }
             host.MoveCanvas(painter = !rest && nav.pages.turn != null, status = MoveStatus(homeInk, pageInk, ink, accent.off))
             host.JumpHost({ null }, { _, _ -> })

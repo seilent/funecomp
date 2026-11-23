@@ -93,6 +93,7 @@ class Shell(
     val keys = KeysFlow()
     var offset by mutableStateOf<OffsetEdit?>(null)
     var volumeKey: ((Int) -> Unit)? = null
+    var offsetEnd: (() -> Unit)? = null
     var plateShows by mutableIntStateOf(0)
         internal set
     val shuffle = HomeShuffle()
@@ -103,6 +104,7 @@ class Shell(
     internal val own = OwnStates()
     internal var sides: OwnSides? = null
     internal var host: MusicHost<Screen>? = null
+    internal var frame: FrameApp? = null
 }
 
 fun homeItems(device: DeviceState, link: LinkView): List<HomeItem> {
@@ -292,7 +294,7 @@ fun App(
                     is Page.PickPreview -> previewModel(fits.of(p).ui, p, st)
                     Page.NowPlaying, Page.Home, Page.Music, Page.Queue, Page.Playlists, Page.Settings, is Page.Kit -> null
                 }
-            }, device.playback.state.battery ?: -1, music, {
+            }, device.playback.state.battery ?: -1, music, art, {
                 slots.drop()
                 shell.shuffle.end()
             }, {

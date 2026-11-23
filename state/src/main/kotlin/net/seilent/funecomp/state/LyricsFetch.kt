@@ -173,7 +173,7 @@ class LyricsFetch {
         private const val KEEP = 8
         const val MARKS = 64
         const val LYRFLAGS_MINOR = 15
-        private val CARD_CODES = setOf(Err.busy, Err.staleRev, Err.noLibrary, Err.notFound, Err.noCard)
+        val CARD_CODES = setOf(Err.busy, Err.staleRev, Err.noLibrary, Err.notFound, Err.noCard)
 
         fun has(d: DeviceState): Boolean {
             val s = d.playback.state

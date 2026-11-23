@@ -4,6 +4,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Msg
 import org.junit.Assert.assertEquals
@@ -38,6 +39,7 @@ class NowPlayingGateTest {
         val r = Rig()
         r.shown.value = false
         r.port.hello(snap = 3, lib = 7)
+        r.port.state(State(track = 11, lyrics = true, lyricsCrc = 1))
         runCurrent()
         val sent = CountDownLatch(1)
         r.port.asked = { sent.countDown() }

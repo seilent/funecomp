@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import net.seilent.funecomp.art.Thumbs
@@ -35,6 +36,7 @@ import net.seilent.funecomp.proto.SvcLogout
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
+import net.seilent.funecomp.proto.gen.Tags
 import net.seilent.funecomp.sim.Answer
 import net.seilent.funecomp.sim.Board
 import net.seilent.funecomp.sim.Device
@@ -115,6 +117,7 @@ class SimControl(
     val holds = ArrayList<Long?>()
 
     var holdPlays = false
+    var cutLyrics = false
     var holdVolumes = false
     var stateLate = 0L
     val volumes = ArrayList<Node>()
@@ -127,7 +130,7 @@ class SimControl(
     override val bindToken: ByteArray? get() = device.hello?.bindToken?.copyOf()
     override val clock: () -> Long = SystemClock::elapsedRealtime
     val core: LinkCore by lazy { LinkCore(this, Executor { it.run() }) }
-    override val music: MusicSource by lazy { Links.music(core) }
+    override val music: MusicSource by lazy { Links.music(core, Dispatchers.Unconfined) }
     override val level: VolumeLevel by lazy { Links.volume(core) }
 
     private val out = object : Out {
@@ -791,6 +794,11 @@ class SimControl(
 
     override fun request(type: Int, payload: ByteArray, done: (Session.Result) -> Unit) {
         if (link == null) return done(Session.Result.Closed)
+        if (cutLyrics && type == Msg.LYR_GET && (Node.decode("LYR_GET", payload).long(Tags.LyrGet.offset) ?: 0L) > 0L) {
+            cutLyrics = false
+            sent += Msg.info.getValue(type).name
+            return done(Session.Result.Closed)
+        }
         if (type == Msg.VOLUME) volumes += Node.decode("VOLUME", payload)
         val a = call(type, payload)
         if ((holdPlays && type == Msg.PLAY) || (holdVolumes && type == Msg.VOLUME)) {

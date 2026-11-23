@@ -273,7 +273,11 @@ object Remote : Control, LinkPort {
     private var transition: ScheduledFuture<*>? = null
     @Volatile private var thumbs: ThumbWorker? = null
     private val heart = Heart()
-    val phoneLyrics: PhoneLyrics = PhoneLyrics(Lyrics::phone, Lyrics::phoneChain, { dapLyrics.poke() }) { Log.i(TAG, it) }
+    val phoneLyrics: PhoneLyrics = PhoneLyrics(Lyrics::phone, Lyrics::phoneChain, {
+        dapLyrics.poke()
+        phoneKit.poke()
+    }) { Log.i(TAG, it) }
+    override val phoneKit: KitPhoneLyrics = KitPhoneLyrics(phoneLyrics, { device.playback.state }, Links.npShown)
     val dapLyrics: DapLyrics = DapLyrics({ link?.session }, { device }, phone = phoneLyrics) { Log.i(TAG, it) }
     val phoneCover = PhoneCover({ crc, cancel -> link?.session?.let { ArtGet(it, cancel).run(PhoneCover.PHONE_TRACK, Proto.artMaxPx) } }, log = { Log.i(TAG, it) })
     @Volatile private var offset: OffsetEdit? = null
@@ -339,6 +343,7 @@ object Remote : Control, LinkPort {
         update { DeviceState() }
         phoneCover.clear()
         dapLyrics.poke()
+        phoneKit.poke()
         everLive = false
         bluetoothOff = false
         phase(Phase.NONE)
@@ -541,6 +546,7 @@ object Remote : Control, LinkPort {
         if (ms != null) {
             phoneLyrics.offset(key, ms)
             dapLyrics.poke()
+            phoneKit.poke()
         }
         done(null, phoneLyrics.offset(key))
     }
@@ -1769,6 +1775,7 @@ object Remote : Control, LinkPort {
             if (type == Msg.QUEUE) synchronized(asked) { asked.removeAll { k -> k.startsWith("queue ") } }
             if (type != Msg.STATE) return
             dapLyrics.poke()
+            phoneKit.poke()
             val s = pushed!!
             edit?.state(s, mark)
             phoneCover.state(s)
@@ -1857,6 +1864,7 @@ object Remote : Control, LinkPort {
             phoneCover.clear()
             update { it.unlinked() }
             dapLyrics.poke()
+            phoneKit.poke()
             heart.down()
             art?.cancel()
             clockOff()
