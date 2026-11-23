@@ -1736,6 +1736,7 @@ object Remote : Control, LinkPort {
             Svc.hello(hello, spec)
             if (synchronized(clockSync) { clockSync.hello(hello) }) sendClock("hello")
             synchronized(portLock) {
+                if (!live) return
                 val serial = ++ported
                 _up.value = serial
                 portHello = hello
