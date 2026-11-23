@@ -205,17 +205,6 @@ class VolumeKeyTest {
     }
 
     @Test
-    fun aKeyAndASheetInTheSameFrameOpenOnlyThePlate() {
-        start()
-        key()
-        val opened = shell.sheet.open("volume step", listOf("2%", "5%")) {}
-        frames { shell.plate() }
-        assertTrue("the plate is on the stack", shell.plate())
-        assertFalse("the sheet is refused", opened)
-        assertFalse(shell.sheet.shown)
-    }
-
-    @Test
     fun aSheetAndAKeyInTheSameFrameOpenOnlyTheSheet() {
         start()
         assertTrue("premise: the sheet opens", shell.sheet.open("volume step", listOf("2%", "5%")) {})

@@ -1719,6 +1719,8 @@ class NowPlayingLyricsTest {
         lyricsOn()
         checkNotNull(shell.volumeKey)(1)
         track(4, false)
+        repeat(8) { if (!shell.plate()) settle(16) }
+        assertTrue("premise: the plate is on the stack", shell.plate())
         val hold = OVERLAY_SPAN
         settle(hold - 100)
         lyricsOn()
