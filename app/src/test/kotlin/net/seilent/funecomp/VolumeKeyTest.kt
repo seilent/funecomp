@@ -205,6 +205,19 @@ class VolumeKeyTest {
     }
 
     @Test
+    fun aSheetAskedWhileThePlateShowsIsRefused() {
+        start()
+        key()
+        settle(PLATE_LIT)
+        assertTrue("premise: the plate shows", shell.plate() && shell.hud.visible(rule.mainClock.currentTime))
+        val opened = shell.sheet.open("volume step", listOf("2%", "5%")) {}
+        settle(FRAME)
+        assertFalse("the sheet is refused", opened)
+        assertFalse(shell.sheet.shown)
+        assertTrue("the plate stays", shell.plate())
+    }
+
+    @Test
     fun aSheetAndAKeyInTheSameFrameOpenOnlyTheSheet() {
         start()
         assertTrue("premise: the sheet opens", shell.sheet.open("volume step", listOf("2%", "5%")) {})
@@ -231,18 +244,21 @@ class VolumeKeyTest {
         settle(OVERLAY_REST - LATE_LEAD)
         assertTrue(shell.plate())
         c.stateLate = Proto.stateIntervalMs.toLong()
+        val shown = shell.hud.percent
         val pressed = rule.mainClock.currentTime
         key()
-        var dropped = false
+        settle(FRAME)
+        assertTrue("the press revives the plate in its frame", shell.plate() && !shell.hud.closing(rule.mainClock.currentTime))
+        assertEquals("the plate keeps its level while the step waits", shown, shell.hud.percent)
+        var hid = false
         while (stepped < 0) {
-            check(rule.mainClock.currentTime - pressed < Proto.pushGateMs + OVERLAY_SPAN) { "no revive" }
+            check(rule.mainClock.currentTime - pressed < Proto.pushGateMs + OVERLAY_SPAN) { "no step" }
             settle(FRAME)
-            if (!shell.plate()) dropped = true
+            if (!shell.plate() || shell.hud.closing(rule.mainClock.currentTime)) hid = true
         }
         settle(FRAME * 2)
-        assertFalse("the plate stays on the stack to the revive", dropped)
+        assertFalse("the plate starts no hide while the step waits", hid)
         assertTrue(shell.plate())
-        assertFalse("the revive ends the hide", shell.hud.closing(rule.mainClock.currentTime))
         assertEquals(listOf(1), steps())
     }
 
