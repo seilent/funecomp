@@ -459,7 +459,6 @@ fun SettingsRow(
     editing: Boolean = false,
     info: Boolean = false,
     swatch: Color? = null,
-    eqSlot: Boolean = false,
     words: List<String> = emptyList(),
     editable: Boolean = false,
     onLong: (() -> Unit)? = null,
@@ -493,48 +492,39 @@ fun SettingsRow(
         onTap(it.x / rowW)
     }, modifier.size(rowW.dp(), rowH.dp()), onLong, press = press, step = if (info) null else step) {
         val valueColor = vc
-        if (eqSlot) {
-            RoleText(title, titleRole, Modifier.atBaseline(edgeX, baseline).testTag("settings.title"), color = titleColor, glow = glow)
-            val slotX = edgeX + t.size.width + ui.px(Tok.eqValueGap)
-            val slotW = (right - slotX).coerceAtLeast(0f)
-            Box(Modifier.at(slotX, 0f).size(slotW.dp(), rowH.dp()).clipToBounds()) {
-                RoleText(value, valueRole, Modifier.atBaseline(slotW - v.size.width, baseline), color = valueColor)
-            }
-        } else {
-            val fonts = LocalFontFamilyResolver.current
-            val density = LocalDensity.current
-            val covers = rememberCovers()
-            val accentOff = AccentOff
-            val meas = remember(ui, fonts, density, covers, accentOff) { settingMeasure(ui.scale, fonts, density, covers, accentOff) }
-            val shownTitle = shown(title, titleRole.case)
-            val shownValue = shown(value, valueRole.case)
-            val titleRows = remember(meas, shownTitle, shownValue, words, editable, swatch != null) {
-                if (swatch != null) listOf(shownTitle) else meas.titleLines(shownTitle, words.map { shown(it, valueRole.case) } + shownValue, editable)
-            }
-            val valueRows = remember(meas, titleRows, shownValue, editable, swatch != null) {
-                if (swatch != null || shownValue.isEmpty()) listOf(shownValue) else meas.valueLines(meas.wideLine(titleRows), shownValue, editable)
-            }
-            val valueStyle = textStyle(valueRole, vc)
-            val valueLeft = right - valueRows.maxOf { measurer.measure(it, valueStyle).size.width }
-            val limit = when {
-                swatch != null -> right - sw - ui.px(Tok.gutter) - edgeX
-                value.isNotEmpty() -> valueLeft - ui.px(Tok.gutter) - edgeX
-                else -> right - edgeX
-            }
-            val titlePitch = if (titleRows.size < 2) 0f else ui.px(Tok.settingsTitlePitch)
-            val titleBase = (rowH - t.size.height - titlePitch) / 2 + t.firstBaseline
-            titleRows.forEachIndexed { i, line ->
-                RoleText(line, titleRole, Modifier.atBaseline(edgeX, titleBase + i * titlePitch, limit).testTag("settings.title"), color = titleColor, glow = if (i == 0) glow else glow?.line())
-            }
-            if (swatch != null) {
-                Box(Modifier.at(right - sw, (rowH - sw) / 2).size(sw.dp()).background(swatch.copy(alpha = (if (focused) Tok.settingsValueFocused else Tok.settingsValueDim) / Tok.settingsValueFocused)))
-            } else if (value.isNotEmpty()) {
-                val valuePitch = if (valueRows.size < 2) 0f else v.size.height.toFloat()
-                val valueBase = if (valueRows.size < 2) baseline else (rowH - v.size.height - valuePitch) / 2 + v.firstBaseline
-                valueRows.forEachIndexed { i, line ->
-                    val lw = measurer.measure(line, valueStyle).size.width
-                    RoleText(line, valueRole, Modifier.atBaseline(right - lw, valueBase + i * valuePitch), color = valueColor)
-                }
+        val fonts = LocalFontFamilyResolver.current
+        val density = LocalDensity.current
+        val covers = rememberCovers()
+        val accentOff = AccentOff
+        val meas = remember(ui, fonts, density, covers, accentOff) { settingMeasure(ui.scale, fonts, density, covers, accentOff) }
+        val shownTitle = shown(title, titleRole.case)
+        val shownValue = shown(value, valueRole.case)
+        val titleRows = remember(meas, shownTitle, shownValue, words, editable, swatch != null) {
+            if (swatch != null) listOf(shownTitle) else meas.titleLines(shownTitle, words.map { shown(it, valueRole.case) } + shownValue, editable)
+        }
+        val valueRows = remember(meas, titleRows, shownValue, editable, swatch != null) {
+            if (swatch != null || shownValue.isEmpty()) listOf(shownValue) else meas.valueLines(meas.wideLine(titleRows), shownValue, editable)
+        }
+        val valueStyle = textStyle(valueRole, vc)
+        val valueLeft = right - valueRows.maxOf { measurer.measure(it, valueStyle).size.width }
+        val limit = when {
+            swatch != null -> right - sw - ui.px(Tok.gutter) - edgeX
+            value.isNotEmpty() -> valueLeft - ui.px(Tok.gutter) - edgeX
+            else -> right - edgeX
+        }
+        val titlePitch = if (titleRows.size < 2) 0f else ui.px(Tok.settingsTitlePitch)
+        val titleBase = (rowH - t.size.height - titlePitch) / 2 + t.firstBaseline
+        titleRows.forEachIndexed { i, line ->
+            RoleText(line, titleRole, Modifier.atBaseline(edgeX, titleBase + i * titlePitch, limit).testTag("settings.title"), color = titleColor, glow = if (i == 0) glow else glow?.line())
+        }
+        if (swatch != null) {
+            Box(Modifier.at(right - sw, (rowH - sw) / 2).size(sw.dp()).background(swatch.copy(alpha = (if (focused) Tok.settingsValueFocused else Tok.settingsValueDim) / Tok.settingsValueFocused)))
+        } else if (value.isNotEmpty()) {
+            val valuePitch = if (valueRows.size < 2) 0f else v.size.height.toFloat()
+            val valueBase = if (valueRows.size < 2) baseline else (rowH - v.size.height - valuePitch) / 2 + v.firstBaseline
+            valueRows.forEachIndexed { i, line ->
+                val lw = measurer.measure(line, valueStyle).size.width
+                RoleText(line, valueRole, Modifier.atBaseline(right - lw, valueBase + i * valuePitch), color = valueColor)
             }
         }
     }

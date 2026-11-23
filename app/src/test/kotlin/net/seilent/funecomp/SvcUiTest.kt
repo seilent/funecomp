@@ -309,7 +309,7 @@ class SvcUiTest {
 
     @Test
     fun aFocusedSearchFieldWithTheKeyboardClosedDoesNotWait() {
-        val (c, _) = start(listOf(Page.Home, Page.Settings, Page.Eq(0), Page.AutoEq(EqSlots.HEADPHONES)), known = listOf("login.svcdemo.test"))
+        val (c, _) = start(listOf(Page.Home, Page.Settings, Page.Eq(HEADPHONES_PIVOT), Page.AutoEq(EqSlots.HEADPHONES)), known = listOf("login.svcdemo.test"))
         rule.onNodeWithTag("aeq.field").performClick()
         settle(600)
         svc = ask(7)

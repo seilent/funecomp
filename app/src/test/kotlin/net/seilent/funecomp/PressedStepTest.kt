@@ -16,7 +16,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
-import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.state.EqSlots
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.Held
@@ -220,7 +219,7 @@ class PressedStepTest {
 
     @Test
     fun aTappableStateLineSteps() {
-        start(listOf(Page.Home, Page.Settings, Page.Eq(Enums.EqOutput.wired), Page.AutoEq(EqSlots.HEADPHONES))) { it.autoEq = null }
+        start(listOf(Page.Home, Page.Settings, Page.Eq(HEADPHONES_PIVOT), Page.AutoEq(EqSlots.HEADPHONES))) { it.autoEq = null }
         settle(500)
         val line = texts("aeq.state").first()
         assertEquals("at rest", Tok.alpha_low, alpha(line), 0.005f)

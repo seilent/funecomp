@@ -46,6 +46,7 @@ import net.seilent.funecomp.ui.serviceSheet
 import net.seilent.funekit.artist.Accounts
 import net.seilent.funekit.artist.ArtCache
 import net.seilent.funekit.artist.Sources
+import net.seilent.funekit.screens.eq.EqKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -61,8 +62,6 @@ import org.robolectric.annotation.GraphicsMode
 class SheetCaseTest {
     @get:Rule
     val rule = createComposeRule()
-
-    private val wired = Enums.EqOutput.wired
 
     private fun start(pages: List<Page> = listOf(Page.Home), board: String = "ap80", minor: Int = Proto.minor, services: List<SvcInfo> = emptyList(), link: LinkView = LinkView(Phase.LIVE, "AP80", everLive = true), scrobble: ScrobbleView = ScrobbleView(), prep: (SimControl) -> Unit = {}): Pair<SimControl, Shell> {
         val c = SimControl(board, minor = minor, services = services)
@@ -99,27 +98,35 @@ class SheetCaseTest {
         settle()
     }
 
+    private fun kit(shell: Shell) = KitEq(rule) { shell }
+
     private fun saved(c: SimControl, name: String) =
         c.eqPreset(Enums.EqPresetOp.save, EqSlots.HEADPHONES, null, name, AutoEq.profile((AutoEq.parse(SimControl.HD650, name) as AutoEqResult.Ok).eq), false) { _, _ -> }
 
     @Test
     fun theProfileSheetKeepsDevicePresetNamesInTheirCase() {
-        start(listOf(Page.Home, Page.Settings, Page.Eq(wired)), prep = { saved(it, "Harman 2019"); saved(it, "HD 650 oratory1990") })
-        tap("eq.profile")
-        assertEquals(listOf("OFF", "CUSTOM", "Harman 2019", "HD 650 oratory1990"), (0..3).map { item(it) })
-        assertEquals("profile", title())
+        val (_, shell) = start(listOf(Page.Home, Page.Settings, Page.Eq(HEADPHONES_PIVOT)), prep = { saved(it, "Harman 2019"); saved(it, "HD 650 oratory1990") })
+        val eq = kit(shell)
+        eq.tap(eqKey(EqSlots.HEADPHONES, EqKind.Profile))
+        settle()
+        assertEquals(listOf("OFF", "CUSTOM", "Harman 2019", "HD 650 oratory1990"), eq.menu.items.take(4))
+        assertEquals(listOf(false, false, true, true), eq.menu.mixed.take(4))
+        assertEquals("profile", eq.menu.title)
     }
 
     @Test
     fun theGraphicPresetSheetKeepsDevicePresetNamesInTheirCase() {
-        start(listOf(Page.Home, Page.Settings, Page.Eq(wired)), prep = { it.eqSet(EqSlots.HEADPHONES, mode = Enums.EqMode.graphic, graphicKey = "flat") })
-        tap("eq.preset")
-        assertEquals(listOf("OFF", "FLAT", "Rock", "CUSTOM"), (0..3).map { item(it) })
+        val (_, shell) = start(listOf(Page.Home, Page.Settings, Page.Eq(HEADPHONES_PIVOT)), prep = { it.eqSet(EqSlots.HEADPHONES, mode = Enums.EqMode.graphic, graphicKey = "flat") })
+        val eq = kit(shell)
+        eq.tap(eqKey(EqSlots.HEADPHONES, EqKind.Preset))
+        settle()
+        assertEquals(listOf("OFF", "FLAT", "Rock", "CUSTOM"), eq.menu.items.take(4))
+        assertEquals(listOf(false, false, true, false), eq.menu.mixed.take(4))
     }
 
     @Test
     fun autoEqTitlesAndTheReplaceLineKeepTheHeadphoneName() {
-        val (c, shell) = start(listOf(Page.Home, Page.Settings, Page.Eq(wired)))
+        val (c, shell) = start(listOf(Page.Home, Page.Settings, Page.Eq(HEADPHONES_PIVOT)))
         val owner = Any()
         autoEqConfirm(ctx(c, shell), EqSlots.HEADPHONES, "Sennheiser HD 650", SimControl.HD650, owner)
         settle()

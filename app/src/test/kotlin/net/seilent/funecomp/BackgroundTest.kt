@@ -1594,7 +1594,7 @@ class BackgroundTest {
         app.getSharedPreferences(Main.PREFS, Context.MODE_PRIVATE).edit().putString(Main.EXTRA_LINK, "tcp:127.0.0.1:1").commit()
         val a = built.main(Robolectric.buildActivity(Main::class.java, Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN))).create().start().resume().visible()
         a.get().shell.gated = false
-        a.get().shell.nav.reset(listOf(Page.Home, Page.Settings, Page.Eq(0)))
+        a.get().shell.nav.reset(listOf(Page.Home, Page.Settings, Page.Eq(HEADPHONES_PIVOT)))
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(STACK_FRAMES_MS))
         return a
     }
@@ -1628,7 +1628,7 @@ class BackgroundTest {
     fun aReturnFromHistoryKeepsThePage() {
         val a = running()
         reopen(a, Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY))
-        assertEquals(listOf(Page.Home, Page.Settings, Page.Eq(0)), a.get().shell.nav.stack.toList())
+        assertEquals(listOf(Page.Home, Page.Settings, Page.Eq(HEADPHONES_PIVOT)), a.get().shell.nav.stack.toList())
     }
 
     @Test

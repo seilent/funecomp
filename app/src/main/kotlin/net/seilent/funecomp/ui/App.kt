@@ -290,9 +290,8 @@ fun App(
                     Page.ArtCredits -> creditsModel(credits, st)
                     is Page.AutoEq -> autoEqModel(st)
                     is Page.Browse -> browseModel(p, st)
-                    is Page.Eq -> eqModel(p, device, st)
                     is Page.PickPreview -> previewModel(fits.of(p).ui, p, st)
-                    Page.NowPlaying, Page.Home, Page.Music, Page.Queue, Page.Playlists, Page.Settings, is Page.Kit -> null
+                    Page.NowPlaying, Page.Home, Page.Music, Page.Queue, Page.Playlists, Page.Settings, is Page.Eq, is Page.Kit -> null
                 }
             }, device.playback.state.battery ?: -1, music, art, {
                 slots.drop()
@@ -319,7 +318,7 @@ fun App(
                             }) { nav.push(it) }
                             Page.Music, Page.Playlists, is Page.Kit -> {}
                             Page.Queue -> Queue(ctx)
-                            Page.Settings -> {}
+                            Page.Settings, is Page.Eq -> {}
                             Page.Connection -> ConnectionPage(ctx, link, gated = shell.gated, phoneAppPath = PHONE_APP_PATH, update = update)
                             is Page.Online -> OnlinePage(ctx, page, sources, onSources, credits, onCredit, blocked, picks, scrobble, link.lyrics, scrobbleLabels, shell.keys, svc.held)
                             Page.ArtPicked -> ArtPickedPage(ctx, picks, galleryMissing)
@@ -329,7 +328,6 @@ fun App(
                             Page.Apps -> AppsPage(ctx, apps)
                             Page.Update -> UpdatePage(ctx, update)
                             is Page.AutoEq -> AutoEqPage(ctx, page, remember(ime, insets) { ime.exclude(insets) })
-                            is Page.Eq -> EqPage(ctx, page)
                             is Page.Browse -> BrowsePage(ctx, page, remember(ime, insets) { ime.exclude(insets) })
                             is Page.PickPreview -> PickPreviewPage(ctx, page)
                         }

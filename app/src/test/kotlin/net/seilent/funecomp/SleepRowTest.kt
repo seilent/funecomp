@@ -337,6 +337,23 @@ class SleepRowTest {
     }
 
     @Test
+    fun aTypedMinutesEntryTakesOnlyDigits() {
+        start()
+        tap()
+        pick(7)
+        assertEquals("sleep timer", shell.sheet.title)
+        rule.onNodeWithTag("entry").performTextInput("1.5")
+        settle(300)
+        rule.onNodeWithTag("entry").assert(hasText(""))
+        rule.onNodeWithTag("entry").performTextInput("-")
+        settle(300)
+        rule.onNodeWithTag("entry").assert(hasText(""))
+        rule.onNodeWithTag("entry").performTextInput("15")
+        settle(300)
+        rule.onNodeWithTag("entry").assert(hasText("15"))
+    }
+
+    @Test
     fun typedMinutesAp80() = typedMinutes("ap80")
 
     @Test

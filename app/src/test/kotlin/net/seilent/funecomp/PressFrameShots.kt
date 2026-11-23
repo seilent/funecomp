@@ -15,7 +15,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
-import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.sources.ArtSources
 import net.seilent.funecomp.sources.YouTubeArt
 import net.seilent.funecomp.state.EqSlots
@@ -336,6 +335,6 @@ class PressFrameShots {
         val NP = listOf(Page.Home, Page.NowPlaying)
         val QUEUE = NP + Page.Queue
         val ONLINE = listOf(Page.Home, Page.Online())
-        val EQ = listOf(Page.Home, Page.Settings, Page.Eq(Enums.EqOutput.wired))
+        val EQ = listOf(Page.Home, Page.Settings, Page.Eq(HEADPHONES_PIVOT))
     }
 }

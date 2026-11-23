@@ -23,6 +23,7 @@ import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PageStack
 import net.seilent.funekit.kit.stack.Phase
 import net.seilent.funekit.kit.stack.Turn
+import net.seilent.funekit.screens.eq.EqId
 import net.seilent.funekit.screens.host.MusicEntry
 import net.seilent.funekit.screens.music.MusicPage
 import net.seilent.funekit.screens.settings.SETTINGS
@@ -31,6 +32,11 @@ const val ONLINE_ART = 0
 const val ONLINE_LYRICS = 1
 const val ONLINE_SCROBBLING = 2
 const val ONLINE_STREAMING = 3
+private const val EQ_HEADER = "eq"
+private const val CORRECTION_HEADER = "correction eq"
+private const val HEADPHONES_PIVOT = "headphones"
+
+internal fun eqHeader(stage: EqStage): String = if (stage == EqStage.CORRECTION) CORRECTION_HEADER else EQ_HEADER
 
 sealed interface Page {
     data object NowPlaying : Page
@@ -49,7 +55,7 @@ sealed interface Page {
     data class Online(val pivot: Int = ONLINE_ART) : Page
     data class AutoEq(val slot: String) : Page
     data class Kit(val page: MusicPage) : Page
-    data class Eq(val output: Int, val stage: EqStage = EqStage.USER) : Page
+    data class Eq(val pivot: String?, val stage: EqStage = EqStage.USER) : Page
     data class Browse(val target: PickFor) : Page
     data class PickPreview(val target: PickFor, val previews: kotlin.collections.List<Preview>, val fromBrowse: Boolean = false) : Page
 }
@@ -66,6 +72,8 @@ sealed interface Screen {
     data class Music(val music: MusicEntry) : Screen
 
     data class Settings(val entry: Long, val id: SettingsId, val pivot: String? = null) : Screen
+
+    data class Eq(val entry: Long, val id: EqId, val pivot: String? = null) : Screen
 }
 
 interface NavHooks {
@@ -192,12 +200,14 @@ class Nav(start: List<Page> = listOf(Page.Home, Page.NowPlaying), val gate: Inpu
         Page.Music -> Screen.Music(MusicEntry(pages.entry(), MusicPage.Hub))
         Page.Playlists -> Screen.Music(MusicEntry(pages.entry(), MusicPage.Playlists))
         is Page.Kit -> Screen.Music(MusicEntry(pages.entry(), p.page))
+        is Page.Eq -> Screen.Eq(pages.entry(), EqId(eqHeader(p.stage)), p.pivot)
         else -> Screen.Own(p)
     }
 
     private fun pageOf(s: Screen): Page = when (s) {
         is Screen.Own -> s.page
         is Screen.Settings -> Page.Settings
+        is Screen.Eq -> Page.Eq(s.pivot, EqStage.entries.first { eqHeader(it) == s.id.header })
         is Screen.Music -> when (val p = s.music.page) {
             MusicPage.Hub -> Page.Music
             MusicPage.Playlists -> Page.Playlists
@@ -215,8 +225,8 @@ fun debugPages(name: String): List<Page>? {
         "music" -> base + Page.Music
         "playlists" -> base + Page.Playlists
         "settings" -> base + Page.Settings
-        "eq" -> base + Page.Settings + Page.Eq(0)
-        "autoeq" -> base + Page.Settings + Page.Eq(0) + Page.AutoEq(EqSlots.HEADPHONES)
+        "eq" -> base + Page.Settings + Page.Eq(HEADPHONES_PIVOT)
+        "autoeq" -> base + Page.Settings + Page.Eq(HEADPHONES_PIVOT) + Page.AutoEq(EqSlots.HEADPHONES)
         "connection" -> base + Page.Connection
         "art" -> base + Page.Online()
         "artpicked" -> base + Page.Online() + Page.ArtPicked

@@ -279,7 +279,7 @@ class PressGlowTest {
 
     @Test
     fun aJumpLetterGlows() {
-        start(listOf(Page.Home, Page.Settings, Page.Eq(Enums.EqOutput.wired), Page.AutoEq(EqSlots.HEADPHONES)))
+        start(listOf(Page.Home, Page.Settings, Page.Eq(HEADPHONES_PIVOT), Page.AutoEq(EqSlots.HEADPHONES)))
         rule.onNodeWithTag("aeq.div.#").performClick()
         settle(300)
         glows("jump letter", "jump.19", { textIn("jump.19") })

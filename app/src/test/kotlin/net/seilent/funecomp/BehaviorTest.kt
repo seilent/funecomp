@@ -63,6 +63,7 @@ import net.seilent.funecomp.ui.statusText
 import net.seilent.funekit.artist.AutoEqList
 import net.seilent.funekit.core.Section
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.screens.eq.EqKind
 import net.seilent.funekit.screens.music.MusicPage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -489,7 +490,9 @@ class BehaviorTest {
     @Test
     fun deviceRowsOnTheV1() = deviceRows("v1", "35%")
 
-    private val eqPage = listOf(Page.Home, Page.Settings, Page.Eq(Enums.EqOutput.wired))
+    private val eqPage = listOf(Page.Home, Page.Settings, Page.Eq(HEADPHONES_PIVOT))
+
+    private fun tapImport(shell: Shell) = KitEq(rule) { shell }.tap(eqKey(EqSlots.HEADPHONES, EqKind.Import))
 
     private fun tapSheetItem(i: Int) {
         rule.onNodeWithTag("sheet.item.$i").performClick()
@@ -500,7 +503,7 @@ class BehaviorTest {
     fun autoEqFileShowsTheConfirmWithoutSending() {
         val (c, shell) = start(eqPage, minor = 4)
         val sent = c.sent.size
-        rule.onNodeWithTag("eq.import").performClick()
+        tapImport(shell)
         settle(500)
         tapSheetItem(0)
         assertEquals("Sennheiser HD 650", shell.sheet.title)
@@ -516,7 +519,7 @@ class BehaviorTest {
         val (c, shell) = start(eqPage, minor = 4)
         c.eqText = "Preamp: 1.5 dB\nFilter 1: ON PK Fc 15 Hz Gain 14 dB Q 12"
         c.eqFileName = "custom.txt"
-        rule.onNodeWithTag("eq.import").performClick()
+        tapImport(shell)
         settle(500)
         tapSheetItem(0)
         assertEquals(
@@ -525,13 +528,13 @@ class BehaviorTest {
         )
         tapSheetItem(0)
         c.eqText = (1..11).joinToString("\n") { "Filter $it: ON PK Fc ${it * 100} Hz Gain 1 dB Q 1" }
-        rule.onNodeWithTag("eq.import").performClick()
+        tapImport(shell)
         settle(500)
         tapSheetItem(0)
         assertEquals(listOf("11 filters, max 10"), shell.sheet.info)
         tapSheetItem(0)
         c.eqText = null
-        rule.onNodeWithTag("eq.import").performClick()
+        tapImport(shell)
         settle(500)
         tapSheetItem(0)
         assertEquals(listOf("not readable"), shell.sheet.info)
@@ -589,7 +592,7 @@ class BehaviorTest {
     private fun openAutoEq(list: AutoEqList? = SimControl.FULL): Pair<SimControl, Shell> {
         val (sim, shell) = start(eqPage)
         sim.autoEq = list
-        rule.onNodeWithTag("eq.import").performClick()
+        tapImport(shell)
         settle(500)
         assertEquals(listOf("file", "search"), shell.sheet.items)
         assertEquals(0, sim.lists)
@@ -612,6 +615,7 @@ class BehaviorTest {
         rule.onNode(hasText(row.source) and hasAnyAncestor(hasTestTag("aeq.row.${row.name}"))).assertExists()
         settle(1000)
         assertEquals(1, c.lists)
+        assertTrue("the Settings page under the stack composes no layer (its list registers only while composed)", KitSettings(rule) { shell }.model.lists.isEmpty())
     }
 
     @Test
@@ -745,7 +749,7 @@ class BehaviorTest {
         assertEquals(Page.AutoEq(EqSlots.HEADPHONES), shell.nav.top)
         Espresso.pressBack()
         settle(1500)
-        assertEquals(Page.Eq(Enums.EqOutput.wired), shell.nav.top)
+        assertEquals(Page.Eq(HEADPHONES_PIVOT), shell.nav.top)
     }
 
     @Test

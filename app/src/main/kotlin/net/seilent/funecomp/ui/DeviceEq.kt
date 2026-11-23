@@ -242,22 +242,22 @@ class DeviceEq(
     override suspend fun remove(slot: String): EqOutcome = profile(slot) { it.copy(bands = it.bands.dropLast(1)) }
 }
 
-internal fun eqEntry(ctx: Ctx, e: EqEntry, fieldReturn: (Boolean) -> Unit): Boolean {
+internal fun eqEntry(ctx: Ctx, e: EqEntry, owner: Any?, fieldReturn: (Boolean) -> Unit): Boolean {
     val keyboard = when {
         e.text || '-' in e.extras -> KeyboardType.Ascii
         '.' in e.extras -> KeyboardType.Decimal
         else -> KeyboardType.Number
     }
-    return ctx.sheet.openEntry(e.title, closed = { if (e.reopen) fieldReturn(e.adjust) }) {
-        Entry(e.start, unit = e.unit, keyboard = keyboard, max = e.max) { text ->
+    return ctx.sheet.openEntry(e.title, owner, closed = { if (e.reopen) fieldReturn(e.adjust) }) {
+        Entry(e.start, unit = e.unit, keyboard = keyboard, max = e.max, extras = e.extras.takeIf { !e.text }, decimals = e.decimals) { text ->
             if (text.length < e.min) return@Entry
             val why = e.refusal(text)
             if (why != null) {
                 ctx.toast.show(e.title, why)
                 return@Entry
             }
-            e.done(text)
             ctx.sheet.close()
+            e.done(text)
         }
     }
 }

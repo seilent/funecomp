@@ -30,7 +30,6 @@ import net.seilent.funekit.kit.SettingMeasure
 import net.seilent.funekit.kit.Word
 import net.seilent.funekit.kit.glyph
 import net.seilent.funekit.kit.pageGround
-import net.seilent.funekit.kit.penPx
 import net.seilent.funekit.kit.ring
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.settingInk
@@ -57,7 +56,6 @@ internal sealed interface OwnRow {
         val value: String,
         val key: String = "",
         val focused: Boolean = false,
-        val eqSlot: Boolean = false,
     ) : OwnRow
 
     data class Label(val text: String) : OwnRow
@@ -90,7 +88,6 @@ internal class OwnState {
     var index = 0
     var offset = 0
     var note = ""
-    var open = -1
     var rows: (() -> List<OwnRow>)? = null
 }
 
@@ -248,12 +245,7 @@ internal class OwnPaint(
         val k = settings.getOrPut(i) { ink.setting(r) }
         val titleA = if (i == lit) Tok.alpha_full else if (r.focused) Roles.pageRowTitle.alpha else Roles.pageRowTitle.dim
         val valueA = if (r.focused) Tok.settingsValueFocused else Tok.settingsValueDim
-        if (r.eqSlot) {
-            val slot = penPx(k.titleX64) + (k.title.firstOrNull()?.width ?: 0f) + ui.px(Tok.eqValueGap)
-            clipRect(slot, 0f, k.right.toFloat(), k.size.px.toFloat()) { settingValue(k, valueA) }
-        } else {
-            settingValue(k, valueA)
-        }
+        settingValue(k, valueA)
         settingTitle(k, titleA)
     }
 }

@@ -13,6 +13,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.currentRecomposeScope
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -43,6 +44,7 @@ import net.seilent.funecomp.proto.LibRow
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.state.DeviceState
+import net.seilent.funecomp.state.EqStage
 import net.seilent.funecomp.state.LibDelete
 import net.seilent.funecomp.state.PhoneKey
 import net.seilent.funecomp.windowCarry
@@ -78,6 +80,11 @@ import net.seilent.funekit.kit.touch.Gesture
 import net.seilent.funekit.kit.touch.Swipe
 import net.seilent.funekit.kit.touch.Swipes
 import net.seilent.funekit.kit.touch.arbiter
+import net.seilent.funekit.screens.eq.EqId
+import net.seilent.funekit.screens.eq.EqModel
+import net.seilent.funekit.screens.eq.EqPage
+import net.seilent.funekit.screens.eq.EqRowsPane
+import net.seilent.funekit.screens.eq.EqScreen
 import net.seilent.funekit.screens.host.MusicApp
 import net.seilent.funekit.screens.host.MusicEntry
 import net.seilent.funekit.screens.host.MusicEnv
@@ -111,6 +118,7 @@ class FrameApp(
     private val homeItem: () -> List<String>,
     private val cancelled: () -> Unit,
     override val settingsPages: List<SettingsPage> = emptyList(),
+    override val eqPages: List<EqPage> = emptyList(),
     private val delete: (SheetTarget) -> SheetDelete? = { null },
     private val extras: (SheetTarget) -> List<SheetExtra> = { emptyList() },
     private val edit: (Long) -> OffsetEdit? = { null },
@@ -153,6 +161,8 @@ class FrameApp(
     }
 
     override fun settings(s: Screen): SettingsScreen? = (s as? Screen.Settings)?.let { SettingsScreen(it.entry, it.id, it.pivot) }
+
+    override fun eq(s: Screen): EqScreen? = (s as? Screen.Eq)?.let { EqScreen(it.entry, it.id, it.pivot) }
 
     override fun sheetDelete(t: SheetTarget): SheetDelete? = delete(t)
 
@@ -277,7 +287,7 @@ private class HostHooks(private val host: MusicHost<Screen>, private val paint: 
         val f = fits()
         fun side(s: Screen?, leaving: Boolean): PageSide? = when (s) {
             null -> null
-            is Screen.Music, is Screen.Settings -> host.side(s)?.let { PageSide(if (host.isNp(s)) f.np.scale else f.page.scale, it) }
+            is Screen.Music, is Screen.Settings, is Screen.Eq -> host.side(s)?.let { PageSide(if (host.isNp(s)) f.np.scale else f.page.scale, it) }
             is Screen.Own -> f.of(s.page).let { fit -> own.paint(s, fit, leaving && !t.popping)?.let { PageSide(fit.scale, it) } }
         }
         return paint.ends(t, own.home(f.home), side(t.from, true), side(t.to, false), nav.pages.forms)
@@ -337,11 +347,28 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
     val ctxNow by rememberUpdatedState(ctx)
     val srcNow by rememberUpdatedState(src)
     val artNow by rememberUpdatedState(art)
-    val app = remember(settings) {
+    val eqOwners = remember { HashMap<String, Any>() }
+    fun eqOwner(slot: String): Any = eqOwners.getOrPut(slot) { Any() }
+    for (slot in ctx.device.eqSlots) key(slot) { CloseOnNewTarget(ctx, slot, eqOwner(slot)) }
+    val eqPages = remember(ctx.control) {
+        EqStage.entries.map { stage ->
+            lateinit var rows: DeviceEq
+            fun shown(): String? {
+                val sc = (nav.pages.top as? Screen.Eq)?.takeIf { it.id.header == eqHeader(stage) } ?: return null
+                val m = shell.models[sc.entry] as? EqModel ?: return null
+                val name = m.names.getOrNull(m.pivot) ?: return null
+                return rows.pivots.value.firstOrNull { it.name == name }?.slot
+            }
+            rows = DeviceEq({ ctxNow.live() }, ctx.control, stage, { e -> shown()?.let { s -> eqEntry(ctxNow, e, eqOwner(s)) { a -> shell.host?.fieldReturn(a) } } ?: false }) { slot -> autoEqImport(ctxNow, slot, eqOwner(slot)) }
+            EqPage(EqId(eqHeader(stage)), EqRowsPane(eqHeader(stage), rows))
+        }
+    }
+    val app = remember(settings, eqPages) {
         FrameApp(
             { homeNow().map { it.name } },
             cancel,
             listOf(SettingsPage(SettingsId(SETTINGS), settings, HeaderLook.Settings)),
+            eqPages,
             delete = { sheetDelete(ctxNow, srcNow, toast, it) },
             extras = { sheetExtras(ctxNow, srcNow, it) },
             edit = { offsetEdit(ctxNow, shell, it) },
@@ -472,13 +499,14 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
         },
     ) {
         PageLayer(visible = rest, frozen = !rest) { pages() }
-        Box(Modifier.offset { IntOffset(page.left, 0) }.then(if (nav.pages.top.let { it is Screen.Settings || it is Screen.Music }) Modifier.arbiter(a, swipes) else Modifier)) {
+        Box(Modifier.offset { IntOffset(page.left, 0) }.then(if (nav.pages.top.let { it is Screen.Settings || it is Screen.Eq || it is Screen.Music }) Modifier.arbiter(a, swipes) else Modifier)) {
             val kit = nav.pages.pages
             val modal = nav.pages.overlay?.let { it.kind == OverKind.Sheet || it.kind == OverKind.Dlg } == true
             val turn = nav.pages.turn
             val shown = listOfNotNull(kit.lastOrNull(), turn?.from, turn?.to).distinct().filter { it !is Screen.Own }.associateWith { s -> (rest && s === kit.lastOrNull() && !nav.pages.jumpSettled).let { Shown(it, !it || modal) } }
             Box(Modifier.graphicsLayer { alpha = if (nav.pages.overlay === jump && !nav.pages.jumpSettled) jump.jumpLook(nav.pages.clock).page else 1f }) {
                 host.SettingsPages(shown)
+                host.EqPages(shown)
                 host.MusicPages(shown, npStatus)
             }
             host.MoveCanvas(painter = !rest && nav.pages.turn != null, status = MoveStatus(homeInk, pageInk, ink, accent.off))

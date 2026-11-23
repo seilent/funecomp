@@ -9,10 +9,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -28,7 +26,7 @@ import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
 import net.seilent.funecomp.ui.gridHz
-import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.screens.eq.EqKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -50,6 +48,7 @@ class SettingsRowTitleTest {
     private lateinit var shell: Shell
 
     private val kit = KitSettings(rule) { shell }
+    private val eq = KitEq(rule) { shell }
 
     private fun start(page: Page, under: List<Page> = emptyList(), prep: (SimControl) -> Unit = {}) {
         val c = SimControl("v1")
@@ -69,8 +68,6 @@ class SettingsRowTitleTest {
         rule.mainClock.advanceTimeBy(1500)
         rule.waitForIdle()
     }
-
-    private fun size(t: TextLayoutResult) = with(rule.density) { t.layoutInput.style.fontSize.toPx() }
 
     private fun u(page: String) = rule.onNodeWithTag("hub.$page").fetchSemanticsNode().size.let { Ui.of(it.width.toFloat(), it.height.toFloat()).u }
 
@@ -109,19 +106,18 @@ class SettingsRowTitleTest {
     }
 
     @Test
-    fun aSubRowTitleIsThePageRowTitle() {
-        start(Page.Eq(Enums.EqOutput.wired), listOf(Page.Settings)) { c ->
+    fun aBandRowOpensItsFieldsOnTheKitMenu() {
+        start(Page.Eq(HEADPHONES_PIVOT), listOf(Page.Settings)) { c ->
             c.eqSet(EqSlots.HEADPHONES, ints = Profile(-64, (0 until 10).map { i ->
                 val grid = 4 + 6 * i
                 val b = Band(Enums.BandType.peak, grid, (gridHz(grid) * 1000).roundToInt(), 0, 140)
                 if (i == 0) b.copy(type = Enums.BandType.lowShelf, gain10 = 55, q100 = 70) else b
             }))
         }
-        rule.onNodeWithTag("eq.band.0").performClick()
+        eq.tap(eqKey(EqSlots.HEADPHONES, EqKind.Band, 0))
         settle()
-        val n = rule.onAllNodes(hasText("TYPE"), useUnmergedTree = true).fetchSemanticsNodes().first()
-        val out = ArrayList<TextLayoutResult>()
-        n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(out)
-        assertEquals((Tok.page_rowTitle * u("eq")).roundToInt().toFloat(), size(out.single()), 0.5f)
+        assertEquals("1", eq.fields?.title)
+        assertTrue(eq.sheet)
+        assertEquals(listOf("type", "frequency", "gain", "q"), eq.menu.items)
     }
 }

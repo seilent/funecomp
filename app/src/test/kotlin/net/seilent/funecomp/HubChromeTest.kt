@@ -25,7 +25,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.state.EqStage
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.LinkView
@@ -37,6 +36,8 @@ import net.seilent.funecomp.ui.PickFor
 import net.seilent.funecomp.ui.PivotStrip
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
+import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.screens.eq.EqId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -207,37 +208,39 @@ class HubChromeTest {
         }
     }
 
-    @Test
-    fun theEqHeaderWordStartsAtThePenX() {
-        start(Page.Eq(Enums.EqOutput.wired), under = listOf(Page.Settings))
-        assertPenX("eq", "eq", "411x960")
-    }
+    private fun eqChrome(header: String) = checkNotNull(shell.host).eqChromes.getValue(EqId(header))
 
     @Test
-    fun theCorrectionEqHeaderWordStartsAtThePenX() {
-        start(Page.Eq(Enums.EqOutput.wired, EqStage.CORRECTION), under = listOf(Page.Settings))
-        assertPenX("correction eq", "correction eq", "411x960")
+    fun theEqChromesTakeThePageHeaderPenAndTheSettingsHeaderAlpha() {
+        start(Page.Eq(HEADPHONES_PIVOT), under = listOf(Page.Settings))
+        for (header in listOf("eq", "correction eq")) {
+            val c = eqChrome(header)
+            assertEquals(header, Tok.page_headerX, c.headerPen, 0.001f)
+            assertEquals(header, Tok.page_settingsHeaderAlpha, c.headerAlpha, 0.001f)
+        }
     }
 
-    private fun word() = layout("header.word").layoutInput.text.text
+    private fun assertHeaderWord(header: String, word: String) {
+        val w = eqChrome(header).header
+        assertEquals(word, w.text)
+        assertEquals(word, FontWeight.Bold, w.runs.first().layout.layoutInput.style.fontWeight)
+    }
 
     @Test
     fun theEqHeaderKeepsTheSettingsRowCase() {
-        start(Page.Eq(Enums.EqOutput.wired), under = listOf(Page.Settings))
-        assertEquals("EQ", word())
+        start(Page.Eq(HEADPHONES_PIVOT), under = listOf(Page.Settings))
+        assertHeaderWord("eq", "EQ")
     }
 
     @Test
     fun theCorrectionEqHeaderKeepsTheSettingsRowCase() {
-        start(Page.Eq(Enums.EqOutput.wired, EqStage.CORRECTION), under = listOf(Page.Settings))
-        assertEquals("CORRECTION EQ", word())
+        start(Page.Eq(HEADPHONES_PIVOT, EqStage.CORRECTION), under = listOf(Page.Settings))
+        assertHeaderWord("correction eq", "CORRECTION EQ")
     }
 
     @Test
     fun everyHubPageDrawsThePageHeader() {
         val pages = listOf(
-            Triple(Page.Eq(Enums.EqOutput.wired), "eq", 0.64f),
-            Triple(Page.Eq(Enums.EqOutput.wired, EqStage.CORRECTION), "correction eq", 0.64f),
             Triple(Page.Online(), "online", 0.27f),
             Triple(Page.Queue, "queue", 0.27f),
             Triple(Page.Connection, "connection", 0.27f),
@@ -329,18 +332,6 @@ class HubChromeTest {
         assertInkGaps("art", "online")
         pivotTo("online", "lyrics")
         assertInkGaps("lyrics", "online")
-    }
-
-    @Test
-    fun theEqInkGapsAreTheDevices() {
-        start(Page.Eq(Enums.EqOutput.wired), off = true, under = listOf(Page.Settings))
-        assertInkGaps("headphones", "eq")
-    }
-
-    @Test
-    fun theCorrectionEqInkGapsAreTheDevices() {
-        start(Page.Eq(Enums.EqOutput.wired, EqStage.CORRECTION), off = true, under = listOf(Page.Settings))
-        assertInkGaps("headphones", "correction eq")
     }
 
     @Test
