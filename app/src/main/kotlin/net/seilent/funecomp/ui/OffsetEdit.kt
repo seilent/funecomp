@@ -31,9 +31,9 @@ fun lyricsSheet(shell: Shell, control: Control, track: Long, shown: Int, phone: 
     e.open()
 }
 
-fun kitOffset(shell: Shell, control: Control, host: MusicHost<Screen>, track: Long, shown: Int, phone: PhoneKey? = null, up: () -> Boolean): OffsetEdit {
+fun kitOffset(shell: Shell, control: Control, host: MusicHost<Screen>, track: Long, shown: Int, phone: PhoneKey? = null, hold: (Long?) -> Unit = {}, up: () -> Boolean): OffsetEdit {
     lateinit var e: OffsetEdit
-    e = OffsetEdit(track, shown, control, { line, title -> shell.hostToast.show(SystemClock.uptimeMillis(), line, title) }, phone = phone, up = up, entered = { adjust ->
+    e = OffsetEdit(track, shown, control, { line, title -> shell.hostToast.show(SystemClock.uptimeMillis(), line, title) }, phone = phone, up = up, hold = hold, entered = { adjust ->
         val start = e.shown.toString()
         val opened = shell.sheet.openEntry(OffsetSend.TITLE, owner = e, closed = { host.fieldReturn(adjust) }) {
             Entry(start, unit = UNIT) { text ->
@@ -66,6 +66,7 @@ class OffsetEdit(
     val phone: PhoneKey? = null,
     private val input: () -> Unit = {},
     private val up: () -> Boolean = { false },
+    private val hold: (Long?) -> Unit = {},
     private val entered: (Boolean) -> Unit = {},
     private val closed: () -> Unit = {},
 ) : KitOffsetEdit {
@@ -92,7 +93,10 @@ class OffsetEdit(
 
     private fun run(o: OffsetSend.Out) {
         sync()
-        if (o.held && phone == null) control.lyricsHold(track)
+        if (o.held && phone == null) {
+            control.lyricsHold(track)
+            if (!ended) hold(track)
+        }
         o.toast?.let { code ->
             ui {
                 toast(OffsetSend.TITLE, OffsetSend.toast(code))
@@ -203,7 +207,10 @@ class OffsetEdit(
         if (mark != null && s.library == track && s.lyrics == true && send.observed(s.lyricsOffsetMs ?: 0, mark)) sync()
     }
 
-    fun replaced(track: Long) = run(send.replaced(track))
+    fun replaced(track: Long) {
+        run(send.replaced(track))
+        if (track == this.track) hold(null)
+    }
 
     override fun entry(adjust: Boolean) = entered(adjust)
 
@@ -218,6 +225,7 @@ class OffsetEdit(
         run(send.close(sessionUp))
         if (phone != null) return ui(closed)
         control.lyricsHold(null)
+        hold(null)
         control.lyricsOffsetEdit(null)
         ui(closed)
     }

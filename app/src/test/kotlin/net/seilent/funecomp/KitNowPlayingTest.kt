@@ -465,6 +465,74 @@ class KitNowPlayingTest {
         assertEquals("no plate opens", shows, shell.plateShows)
     }
 
+    private fun gets() = c.sent.count { it == "LYR_GET" }
+
+    private fun times() = np().lyrics.lines.map { it.ms }
+
+    @Test
+    fun anOffsetStepDuringAnEditKeepsTheShownCopyUntilTheUnitsLinesLand() {
+        start()
+        lyricsUp()
+        assertEquals("premise: the lines at the unit's times", listOf(1000L, 3000L), times())
+        val s = sheet()
+        begin(s)
+        val reads = gets()
+        rule.runOnIdle { s.edit.step(1) }
+        settle(500)
+        assertEquals("the kit previews the step", listOf(900L, 2900L), times())
+        rule.runOnIdle { s.edit.step(1) }
+        settle(500)
+        assertEquals("premise: the unit holds both steps", 2 * OffsetSend.STEP, c.device.playback.state.lyricsOffsetMs)
+        assertEquals("the kit previews the edit", listOf(800L, 2800L), times())
+        assertEquals("the shown copy is kept with no read while the edit runs", reads, gets())
+        rule.runOnIdle {
+            s.edit.keep()
+            host().fieldEnd()
+        }
+        settle(1000)
+        assertEquals("the end reads the unit's copy once", reads + 1, gets())
+        assertEquals("the landed lines are the unit's", listOf(800L, 2800L), times())
+        assertEquals(2 * OffsetSend.STEP, np().lyrics.offsetMs)
+    }
+
+    private fun texts() = np().lyrics.lines.map { it.text }
+
+    @Test
+    fun aPutDuringAnEditShowsTheNewLinesBeforeTheEditEnds() {
+        start()
+        lyricsUp()
+        val s = sheet()
+        begin(s)
+        rule.runOnIdle { s.edit.step(1) }
+        settle(500)
+        assertEquals("premise: the step went out", OffsetSend.STEP, c.offsets.last())
+        val b = "[00:02.00]new\n".toByteArray()
+        val st = c.device.playback.state
+        c.sim.request(Msg.LRC_PUT, Node.decode("LRC_PUT", Req.lrcPut(st.track!!, st.libRev, b, CRC32().apply { update(b) }.value)), sink)
+        rule.runOnIdle { checkNotNull(c.edit).replaced(track()) }
+        settle(500)
+        assertSame("premise: the kit run stays", s, host().fieldSheet)
+        assertEquals("the reply before its STATE keeps the shown lines", listOf("one", "two"), texts())
+        c.push(Msg.STATE, c.sim.state())
+        settle(500)
+        assertEquals("the put's lines show while the sheet is up", listOf("new"), texts())
+    }
+
+    @Test
+    fun theOffsetSheetOpensAtTheOffsetTheShownLinesCarry() {
+        start()
+        offset(1500)
+        lyricsUp()
+        c.push(Msg.STATE, State.from(Node.decode("STATE", c.sim.state())).copy(lyricsOffsetMs = 700).encode())
+        settle(500)
+        assertEquals("premise: STATE names another offset than the lines carry", 700, c.device.playback.state.lyricsOffsetMs)
+        val before = times()
+        assertEquals("premise: the lines carry the unit's offset", listOf(0L, 1500L), before)
+        val s = sheet()
+        assertEquals("the sheet opens at the offset the shown lines carry", 1500, s.edit.shownMs)
+        assertEquals("the lines stay", before, times())
+    }
+
     private companion object {
         const val BODY = "[00:01.00]one\n[00:03.00]two\n"
         const val PAGED = 200

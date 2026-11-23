@@ -47,6 +47,10 @@ class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boole
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     @Volatile private var failedOn: Long? = null
     @Volatile private var again: Job? = null
+    @Volatile private var landed: Pair<Long, LyricCopy?>? = null
+    private var holding: Long? = null
+    private var held = false
+    private var landing: Job? = null
 
     init {
         core.watch(object : LinkCore.Watch {
@@ -60,6 +64,7 @@ class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boole
 
     private fun onHello() {
         again?.cancel()
+        unland()
         failedOn = null
         crc = null
         snap = null
@@ -76,8 +81,9 @@ class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boole
         snap = s.snapRev ?: was
         if (was != null && snap != was) _revision.value++
         val track = s.library ?: return
+        if (landed?.first != track) landed = null
         val seen = track to s.lyricsCrc
-        if (crc?.first == track && crc != seen) _revision.value++
+        if (crc?.first == track && crc != seen) moved(track)
         crc = seen
         if (s.lyrics != true) return
         val e = synchronized(edits) { edits[track] } ?: return
@@ -88,6 +94,7 @@ class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boole
         synchronized(edits) { edits.clear() }
         last.value = null
         again?.cancel()
+        unland()
         failedOn = null
     }
 
@@ -97,6 +104,10 @@ class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boole
 
     private suspend fun read(track: Long): LyricCopy? {
         var tries = 0
+        landed?.takeIf { it.first == track }?.let {
+            landed = null
+            return it.second
+        }
         while (true) {
             shown.first { it }
             val serial = core.awaitLive()
@@ -160,6 +171,33 @@ class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boole
             core.post {
                 if (failedOn != core.live.value) return@post
                 failedOn = null
+                _revision.value++
+            }
+        }
+    }
+
+    private fun moved(track: Long) {
+        landed = null
+        if (holding == track) held = true else _revision.value++
+    }
+
+    private fun unland() {
+        landing?.cancel()
+        landed = null
+        held = false
+    }
+
+    fun hold(track: Long?) = core.post {
+        val was = holding
+        holding = track
+        if (was == null || was == track || !held) return@post
+        held = false
+        landing?.cancel()
+        landed = null
+        landing = scope.launch {
+            val c = read(was) ?: return@launch
+            core.post {
+                landed = was to c
                 _revision.value++
             }
         }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -14,8 +15,10 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.currentRecomposeScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -24,8 +27,10 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -33,13 +38,17 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import net.seilent.funecomp.KitPhoneLyrics
 import net.seilent.funecomp.Links
 import net.seilent.funecomp.Remote
 import net.seilent.funecomp.linkapi.LinkLibrary
+import net.seilent.funecomp.linkapi.LinkLyrics
 import net.seilent.funecomp.proto.LibRow
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.gen.Enums
@@ -64,6 +73,7 @@ import net.seilent.funekit.kit.motion.MoveKind
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay
 import net.seilent.funekit.kit.pageStatus
+import net.seilent.funekit.kit.pxSize
 import net.seilent.funekit.kit.rememberCovers
 import net.seilent.funekit.kit.rememberStatusInk
 import net.seilent.funekit.kit.stack.HomeSide
@@ -124,6 +134,8 @@ class FrameApp(
     private val edit: (Long) -> OffsetEdit? = { null },
     phoneKit: KitPhoneLyrics? = null,
     private val phoneEdit: (PhoneKey) -> OffsetEdit? = { null },
+    private val mode: () -> Boolean = { false },
+    private val modeSaved: (Boolean) -> Unit = {},
 ) : MusicApp<Screen> {
     var handed: OffsetEdit? = null
         private set
@@ -151,6 +163,10 @@ class FrameApp(
     override val backdrop = MutableStateFlow<NpPicture?>(null)
 
     override val lyricsView: Boolean get() = true
+
+    override val lyricsMode: Boolean get() = mode()
+
+    override fun lyricsModeChanged(on: Boolean) = modeSaved(on)
 
     override fun offset(track: Long): KitOffsetEdit? = edit(track)?.also { handed = it }
 
@@ -220,12 +236,12 @@ private fun phoneSession(t: PhoneTrack, control: () -> Control) = PhoneSession(
     },
 ) { d -> control().transport(if (d > 0) Enums.TransportCmd.next else Enums.TransportCmd.prev) }
 
-private fun offsetEdit(ctx: Ctx, shell: Shell, track: Long): OffsetEdit? {
+private fun offsetEdit(ctx: Ctx, shell: Shell, src: MusicSource?, track: Long): OffsetEdit? {
     val host = shell.host ?: return null
     val d = ctx.live()
     val s = d.playback.state
     if (!d.has(OffsetEdit.GROUP) || s.source != Enums.Source.local || s.library != track) return null
-    return kitOffset(shell, ctx.control, host, track, s.lyricsOffsetMs ?: 0) { ctx.live().has(OffsetEdit.GROUP) }
+    return kitOffset(shell, ctx.control, host, track, shell.music.np.lyrics.offsetMs, hold = { t -> (src?.lyrics as? LinkLyrics)?.hold(t) }) { ctx.live().has(OffsetEdit.GROUP) }
 }
 
 private fun phoneOffsetEdit(ctx: Ctx, shell: Shell, key: PhoneKey): OffsetEdit? {
@@ -371,9 +387,11 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
             eqPages,
             delete = { sheetDelete(ctxNow, srcNow, toast, it) },
             extras = { sheetExtras(ctxNow, srcNow, it) },
-            edit = { offsetEdit(ctxNow, shell, it) },
+            edit = { offsetEdit(ctxNow, shell, srcNow, it) },
             phoneKit = ctx.control.phoneKit,
             phoneEdit = { phoneOffsetEdit(ctxNow, shell, it) },
+            mode = { ctxNow.control.lyricsMode() },
+            modeSaved = { ctxNow.control.lyricsMode(it) },
         )
     }
     LaunchedEffect(app) {
@@ -465,6 +483,43 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
             }
         }
     }
+    val view = LocalView.current
+    val np = shell.music.np
+    val screenOn = rest && npOn && np.lyricsShown() && ctx.device.playback.state.playing == true && lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
+    DisposableEffect(view, screenOn) {
+        view.keepScreenOn = screenOn
+        onDispose { view.keepScreenOn = false }
+    }
+    var pinned by remember { mutableStateOf(false) }
+    LaunchedEffect(npOn, lifecycle, np) {
+        if (!npOn) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                snapshotFlow { np.lyrics.nextDue to np.lyrics.slideEnd }.collectLatest { (due, end) ->
+                    while (true) {
+                        val t = now()
+                        val lead = due >= 0 && t >= due - PIN_LEAD_MS
+                        val slide = end >= 0 && t < end
+                        pinned = lead || slide
+                        val wake = when {
+                            slide -> end
+                            due >= 0 && !lead -> due - PIN_LEAD_MS
+                            else -> break
+                        }
+                        delay(wake - t)
+                    }
+                }
+            } finally {
+                pinned = false
+            }
+        }
+    }
+    DisposableEffect(view, pinned) {
+        val handle = if (pinned) RefreshPin.of(view).hold() else null
+        onDispose { handle?.release() }
+    }
+    val config = LocalConfiguration.current
+    if (pinned) LaunchedEffect(view, config) { RefreshPin.of(view).repick() }
     val swipes = Swipes(
         edges = false,
         bottom = false,
@@ -508,6 +563,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
                 host.SettingsPages(shown)
                 host.EqPages(shown)
                 host.MusicPages(shown, npStatus)
+                np.seekBand?.let { e -> Box(Modifier.offset { IntOffset(e.x0, e.y0) }.pxSize(e.w, e.h).systemGestureExclusion()) }
             }
             host.MoveCanvas(painter = !rest && nav.pages.turn != null, status = MoveStatus(homeInk, pageInk, ink, accent.off))
             host.JumpHost({ null }, { _, _ -> })

@@ -307,6 +307,24 @@ class LinkLyricsTest {
         assertEquals(2, r.gets())
     }
 
+    @Test
+    fun aCopyReadAtTheReleaseIsDroppedAtATrackChange() = runTest {
+        val held = copy(2, "b")
+        val later = copy(3, "c")
+        val r = started()
+        val lyrics = inline(r, { it.ok(head(held)) }, { it.ok(head(later)) })
+        lyrics.hold(5)
+        r.port.state(State(track = 5, lyrics = true, lyricsCrc = crc(held), snapRev = 3))
+        lyrics.hold(null)
+        runCurrent()
+        assertEquals("premise: the release read the unit's copy", 1, r.gets())
+        r.port.state(State(track = 6, lyrics = true, lyricsCrc = 9, snapRev = 3))
+        r.port.state(State(track = 5, lyrics = true, lyricsCrc = crc(later), snapRev = 3))
+        runCurrent()
+        assertEquals("a read after a track change takes the unit's copy", later.map { it.text }, texts(lyrics.lyrics(5)))
+        assertEquals(2, r.gets())
+    }
+
     private fun lrc(text: String) = File(tmp.root.resolve("lrc").apply { mkdirs() }, "$id.lrc").writeText(text)
 
     private fun lines(n: Int, tag: String = "x", len: Int = 64) = (0 until n).joinToString("") { "[%02d:%02d.00]%s\n".format(it / 60, it % 60, (tag + it).padEnd(len, '.').take(len)) }
