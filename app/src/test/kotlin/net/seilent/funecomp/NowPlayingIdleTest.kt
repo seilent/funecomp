@@ -267,6 +267,25 @@ class NowPlayingIdleTest {
         assertEquals(status, luma(st))
     }
 
+    @Test
+    fun aVolumeKeyOverASheetLeavesAnIdlePageIdle() {
+        start()
+        val woke = wake()
+        assertTrue("premise: the sheet opens", shell.sheet.open("volume step", listOf("2%", "5%")) {})
+        until(woke + RESTORED)
+        val st = status()
+        val status = luma(st)
+        idle(woke)
+        val dim = luma(st)
+        assertTrue("premise: the page under the sheet is idle", dim < status)
+        val at = rule.mainClock.currentTime
+        checkNotNull(shell.volumeKey)(1)
+        until(at + RESTORED)
+        assertTrue("premise: the sheet still shows", shell.sheet.shown)
+        assertFalse(shell.plate())
+        assertEquals("the key leaves the page idle", dim, luma(st))
+    }
+
     private fun openOffset(begin: Boolean) {
         rule.onNodeWithTag("np.lyrics").performClick()
         settle(400)
