@@ -262,6 +262,18 @@ class VolumeKeyTest {
         assertEquals(listOf(1), steps())
     }
 
+    @Test
+    fun aKeyAndASheetInTheSameFrameOpenOnlyThePlate() {
+        start()
+        key()
+        val opened = shell.sheet.open("volume step", listOf("2%", "5%")) {}
+        frames { shell.plate() }
+        assertTrue("the plate is on the stack", shell.plate())
+        assertTrue("the plate shows when its open lands", shell.hud.visible(rule.mainClock.currentTime))
+        assertFalse("the sheet is refused", opened)
+        assertFalse(shell.sheet.shown)
+    }
+
     private companion object {
         const val FRAME = 16L
         const val PLATE_LIT = 400L

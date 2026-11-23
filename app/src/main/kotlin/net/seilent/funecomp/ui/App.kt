@@ -200,7 +200,7 @@ fun App(
                     cutAsk[0] = if (busy) -1 else nav.pages.asked
                 }
                 shell.sheet.ready = { nav.pages.overlay?.moving(nav.pages.clock) != true }
-                shell.sheet.settled = { nav.pages.phase == StackPhase.Rest && nav.pages.overlay?.kind != OverKind.Volume }
+                shell.sheet.settled = { nav.pages.phase == StackPhase.Rest && !(nav.pages.taken && nav.pages.overlay == null) && nav.pages.overlay?.kind != OverKind.Volume }
             }
             LaunchedEffect(nav.pages) {
                 var was: KitOverlay? = null
@@ -250,7 +250,7 @@ fun App(
                     control.refusals(null, sink)
                 }
             }
-            LaunchedEffect(shell.gated, link.phase, link.askBattery, link.askReconnect, shell.sheet.shown, nav.pages.overlay, shell.pick, nav.turning) {
+            LaunchedEffect(shell.gated, link.phase, link.askBattery, link.askReconnect, shell.sheet.shown, nav.pages.overlay, nav.pages.taken, shell.pick, nav.turning) {
                 if (shell.gated && link.phase == Phase.LIVE) {
                     while (nav.pages.moving) withFrameMillis {}
                     shell.gated = false
@@ -274,7 +274,7 @@ fun App(
                     }
                 }
                 val pick = shell.pick
-                if (pick != null && !shell.gated && !shell.sheet.shown && nav.pages.overlay == null && !nav.turning) {
+                if (pick != null && !shell.gated && !shell.sheet.shown && !nav.pages.taken && !nav.turning) {
                     shell.pick = null
                     control.pickHandled(pick.name)
                     pickSheet(ctx, pick)

@@ -1233,4 +1233,28 @@ class ArtPickUiTest {
         assertEquals(listOf(suisei to offer), picked)
         assertEquals(Page.NowPlaying, shell.nav.top)
     }
+
+    @Test
+    fun aPickAskedWhileAKitOpenHoldsTheSlotIsKeptAndItsSheetShowsOnceItFrees() {
+        val (shell, _) = start(listOf(Page.Home, Page.NowPlaying))
+        val target = PickFor("TSUKI")
+        checkNotNull(shell.volumeKey)(1)
+        assertTrue("premise: the plate open holds the slot", shell.nav.pages.taken && (shell.nav.pages.overlay == null))
+        shell.pick = target
+        rule.waitForIdle()
+        val up = rule.mainClock.currentTime + Tok.motion_volumeOpenEnd.toLong()
+        while (!shell.plate() && rule.mainClock.currentTime < up) rule.mainClock.advanceTimeByFrame()
+        assertTrue("premise: the plate is up", shell.plate())
+        assertEquals("the ask waits while the slot is taken", target, shell.pick)
+        assertFalse(shell.sheet.shown)
+        rule.runOnIdle { shell.nav.pages.close() }
+        rule.waitForIdle()
+        val end = rule.mainClock.currentTime + OVERLAY_SPAN
+        while (!shell.sheet.shown && rule.mainClock.currentTime < end) rule.mainClock.advanceTimeByFrame()
+        assertFalse("the plate is closed", shell.plate())
+        assertTrue("the pick sheet shows once the slot frees", shell.sheet.shown)
+        assertEquals("TSUKI", shell.sheet.title)
+        assertEquals(listOf("paste link", "browse", "from gallery"), shell.sheet.items)
+        assertNull(shell.pick)
+    }
 }
