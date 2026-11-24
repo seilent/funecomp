@@ -71,6 +71,7 @@ import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.PickFor
 import net.seilent.funecomp.ui.Preview
 import net.seilent.funecomp.ui.Previewed
+import net.seilent.funecomp.ui.Screen
 import net.seilent.funecomp.ui.ScrobbleView
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.SvcAsk
@@ -95,7 +96,10 @@ import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.artist.Tile
 import net.seilent.funekit.artist.Wikimedia
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kept
 import net.seilent.funekit.screens.eq.EqKind
+import net.seilent.funekit.screens.music.MusicPage
+import net.seilent.funekit.screens.music.hub.HubModel
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -187,6 +191,11 @@ private val NP = HOME + Page.NowPlaying
 private val DETECTED_R1 = Detected("fune r1", "00:00:00:00:00:04")
 private const val LONG_TRACK_MS = 720_000L
 private const val LONG_TRACK_AT = 300_000L
+private val ADAN = net.seilent.funecomp.sim.Library.synthetic().tracks.first { it.album == "Windswept Adan" }.id
+private const val TURN_STEP = 25L
+private const val TURN_LEAD = 100L
+private const val TURN_MAX = 3000L
+private const val PLATE_AT = 600L
 
 internal val SHOT_CLOCK: () -> Long = SystemClock::elapsedRealtime
 
@@ -853,6 +862,20 @@ val SHOTS = listOf(
     Shot("nowplaying-empty", pages = NP, link = LinkView(Phase.CONNECTING, "AP80"), prep = { it.device = DeviceState() }),
     Shot("queue", pages = NP + Page.Queue, prep = ::playing),
     Shot("queue-sheet", pages = NP + Page.Queue, prep = ::playing) { rule.onNodeWithTag("queue.2").performTouchInput { longClick() } },
+    Shot("music", pages = HOME + Page.Music, prep = ::playing),
+    Shot("album", pages = HOME + Page.Music + Page.Kit(MusicPage.Album(ADAN)), prep = ::playing),
+    Shot("music-jump", pages = HOME + Page.Music, prep = ::playing) {
+        val top = it.nav.pages.top as Screen.Music
+        val hub = checkNotNull(it.models[top.music.entry]) as HubModel
+        val grid = checkNotNull(it.sides?.fits).page.scale.kept()
+        rule.runOnIdle {
+            hub.jumpPick = -1
+            hub.colPick = -1
+            hub.jump.open(hub.avail(), 0, grid.stdContentBottom)
+            checkNotNull(it.host).openJump(top)
+        }
+    },
+    Shot("kitnp-artphoto", pages = KIT_NP, prep = photo(true), artEntry = HELD),
     Shot("settings-row-held", pages = HOME + Page.Settings, held = true, after = HELD_AT) { kit.press("volumeStep") },
     Shot("cardtoast-queue", pages = NP + Page.Queue, prep = cardBusy(), after = 300) { rule.onNodeWithTag("queue.1").performClick() },
     Shot("cardtoast-home", pages = HOME, prep = cardBusy(), after = 300) { rule.onNodeWithTag("home.ring").performClick() },
@@ -1550,6 +1573,17 @@ class Shots {
         frame = shot to size
     }
 
+    private fun turnFrames(dir: File, name: String) {
+        val start = rule.mainClock.currentTime
+        var at = 0L
+        do {
+            rule.mainClock.advanceTimeBy(start + at - rule.mainClock.currentTime, ignoreFrameDuration = true)
+            rule.onNodeWithTag("frame").captureRoboImage(File(dir, "$name/e%04d.png".format(at)).path)
+            System.gc()
+            at += TURN_STEP
+        } while ((at <= TURN_LEAD) || (shell.nav.pages.moving && (at <= TURN_MAX)))
+    }
+
     @Test
     fun shots() {
         assumeTrue(System.getProperty("shots.run") == "true")
@@ -1670,6 +1704,23 @@ class Shots {
                     shot(200 + at)
                 }
             }
+        }
+        for (size in SIZES) {
+            val name = "npturn-${size.name}"
+            if (only.split(',').none { name.contains(it) }) continue
+            load(SHOTS.single { it.name == "music" }, size, 0f)
+            settle(1000)
+            check(rule.runOnIdle { checkNotNull(shell.host).openNowPlaying() }) { "$name: the kit now playing opens" }
+            turnFrames(dir, "$name/open")
+            settle(1000)
+            checkNotNull(shell.volumeKey)(1)
+            settle(PLATE_AT)
+            rule.onNodeWithTag("frame").captureRoboImage(File(dir, "$name/plate.png").path)
+            System.gc()
+            rule.runOnIdle { shell.nav.pages.close() }
+            settle(1000)
+            rule.runOnIdle { shell.nav.pop() }
+            turnFrames(dir, "$name/back")
         }
     }
 }
