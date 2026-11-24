@@ -126,11 +126,25 @@ tasks.named("preBuild") {
 }
 
 val checkNoGms = tasks.register("checkNoGms") {
-    val ids = configurations.named("releaseRuntimeClasspath").flatMap { it.incoming.artifacts.resolvedArtifacts }
-        .map { all -> all.map { a -> a.id.componentIdentifier.displayName } }
-    inputs.property("ids", ids)
+    val root = configurations.named("releaseRuntimeClasspath").flatMap { it.incoming.resolutionResult.rootComponent }
+    inputs.property("root", root)
     doLast {
-        val bad = ids.get().filter { it.startsWith("com.google.android.gms") || it.startsWith("com.google.firebase") }
+        val seen = mutableSetOf<ComponentIdentifier>()
+        val bad = mutableListOf<String>()
+        val unresolved = mutableListOf<String>()
+        fun walk(c: ResolvedComponentResult) {
+            if (!seen.add(c.id)) return
+            val m = c.id as? ModuleComponentIdentifier
+            if (m != null && (m.group.startsWith("com.google.android.gms") || m.group.startsWith("com.google.firebase"))) bad += m.displayName
+            for (d in c.dependencies) {
+                when (d) {
+                    is ResolvedDependencyResult -> walk(d.selected)
+                    is UnresolvedDependencyResult -> unresolved += "${d.requested.displayName}: ${d.failure.message}"
+                }
+            }
+        }
+        walk(root.get())
+        check(unresolved.isEmpty()) { "release classpath has unresolved dependencies: $unresolved" }
         check(bad.isEmpty()) { "release classpath has Google Play Services or Firebase: $bad" }
     }
 }
