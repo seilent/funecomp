@@ -11,11 +11,14 @@ import net.seilent.funecomp.proto.HelloReply
 import net.seilent.funecomp.proto.Node
 import net.seilent.funecomp.proto.Req
 import net.seilent.funecomp.proto.gen.Enums
+import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.push.ArtPusher
 import net.seilent.funecomp.push.Origins
+import net.seilent.funecomp.push.Releases
 import net.seilent.funecomp.sim.Board
+import net.seilent.funecomp.sim.FIRST_CARD
 import net.seilent.funecomp.sim.Faults
 import net.seilent.funecomp.sim.Library
 import net.seilent.funecomp.sim.Options
@@ -34,6 +37,7 @@ import net.seilent.funekit.artist.Sweep
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -131,6 +135,7 @@ class ForwardTest {
         upgrades: Forward.Upgrades? = null,
         version: (String) -> Int = { 0 },
         looking: () -> Boolean = { true },
+        evicts: (String?) -> Boolean = { false },
     ) = Forward(
         { device },
         { n, m, w, h, library ->
@@ -159,6 +164,7 @@ class ForwardTest {
         phoneGate = phoneGate,
         upgrades = upgrades,
         looking = looking,
+        evicts = evicts,
         log = log,
     )
 
@@ -1558,6 +1564,223 @@ class ForwardTest {
 
     private fun begins(sim: Sim) = sim.device.begins.toList()
 
+    private val released = "v0.4.4"
+
+    private fun capped(version: String, art: Int, held: Boolean, dropped: String? = Forward.CAP_DROPPED) {
+        val s = Sim(Options(Board.of("v1"), Faults(if (art > 0) listOf("card-art=$art") else emptyList()), log = { lines += it }, imgDir = tmp.newFolder(), minor = Proto.minor, version = version), lib(10))
+        sims += s
+        val p = pending().also { it.take(listOf("YOASOBI" to null)) }
+        val logs: MutableList<String> = java.util.concurrent.CopyOnWriteArrayList()
+        val looked = Lookups()
+        forward(looked, pending = p, phoneGate = { true }, evicts = { Forward.evictsAtCap(it, dropped) }, log = { logs += it }).run(session(s.listen(0))) { true }
+        val b = begins(s).map { it.first }
+        assertEquals("$version $dropped", held, logs.any { it.startsWith("art pushes held, the unit lists ") })
+        if (held) {
+            assertEquals("$version $dropped", emptyList<String>(), b)
+            assertEquals("$version $dropped", emptyList<String>(), looked.names.toList())
+        } else {
+            assertTrue("$version $dropped", "YOASOBI" in b && "Artist 002" in b)
+        }
+    }
+
+    private fun patched(version: String, minor: Boolean = false): String {
+        val v = checkNotNull(Releases.version(version))
+        return if (minor) "v${v[0]}.${v[1] + 1}.0" else "v${v[0]}.${v[1]}.${v[2] + 1}"
+    }
+
+    @Test
+    fun aUnitOverTheCapGetsNoPushOfAnyOrigin() {
+        capped(released, 1, held = true)
+        capped(released, 1, held = true, dropped = patched(released))
+    }
+
+    @Test
+    fun theShippedRuleHoldsAnOlderUnitOverTheCapAndNoneAtTheRelease() {
+        assertEquals(patched(released), Forward.CAP_DROPPED)
+        capped(released, 1, held = true)
+        for (v in listOf(patched(released), patched(released, minor = true))) capped(v, 1, held = false)
+    }
+
+    @Test
+    fun aVersionThatDoesNotParseIsHeldOverTheCap() {
+        capped("gate", 1, held = true)
+        capped("gate", 1, held = true, dropped = released)
+    }
+
+    @Test
+    fun atOrAboveThePassedReleaseThePushesGo() {
+        capped(released, 1, held = false, dropped = released)
+        capped(patched(released), 1, held = false, dropped = released)
+    }
+
+    @Test
+    fun underTheCapThePushesGo() {
+        capped(released, 0, held = false)
+    }
+
+    @Test
+    fun aUnitCountsAsEvictingWithNoReleaseBelowTheReleaseOrUnparsed() {
+        for (v in listOf(released, patched(released, minor = true), "gate", null)) assertTrue("$v", Forward.evictsAtCap(v, null))
+        assertTrue(Forward.evictsAtCap(released, patched(released)))
+        assertTrue(Forward.evictsAtCap("gate", released))
+        assertTrue(Forward.evictsAtCap(null, released))
+        assertFalse(Forward.evictsAtCap(released, released))
+        assertFalse(Forward.evictsAtCap(patched(released), released))
+    }
+
+    @Test
+    fun aDevBuildCountsAsNoCapAndAnyOtherUnparsedVersionAsBelow() {
+        assertFalse(Forward.evictsAtCap("dev"))
+        assertFalse(Forward.evictsAtCap("dev", released))
+        for (v in listOf("gate", "sim.v1", "Dev", "dev-v1-0000000000", null)) assertTrue("$v", Forward.evictsAtCap(v))
+    }
+
+    @Test
+    fun aDevUnitOverTheCapGetsItsLibraryAndPhonePushes() {
+        capped("dev", 1, held = false)
+        capped("dev", 1, held = false, dropped = patched(released))
+    }
+
+    @Test
+    fun anUnparsedVersionOtherThanDevIsStillHeldOverTheCap() {
+        capped("dev-v1-0000000000", 1, held = true)
+        capped("sim.v1", 1, held = true)
+    }
+
+    @Test
+    fun aFailedCapListingHoldsTheRunAndTheNextRunListsAgain() {
+        val (sim, port) = sim(10, Proto.minor, Options.IMG_CAP, "fail=IMG_LIST:${Err.badValue}:1")
+        val s = session(port)
+        val logs: MutableList<String> = java.util.concurrent.CopyOnWriteArrayList()
+        val f = forward(Lookups(), evicts = { true }, log = { logs += it })
+        assertEquals(ArtPusher.Stop.GATE, f.run(s) { true }.stop)
+        assertTrue(begins(sim).isEmpty())
+        assertTrue(logs.toString(), "art pushes held, IMG_LIST error ${Err.badValue}" in logs)
+        f.run(s) { true }
+        assertTrue(begins(sim).isNotEmpty())
+    }
+
+    private fun capLists(evicting: Boolean): Int {
+        val (_, port) = sim(10, Proto.minor)
+        val s = session(port)
+        val f = forward(Lookups(), evicts = { evicting })
+        synchronized(lines) { lines.clear() }
+        f.run(s) { true }
+        f.run(s) { true }
+        return lists()
+    }
+
+    @Test
+    fun theCapTotalIsListedOncePerSession() {
+        assertEquals(capLists(false) + 1, capLists(true))
+    }
+
+    @Test
+    fun aRunThatStartsUnderTheCapStopsAtIt() {
+        val (sim, port) = sim(10, Proto.minor, Forward.CAP_BYTES - 3001, "card-art=1")
+        val s = session(port)
+        val logs: MutableList<String> = java.util.concurrent.CopyOnWriteArrayList()
+        val r = forward(Lookups(), evicts = { true }, log = { logs += it }).run(s) { true }
+        assertEquals(ArtPusher.Stop.HELD, r.stop)
+        assertEquals(1, begins(sim).size)
+        assertTrue(logs.toString(), "art pushes held, the unit lists ${Forward.CAP_BYTES - 1000} bytes and 2000 more at its cap" in logs)
+    }
+
+    @Test
+    fun aHavePushLeavesTheKeptTotalAsItWas() {
+        val (sim, port) = sim(1, Proto.minor, Forward.CAP_BYTES - 5001, "card-art=1")
+        val s = session(port)
+        val p = pending()
+        val f = forward(Lookups(), pending = p, phoneGate = { true }, evicts = { true })
+        f.run(s) { true }
+        assertEquals(listOf("Artist 001"), begins(sim).map { it.first })
+        f.run(s) { true }
+        assertEquals(listOf("Artist 001", "Artist 001"), begins(sim).map { it.first })
+        p.take(listOf("YOASOBI" to null))
+        f.run(s) { true }
+        assertEquals("YOASOBI", begins(sim).getOrNull(2)?.first)
+    }
+
+    @Test
+    fun anUnblockDeleteListsTheTotalAgain() {
+        val (sim, port) = sim(10, Proto.minor, Options.IMG_CAP, "card-art=1")
+        val s = session(port)
+        val name = sim.device.stored.values.single().name
+        val records = ArtBlocks(ledger = PushLedger())
+        records.add(ArtBlocks.Block("name:${Names.fold(name)}", null, "test", "x", "", name, 1))
+        val f = forward(Lookups(), missing = { it == name }, blocks = blocks(records, "tcp:A"), evicts = { true })
+        assertEquals(ArtPusher.Stop.HELD, f.run(s) { true }.stop)
+        assertEquals(listOf(name), deleted())
+        assertTrue(begins(sim).isEmpty())
+        f.run(s) { true }
+        assertTrue(begins(sim).isNotEmpty())
+    }
+
+    @Test
+    fun underTheHoldTheBlockCrcPassDeletesAndTheTotalIsListedAgain() {
+        val (sim, port) = sim(10, Proto.minor, Options.IMG_CAP, "img-source", "card-art=1")
+        val s = session(port, config = Session.Config("test", features = Groups.mask("imgOrigin", "imgSource")))
+        val photo = sim.device.stored.values.single()
+        val records = ArtBlocks(ledger = PushLedger())
+        records.add(ArtBlocks.Block("x", "x", "test", "x", "", "Nobody", 1, applied = setOf("tcp:A"), crc = photo.crc))
+        val f = forward(Lookups(), missing = { it == photo.name }, blocks = blocks(records, "tcp:A"), evicts = { true })
+        assertEquals(ArtPusher.Stop.HELD, f.run(s) { true }.stop)
+        assertTrue(sim.device.stored.isEmpty())
+        assertTrue(begins(sim).isEmpty())
+        f.run(s) { true }
+        assertTrue(begins(sim).isNotEmpty())
+    }
+
+    @Test
+    fun aCardInsertListsTheTotalAgain() {
+        val (sim, port) = sim(10, Proto.minor, Options.IMG_CAP, "card-art=1")
+        sim.insert("b")
+        val s = session(port)
+        val f = forward(Lookups(), evicts = { true })
+        f.run(s) { true }
+        val before = begins(sim).size
+        assertTrue(before > 0)
+        val epoch = device.card.epoch
+        sim.insert(FIRST_CARD)
+        val end = System.nanoTime() + 5_000_000_000L
+        while (device.card.epoch == epoch || device.card.down) {
+            check(System.nanoTime() < end) { "no card ready edge" }
+            Thread.sleep(10)
+        }
+        assertEquals(ArtPusher.Stop.HELD, f.run(s) { true }.stop)
+        assertEquals(before, begins(sim).size)
+    }
+
+    private fun endsFull(stage: String) {
+        val faults = Faults(emptyList())
+        val sim = Sim(Options(Board.of("v1"), faults, log = { lines += it }, imgDir = tmp.newFolder(), minor = Proto.minor), tagLib("Gemma"))
+        sims += sim
+        val s = session(sim.listen(0))
+        seed(s, "gemma")
+        seed(s, "Nobody")
+        synchronized(lines) { lines.clear() }
+        faults.fail[Msg.IMG_END] = Err.noSpace
+        val records = ArtBlocks(ledger = PushLedger())
+        records.add(ArtBlocks.Block("name:${Names.fold("Nobody")}", null, "test", "x", "", "Nobody", 1))
+        val first = when (stage) {
+            "phone" -> "YOASOBI"
+            "unblock" -> "Artist 002"
+            else -> "Artist 001"
+        }
+        if (stage == "unblock") records.ledger!!.addPush(first, null, Origins.of(phone))
+        val p = if (stage == "phone") pending().also { it.take(listOf(first to null)) } else null
+        val r = forward(Lookups(), missing = { it != first && it != "Artist 001" }, blocks = blocks(records, "tcp:A"), pending = p, phoneGate = { true }).run(s) { true }
+        assertTrue(stage, ArtPusher.full(r))
+        assertEquals(stage, listOf("Nobody"), deleted())
+        assertEquals(stage, listOf("gemma origin=library"), tags())
+        assertEquals(stage, listOf(first), begins())
+    }
+
+    @Test
+    fun anEndNoSpaceEndsTheDataPushesAndTheDeletesAndTheRetagStillRun() {
+        for (stage in listOf("phone", "unblock", "current")) endsFull(stage)
+    }
+
     @Test
     fun underPausedOnlyAPhoneArtistIsHeldWhileTheLinePlaysAndPushedAtThePause() {
         val (sim, s) = phoneSim()
@@ -1658,7 +1881,7 @@ class ForwardTest {
     }
 
     @Test
-    fun anAbortedPhonePushStillLetsTheBlockDeletesRun() {
+    fun aPhonePushRefusedAtItsBeginStaysPendingAndTheBlockDeletesRun() {
         val (sim, s) = phoneSim("fail=IMG_BEGIN:${net.seilent.funecomp.proto.gen.Err.noSpace}")
         val p = pending()
         val records = ArtBlocks(ledger = PushLedger())

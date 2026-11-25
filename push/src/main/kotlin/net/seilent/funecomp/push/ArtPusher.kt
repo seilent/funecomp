@@ -21,15 +21,16 @@ class ArtPusher(
     private val full: FullPush?,
     private val keep: () -> Boolean,
     private val gate: () -> Boolean,
+    private val fits: (Long) -> Stop? = { null },
     private val took: (Took) -> Unit,
 ) {
-    constructor(session: Session, art: (String, String?, Int, Int) -> Art?, full: FullPush?, keep: () -> Boolean, gate: () -> Boolean) : this(session, art, full, keep, gate, {})
+    constructor(session: Session, art: (String, String?, Int, Int) -> Art?, full: FullPush?, keep: () -> Boolean, gate: () -> Boolean) : this(session, art, full, keep, gate, took = {})
 
-    constructor(session: Session, art: (String, String?, Int, Int) -> Art?, keep: () -> Boolean = { true }, gate: () -> Boolean) : this(session, art, null, keep, gate, {})
+    constructor(session: Session, art: (String, String?, Int, Int) -> Art?, keep: () -> Boolean = { true }, gate: () -> Boolean) : this(session, art, null, keep, gate, took = {})
 
-    class Took(val name: String, val key: String, val crc: Long, val size: Long)
+    class Took(val name: String, val key: String?, val crc: Long, val size: Long, val have: Boolean)
 
-    enum class Stop { DONE, UNSUPPORTED, GATE, CLOSED, ABORTED, PREEMPTED }
+    enum class Stop { DONE, UNSUPPORTED, GATE, CLOSED, ABORTED, PREEMPTED, HELD }
 
     class Report(
         val stop: Stop,
@@ -176,6 +177,7 @@ class ArtPusher(
                     is Form.Source -> ImagePush(session, name, a.mbid, f.f.bytes, f.f.w, f.f.h, meta, originOf(name).takeIf { tags }, true, f.f.focus, f.rearm) { gate() && (f.rearm || fp?.bluetooth() != true) }
                     is Form.Crop -> ImagePush(session, name, f.a.mbid, f.a.jpeg, w, h, meta, originOf(name).takeIf { tags }, gate = gate)
                 }
+                fits(if (f is Form.Crop) f.a.jpeg.size.toLong() else if (f is Form.Source && !f.rearm) f.f.bytes.size.toLong() else 0L)?.let { return report(it) }
                 val o = push.run()
                 if (fp != null && f is Form.Source && forms++ < MAX_FORMS) {
                     val code = (o as? ImagePush.Outcome.Failed)?.error?.code ?: (o as? ImagePush.Outcome.Aborted)?.abort?.code?.let { ABORT_ERRORS[it] }
@@ -185,7 +187,7 @@ class ArtPusher(
                             fp.refused(f.key)
                             form(fp, name, mbid, w, h, a, rearm)
                         }
-                        code == Err.noSpace -> {
+                        code == Err.noSpace && (o as? ImagePush.Outcome.Failed)?.begin == true -> {
                             fp.noSpace(session)
                             crop(name, mbid, w, h, a)
                         }
@@ -199,12 +201,13 @@ class ArtPusher(
                 val taken = o is ImagePush.Outcome.Done || o is ImagePush.Outcome.Have
                 if (f is Form.Source && taken) {
                     fp?.sent(name, f.f.crc, f.key)
-                    took(Took(name, f.key, f.f.crc, f.f.bytes.size.toLong()))
+                    took(Took(name, f.key, f.f.crc, f.f.bytes.size.toLong(), o is ImagePush.Outcome.Have))
                 }
-                if (f is Form.Crop && taken) (f.a.key ?: a.key)?.let { k ->
+                if (f is Form.Crop && taken) {
+                    val k = f.a.key ?: a.key
                     val crc = CRC32().apply { update(f.a.jpeg) }.value
-                    if (o is ImagePush.Outcome.Done) fp?.crop(k, crc)
-                    took(Took(name, k, crc, f.a.jpeg.size.toLong()))
+                    if (o is ImagePush.Outcome.Done && k != null) fp?.crop(k, crc)
+                    took(Took(name, k, crc, f.a.jpeg.size.toLong(), o is ImagePush.Outcome.Have))
                 }
                 when (o) {
                     is ImagePush.Outcome.Done -> pushed[name] = o.from
@@ -218,7 +221,7 @@ class ArtPusher(
                     }
                     is ImagePush.Outcome.Failed -> {
                         if (session.closedReason != null) return report(Stop.CLOSED)
-                        if (o.error?.code in finalErrors) return report(Stop.ABORTED, o.error?.code)
+                        if (o.error?.code in finalErrors && !(o.begin && o.error?.code == Err.noSpace)) return report(Stop.ABORTED, o.error?.code)
                         failed += name
                     }
                 }
@@ -236,6 +239,10 @@ class ArtPusher(
         private val ABORT_ERRORS = mapOf(Enums.AbortCode.badValue to Err.badValue, Enums.AbortCode.noSpace to Err.noSpace)
         private val finalAborts = setOf(Enums.AbortCode.busy, Enums.AbortCode.noSpace, Enums.AbortCode.superseded, Enums.AbortCode.noCard)
         private val finalErrors = setOf(Err.busy, Err.noSpace, Err.noCard, Err.readOnly)
+
+        fun full(r: Report): Boolean = r.stop == Stop.ABORTED && r.code == (if (r.aborted) Enums.AbortCode.noSpace else Err.noSpace)
+
+        fun noRoom(r: Report): Boolean = r.stop == Stop.HELD || full(r)
 
         fun origin(source: Int?): Int? = if (source == Enums.Source.phone || source == Enums.Source.phoneFile) Enums.ImgOrigin.phone else null
 

@@ -1270,7 +1270,7 @@ object Remote : Control, LinkPort {
                 { device.card.epoch },
                 { device.playback.state.playing == true },
             ),
-            { t -> a.cache.hit(t.key)?.let { e -> sentLog(context).add(t.name, t.key, e.source, a.imageId(e), a.withSha(e).sha, t.crc, t.size) } },
+            { t -> t.key?.let { k -> a.cache.hit(k)?.let { e -> sentLog(context).add(t.name, k, e.source, a.imageId(e), a.withSha(e).sha, t.crc, t.size) } } },
         ) { Log.i(TAG, it) }
         return ArtWorker(
             { l.session },

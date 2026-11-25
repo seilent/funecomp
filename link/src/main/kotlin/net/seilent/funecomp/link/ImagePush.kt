@@ -32,7 +32,7 @@ class ImagePush(
         class Done(val from: Long, val chunks: Int) : Outcome()
         object Have : Outcome()
         class Aborted(val abort: ImgAbort, val chunks: Int) : Outcome()
-        class Failed(val error: ErrorReply?) : Outcome()
+        class Failed(val error: ErrorReply?, val begin: Boolean = false) : Outcome()
         class Gated(val chunks: Int) : Outcome()
     }
 
@@ -54,7 +54,7 @@ class ImagePush(
             }
             latch.await()
             val begin = result.get()
-            if (begin !is Session.Result.Ok) return Outcome.Failed((begin as? Session.Result.Failed)?.error)
+            if (begin !is Session.Result.Ok) return Outcome.Failed((begin as? Session.Result.Failed)?.error, true)
             val reply = ImgBeginReply.from(begin.body)
             if (reply.offset == total) return Outcome.Have
             if (rearm) return Outcome.Gated(0)

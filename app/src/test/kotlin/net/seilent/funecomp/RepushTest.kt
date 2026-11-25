@@ -138,6 +138,8 @@ class RepushTest {
         gate: () -> Boolean = { !production || PushGate.open(device, now()) },
         rows: Boolean = false,
         holding: () -> Boolean = { false },
+        retag: Boolean = false,
+        evicts: (String?) -> Boolean = { false },
     ) = Forward(
         { device },
         { n, m, w, h, _ ->
@@ -146,7 +148,7 @@ class RepushTest {
         },
         gate,
         { false },
-        { false },
+        { retag },
         { s, offset, rev ->
             if (!rows) {
                 Session.Result.Closed
@@ -168,6 +170,7 @@ class RepushTest {
         } else {
             Forward.Refetch({ data }, { rearm }, { unmetered }, { epoch.get() }, { false }, gapMs)
         },
+        evicts = evicts,
         log = { logs += it },
     )
 
@@ -176,6 +179,19 @@ class RepushTest {
     private fun stored() = lines.filter { it.second.startsWith("stored source name=") }.map { Regex("^stored source name=(.*) \\d+x\\d+ bytes=").find(it.second)!!.groupValues[1] }
 
     private fun storedAt() = lines.filter { it.second.startsWith("stored source name=") }.map { it.first }
+
+    @Test
+    fun aCapHoldInTheRepushAfterAFrontGateStillRunsTheRetag() {
+        val (_, port) = sim("card-art=50")
+        old(port, 8)
+        val big = ByteArray(Proto.imgSrcMaxBytes)
+        sources["k:${name(8)}"] = Full(big, 900, 600, CRC32().apply { update(big) }.value, null)
+        cached += name(8)
+        val r = forward(gate = { false }, rows = true, retag = true, evicts = { true }).run(session(port)) { true }
+        assertEquals(ArtPusher.Stop.HELD, r.stop)
+        assertTrue(logs.toString(), logs.any { it.startsWith("art pushes held, the unit lists ") && it.endsWith(" and ${big.size} more at its cap") })
+        assertTrue(snap().any { it.second.startsWith("tag name=") })
+    }
 
     @Test
     fun cachedNamesGoFirstAndOrphansWaitForAnUnmeteredNetwork() {

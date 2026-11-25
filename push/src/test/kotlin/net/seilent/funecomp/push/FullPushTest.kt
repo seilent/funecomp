@@ -244,6 +244,19 @@ class FullPushTest {
     }
 
     @Test
+    fun aSourceEndingInNoSpaceEndsTheRunWithNoCropRetry() {
+        val (sim, port) = sim("img-source", "fail=IMG_END:${Err.noSpace}:1")
+        val u = setup()
+        u.hit("Ado", Images.jpeg(Images.photo(900, 600), 90))
+        u.hit("Mili", Images.jpeg(Images.photo(900, 600, 3), 90))
+        val r = pusher(session(port), u).run(listOf("Ado" to null, "Mili" to null))
+        assertTrue(ArtPusher.full(r))
+        assertEquals(1, sim.device.fulls.size)
+        assertTrue(sim.device.stored.isEmpty())
+        assertTrue(sim.device.sources.isEmpty())
+    }
+
+    @Test
     fun noSpacePushesACropAndCropsUntilTheListShowsRoom() {
         val (sim, port) = sim("img-source", "src-nospace", "src-room=0")
         val s = session(port)

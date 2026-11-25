@@ -3158,7 +3158,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val at = faults.abortAt
         if (at != null && !abortFired && p.data.size() >= at) {
             abortFired = true
-            abort(out, p, Enums.AbortCode.writeError)
+            abort(out, p, faults.abortCode)
         }
     }
 

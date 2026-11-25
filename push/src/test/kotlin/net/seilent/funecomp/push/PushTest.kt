@@ -6,6 +6,7 @@ import net.seilent.funecomp.link.TcpTransport
 import net.seilent.funecomp.proto.HelloReply
 import net.seilent.funecomp.proto.Req
 import net.seilent.funecomp.proto.gen.Enums
+import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.sim.Board
@@ -31,6 +32,7 @@ import net.seilent.funekit.artist.TEST_AGENT
 import net.seilent.funekit.artist.Wikimedia
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -291,6 +293,44 @@ class PushTest {
         val failed = ArtPusher(session(refusing), lookup, null, { true }, { true }) { took += it }.run(listOf("Mili" to null))
         assertEquals(listOf("Mili"), failed.failed)
         assertEquals(2, took.size)
+    }
+
+    @Test
+    fun aBeginNoSpaceSkipsThatPhotoAndTheRunGoesOn() {
+        val (sim, port) = sim("fail=IMG_BEGIN:${Err.noSpace}:1")
+        val r = ArtPusher(session(port), { n, _, w, h -> art(n, noise(w, h, 8), w, h) }) { true }.run(listOf("Ado" to null, "Mili" to null))
+        assertEquals(ArtPusher.Stop.DONE, r.stop)
+        assertEquals(listOf("Ado"), r.failed)
+        assertEquals(setOf("Mili"), r.pushed.keys)
+        assertEquals(setOf("mili"), sim.device.stored.keys)
+    }
+
+    @Test
+    fun anEndNoSpaceEndsTheRunsDataPushes() {
+        val (sim, port) = sim("fail=IMG_END:${Err.noSpace}:1")
+        val r = ArtPusher(session(port), { n, _, w, h -> art(n, noise(w, h, 9), w, h) }) { true }.run(listOf("Ado" to null, "Mili" to null))
+        assertTrue(ArtPusher.full(r))
+        assertTrue(r.pushed.isEmpty())
+        assertTrue(sim.device.stored.isEmpty())
+    }
+
+    @Test
+    fun aNoSpaceAbortFromTheUnitEndsTheRunsDataPushes() {
+        val (sim, port) = sim("abort-at=1000@noSpace")
+        val r = ArtPusher(session(port), { n, _, w, h -> art(n, noise(w, h, 10), w, h) }) { true }.run(listOf("Ado" to null, "Mili" to null))
+        assertTrue(ArtPusher.full(r))
+        assertTrue(r.aborted)
+        assertTrue(r.pushed.isEmpty())
+        assertEquals(listOf("Ado"), sim.device.begins.map { it.first })
+    }
+
+    @Test
+    fun aNoSpaceEndOrAbortIsAFullCardAndNoOtherStopIs() {
+        assertTrue(ArtPusher.full(ArtPusher.Report(ArtPusher.Stop.ABORTED, code = Enums.AbortCode.noSpace, aborted = true)))
+        assertTrue(ArtPusher.full(ArtPusher.Report(ArtPusher.Stop.ABORTED, code = Err.noSpace)))
+        assertFalse(ArtPusher.full(ArtPusher.Report(ArtPusher.Stop.ABORTED, code = Err.busy)))
+        assertFalse(ArtPusher.full(ArtPusher.Report(ArtPusher.Stop.ABORTED, code = Enums.AbortCode.noSpace)))
+        assertFalse(ArtPusher.full(ArtPusher.Report(ArtPusher.Stop.DONE)))
     }
 
     private fun meta(minor: Int, a: Art): Device.Meta {

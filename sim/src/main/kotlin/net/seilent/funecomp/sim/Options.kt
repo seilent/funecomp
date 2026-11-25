@@ -123,6 +123,7 @@ class Faults(specs: List<String>) {
     var bye: Int? = null
     var restart = false
     var abortAt: Long? = null
+    var abortCode = Enums.AbortCode.writeError
     var updAbortAt: Long? = null
     var phone = "phone"
     var appOpenMs = 0L
@@ -313,7 +314,12 @@ class Faults(specs: List<String>) {
                 "src-refuse" -> srcRefuse = v.toInt()
                 "src-nospace" -> srcNoSpace = true
                 "src-fail" -> srcFail += v.trim().lowercase()
-                "abort-at" -> abortAt = v.toLong()
+                "abort-at" -> {
+                    abortAt = v.substringBefore('@').toLong()
+                    v.substringAfter('@', "").takeIf { it.isNotEmpty() }?.let { c ->
+                        abortCode = Enums.AbortCode.names.entries.firstOrNull { it.value == c }?.key ?: throw IllegalArgumentException("abort-at: unknown code in $v")
+                    }
+                }
                 "upd-abort-at" -> updAbortAt = v.toLong()
                 "phone" -> phone = v
                 "app-open-ms" -> appOpenMs = v.toLong()

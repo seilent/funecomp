@@ -157,6 +157,28 @@ class ArtPickTest {
     private fun crc(b: ByteArray) = "%08x".format(CRC32().apply { update(b) }.value)
 
     @Test
+    fun aPickToADevUnitOverTheCapIsPushed() {
+        val lib = Library(listOf(track(1, "Card Owner"), track(2, "Nobody Here")))
+        val named = checkNotNull(lib.rows(Enums.View.artists, "")).mapNotNull { it.name }
+        val owner = named.first()
+        val name = named.first { it != owner }
+        app.getSharedPreferences(Main.ART_PREFS, Context.MODE_PRIVATE).edit().putBoolean("deezer", false).putBoolean("theaudiodb", false).commit()
+        Remote.artist(app, http)
+        val s = Sim(Options(Board.of("v1"), Faults(listOf("img-source", "card-art=1@tool")), log = { lines += it }, imgDir = File(app.cacheDir, "img").apply { deleteRecursively() }, version = "dev"), lib)
+        sims += s
+        assertTrue("premise: the unit lists over the cap", s.device.stored.values.sumOf { it.size } >= net.seilent.funecomp.art.Forward.CAP_BYTES)
+        assertEquals("premise: the card photo is another name's", listOf(owner), s.device.stored.values.map { it.name })
+        Remote.shown(true)
+        link(s)
+        val tagged = { org.robolectric.shadows.ShadowLog.getLogsForTag(Remote.TAG).map { it.msg } }
+        waitFor { Remote.phase == Phase.LIVE && Remote.artIdle && tagged().any { it.startsWith("art ") && " pushed=" in it } }
+        assertTrue("premise: no push is held before the pick", tagged().none { it.startsWith("art pushes held") })
+        assertTrue("premise: nothing of the name is pushed before the pick", s.device.begins.none { it.first == name })
+        Remote.pick(PickFor(name), offer())
+        waitFor { s.device.begins.any { it.first == name } }
+    }
+
+    @Test
     fun aPickWhileLivePushesAtOnceAndAnUndoPushesTheChainImageAgain() {
         val s = sim(track(1, "TSUKI"))
         Remote.shown(true)

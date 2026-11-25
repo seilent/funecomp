@@ -119,6 +119,15 @@ class ArtWorkerTest {
     }
 
     @Test
+    fun aHeldStopIsNotRetriedAndThePhoneFetches() {
+        val c = Calls()
+        worker(c, session()) { _, _ -> ArtPusher.Report(ArtPusher.Stop.HELD) }.want()
+        waitFor { c.done.get() == 1 }
+        assertEquals(1, c.push.get())
+        assertEquals(1, c.fetch.get())
+    }
+
+    @Test
     fun aCachedImageSkipsThePhoneFetchAndNoSessionStillShows() {
         val c = Calls()
         worker(c, null, shown = true).want()
