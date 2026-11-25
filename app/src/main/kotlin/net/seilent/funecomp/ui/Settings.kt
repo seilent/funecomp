@@ -298,7 +298,7 @@ internal fun DeviceState.settingRowOf(r: Row): SettingRow = settingRow(r, 0, fal
 
 internal fun DeviceState.usbDacPivot(): SettingPivot = SettingPivot(
     USB_DAC_PIVOT,
-    USB_DAC_TITLES.mapNotNull { (k, title) -> schema.rows.firstOrNull { it.key == k }?.let { settingRow(it, 0, false).copy(title = title) } },
+    USB_DAC_TITLES.mapNotNull { (k, title) -> schema.rows.firstOrNull { it.key == k }?.let { settingRow(it, 0, false).copy(title = title, sub = null) } },
 )
 
 private fun DeviceState.settingRow(r: Row, minutes: Int, off: Boolean): SettingRow {
@@ -310,7 +310,7 @@ private fun DeviceState.settingRow(r: Row, minutes: Int, off: Boolean): SettingR
     if (key == ACCENT_KEY) {
         val values = r.accentValues(off)
         val at = if (off && settings.values[ACCENT_OFF_KEY] == "on") 0 else values.indexOf(v)
-        return SettingRow(key, r.label ?: key, text, kind, values = values, words = values, at = at, focus = at.coerceAtLeast(0), flags = flags, swatch = accentSwatch(values.getOrElse(at) { v ?: "" }), swatches = values.map(::accentSwatch))
+        return SettingRow(key, r.label ?: key, text, kind, values = values, words = values, at = at, focus = at.coerceAtLeast(0), flags = flags, sub = r.sub, swatch = accentSwatch(values.getOrElse(at) { v ?: "" }), swatches = values.map(::accentSwatch))
     }
     val sheet = r.editable() && kind != SettingKind.Range && !r.sleep()
     val words = if (sheet) r.values.map { r.word(it) } else r.words
@@ -320,7 +320,7 @@ private fun DeviceState.settingRow(r: Row, minutes: Int, off: Boolean): SettingR
         key, r.label ?: key, text, kind,
         values = r.values, words = words, shows = r.titleWords() - words.toSet(), at = at, focus = focus, wrap = key !in NO_WRAP,
         min = r.min ?: 0, max = r.max ?: 0, step = (r.step ?: 1).coerceAtLeast(1), level = v?.toIntOrNull() ?: 0, flags = flags,
-        pressLook = key != PHONE_APP_KEY,
+        pressLook = key != PHONE_APP_KEY, sub = r.sub, tall = key == EQ_EAR_KEY,
     )
 }
 

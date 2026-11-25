@@ -40,7 +40,7 @@ private fun DeviceState.ledLevel(key: String): Row? = schema.rows.firstOrNull { 
 private fun DeviceState.ledPivot(): SettingPivot? {
     if (rowPage(LED_KEY) != LED) return null
     val level = schema.rows.firstOrNull { it.key == LED_KEY } ?: return null
-    return SettingPivot(LED_PIVOT, listOf(settingRowOf(level).copy(title = LEVEL)) + ledStates().map { settingRowOf(it) })
+    return SettingPivot(LED_PIVOT, listOf(settingRowOf(level).copy(title = LEVEL, sub = null)) + ledStates().map { settingRowOf(it).copy(sub = null) })
 }
 
 class LedRows(private val rows: DeviceRows, private val device: () -> DeviceState, private val opens: (String) -> Unit) : SettingsRows by rows {

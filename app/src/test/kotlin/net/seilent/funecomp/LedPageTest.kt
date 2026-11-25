@@ -207,6 +207,21 @@ class LedPageTest {
     }
 
     @Test
+    fun theLedPageDrawsNoSubWhenTheUnitSendsOne() {
+        val c = start()
+        rule.runOnIdle {
+            val s = c.device.schema
+            c.device = c.device.copy(schema = s.copy(rows = s.rows.map { if (it.key == "led" || it.key == "ledIdle") it.copy(sub = SUB) else it }))
+        }
+        settle(600)
+        kit.pivot("display")
+        assertEquals("premise: Settings shows the LED row's sub", SUB, kit.row("led").sub)
+        page()
+        assertEquals(ROWS, kit.shown().map { it.key })
+        assertTrue(kit.shown().toString(), kit.shown().all { it.sub == null })
+    }
+
+    @Test
     fun theStateRowDrawsAsEditedWhileItsSheetsAreOpen() {
         start()
         page()
@@ -315,5 +330,6 @@ class LedPageTest {
         val TITLES = listOf("IDLE", "UP TO 48K", "UP TO 192K", "HIGHER", "DSD", "SBC", "AAC AND APTX", "LDAC", "PHONE STREAM", "USB AUDIO", "CHARGING")
         val V1_WORDS = listOf("BLUE", "DEEP BLUE", "YELLOW", "SEA BLUE", "ORANGE", "GREEN", "MAGENTA", "RED PULSE", "WHITE", "OFF")
         val R1_WORDS = listOf("BLUE", "RED", "MAGENTA", "RED PULSE", "OFF")
+        const val SUB = "the unit's led sub"
     }
 }
