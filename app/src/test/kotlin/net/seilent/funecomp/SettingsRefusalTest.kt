@@ -8,7 +8,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
-import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.Control
@@ -171,19 +170,6 @@ class SettingsRefusalTest {
         assertEquals(listOf(Err.badValue), c.failed)
         assertEquals("24h", c.device.settings.values["clock"])
         assertEquals(0, shell.toast.shows)
-    }
-
-    @Test
-    fun aCodecPickForARoleTheDapLeftIsRefusedWithTheRowLabel() {
-        val c = settings("bluetooth")
-        tap("btCodec")
-        assertEquals("codec", kit.menu.title)
-        c.sim.btRole = Enums.BtRole.headphones
-        pick(2)
-        assertEquals(listOf("DRAFT"), c.sent.filter { it == "SET" || it == "DRAFT" })
-        assertEquals(listOf(Err.refused), c.failed)
-        assertEquals("codec" to "refused on the dap", toast())
-        assertEquals("auto", c.device.settings.values["btCodec"])
     }
 
     @Test

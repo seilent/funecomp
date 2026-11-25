@@ -299,7 +299,7 @@ fun App(
             val notificationRows = remember(control) { NotificationRows(control) }
             MusicFrame(ctx, shell, fits, accent, volume, settingRows, notificationRows, { homeItems(device, link) }, { p, st ->
                 when (p) {
-                    Page.Connection -> connectionModel(connectionLines(link, control.bonded(), shell.gated, PHONE_APP_PATH, update), st)
+                    Page.Connection -> connectionModel(connectionLines(link, control.bonded(), shell.gated, PHONE_APP_PATH, update), st, device)
                     Page.Firmware -> firmwareModel(firmwareItems(ctx, firmware) { null }, st)
                     Page.Apps -> appsModel(appItems(ctx, apps), st)
                     Page.Update -> updateModel(updateItems(ctx, update), st)

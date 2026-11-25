@@ -19,6 +19,7 @@ import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.Shell
+import net.seilent.funecomp.ui.settingsPivots
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -96,8 +97,8 @@ class SettingsLiveTest {
         val c = SimControl("v1")
         start(c)
         val shown = kit.model.names
-        assertEquals(c.device.schema.rows.mapNotNull { it.pivot }.distinct(), shown)
-        assertEquals(listOf("output", "effects", "library", "display", "screens", "power", "connect", "system", "bluetooth"), shown)
+        assertEquals(settingsPivots(c.device.schema.rows), shown)
+        assertEquals(listOf("output", "effects", "library", "display", "screens", "power", "connect", "system"), shown)
     }
 
     @Test

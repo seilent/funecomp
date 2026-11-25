@@ -218,10 +218,10 @@ class SetFocusTest {
     @Test
     fun aRemovedPivotShowsItsNeighbour() {
         val c = start()
-        walk("bluetooth")
-        drop(c, "btCodec")
+        walk("connect")
+        drop(c, "usbMode", "usbStorage")
         settle(1000)
-        assertFalse(exists("btCodec"))
+        assertFalse(exists("usbMode"))
         assertTrue(exists("about"))
     }
 

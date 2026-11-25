@@ -20,7 +20,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
 import net.seilent.funecomp.proto.gen.Enums
-import net.seilent.funecomp.proto.gen.Tags
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.Nav
@@ -55,8 +54,6 @@ class SelectorUiTest {
 
     private val kit = KitSettings(rule, { rule.onNodeWithTag("frame").fetchSemanticsNode().positionInRoot }, { rule.mainClock.currentTime }) { shell }
 
-    private var role = Enums.BtRole.receiver
-
     private var link by mutableStateOf(LinkView(Phase.LIVE))
 
     private fun start(board: String = "ap80", to: String? = null): SimControl = startAt(411, 960, board, to)
@@ -64,7 +61,7 @@ class SelectorUiTest {
     private fun startAt(w: Int, h: Int, board: String = "ap80", to: String? = null): SimControl = startAt(w.dp, h.dp, board, to)
 
     private fun startAt(w: Dp, h: Dp, board: String = "ap80", to: String? = null): SimControl {
-        val c = SimControl(board, btRole = role)
+        val c = SimControl(board)
         rule.mainClock.autoAdvance = false
         rule.setUptimeContent {
             Box(Modifier.requiredSize(w, h).testTag("frame")) { App(c.device, link, c, shell) }
@@ -346,37 +343,6 @@ class SelectorUiTest {
         pick("DOCK")
         assertEquals(1, drafts(c))
         shows("usbMode", "DOCK")
-    }
-
-    @Test
-    fun codecPickIsADraftOnTheBluetoothPivotAp80() = codecPick("ap80")
-
-    @Test
-    fun codecPickIsADraftOnTheBluetoothPivotV1() = codecPick("v1")
-
-    private fun codecPick(board: String) {
-        val c = start(board, "bluetooth")
-        tap("btCodec")
-        assertEquals("codec", kit.menu.title)
-        assertEquals(listOf("AUTO", "APTX", "AAC", "SBC"), kit.menu.items)
-        pick("AAC")
-        assertEquals(listOf("DRAFT"), writes(c))
-        assertEquals(Enums.BtRole.receiver, c.draftBodies.single().int(Tags.Draft.role))
-        assertEquals("aac", c.device.settings.values["btCodec"])
-    }
-
-    @Test
-    fun theHeadphonesCodecPickIsADraftWithItsRole() {
-        role = Enums.BtRole.headphones
-        val c = start("v1", "bluetooth")
-        tap("btCodecHeadphones")
-        assertEquals("codec", kit.menu.title)
-        assertEquals(listOf("AUTO", "LDAC", "APTX", "AAC", "SBC"), kit.menu.items)
-        pick("LDAC")
-        assertEquals(listOf("DRAFT"), writes(c))
-        assertEquals(Enums.BtRole.headphones, c.draftBodies.single().int(Tags.Draft.role))
-        assertEquals("ldac", c.device.settings.values["btCodecHeadphones"])
-        shows("btCodecHeadphones", "LDAC")
     }
 
     @Test

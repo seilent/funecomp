@@ -9,6 +9,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -30,6 +32,13 @@ import net.seilent.funekit.artist.ArtPicks
 import net.seilent.funekit.artist.Names
 import net.seilent.funekit.artist.Sources
 import java.util.Locale
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import net.seilent.funecomp.proto.Row
+import net.seilent.funecomp.state.DeviceState
+import net.seilent.funekit.screens.settings.valueSheet
 
 internal const val REMEDY = "settings > system > pair phone app"
 internal const val PHONE_APP_PATH = "settings > system > phone app"
@@ -44,6 +53,8 @@ const val CREDITS = "credits"
 private const val NO_PICKED = "no picked images"
 private const val NO_BLOCKED = "no blocked images"
 private const val NO_CREDITS = "no credits"
+internal const val CONNECTION_DAP = "dap"
+internal const val CONNECTION_SETTINGS = "settings"
 
 fun byeText(reason: Int?) = when (reason) {
     Enums.ByeReason.refused -> "refused"
@@ -99,12 +110,29 @@ internal fun connectionLines(link: LinkView, bonded: List<Bonded>, gated: Boolea
     if (link.phase != Phase.NONE) add("disconnect", "", "disconnect")
 }
 
-internal fun connectionModel(lines: List<ConnLine>, st: OwnState) = OwnModel("connection", lines.mapIndexed { i, l -> OwnRow.Setting(l.title, l.value, focused = i == st.focus) })
+internal fun connectionUnitRows(device: DeviceState): List<Row> = if (device.hello == null) emptyList() else device.schema.rows.filter { it.pivot == BT_PIVOT }
+
+internal fun connectionPivots(device: DeviceState): List<String> = if (connectionUnitRows(device).isEmpty()) emptyList() else listOf(CONNECTION_DAP, CONNECTION_SETTINGS)
+
+private fun DeviceState.unitValue(r: Row) = settingText(r, settings.values[r.key], 0)
+
+internal fun connectionModel(lines: List<ConnLine>, st: OwnState, device: DeviceState): OwnModel {
+    val pivots = connectionPivots(device)
+    val pivot = pivots.indexOf(st.pivot).coerceAtLeast(0)
+    val rows = if (pivots.getOrNull(pivot) == CONNECTION_SETTINGS) {
+        connectionUnitRows(device).mapIndexed { i, r -> OwnRow.Setting(r.label ?: r.key.orEmpty(), device.unitValue(r), focused = i == st.focus) }
+    } else {
+        lines.mapIndexed { i, l -> OwnRow.Setting(l.title, l.value, focused = i == st.focus) }
+    }
+    return OwnModel("connection", rows, pivots, pivot)
+}
+
+private class UnitOpen(val row: Row)
 
 private class Choice(val name: String, val address: String?, val value: String = "", val act: () -> Unit = {})
 
 @Composable
-fun ConnectionPage(ctx: Ctx, link: LinkView, gated: Boolean = false, phoneAppPath: String? = null, update: UpdateView = UpdateView()) {
+internal fun ConnectionPage(ctx: Ctx, link: LinkView, gated: Boolean = false, phoneAppPath: String? = null, update: UpdateView = UpdateView()) {
     val ui = LocalUi.current
     var focus by rememberSaveable { mutableStateOf("device") }
     val read = { ctx.control.bonded().sortedByDescending { it.companion } }
@@ -168,15 +196,68 @@ fun ConnectionPage(ctx: Ctx, link: LinkView, gated: Boolean = false, phoneAppPat
     }
     val at = lines.indexOfFirst { it.tag == focus }.coerceAtLeast(0)
     val own = LocalOwn.current
+    val pivots = connectionPivots(ctx.device)
+    var pivot by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(pivots.isEmpty()) { if (pivots.isEmpty()) pivot = 0 }
+    val shownPivot = pivot.takeIf { it < pivots.size } ?: 0
+    val unitRows = connectionUnitRows(ctx.device)
+    LaunchedEffect(unitRows) {
+        val o = ctx.sheet.owner as? UnitOpen ?: return@LaunchedEffect
+        val now = unitRows.firstOrNull { it.key == o.row.key }
+        if (now == null || !now.same(o.row) || !now.editable()) ctx.sheet.closeIf(o)
+    }
+    val scope = rememberCoroutineScope()
+    val held = rememberSaveableStateHolder()
+    SideEffect { own.pivot = pivots.getOrNull(shownPivot) }
+    key(pivots.isEmpty()) {
+        HubPage("connection", { ctx.nav.pop() }, pivots, shownPivot, { pivot = it }) { shown ->
+            held.SaveableStateProvider(pivots.getOrNull(shown) ?: CONNECTION_DAP) {
+                if (pivots.getOrNull(shown) == CONNECTION_SETTINGS) {
+                    UnitRows(ctx, scope)
+                } else {
+                    SideEffect { own.focus = at }
+                    OwnList(scroll)
+                    Rows(ui.contentTop, scroll) {
+                        itemsIndexed(lines, key = { _, l -> l.tag }) { i, l ->
+                            SettingsRow(l.title, l.value, Modifier.enter().testTag("conn.${l.tag}"), focused = at == i, info = l.info) {
+                                own.focus = i
+                                focus = l.tag
+                                l.tap(i)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnitRows(ctx: Ctx, scope: CoroutineScope) {
+    val ui = LocalUi.current
+    val live by rememberUpdatedState(ctx.device)
+    val rows = connectionUnitRows(ctx.device)
+    var focus by rememberSaveable { mutableStateOf<String?>(null) }
+    val at = rows.indexOfFirst { it.key == focus }.coerceAtLeast(0)
+    val list = rememberLazyListState()
+    fun keep(i: Int) = Keep(list, i, ui.px(ui.contentTop))
+    val send = remember(ctx.control) { DeviceRows({ live }, ctx.control, toast = { a, b -> ctx.toast.show(a, b) }) }
+    val own = LocalOwn.current
     SideEffect { own.focus = at }
-    OwnList(scroll)
-    HubPage("connection", { ctx.nav.pop() }) {
-        Rows(ui.contentTop, scroll) {
-            itemsIndexed(lines, key = { _, l -> l.tag }) { i, l ->
-                SettingsRow(l.title, l.value, Modifier.enter().testTag("conn.${l.tag}"), focused = at == i, info = l.info) {
-                    own.focus = i
-                    focus = l.tag
-                    l.tap(i)
+    OwnList(list)
+    Rows(ui.contentTop, list) {
+        itemsIndexed(rows, key = { _, r -> r.key.orEmpty() }) { i, r ->
+            SettingsRow(r.label ?: r.key.orEmpty(), ctx.device.unitValue(r), Modifier.enter().testTag("conn.unit.${r.key}"), focused = at == i, info = !r.editable()) {
+                own.focus = i
+                focus = r.key
+                val key = r.key ?: return@SettingsRow
+                if (!r.editable()) return@SettingsRow
+                val sheet = valueSheet(live.settingRowOf(r))
+                ctx.sheet.open(sheet.title, sheet.items, sheet.focus, owner = UnitOpen(r), keep = keep(i), mark = { sheet.mark }) { k ->
+                    val now = connectionUnitRows(live).firstOrNull { it.key == key }
+                    val v = r.values.getOrNull(if (r.kind == Enums.RowKind.steps) r.values.size - 1 - k else k)
+                    if (now == null || !now.same(r) || !now.editable() || v == null) return@open
+                    if (r.kind == Enums.RowKind.draft) send.draft(key, v) else scope.launch { send.set(key, v) }
                 }
             }
         }

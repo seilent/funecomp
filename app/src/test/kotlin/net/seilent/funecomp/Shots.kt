@@ -1006,14 +1006,22 @@ val SHOTS = listOf(
         settle(600)
         kit.pick(1)
     },
-    Shot("settings-codec-headphones", board = "v1", pages = HOME + Page.Settings, btRole = Enums.BtRole.headphones) {
-        walk("bluetooth")
-        kit.show("btCodecHeadphones")
+    Shot("connection-codec-headphones", board = "v1", pages = HOME + Page.Connection, btRole = Enums.BtRole.headphones) {
+        rule.onNodeWithTag("pivot.settings", useUnmergedTree = true).performClick()
+        settle(1000)
+        rule.onNodeWithTag("conn.unit.btCodecHeadphones").performClick()
         settle(600)
-        kit.tap("btCodecHeadphones")
-        settle(600)
-        kit.pick(1)
+        rule.onNodeWithTag("sheet.item.1").performClick()
     },
+    Shot("connection-codec-sheet", board = "v1", pages = HOME + Page.Connection, btRole = Enums.BtRole.headphones) {
+        rule.onNodeWithTag("pivot.settings", useUnmergedTree = true).performClick()
+        settle(1000)
+        rule.onNodeWithTag("conn.unit.btCodecHeadphones").performClick()
+    },
+    Shot("connection-settings-v1", board = "v1", pages = HOME + Page.Connection, link = LinkView(Phase.LIVE, "V1", everLive = true)) {
+        rule.onNodeWithTag("pivot.settings", useUnmergedTree = true).performClick()
+    },
+    Shot("connection-dap-v1", board = "v1", pages = HOME + Page.Connection),
     Shot("settings-sleep-wide", pages = HOME + Page.Settings, prep = sleep(120, 0)) { power(this) },
     Shot("settings-sleep-wide-v1", board = "v1", pages = HOME + Page.Settings, prep = sleep(120, 0)) { power(this) },
     Shot("settings-system", pages = HOME + Page.Settings) { walk("system") },

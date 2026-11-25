@@ -112,9 +112,11 @@ class SheetState {
     private var onHold: ((Int) -> Boolean)? = null
     private var onScrim: (() -> Boolean)? = null
     private var accent by mutableStateOf<() -> Int>({ -1 })
+    private var marked by mutableStateOf<() -> Int>({ -1 })
     var holds by mutableStateOf(false)
         private set
     val accentItem: Int get() = accent()
+    val markItem: Int get() = marked()
     var armed by mutableStateOf(false)
         private set
     var guard = 0L
@@ -159,8 +161,9 @@ class SheetState {
         onHold: ((i: Int) -> Boolean)? = null,
         onScrim: (() -> Boolean)? = null,
         guard: Long = 0L,
+        mark: () -> Int = { -1 },
         pick: (Int) -> Unit,
-    ): Boolean = open(title, items, focus, info, onDismiss, owner, infoValues, itemValues, infoMixed, infoDrop, itemMixed, titleMixed, infoLines, keep, accent, onPress, onHold, onScrim, guard) { i, _ -> pick(i) }
+    ): Boolean = open(title, items, focus, info, onDismiss, owner, infoValues, itemValues, infoMixed, infoDrop, itemMixed, titleMixed, infoLines, keep, accent, onPress, onHold, onScrim, guard, mark = mark) { i, _ -> pick(i) }
 
     fun open(
         title: String,
@@ -183,6 +186,7 @@ class SheetState {
         onScrim: (() -> Boolean)? = null,
         guard: Long = 0L,
         oneLine: Boolean = false,
+        mark: () -> Int = { -1 },
         pick: (Int, Tap) -> Unit,
     ): Boolean {
         if (!settled()) return false
@@ -193,6 +197,7 @@ class SheetState {
         stoppedClose = false
         opened++
         this.accent = accent
+        this.marked = mark
         this.onPress = onPress
         this.onHold = onHold
         this.onScrim = onScrim
@@ -227,6 +232,7 @@ class SheetState {
         stoppedClose = false
         opened++
         this.accent = { -1 }
+        this.marked = { -1 }
         this.onPress = null
         this.onHold = null
         this.onScrim = null
@@ -553,9 +559,11 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
                                 if (entry != null) {
                                     Box(Modifier.at(edge, pitch / 2, ay = 0.5f).width((w - 2 * edge).dp())) { entry() }
                                 } else {
-                                    val c by animateColorAsState(white(if (on) Roles.dialogItem.alpha else Roles.dialogItem.dim), tween(Tok.motion_focusAlpha.toInt()), label = "item")
+                                    val marked = i == state.markItem
+                                    val alpha = if (on) Roles.dialogItem.alpha else Roles.dialogItem.dim
+                                    val c by animateColorAsState(if (marked) Accent.copy(alpha = alpha) else white(alpha), tween(Tok.motion_focusAlpha.toInt()), label = "item")
                                     val role = if (itemMixed.getOrElse(i) { false }) Roles.dialogItem.copy(case = Case.MIXED) else Roles.dialogItem
-                                    RoleText(item, role, Modifier.at(edge, pitch / 2, ay = 0.5f).width(slot(value).dp()).clipToBounds(), color = if (step.on) white(Tok.alpha_full) else c, glow = press.word)
+                                    RoleText(item, role, Modifier.at(edge, pitch / 2, ay = 0.5f).width(slot(value).dp()).clipToBounds(), color = if (step.on) (if (marked) Accent else white(Tok.alpha_full)) else c, glow = if (marked && !AccentOff) null else press.word)
                                     if (value.isNotEmpty()) {
                                         val t = measurer.measure(shown(item, role.case), itemStyle)
                                         SheetValue(value, (pitch - t.size.height) / 2 + t.firstBaseline, if (on) Tok.settingsValueFocused else Tok.settingsValueDim, i == state.accentItem)

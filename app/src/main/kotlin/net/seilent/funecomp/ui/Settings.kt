@@ -77,6 +77,7 @@ private const val SLEEP_KEY = "sleep"
 private const val BT_CODEC_KEY = "btCodec"
 private const val BT_CODEC_HEADPHONES_KEY = "btCodecHeadphones"
 private const val REFUSED_ON_DAP = "refused on the dap"
+internal const val BT_PIVOT = "bluetooth"
 private const val HALF_DB = 0.5f
 private const val GRID_CENTER = 34
 private const val GRID_STEPS_PER_OCTAVE = 6f
@@ -227,11 +228,12 @@ fun Row.typedMinutes(text: String, minutes: Int, books: Boolean = false): Send? 
 
 fun Row.actionCmd(): Int? = Enums.ActionCmd.names.entries.firstOrNull { it.value == key }?.key
 
-private fun Row.same(o: Row) = values == o.values && words == o.words && flags == o.flags && kind == o.kind && min == o.min && max == o.max
+internal fun Row.same(o: Row) = values == o.values && words == o.words && flags == o.flags && kind == o.kind && min == o.min && max == o.max
 
 fun settingsRows(rows: List<Row>): List<Row> {
-    val shown = rows.filter { it.kind != Enums.RowKind.action || it.actionCmd() != null }
-    if (shown.isEmpty() || shown.any { it.key == ABOUT_KEY }) return shown
+    val listed = rows.filter { it.kind != Enums.RowKind.action || it.actionCmd() != null }
+    val shown = listed.filter { it.pivot != BT_PIVOT }
+    if (listed.isEmpty() || shown.any { it.key == ABOUT_KEY }) return shown
     return shown + Row(ABOUT_KEY, "ABOUT", SYSTEM, Enums.RowKind.info)
 }
 
@@ -291,6 +293,8 @@ internal fun DeviceState.settingPivots(minutes: Int): List<SettingPivot> {
     val rows = settingsRows(schema.rows).filter { !folded || it.key != ACCENT_OFF_KEY }
     return rows.mapNotNull { it.pivot }.distinct().map { p -> SettingPivot(p, rows.filter { it.pivot == p }.map { settingRow(it, minutes, off) }) }
 }
+
+internal fun DeviceState.settingRowOf(r: Row): SettingRow = settingRow(r, 0, false)
 
 private fun DeviceState.settingRow(r: Row, minutes: Int, off: Boolean): SettingRow {
     val key = r.key ?: ""

@@ -298,8 +298,8 @@ class HubChromeTest {
 
     @Test
     fun theShortHeaderBackBoxReachesUnderTheBand() {
-        start(Page.Connection, at = "sn411x438")
-        tap("connection", ui("connection").w / 2, 65f)
+        start(Page.Firmware, at = "sn411x438")
+        tap("firmware", ui("firmware").w / 2, 65f)
         assertEquals(Page.Home, shell.nav.top)
     }
 

@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.sources.YouTubeArt
@@ -103,6 +104,17 @@ class OwnPaintMatchTest {
     fun theConnectionPaintMatchesItsRows() {
         start(Page.Connection)
         matches("conn.", "hub.connection")
+    }
+
+    @Test
+    fun theConnectionSettingsPivotPaintMatchesItsRows() {
+        start(Page.Connection)
+        rule.onNodeWithTag("pivot.settings", useUnmergedTree = true).performTouchInput {
+            down(center)
+            up()
+        }
+        settle()
+        matches("conn.unit.", "hub.connection")
     }
 
     @Test

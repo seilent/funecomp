@@ -34,6 +34,7 @@ import net.seilent.funecomp.ui.Shape
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
 import net.seilent.funecomp.ui.homeItems
+import net.seilent.funecomp.ui.settingsPivots
 import net.seilent.funecomp.ui.statusText
 import net.seilent.funekit.kit.motion.MoveKind
 import net.seilent.funekit.screens.music.nowplaying.NowPlayingModel
@@ -126,7 +127,7 @@ class HomeEntryTest {
         val c = SimControl("ap80")
         val live = LinkView(Phase.LIVE, "AP80")
         val rows = c.device.schema.rows
-        assertEquals(rows.mapNotNull { it.pivot }.distinct().joinToString(" "), homeItems(c.device, live)[5].subtitle)
+        assertEquals(settingsPivots(rows).joinToString(" "), homeItems(c.device, live)[5].subtitle)
         val noSystem = c.device.copy(schema = c.device.schema.copy(rows = rows.filter { it.pivot != "system" }))
         assertTrue(rows.any { it.pivot == "system" })
         assertTrue(homeItems(noSystem, live)[5].subtitle.endsWith(" system"))
