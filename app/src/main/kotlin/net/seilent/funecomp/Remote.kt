@@ -70,6 +70,7 @@ import net.seilent.funecomp.push.ArtPusher
 import net.seilent.funecomp.push.FullPush
 import net.seilent.funecomp.push.FullSource
 import net.seilent.funecomp.push.Origins
+import net.seilent.funecomp.push.SentLog
 import net.seilent.funecomp.sources.YouTubeArt
 import net.seilent.funecomp.state.CardView
 import net.seilent.funecomp.state.ClockSync
@@ -158,6 +159,7 @@ object Remote : Control, LinkPort {
     private const val TRANSITION_PAD_MS = 1_000L
     private const val OPEN_APP = "open the phone app"
     private const val IDS = "linkapi"
+    private const val SENT_LOG = "artsent.tsv"
     private val SECRET = Regex("(api_key|key|token|secret)=[^&]*")
     private val artLog: (String) -> Unit = { Log.w(TAG, it.replace(SECRET, "$1=x")) }
     private val ASK_ERRORS = mapOf(
@@ -253,6 +255,7 @@ object Remote : Control, LinkPort {
         private set
     private var artist: ArtistArt? = null
     private var pending: Pending? = null
+    private var sentLog: SentLog? = null
     @Volatile private var art: ArtWorker? = null
     internal val artIdle: Boolean get() = art?.idle != false
     @Volatile private var artKey: List<Any?>? = null
@@ -610,10 +613,17 @@ object Remote : Control, LinkPort {
         pending ?: Pending(File(context.applicationContext.filesDir, "art/pending.txt")) { Log.w(TAG, it) }.also { pending = it }
     }
 
+    private fun sentLog(context: Context): SentLog {
+        synchronized(lock) { sentLog }?.let { return it }
+        val l = SentLog(File(context.applicationContext.filesDir, SENT_LOG), dirSync = Scrobbles::syncDir) { Log.w(TAG, it) }
+        return synchronized(lock) { sentLog ?: l.also { sentLog = it } }
+    }
+
     internal fun resetArtist() = synchronized(lock) {
         artist = null
         breaker.network()
         pending = null
+        sentLog = null
         showBlocked { emptyList() }
         showPicks { emptyList() }
         galleryMissing = emptySet()
@@ -1260,6 +1270,7 @@ object Remote : Control, LinkPort {
                 { device.card.epoch },
                 { device.playback.state.playing == true },
             ),
+            { t -> a.cache.hit(t.key)?.let { e -> sentLog(context).add(t.name, t.key, e.source, a.imageId(e), a.withSha(e).sha, t.crc, t.size) } },
         ) { Log.i(TAG, it) }
         return ArtWorker(
             { l.session },

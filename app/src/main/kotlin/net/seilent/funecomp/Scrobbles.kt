@@ -596,7 +596,7 @@ object Scrobbles {
         view = view.copy(wifi = word, dapRefused = refused)
     }
 
-    private fun syncDir(d: File) {
+    internal fun syncDir(d: File) {
         try {
             val fd = Os.open(d.path, OsConstants.O_RDONLY, 0)
             try {

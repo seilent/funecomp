@@ -42,6 +42,7 @@ class Forward(
     private val looking: () -> Boolean = { true },
     private val full: FullPush? = null,
     private val refetch: Refetch? = null,
+    private val sent: (ArtPusher.Took) -> Unit = {},
     private val log: (String) -> Unit = {},
 ) {
     interface Upgrades {
@@ -110,8 +111,8 @@ class Forward(
         libSet = null
         if (cardDown()) return ArtPusher.Report(ArtPusher.Stop.GATE)
         pending?.let { p -> phone(s, keep, p)?.let { return it } }
-        val pusher = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, false) }, full, keep, gate)
-        val library = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, true) }, full, keep, gate)
+        val pusher = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, false) }, full, keep, gate, sent)
+        val library = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, true) }, full, keep, gate, sent)
         blocks?.let { b -> b.device()?.let { dev -> unblocked(s, library, keep, b, dev)?.let { return it } } }
         val st = device().playback.state
         val listed = cachedLib(s)
@@ -159,7 +160,7 @@ class Forward(
         val first = now.mapTo(HashSet()) { it.first }
         val list = p.list().filter { b == null || b.keyOf(it.name, it.mbid) !in held }.sortedBy { it.name !in first }
         if (list.isEmpty()) return null
-        val r = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, false) }, full, keep) { gate() || phoneGate() }.run(list.map { it.name to it.mbid }, origin = Enums.ImgOrigin.phone)
+        val r = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, false) }, full, keep, { gate() || phoneGate() }, sent).run(list.map { it.name to it.mbid }, origin = Enums.ImgOrigin.phone)
         note(s, "phone", r)
         p.remove(r.pushed.keys + r.stored + r.missing)
         return r.takeIf { it.stop == ArtPusher.Stop.CLOSED || it.stop == ArtPusher.Stop.PREEMPTED || it.stop == ArtPusher.Stop.UNSUPPORTED }
@@ -429,7 +430,7 @@ class Forward(
             }
             if (!paced(q, rf, keep)) return ArtPusher.Report(ArtPusher.Stop.PREEMPTED)
             val t0 = rf.clock()
-            val one = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, true) }, fp, keep) { if (rearm) rf.rearm() else rf.data() }
+            val one = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, true) }, fp, keep, { if (rearm) rf.rearm() else rf.data() }, sent)
             val origin = it.entry.origins.firstOrNull() ?: if (holding()) libOrigin(s, keep, it.name) else cachedLib(s)?.let { lib -> if (ArtKey.fold(it.name) in lib) Enums.ImgOrigin.library else Enums.ImgOrigin.phone }
             val r = one.run(listOf(it.name to it.mbid), origin = origin, rearm = rearm)
             claim(s, r) { origin }

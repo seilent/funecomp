@@ -21,8 +21,13 @@ class ArtPusher(
     private val full: FullPush?,
     private val keep: () -> Boolean,
     private val gate: () -> Boolean,
+    private val took: (Took) -> Unit,
 ) {
-    constructor(session: Session, art: (String, String?, Int, Int) -> Art?, keep: () -> Boolean = { true }, gate: () -> Boolean) : this(session, art, null, keep, gate)
+    constructor(session: Session, art: (String, String?, Int, Int) -> Art?, full: FullPush?, keep: () -> Boolean, gate: () -> Boolean) : this(session, art, full, keep, gate, {})
+
+    constructor(session: Session, art: (String, String?, Int, Int) -> Art?, keep: () -> Boolean = { true }, gate: () -> Boolean) : this(session, art, null, keep, gate, {})
+
+    class Took(val name: String, val key: String, val crc: Long, val size: Long)
 
     enum class Stop { DONE, UNSUPPORTED, GATE, CLOSED, ABORTED, PREEMPTED }
 
@@ -191,8 +196,16 @@ class ArtPusher(
                         continue
                     }
                 }
-                if (f is Form.Source && (o is ImagePush.Outcome.Done || o is ImagePush.Outcome.Have)) fp?.sent(name, f.f.crc, f.key)
-                if (f is Form.Crop && o is ImagePush.Outcome.Done) (f.a.key ?: a.key)?.let { k -> fp?.crop(k, CRC32().apply { update(f.a.jpeg) }.value) }
+                val taken = o is ImagePush.Outcome.Done || o is ImagePush.Outcome.Have
+                if (f is Form.Source && taken) {
+                    fp?.sent(name, f.f.crc, f.key)
+                    took(Took(name, f.key, f.f.crc, f.f.bytes.size.toLong()))
+                }
+                if (f is Form.Crop && taken) (f.a.key ?: a.key)?.let { k ->
+                    val crc = CRC32().apply { update(f.a.jpeg) }.value
+                    if (o is ImagePush.Outcome.Done) fp?.crop(k, crc)
+                    took(Took(name, k, crc, f.a.jpeg.size.toLong()))
+                }
                 when (o) {
                     is ImagePush.Outcome.Done -> pushed[name] = o.from
                     is ImagePush.Outcome.Have -> stored += name

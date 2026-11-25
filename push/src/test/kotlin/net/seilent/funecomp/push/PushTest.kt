@@ -272,6 +272,27 @@ class PushTest {
         assertEquals(crc, sim.device.stored.getValue("ichiko aoba").crc)
     }
 
+    @Test
+    fun aPushTheUnitTookIsReportedAsDoneAndAsHaveAndAFailedOrGatedOneIsNot() {
+        val (sim, port) = sim()
+        val s = session(port)
+        val took = ArrayList<ArtPusher.Took>()
+        val lookup = { n: String, _: String?, w: Int, h: Int -> Art(noise(w, h, 7), w, h, n, null, "test", null, key = "k:$n") }
+        val first = ArtPusher(s, lookup, null, { true }, { true }) { took += it }.run(listOf("Ado" to null))
+        assertEquals(setOf("Ado"), first.pushed.keys)
+        val again = ArtPusher(s, lookup, null, { true }, { true }) { took += it }.run(listOf("Ado" to null))
+        assertEquals(listOf("Ado"), again.stored)
+        val crc = sim.device.stored.getValue("ado").crc
+        assertEquals(listOf(Triple("Ado", "k:Ado", crc), Triple("Ado", "k:Ado", crc)), took.map { Triple(it.name, it.key, it.crc) })
+        assertEquals(took[0].size, took[1].size)
+        val gated = ArtPusher(s, lookup, null, { true }, { false }) { took += it }.run(listOf("Eve" to null))
+        assertEquals(ArtPusher.Stop.GATE, gated.stop)
+        val (_, refusing) = sim("fail=IMG_BEGIN:2")
+        val failed = ArtPusher(session(refusing), lookup, null, { true }, { true }) { took += it }.run(listOf("Mili" to null))
+        assertEquals(listOf("Mili"), failed.failed)
+        assertEquals(2, took.size)
+    }
+
     private fun meta(minor: Int, a: Art): Device.Meta {
         val (sim, port) = sim(minor = minor)
         ArtPusher(session(port), { _, _, _, _ -> a }) { true }.run(listOf(a.name to null))
