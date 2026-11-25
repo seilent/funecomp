@@ -300,7 +300,8 @@ fun App(
             val notificationRows = remember(control) { NotificationRows(control) }
             val usbDacRows = remember(settingRows) { UsbDacRows(settingRows, liveDevice) }
             UsbDacEffects(ctx, usbDac, settingRows)
-            MusicFrame(ctx, shell, fits, accent, volume, settingRows, notificationRows, usbDacRows, { homeItems(device, link) }, { p, st ->
+            val ledRows = rememberLedRows(ctx, shell, settingRows, liveDevice)
+            MusicFrame(ctx, shell, fits, accent, volume, settingRows, notificationRows, usbDacRows, ledRows, { homeItems(device, link) }, { p, st ->
                 when (p) {
                     Page.Connection -> connectionModel(connectionLines(link, control.bonded(), shell.gated, PHONE_APP_PATH, update), st, device)
                     Page.Firmware -> firmwareModel(firmwareItems(ctx, firmware) { null }, st)
@@ -313,7 +314,7 @@ fun App(
                     is Page.AutoEq -> autoEqModel(st)
                     is Page.Browse -> browseModel(p, st)
                     is Page.PickPreview -> previewModel(fits.of(p).ui, p, st)
-                    Page.Notification, Page.UsbDac -> null
+                    Page.Notification, Page.UsbDac, Page.Led -> null
                     Page.NowPlaying, Page.Home, Page.Music, Page.Queue, Page.Playlists, Page.Settings, is Page.Eq, is Page.Kit -> null
                 }
             }, device.playback.state.battery ?: -1, music, art, {
@@ -341,7 +342,7 @@ fun App(
                             }) { if (it == Page.NowPlaying) shell.npOpens++ else nav.push(it) }
                             Page.Music, Page.Playlists, is Page.Kit -> {}
                             Page.Queue -> Queue(ctx)
-                            Page.Settings, Page.Notification, Page.UsbDac, is Page.Eq -> {}
+                            Page.Settings, Page.Notification, Page.UsbDac, Page.Led, is Page.Eq -> {}
                             Page.Connection -> ConnectionPage(ctx, link, gated = shell.gated, phoneAppPath = PHONE_APP_PATH, update = update)
                             is Page.Online -> OnlinePage(ctx, page, sources, onSources, credits, onCredit, blocked, picks, scrobble, link.lyrics, scrobbleLabels, shell.keys, svc.held)
                             Page.ArtPicked -> ArtPickedPage(ctx, picks, galleryMissing)

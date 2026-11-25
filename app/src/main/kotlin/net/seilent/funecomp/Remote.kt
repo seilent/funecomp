@@ -130,7 +130,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 val LINK_FEATURES = Groups.mask(
     "artBlock", "artPick", "imgOrigin", "playLog", "imgSource", "liveRows", "svcLogin", "svcAccount", "eqSlots", "eqStages", "appPkg", "trackArtist",
-    "libDelete", "cardLog", "books", "libSections", "quickplay", "playlistEdit", "trackInfo", "artistSongs",
+    "libDelete", "cardLog", "books", "libSections", "quickplay", "playlistEdit", "trackInfo", "artistSongs", "rowPages",
 )
 
 object Remote : Control, LinkPort {

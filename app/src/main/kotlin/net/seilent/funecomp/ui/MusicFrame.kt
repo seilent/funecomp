@@ -345,7 +345,7 @@ internal class OwnSides(private val measurer: TextMeasurer, private val fonts: F
 }
 
 @Composable
-internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState, volume: VolumeLevel, settings: SettingsRows, notification: SettingsRows, usbDac: SettingsRows, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, src: MusicSource?, art: BackdropArt?, cancel: () -> Unit, over: @Composable () -> Unit, pages: @Composable () -> Unit) {
+internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState, volume: VolumeLevel, settings: SettingsRows, notification: SettingsRows, usbDac: SettingsRows, led: SettingsRows, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, src: MusicSource?, art: BackdropArt?, cancel: () -> Unit, over: @Composable () -> Unit, pages: @Composable () -> Unit) {
     val nav = ctx.nav
     val measurer = rememberTextMeasurer()
     val fonts = LocalFontFamilyResolver.current
@@ -382,11 +382,11 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
             EqPage(EqId(eqHeader(stage)), EqRowsPane(eqHeader(stage), rows))
         }
     }
-    val app = remember(settings, notification, usbDac, eqPages) {
+    val app = remember(settings, notification, usbDac, led, eqPages) {
         FrameApp(
             { homeNow().map { it.name } },
             cancel,
-            listOf(SettingsPage(SettingsId(SETTINGS), settings, HeaderLook.Settings), SettingsPage(SettingsId(NOTIFICATION), notification, HeaderLook.Page), SettingsPage(SettingsId(USB_DAC_HEADER), usbDac, HeaderLook.Default)),
+            listOf(SettingsPage(SettingsId(SETTINGS), settings, HeaderLook.Settings), SettingsPage(SettingsId(NOTIFICATION), notification, HeaderLook.Page), SettingsPage(SettingsId(USB_DAC_HEADER), usbDac, HeaderLook.Default), SettingsPage(SettingsId(LED), led, HeaderLook.Page)),
             eqPages,
             delete = { sheetDelete(ctxNow, srcNow, toast, it) },
             extras = { sheetExtras(ctxNow, srcNow, it) },

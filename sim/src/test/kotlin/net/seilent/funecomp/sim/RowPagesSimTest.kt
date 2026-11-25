@@ -128,4 +128,13 @@ class RowPagesSimTest {
         assertTrue(rows.none { it.key == "ledIdleLevel" })
         assertEquals(21, rows.count { it.pivot == "led" })
     }
+
+    @Test
+    fun aRowPageFaultNamesThePageOfItsRowInTheRichFormOnly() {
+        val d = device("v1", listOf("row-page=led:screens", "row-page=screenLock:power"))
+        val rows = peer(d, rich).rows()
+        assertEquals("screens", rows.single { it.key == "led" }.page)
+        assertEquals("power", rows.single { it.key == "screenLock" }.page)
+        assertTrue(peer(d, live).rows().all { it.page == null })
+    }
 }

@@ -183,6 +183,8 @@ data class DeviceState(
 
     val books: Boolean get() = both(Feature.books)
 
+    val rowPages: Boolean get() = both(Feature.rowPages)
+
     val eqForm: EqForm get() {
         val n = hello?.eqSlots?.size ?: 0
         return when {

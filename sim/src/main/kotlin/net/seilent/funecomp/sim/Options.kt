@@ -188,6 +188,7 @@ class Faults(specs: List<String>) {
     var srcNoSpace = false
     val srcFail = HashSet<String>()
     val rowsOff = HashSet<String>()
+    val rowPage = HashMap<String, String>()
     var scanMs: Long? = null
     var scanTicks: Int? = null
     var scanFail = false
@@ -376,6 +377,8 @@ class Faults(specs: List<String>) {
                 "phone-exit" -> phoneExit = v.toLong()
                 "phone-art-late" -> phoneArtLate = v.toLong()
                 "rows-off" -> rowsOff += v.split('+').filter { it.isNotEmpty() }
+                "row-page" -> rowPage[v.substringBefore(':').ifEmpty { throw IllegalArgumentException("row-page: key missing in $v") }] =
+                    v.substringAfter(':', "").ifEmpty { throw IllegalArgumentException("row-page: pivot missing in $v") }
                 "scan-ms" -> scanMs = v.toLong()
                 "scan-ticks" -> scanTicks = v.toInt()
                 "scan-fail" -> scanFail = true

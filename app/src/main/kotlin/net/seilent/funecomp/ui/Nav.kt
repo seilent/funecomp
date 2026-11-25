@@ -48,6 +48,7 @@ sealed interface Page {
     data object Connection : Page
     data object Notification : Page
     data object UsbDac : Page
+    data object Led : Page
     data object ArtPicked : Page
     data object ArtBlocked : Page
     data object ArtCredits : Page
@@ -201,6 +202,7 @@ class Nav(start: List<Page> = listOf(Page.Home, Page.NowPlaying), val gate: Inpu
         Page.Settings -> Screen.Settings(pages.entry(), SettingsId(SETTINGS))
         Page.Notification -> Screen.Settings(pages.entry(), SettingsId(NOTIFICATION))
         Page.UsbDac -> Screen.Settings(pages.entry(), SettingsId(USB_DAC_HEADER))
+        Page.Led -> Screen.Settings(pages.entry(), SettingsId(LED))
         Page.Music -> Screen.Music(MusicEntry(pages.entry(), MusicPage.Hub))
         Page.Playlists -> Screen.Music(MusicEntry(pages.entry(), MusicPage.Playlists))
         is Page.Kit -> Screen.Music(MusicEntry(pages.entry(), p.page))
@@ -213,6 +215,7 @@ class Nav(start: List<Page> = listOf(Page.Home, Page.NowPlaying), val gate: Inpu
         is Screen.Settings -> when (s.id.header) {
             NOTIFICATION -> Page.Notification
             USB_DAC_HEADER -> Page.UsbDac
+            LED -> Page.Led
             else -> Page.Settings
         }
         is Screen.Eq -> Page.Eq(s.pivot, EqStage.entries.first { eqHeader(it) == s.id.header })

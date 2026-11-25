@@ -232,7 +232,7 @@ internal fun Row.same(o: Row) = values == o.values && words == o.words && flags 
 
 fun settingsRows(rows: List<Row>): List<Row> {
     val listed = rows.filter { it.kind != Enums.RowKind.action || it.actionCmd() != null }
-    val shown = listed.filter { it.pivot != BT_PIVOT && it.key !in USB_DAC_MOVED }
+    val shown = listed.filter { it.pivot != BT_PIVOT && it.pivot != LED && it.key !in USB_DAC_MOVED }
     if (listed.isEmpty() || shown.any { it.key == ABOUT_KEY }) return shown
     return shown + Row(ABOUT_KEY, "ABOUT", SYSTEM, Enums.RowKind.info)
 }
@@ -427,6 +427,7 @@ private fun settingOpen(ctx: Ctx, key: String, firmware: () -> FirmwareView) {
         }
         key == ABOUT_KEY -> aboutSheet(ctx, ctx.live, firmware)
         key == SLEEP_KEY -> d.schema.rows.firstOrNull { it.key == key }?.let { sleepSheet(ctx, it) }
+        d.rowPage(key) == LED -> ctx.nav.push(Page.Led)
     }
 }
 

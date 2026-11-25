@@ -148,14 +148,14 @@ class DeviceRowsTest {
     }
 
     @Test
-    fun onlyTheSleepClockAboutAndEqRowsOpenTheirOwnSheetsOrPages() {
+    fun onlyTheSleepClockAboutLedAndEqRowsOpenTheirOwnSheetsOrPages() {
         val c = SimControl("v1")
         val opened = ArrayList<String>()
         val rows = DeviceRows({ c.device }, c, opens = { opened += it })
         val all = rows.pivots.value.flatMap { it.rows }
         val taken = all.filter { rows.open(it) }.map { it.key }.toSet()
         val eq = setOf("eq") + if (c.device.eqForm == EqForm.STAGES) setOf("eqEar") else emptySet()
-        assertEquals(setOf("sleep", "dateTime", "about") + eq, taken)
+        assertEquals(setOf("sleep", "dateTime", "about", "led") + eq, taken)
         assertEquals(taken, opened.toSet())
         assertTrue(c.setTexts.isEmpty())
     }

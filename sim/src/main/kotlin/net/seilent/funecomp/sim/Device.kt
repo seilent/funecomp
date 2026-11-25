@@ -1162,7 +1162,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun rich(rows: List<Row>): List<Row> {
         val page = led != null && rows.any { it.key == "led" }
-        val base = rows.map { r -> r.copy(sub = subs[r.key], page = "led".takeIf { page && r.key == "led" }) }
+        val base = rows.map { r -> r.copy(sub = subs[r.key], page = faults.rowPage[r.key] ?: "led".takeIf { page && r.key == "led" }) }
         return if (page) base + ledRows.filter { it.key !in faults.rowsOff } else base
     }
 
