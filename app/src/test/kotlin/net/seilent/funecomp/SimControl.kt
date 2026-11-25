@@ -852,6 +852,11 @@ class SimControl(
 
     override fun ids(): File? = null
 
+    override fun cover(track: Long, px: Int, done: (ByteArray?) -> Unit): () -> Unit {
+        done(null)
+        return {}
+    }
+
     override fun deleteTarget(): Pair<String, Any?>? = link?.let { DELETE_KEY to it }
 
     override val deleteWaiting: Boolean get() = deletes.waiting

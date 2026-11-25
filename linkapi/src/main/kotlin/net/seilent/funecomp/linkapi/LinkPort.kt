@@ -16,6 +16,7 @@ interface LinkPort {
     fun listen(l: Listener)
     fun after(ms: Long, block: () -> Unit)
     fun ids(): File?
+    fun cover(track: Long, px: Int, done: (ByteArray?) -> Unit): () -> Unit
 
     interface Listener {
         fun onHello(serial: Long, hello: HelloReply)

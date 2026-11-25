@@ -302,6 +302,7 @@ class Conn(
         if ((faults.busy[f.type]?.getAndDecrement() ?: 0) > 0) return error(f, Err.busy, "busy")
         if (f.type == Msg.QUEUE_OP && body.int(Tags.QueueOp.cmd) == Enums.QueueCmd.page && (body.long(Tags.QueueOp.offset) ?: 0L) in faults.busyPages) return error(f, Err.busy, "busy")
         if (f.type == Msg.PLAYLOG_ACK && faults.dropAck.compareAndSet(true, false)) return close("drop-ack")
+        if (faults.dropOn.remove(f.type)) return close("drop-on")
         val at = clock()
         if (faults.stallMs > 0) Thread.sleep(faults.stallMs)
         if (faults.muteCmd[f.type]?.let { it == body.int(Tags.QueueOp.cmd) } != false && (faults.mute[f.type]?.getAndDecrement() ?: 0) > 0) {

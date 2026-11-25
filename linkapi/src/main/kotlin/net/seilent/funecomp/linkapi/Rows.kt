@@ -8,6 +8,7 @@ import net.seilent.funecomp.proto.Req
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Feature
 import net.seilent.funecomp.proto.gen.Proto
+import net.seilent.funekit.api.ArtRef
 import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.Row
@@ -94,7 +95,10 @@ internal object Rows {
         return Row(id, Kind.Song, r.name.orEmpty(), r.artist.orEmpty(), null, album = r.album)
     }
 
-    fun queue(q: QueueItem): Row = Row(q.track ?: 0L, Kind.Song, q.title.orEmpty(), q.artists.joinToString(", "), null, durationMs = q.durationMs, album = q.album)
+    fun queue(core: LinkCore, q: QueueItem, stamp: Long): Row {
+        val art = q.track?.takeIf { core.has(Feature.art) }?.let { ArtRef.Track(it, stamp) }
+        return Row(q.track ?: 0L, Kind.Song, q.title.orEmpty(), q.artists.joinToString(", "), art, durationMs = q.durationMs, album = q.album)
+    }
 
     fun quick(core: LinkCore, q: QpItem): Row? {
         val name = q.name.orEmpty()

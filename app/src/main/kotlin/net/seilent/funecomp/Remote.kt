@@ -530,6 +530,15 @@ object Remote : Control, LinkPort {
 
     override fun art(track: Long, px: Int): ImageBitmap? = thumbs?.image(track, px)
 
+    override fun cover(track: Long, px: Int, done: (ByteArray?) -> Unit): () -> Unit {
+        val t = thumbs
+        if (t == null || !device.has("art")) {
+            done(null)
+            return {}
+        }
+        return t.cover(track, px, done)
+    }
+
     override fun artCrc(track: Long, px: Int): Long? = thumbs?.crc(track, px)
 
     override fun albumArtCrc(album: String, px: Int): Long? = thumbs?.albumCrc(album, px)

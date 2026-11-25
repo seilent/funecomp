@@ -83,6 +83,11 @@ class SimPort(
 
     override fun ids(): File? = null
 
+    override fun cover(track: Long, px: Int, done: (ByteArray?) -> Unit): () -> Unit {
+        done(null)
+        return {}
+    }
+
     companion object {
         const val APP = "sim"
     }

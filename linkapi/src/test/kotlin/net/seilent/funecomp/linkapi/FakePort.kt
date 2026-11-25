@@ -33,6 +33,13 @@ class FakePort(override var store: String? = "dap", private val dir: File? = nul
         }
     }
 
+    inner class Cover(val track: Long, val px: Int, private val done: (ByteArray?) -> Unit) {
+        fun answer(bytes: ByteArray?) {
+            check(covers.remove(this)) { "answered twice" }
+            done(bytes)
+        }
+    }
+
     private val _up = MutableStateFlow(0L)
     override val up: StateFlow<Long> = _up
     override var bindToken: ByteArray? = null
@@ -41,6 +48,7 @@ class FakePort(override var store: String? = "dap", private val dir: File? = nul
     private lateinit var listener: LinkPort.Listener
     private val timers = ArrayList<Pair<Long, () -> Unit>>()
     val asks = ArrayList<Ask>()
+    val covers = ArrayList<Cover>()
     var asked: (() -> Unit)? = null
     private var sessions = 0L
     var serial = 0L
@@ -67,6 +75,12 @@ class FakePort(override var store: String? = "dap", private val dir: File? = nul
     }
 
     override fun ids(): File? = dir
+
+    override fun cover(track: Long, px: Int, done: (ByteArray?) -> Unit): () -> Unit {
+        val c = Cover(track, px, done)
+        covers += c
+        return { covers -= c }
+    }
 
     fun advance(ms: Long) {
         val end = now + ms

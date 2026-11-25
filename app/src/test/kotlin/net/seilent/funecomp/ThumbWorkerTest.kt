@@ -44,14 +44,7 @@ class ThumbWorkerTest {
         sim?.stop()
     }
 
-    private fun fetched(): Triple<ThumbWorker, Long, String> {
-        val lib = Library.synthetic()
-        val art = tmp.newFolder("art")
-        val jpeg = java.awt.image.BufferedImage(600, 600, java.awt.image.BufferedImage.TYPE_INT_RGB)
-        for (t in lib.tracks) javax.imageio.ImageIO.write(jpeg, "jpg", java.io.File(art, "${lib.albumKey(t.id)}.jpg"))
-        val s = Sim(Options(Board.of("v1"), Faults(listOf("stall-ms=200")), artDir = art, log = { logs += it }))
-        sim = s
-        val port = s.listen(0)
+    private fun open(port: Int): HelloReply {
         val ready = CountDownLatch(1)
         var hello: HelloReply? = null
         val link = Session(TcpTransport("127.0.0.1", port), object : Session.Listener {
@@ -63,8 +56,23 @@ class ThumbWorkerTest {
         session = link
         Thread { link.run() }.apply { isDaemon = true }.start()
         assertTrue(ready.await(10, TimeUnit.SECONDS))
-        val worker = ThumbWorker(tmp.newFolder("thumb"), { link }).also { this.worker = it }
-        hello!!.libRev?.let { worker.rev("tcp:127.0.0.1:$port", it) }
+        return hello!!
+    }
+
+    private fun covers(lib: Library) = tmp.newFolder("art").also { art ->
+        val jpeg = java.awt.image.BufferedImage(600, 600, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        for (t in lib.tracks) javax.imageio.ImageIO.write(jpeg, "jpg", java.io.File(art, "${lib.albumKey(t.id)}.jpg"))
+    }
+
+    private fun fetched(): Triple<ThumbWorker, Long, String> {
+        val lib = Library.synthetic()
+        val art = covers(lib)
+        val s = Sim(Options(Board.of("v1"), Faults(listOf("stall-ms=200")), artDir = art, log = { logs += it }))
+        sim = s
+        val port = s.listen(0)
+        val hello = open(port)
+        val worker = ThumbWorker(tmp.newFolder("thumb"), { session }).also { this.worker = it }
+        hello.libRev?.let { worker.rev("tcp:127.0.0.1:$port", it) }
         worker.session()
         val track = lib.tracks.first().id
         worker.want(Thumbs.MEDIA, track, MediaLink.ART_PX, null)
@@ -86,6 +94,38 @@ class ThumbWorkerTest {
         val (worker, track) = fetched()
         assertNotNull(worker.media(track, MediaLink.ART_PX))
         assertEquals(1, logs.count { it.startsWith("art get") && it.contains("offset=0 ") })
+    }
+
+    @Test
+    fun aCoverFetchTheLinkDropsWaitsAndComesAfterTheReconnect() {
+        val lib = Library.synthetic()
+        val s = Sim(Options(Board.of("v1"), Faults(listOf("drop-on=ART_GET")), artDir = covers(lib), log = { logs += it }))
+        sim = s
+        val port = s.listen(0)
+        val key = "tcp:127.0.0.1:$port"
+        val lines = CopyOnWriteArrayList<String>()
+        val worker = ThumbWorker(tmp.newFolder("thumb"), { session }, log = { lines += it }).also { this.worker = it }
+        open(port).libRev?.let { worker.rev(key, it) }
+        worker.session()
+        val track = lib.tracks.first().id
+        val got = CopyOnWriteArrayList<ByteArray?>()
+        val cancel = worker.cover(track, 512) { got += it }
+        val failed = "thumb ${java.lang.Long.toUnsignedString(track)} px=512 -> failed"
+        val end = System.currentTimeMillis() + 15_000
+        while (failed !in lines) {
+            check(System.currentTimeMillis() < end) { "no dropped fetch: $lines" }
+            Thread.sleep(10)
+        }
+        assertTrue(logs.any { it.endsWith("closed drop-on") })
+        assertTrue("a fetch the link drops keeps its waiter", got.isEmpty())
+        open(port).libRev?.let { worker.rev(key, it) }
+        while (got.isEmpty()) {
+            check(System.currentTimeMillis() < end) { "no cover after the reconnect: $lines" }
+            Thread.sleep(10)
+        }
+        assertTrue(got.single()!!.isNotEmpty())
+        worker.stop()
+        cancel()
     }
 
     @Test

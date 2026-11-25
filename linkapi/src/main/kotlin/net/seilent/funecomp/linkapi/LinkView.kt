@@ -1,6 +1,7 @@
 package net.seilent.funecomp.linkapi
 
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.withLock
 import net.seilent.funecomp.proto.LibRow
 import net.seilent.funecomp.proto.LibSection
@@ -11,6 +12,7 @@ import net.seilent.funecomp.proto.Req
 import net.seilent.funecomp.proto.TrackInfoReply
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
+import net.seilent.funecomp.proto.gen.Feature
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funekit.api.ArtRef
@@ -27,6 +29,7 @@ import net.seilent.funekit.api.Stale
 import net.seilent.funekit.api.TrackIds
 import net.seilent.funekit.api.TrackInfo
 import net.seilent.funekit.core.Section
+import kotlin.coroutines.resume
 
 class LinkView internal constructor(private val core: LinkCore, override val generation: Long) : LibraryView {
     internal enum class Probe { Gone, Again }
@@ -257,7 +260,7 @@ class LinkView internal constructor(private val core: LinkCore, override val gen
             if (i >= minOf(offset + count.toLong(), total) || i == at) break
             at = i
         }
-        return Page(g, offset, total.toInt(), items.map { Rows.queue(it) }, core.withEpoch(rev.coerceAtLeast(0)))
+        return Page(g, offset, total.toInt(), items.map { Rows.queue(core, it, g) }, core.withEpoch(rev.coerceAtLeast(0)))
     }
 
     override suspend fun sections(listing: Listing): ByteArray = core.read { serial -> runs(listing, serial) }
@@ -346,7 +349,11 @@ class LinkView internal constructor(private val core: LinkCore, override val gen
 
     override suspend fun art(ref: ArtRef, maxSide: Int): ByteArray? {
         fixed()
-        return null
+        if (ref !is ArtRef.Track || !core.has(Feature.art)) return null
+        return suspendCancellableCoroutine { c ->
+            val cancel = core.port.cover(ref.track, maxSide) { c.resume(it) }
+            c.invokeOnCancellation { cancel() }
+        }
     }
 
     companion object {

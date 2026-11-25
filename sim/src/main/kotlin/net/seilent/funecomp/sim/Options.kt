@@ -161,6 +161,7 @@ class Faults(specs: List<String>) {
     var newlog = false
     var svcRowZero = false
     val dropAck = java.util.concurrent.atomic.AtomicBoolean(false)
+    val dropOn: MutableSet<Int> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     var bindLate = false
     var cardExpose = false
     var cardVerifyMs: Long? = null
@@ -352,6 +353,7 @@ class Faults(specs: List<String>) {
                 "newlog" -> newlog = true
                 "svc-row-zero" -> svcRowZero = true
                 "drop-ack" -> dropAck.set(true)
+                "drop-on" -> dropOn += Msg.byName[v] ?: throw IllegalArgumentException("drop-on: unknown msg $v")
                 "bind-late" -> bindLate = true
                 "card-expose" -> cardExpose = true
                 "card-verify" -> cardVerifyMs = v.toLongOrNull() ?: throw IllegalArgumentException("card-verify: delay missing in $v")

@@ -14,10 +14,13 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class ThumbWorker(dir: File, private val link: () -> Session?, private val card: () -> CardView = { CardView() }, private val log: (String) -> Unit = {}) {
+    private class Cover(val want: Thumbs.Want, val done: (ByteArray?) -> Unit)
+
     private val thumbs = Thumbs(dir)
     private val exec = Executors.newSingleThreadScheduledExecutor { Thread(it, "thumbs").apply { isDaemon = true } }
     private val order = ArrayList<String>()
     private var running = false
+    private val covers = HashMap<String, MutableList<Cover>>()
 
     private val media = object : LinkedHashMap<String, Bitmap>(MEDIA_KEEP, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?) = size > MEDIA_KEEP
@@ -35,7 +38,13 @@ class ThumbWorker(dir: File, private val link: () -> Session?, private val card:
 
     fun albumCrc(album: String, px: Int): Long? = thumbs.albumCrc(album, Thumbs.bucket(px))
 
-    fun rev(key: String, libRev: Long) = thumbs.rev(key, libRev)
+    fun rev(key: String, libRev: Long) {
+        thumbs.rev(key, libRev)
+        exec.execute {
+            for (l in covers.values) l.firstOrNull()?.let { c -> thumbs.want(c.want)?.let { show(c.want, it) } }
+            pump()
+        }
+    }
 
     fun boot(key: String) {
         thumbs.boot(key)
@@ -64,6 +73,31 @@ class ThumbWorker(dir: File, private val link: () -> Session?, private val card:
         exec.execute { if (f != null) show(w, f) else pump() }
     }
 
+    fun cover(track: Long, px: Int, done: (ByteArray?) -> Unit): () -> Unit {
+        val c = Cover(Thumbs.Want(Thumbs.NOW_PLAYING, track, Thumbs.bucket(px), null), done)
+        exec.execute {
+            if (thumbs.missed(c.want)) {
+                done(null)
+            } else {
+                covers.getOrPut(c.want.key) { ArrayList() } += c
+                val f = thumbs.want(c.want)
+                if (f != null) show(c.want, f) else pump()
+            }
+        }
+        return {
+            if (!exec.isShutdown) exec.execute {
+                covers[c.want.key]?.let { l ->
+                    l -= c
+                    if (l.isEmpty()) covers.remove(c.want.key)
+                }
+            }
+        }
+    }
+
+    private fun answer(key: String, bytes: ByteArray?) {
+        covers.remove(key)?.forEach { it.done(bytes) }
+    }
+
     private fun pump() {
         for ((w, f) in thumbs.ready()) show(w, f)
         if (running) return
@@ -89,7 +123,9 @@ class ThumbWorker(dir: File, private val link: () -> Session?, private val card:
             when (val d = thumbs.done(w, got, c.down, epoch < c.epoch)) {
                 is Thumbs.Done.Ready -> show(w, d.file)
                 is Thumbs.Done.Retry -> exec.schedule({ if (thumbs.want(w) == null) pump() }, d.afterMs, TimeUnit.MILLISECONDS)
-                else -> {}
+                Thumbs.Done.Miss -> answer(w.key, null)
+                Thumbs.Done.Dropped -> if (s.closedReason == null) answer(w.key, null)
+                Thumbs.Done.Wait -> {}
             }
             log("thumb ${java.lang.Long.toUnsignedString(w.track)} px=${w.px} -> ${got.javaClass.simpleName.lowercase()}")
         }
@@ -97,8 +133,9 @@ class ThumbWorker(dir: File, private val link: () -> Session?, private val card:
     }
 
     private fun show(w: Thumbs.Want, f: File) {
-        val b = BitmapFactory.decodeFile(f.path) ?: return
         val k = w.key
+        if (k in covers) answer(k, f.readBytes())
+        val b = BitmapFactory.decodeFile(f.path) ?: return
         if (w.slot == Thumbs.MEDIA) {
             val px = MediaLink.ART_PX
             val m = if (b.width <= px) b else Bitmap.createScaledBitmap(b, px, px * b.height / b.width.coerceAtLeast(1), true)

@@ -87,6 +87,9 @@ class Thumbs(private val dir: File) {
     }
 
     @Synchronized
+    fun missed(w: Want): Boolean = w.key in misses
+
+    @Synchronized
     fun ready(): List<Pair<Want, File>> {
         val out = ArrayList<Pair<Want, File>>()
         for (i in queued.indices) {
