@@ -17,11 +17,14 @@ import net.seilent.funecomp.proto.PlayLogReply
 import net.seilent.funecomp.proto.Req
 import net.seilent.funecomp.proto.ScrobDone
 import net.seilent.funecomp.proto.State
+import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.state.Play
 import net.seilent.funecomp.state.CardView
 import net.seilent.funecomp.state.PlayLogSync
 import net.seilent.funecomp.state.Plays
+import net.seilent.funecomp.state.ScrobLogin
+import net.seilent.funecomp.state.ScrobWanted
 import net.seilent.funecomp.ui.ScrobbleView
 import net.seilent.funekit.artist.Accounts
 import net.seilent.funekit.artist.AppPair
@@ -105,6 +108,9 @@ object Scrobbles {
     private var hosted = false
     private val waiting = AtomicInteger()
     private val again = AtomicBoolean()
+    @Volatile internal var auths: ScrobAuths? = null
+    @Volatile private var wifi: String? = null
+    @Volatile private var dapRefused = 0
 
     @Volatile var opener: ((String) -> Boolean)? = null
 
@@ -167,6 +173,9 @@ object Scrobbles {
         ready = false
         waiting.set(0)
         again.set(false)
+        wifi = null
+        dapRefused = 0
+        auths?.reset()
         view = ScrobbleView()
     }
 
@@ -197,12 +206,14 @@ object Scrobbles {
         perform(sync, sync.hello(playLog, accounts(c).enabled.isNotEmpty()))
         ready = canSend(c)
         perform(cardSync, cardSync.hello(cardLog, ready))
+        auths?.hello()
     }
 
     fun unlinked() = exec.execute {
         link = null
         sync.closed()
         cardSync.closed()
+        auths?.closed()
     }
 
     private fun canSend(c: Context): Boolean {
@@ -283,6 +294,7 @@ object Scrobbles {
         this.card = card
         perform(sync, sync.state(s.playLogSeq, card))
         perform(cardSync, cardSync.state(s.cardLogSeq, card))
+        auths?.state()
         val p = plays ?: return@post
         val before = p.open
         val events = p.frame(s, wallMs)
@@ -314,6 +326,7 @@ object Scrobbles {
             refresh()
             perform(sync, sync.services(a.enabled.isNotEmpty(), (a.lastFm && !old.lastFm) || (a.listenBrainz && !old.listenBrainz)))
             readiness()
+            auths?.changed()
         }
     }
 
@@ -417,6 +430,7 @@ object Scrobbles {
             keyRefused -= Accounts.LAST_FM
             lastFmError = ""
             readiness()
+            auths?.changed()
             attempt { note(scrobbler?.flush()) }
         } finally {
             val again = synchronized(lock) {
@@ -442,6 +456,7 @@ object Scrobbles {
             e.commit()
             keyRefused -= service
             readiness()
+            auths?.changed()
             refresh(listenBrainz = if (service == Accounts.LISTEN_BRAINZ) "" else null)
         }
     }
@@ -463,6 +478,7 @@ object Scrobbles {
                 } else {
                     store(c, accounts(c).copy(token = token.trim(), listenBrainzUser = user))
                     readiness()
+                    auths?.changed()
                     attempt { note(scrobbler?.flush()) }
                     ""
                 }
@@ -484,6 +500,7 @@ object Scrobbles {
             store(c, a.copy(token = ""))
         }
         readiness()
+        auths?.changed()
         Log.w(Remote.TAG, "scrobble $service credentials refused")
     }
 
@@ -554,7 +571,29 @@ object Scrobbles {
         }
         val t = pending(c)
         val lastFm = if (t != null) pendingError?.takeIf { it.first == t }?.second.orEmpty() else lastFmError
-        view = ScrobbleView(accounts(c), queued, lastFm, listenBrainz ?: view.listenBrainz, pair, t != null, keyRefused.toSet(), tokenPage)
+        view = ScrobbleView(accounts(c), queued, lastFm, listenBrainz ?: view.listenBrainz, pair, t != null, keyRefused.toSet(), tokenPage, wifi, dapRefused)
+    }
+
+    internal fun later(block: () -> Unit) = post(block)
+
+    internal fun authPrefs() = context?.let { prefs(it) }
+
+    internal fun wanted(): ScrobWanted? {
+        val c = context ?: return null
+        val a = accounts(c)
+        val p = a.pair(pair)
+        val logins = buildList {
+            if (p != null && a.ready(Accounts.LAST_FM, pair)) add(ScrobLogin(Enums.ScrobService.lastfm, a.lastFmUser, a.lastFmSession, p.key, p.secret))
+            if (a.ready(Accounts.LISTEN_BRAINZ, pair)) add(ScrobLogin(Enums.ScrobService.listenbrainz, a.listenBrainzUser, a.token))
+        }
+        return ScrobWanted((if (a.lastFm) Accounts.LAST_FM_SENT else 0) or (if (a.listenBrainz) Accounts.LISTEN_BRAINZ_SENT else 0), logins, a.lastFm && p == null)
+    }
+
+    internal fun wifiShown(word: String?, refused: Int) {
+        if (word == view.wifi && refused == view.dapRefused) return
+        wifi = word
+        dapRefused = refused
+        view = view.copy(wifi = word, dapRefused = refused)
     }
 
     private fun syncDir(d: File) {

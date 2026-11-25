@@ -83,9 +83,9 @@ object LibDelete {
         }
         val log = "$head -> error $code ${text.orEmpty()}".trimEnd()
         return when (code) {
-            Err.refused -> when (text) {
-                NOT_ALLOWED -> Outcome.NotAllowed(log)
-                CUE -> Outcome.Cue(log)
+            Err.refused -> when {
+                notAllowed(code, text) -> Outcome.NotAllowed(log)
+                text == CUE -> Outcome.Cue(log)
                 else -> Outcome.Refused(log)
             }
             Err.readOnly -> Outcome.ReadOnly(log)
@@ -94,8 +94,12 @@ object LibDelete {
         }
     }
 
-    fun bindOutcome(ask: DeleteAsk, token: ByteArray?, code: Int?, text: String?, unanswered: Unanswered? = null): Outcome {
-        val head = "bind ask ${ask.what}"
+    fun notAllowed(code: Int?, text: String?) = code == Err.refused && text == NOT_ALLOWED
+
+    fun bindOutcome(ask: DeleteAsk, token: ByteArray?, code: Int?, text: String?, unanswered: Unanswered? = null) = bindOutcome(ask.what, token, code, text, unanswered)
+
+    fun bindOutcome(what: String, token: ByteArray?, code: Int?, text: String?, unanswered: Unanswered? = null): Outcome {
+        val head = "bind ask $what"
         val log = when {
             unanswered != null -> "$head -> ${unanswered.name.lowercase()}"
             code != null -> "$head -> error $code ${text.orEmpty()}".trimEnd()

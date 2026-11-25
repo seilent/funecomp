@@ -8,7 +8,7 @@ import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
 
-class BindAsk(private val request: Request, val requestTimeoutMs: Long = Proto.requestTimeoutMs.toLong(), private val log: (String) -> Unit = {}) {
+class BindAsk(private val request: Request, val requestTimeoutMs: Long = Proto.requestTimeoutMs.toLong(), private val onStored: () -> Unit = {}, private val log: (String) -> Unit = {}) {
     fun interface Request {
         fun send(session: Any?, type: Int, payload: ByteArray, timeoutMs: Long, done: (Session.Result) -> Unit)
     }
@@ -48,6 +48,7 @@ class BindAsk(private val request: Request, val requestTimeoutMs: Long = Proto.r
             log("bind ask -> $out, ${all.size} waiting")
             all.forEach { it(r) }
             token?.fill(0)
+            if (stored) onStored()
         }
     }
 

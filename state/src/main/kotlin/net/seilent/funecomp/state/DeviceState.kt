@@ -185,6 +185,12 @@ data class DeviceState(
 
     val rowPages: Boolean get() = both(Feature.rowPages)
 
+    val scrobParked: Int get() = if (both(Feature.about)) playback.state.scrobParked ?: 0 else 0
+
+    val scrobWord: String? get() = playback.state.scrobWord.takeIf { both(Feature.about) }
+
+    val scrobWifi: Boolean get() = both(Feature.scrobWifi)
+
     val eqForm: EqForm get() {
         val n = hello?.eqSlots?.size ?: 0
         return when {

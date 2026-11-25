@@ -96,7 +96,9 @@ private class Forms(val rows: List<Row>, val legacy: List<Row>, val live: String
 
 private class Sent(val schema: Long, val legacy: Long, val live: Long)
 
-private class ScrobSet(val rev: Long, val enabled: Int, val logins: Int, var phone: String?, var confirmedS: Long)
+private class ScrobSet(val rev: Long, val enabled: Int, val logins: Int, var phone: String?, var confirmedS: Long, val auth: List<Pair<Int?, String>> = emptyList())
+
+fun scrobSum(a: ScrobAuth): String = MessageDigest.getInstance("SHA-256").digest(a.write(TlvWriter()).toByteArray()).joinToString("") { "%02x".format(it) }
 
 private class ScrobLog {
     val sent = LongArray(SCROB_SERVICES)
@@ -465,6 +467,9 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var scrobArmed = faults.scrobWindow
     private var scrobCut = faults.scrobCut
     private var scrobEnd: String? = null
+    private var stateHeld = faults.stateHold
+    private val greeted = HashSet<Out>()
+    private val stateOwed = HashSet<Out>()
     private val scrobLogs = HashMap<Long, ScrobLog>()
     private val scrobShown = HashMap<Out, Pair<Long, Int>>()
     private var delWait = false
@@ -805,8 +810,11 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private fun allowed(type: Int) = Groups.allowed(type, faults.features)
 
     private fun send(out: Out, type: Int, payload: ByteArray) {
+        if (type == Msg.STATE && stateHeld && out in greeted) return
         if (allowed(type)) out.push(type, payload)
     }
+
+    fun holds(out: Out) = synchronized(lock) { stateHeld && out in greeted }
 
     fun greet(out: Out, receipt: Long? = null) = synchronized(lock) {
         linked[out]?.let { apps.linked(out, it) }
@@ -814,6 +822,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         cardEdge()
         cardSent[out] = cardKey()
         send(out, Msg.STATE, state(receipt, out))
+        greeted += out
         (faults.cardRun?.start as? CardRun.Start.Delay)?.let { cardStart(now() + it.ms) }
         pushForms(out, forms(), null)
         pushSettings(out)
@@ -927,6 +936,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         cardEdge()
         cardPush(out)
         scrobPoll()
+        if (stateOwed.remove(out)) send(out, Msg.STATE, state(out = out))
         scrobTry()
         if (faults.scrobExpire && scrobHeld() != null) scrobWipe("not confirmed in 30 days")
         if (svcBoth(linked[out] ?: 0L)) svc.retry(out)
@@ -1053,6 +1063,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         cardLostSent.remove(out)
         helloAt.remove(out)
         scrobShown.remove(out)
+        greeted.remove(out)
+        stateOwed.remove(out)
         peerApp.remove(out)
         if (pushOut === out) pushOut = null
         if (updOut === out) updOut = null
@@ -1570,6 +1582,21 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     val cardPlays: List<PlayEntry> get() = synchronized(lock) { cardLog.held }
 
+    val scrobLogins: List<Pair<Int?, String>> get() = synchronized(lock) { scrobHeld()?.auth.orEmpty() }
+
+    fun stateHold() = synchronized(lock) {
+        stateHeld = true
+    }
+
+    fun stateRelease() = synchronized(lock) {
+        stateHeld = false
+        stateOwed.addAll(greeted)
+    }
+
+    fun scrobLoad() = synchronized(lock) {
+        scrobLoadAt = now()
+    }
+
     fun scrobArm(): String? = synchronized(lock) {
         scrobArmed = true
         scrobEnd = null
@@ -1652,7 +1679,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             logins = logins or (1 shl s)
         }
         opts.log("scrob auth rev $rev enabled $enabled logins $logins, storing")
-        return scrobStore(ScrobSet(rev, enabled, logins, firstPeer, nowS))
+        return scrobStore(ScrobSet(rev, enabled, logins, firstPeer, nowS, auth.map { it.service to scrobSum(it) }))
     }
 
     private fun scrobStore(set: ScrobSet): Answer {

@@ -18,6 +18,7 @@ import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.proto.gen.Tags
+import net.seilent.funecomp.state.DeviceState
 import net.seilent.funekit.artist.Accounts
 import net.seilent.funekit.artist.AppPair
 import net.seilent.funekit.artist.Http
@@ -83,6 +84,7 @@ class ScrobblesTest {
     fun tearDown() {
         sessions.forEach { it.close("test") }
         Scrobbles.reset()
+        BindTokens.reset()
     }
 
     private val sessions = ArrayList<Session>()
@@ -302,6 +304,28 @@ class ScrobblesTest {
         Scrobbles.idle()
         Scrobbles.idle()
         assertEquals(listOf("test get 1 ${at + 61}", "test post now", "test get 2 ${at + 31}"), events())
+    }
+
+    @Test
+    fun anAllowPickDuringACheckAsksBetweenItsReadsWhileItsTapLives() {
+        Scrobbles.reset()
+        BindTokens.reset()
+        ScrobbleQueue(File(app.filesDir, "scrobble")).addLog(0xA1, listOf(exposed().logged()), setOf(Accounts.LISTEN_BRAINZ), ZoneOffset.UTC, at + 86400)
+        checking()
+        assertTrue(entered.await(5, TimeUnit.SECONDS))
+        val asks = CopyOnWriteArrayList<String>()
+        val request = BindAsk.Request { _, type, _, _, _ -> asks += Msg.info.getValue(type).name }
+        val hello = HelloReply(1, Proto.minor, "v1", "t", 240, 320, 240, 320, 16384, 30_000, 5_000, Groups.all, 1, 1, 4)
+        val device = DeviceState().withHello(hello, LINK_FEATURES).withState(State(scrobAuthRev = 0), 0)
+        val auths = ScrobAuths(request, BindAsk(request), { "rfcomm:AA:BB:CC:00:00:01" to Any() }, { device }, Scrobbles::wanted, Scrobbles::authPrefs, Scrobbles::later)
+        auths.hello()
+        auths.state()
+        auths.allow(Tap(0) { if (reads.get() >= 2) Tap.LIFE_MS + 1 else 0 }) {}
+        go.countDown()
+        Scrobbles.idle()
+        Scrobbles.idle()
+        assertTrue("premise: the check read again after the pick", reads.get() >= 2)
+        assertEquals(listOf("BIND_ASK"), asks)
     }
 
     @Test

@@ -140,21 +140,21 @@ class LibDeletes(
         else -> DeleteDone.Refused
     }
 
-    private fun unanswered(r: Session.Result) = when (r) {
-        is Session.Result.Timeout -> LibDelete.Unanswered.TIMEOUT
-        is Session.Result.NotReady -> LibDelete.Unanswered.NOT_READY
-        is Session.Result.Unsupported -> LibDelete.Unanswered.UNSUPPORTED
-        else -> LibDelete.Unanswered.CLOSED
-    }
-
-    private fun line(why: LibDelete.Why) = when (why) {
-        LibDelete.Why.SCREEN_OFF -> WAKE
-        LibDelete.Why.DECLINED -> Apps.DECLINED
-        LibDelete.Why.BUSY -> Apps.BUSY_STOP
-        LibDelete.Why.NO_ANSWER -> Apps.NO_ANSWER
-    }
-
     companion object {
         const val WAKE = "wake and unlock the dap"
+
+        internal fun unanswered(r: Session.Result) = when (r) {
+            is Session.Result.Timeout -> LibDelete.Unanswered.TIMEOUT
+            is Session.Result.NotReady -> LibDelete.Unanswered.NOT_READY
+            is Session.Result.Unsupported -> LibDelete.Unanswered.UNSUPPORTED
+            else -> LibDelete.Unanswered.CLOSED
+        }
+
+        internal fun line(why: LibDelete.Why) = when (why) {
+            LibDelete.Why.SCREEN_OFF -> WAKE
+            LibDelete.Why.DECLINED -> Apps.DECLINED
+            LibDelete.Why.BUSY -> Apps.BUSY_STOP
+            LibDelete.Why.NO_ANSWER -> Apps.NO_ANSWER
+        }
     }
 }

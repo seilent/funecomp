@@ -196,6 +196,7 @@ interface Control {
     fun deleteTarget(): Pair<String, Any?>? = null
     val deleteWaiting: Boolean get() = false
     suspend fun libDelete(ask: DeleteAsk, tap: Tap, asking: () -> Unit): DeleteDone = DeleteDone.Refused
+    fun scrobAllow(tap: Tap, done: (String?) -> Unit) {}
 }
 
 const val LIB_PAGE = 100L

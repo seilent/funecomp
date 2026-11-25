@@ -130,7 +130,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 val LINK_FEATURES = Groups.mask(
     "artBlock", "artPick", "imgOrigin", "playLog", "imgSource", "liveRows", "svcLogin", "svcAccount", "eqSlots", "eqStages", "appPkg", "trackArtist",
-    "libDelete", "cardLog", "books", "libSections", "quickplay", "playlistEdit", "trackInfo", "artistSongs", "rowPages",
+    "libDelete", "cardLog", "scrobWifi", "books", "libSections", "quickplay", "playlistEdit", "trackInfo", "artistSongs", "rowPages",
 )
 
 object Remote : Control, LinkPort {
@@ -287,7 +287,7 @@ object Remote : Control, LinkPort {
     @Volatile internal var helloHook: (() -> Unit)? = null
     @Volatile internal var features = LINK_FEATURES
     private val sessionRequest = BindAsk.Request { s, type, payload, timeoutMs, done -> (s as? Session)?.request(type, payload, timeoutMs, done) ?: done(Session.Result.Closed) }
-    private val binder = BindAsk(sessionRequest) { Log.i(TAG, it) }
+    private val binder: BindAsk = BindAsk(sessionRequest, onStored = { auths.changed() }) { Log.i(TAG, it) }
     internal val bindAsking: Boolean get() = binder.asking
     internal val session: Session? get() = link?.session
     internal val deletes = LibDeletes(
@@ -298,6 +298,17 @@ object Remote : Control, LinkPort {
         { main.post(it) },
         log = { Log.i(TAG, it) },
     )
+    internal val auths: ScrobAuths = ScrobAuths(
+        sessionRequest,
+        binder,
+        { deleteTarget() },
+        { device },
+        Scrobbles::wanted,
+        Scrobbles::authPrefs,
+        Scrobbles::later,
+        Scrobbles::wifiShown,
+        log = { Log.i(TAG, it) },
+    ).also { Scrobbles.auths = it }
 
     fun debuggable(context: Context) = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
@@ -1688,6 +1699,8 @@ object Remote : Control, LinkPort {
     override val deleteWaiting: Boolean get() = deletes.waiting
 
     override suspend fun libDelete(ask: DeleteAsk, tap: Tap, asking: () -> Unit): DeleteDone = deletes.delete(ask, tap, asking).await()
+
+    override fun scrobAllow(tap: Tap, done: (String?) -> Unit) = auths.allow(tap) { line -> main.post { done(line) } }
 
     private fun listener(gen: Int, dap: String) = object : Link.Listener {
         private val live get() = gen == generation

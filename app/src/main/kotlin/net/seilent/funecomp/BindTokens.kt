@@ -117,13 +117,23 @@ object BindTokens {
         return true
     }
 
-    fun get(key: String): ByteArray? {
+    sealed interface Read {
+        class Token(val bytes: ByteArray) : Read
+
+        object None : Read
+
+        object NotLoaded : Read
+    }
+
+    fun get(key: String): ByteArray? = (read(key) as? Read.Token)?.bytes
+
+    fun read(key: String): Read {
         val l = synchronized(lock) { loaded }
         if (l != null && !l.await(LOAD_WAIT_MS, TimeUnit.MILLISECONDS)) {
             Log.w(TAG, "bind tokens not loaded in $LOAD_WAIT_MS ms")
-            return null
+            return Read.NotLoaded
         }
-        return synchronized(lock) { map[key]?.copyOf() }
+        return synchronized(lock) { map[key]?.copyOf() }?.let { Read.Token(it) } ?: Read.None
     }
 
     fun drop(key: String, sent: ByteArray) = synchronized(lock) {

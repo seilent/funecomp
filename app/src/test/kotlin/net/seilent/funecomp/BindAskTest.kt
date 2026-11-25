@@ -2,7 +2,9 @@ package net.seilent.funecomp
 
 import net.seilent.funecomp.link.Session
 import net.seilent.funecomp.proto.BindAskReply
+import net.seilent.funecomp.proto.ErrorReply
 import net.seilent.funecomp.proto.Node
+import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Msg
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -37,6 +39,18 @@ class BindAskTest {
         bind.ask(key, tap, session) { results += it }
         assertEquals(1, sent.size)
         assertEquals(BindAsk.NO_TAP, (results.last() as Session.Result.Failed).error.text)
+    }
+
+    @Test
+    fun aStoredTokenCallsTheHookAfterTheWaitersAndAFailedAskDoesNot() {
+        val order = ArrayList<String>()
+        val bind = BindAsk(request, onStored = { order += "stored" })
+        bind.ask(key, Tap(now) { now }, session) { order += "done" }
+        sent.removeAt(0)(Session.Result.Failed(ErrorReply(Err.refused, "declined")))
+        assertEquals(listOf("done"), order)
+        bind.ask(key, Tap(now) { now }, session) { order += "done" }
+        sent.removeAt(0)(Session.Result.Ok(Node.decode("BIND_ASK.reply", BindAskReply(token).encode())))
+        assertEquals(listOf("done", "done", "stored"), order)
     }
 
     @Test

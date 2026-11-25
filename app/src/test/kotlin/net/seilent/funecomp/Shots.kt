@@ -51,6 +51,7 @@ import net.seilent.funecomp.state.EqSlots
 import net.seilent.funecomp.state.EqStage
 import net.seilent.funecomp.state.LyricsFetch
 import net.seilent.funecomp.state.PhoneKey
+import net.seilent.funecomp.state.ScrobAuth
 import net.seilent.funecomp.state.SettingsMirror
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.AppsView
@@ -82,6 +83,7 @@ import net.seilent.funecomp.ui.browseCols
 import net.seilent.funecomp.ui.ONLINE_LYRICS
 import net.seilent.funecomp.ui.ONLINE_SCROBBLING
 import net.seilent.funecomp.ui.ONLINE_STREAMING
+import net.seilent.funecomp.ui.WIFI
 import net.seilent.funekit.artist.Accounts
 import net.seilent.funekit.artist.AppPair
 import net.seilent.funekit.artist.ArtBlocks
@@ -1400,6 +1402,23 @@ val SHOTS = listOf(
     Shot("settings-insert-above", pages = HOME + Page.Settings) { insertAbove(it) },
     Shot("online-scrobbling-off", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE, prep = { it.set("scrobble", "off") }),
     Shot("online-scrobbling-dapsheet", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE) { tapRow("scrobble.dap") },
+    Shot("online-scrobbling-wifi-onthedap", board = "v1", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE.copy(wifi = ScrobAuth.ON_THE_DAP)),
+    Shot("online-scrobbling-wifi-phonesends-rows", board = "v1", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE.copy(wifi = ScrobAuth.PHONE_SENDS, dapRefused = 2)) { scrollTo("scrobble.token") },
+    Shot("online-scrobbling-wifi-lfmrefused-rows", board = "v1", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE.copy(wifi = ScrobAuth.PHONE_SENDS, dapRefused = 1)) { scrollTo("scrobble.account") },
+    Shot("online-scrobbling-wifi-phonesends", board = "v1", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE.copy(wifi = ScrobAuth.PHONE_SENDS, dapRefused = 2)),
+    Shot("online-scrobbling-wifi-lfmrefused", board = "v1", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE.copy(wifi = ScrobAuth.PHONE_SENDS, dapRefused = 1)),
+    Shot("online-scrobbling-wifi-allow", board = "v1", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE.copy(wifi = ScrobAuth.ALLOW)),
+    Shot("online-scrobbling-wifi-notpaired", board = "v1", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE.copy(wifi = ScrobAuth.NOT_PAIRED)),
+    Shot("online-scrobbling-wifi-waiting", board = "v1", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE.copy(wifi = ScrobAuth.WAITING)),
+    Shot("online-scrobbling-wifi-notsent", board = "v1", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE.copy(wifi = ScrobAuth.NOT_SENT)),
+    Shot("online-scrobbling-wifi-clearing", board = "v1", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE_OUT.copy(wifi = ScrobAuth.CLEARING)),
+    Shot("online-scrobbling-wifi-off", board = "v1", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE_OUT.copy(wifi = ScrobAuth.OFF)),
+    Shot("online-scrobbling-wifi-notinbuild", board = "v1", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE_OUT.copy(app = AppPair.EMPTY, wifi = ScrobAuth.NOT_IN_THIS_BUILD)),
+    Shot("online-scrobbling-wifi-allow-sheet", board = "v1", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE.copy(wifi = ScrobAuth.ALLOW)) { tapRow("scrobble.wifi") },
+    Shot("online-scrobbling-wifi-notpaired-sheet", board = "v1", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE.copy(wifi = ScrobAuth.NOT_PAIRED)) { tapRow("scrobble.wifi") },
+    Shot("online-scrobbling-wifi-bothrefused-rows", board = "v1", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE.copy(wifi = ScrobAuth.PHONE_SENDS, dapRefused = 3)) { scrollTo("scrobble.token") },
+    Shot("online-scrobbling-wifi-phonesends-sheet", board = "v1", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE.copy(wifi = ScrobAuth.PHONE_SENDS, dapRefused = 3)) { tapRow("scrobble.wifi") },
+    Shot("online-scrobbling-wifi-toast", board = "v1", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE.copy(wifi = ScrobAuth.ALLOW)) { shell -> shell.toast.show(WIFI, LibDeletes.WAKE) },
     Shot("online-scrobbling-unlinked", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE, link = LinkView(Phase.DOWN, "AP80", everLive = true), prep = { it.device = it.device.copy(hello = null) }),
     Shot("online-scrobbling-14", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE, minor = 14, prep = { c -> c.device = c.device.copy(schema = c.device.schema.copy(rows = c.device.schema.rows.filter { it.key != "scrobble" })) }),
     Shot("rxnp-phone", board = "v1", pages = NP, prep = phoneTrack(), lyrics = phoneShown(null, follow = false)),

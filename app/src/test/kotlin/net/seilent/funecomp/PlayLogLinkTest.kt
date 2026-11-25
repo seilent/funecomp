@@ -101,7 +101,6 @@ class PlayLogLinkTest {
 
     @After
     fun tearDown() {
-        Remote.features = LINK_FEATURES
         built.destroy()
         Remote.stop()
         kit.close()
@@ -458,7 +457,6 @@ class PlayLogLinkTest {
         app.getSharedPreferences("scrobble", Context.MODE_PRIVATE).edit().putBoolean("lastfm", true)
             .putString("apiKey", "k".repeat(32)).putString("secret", "s".repeat(32)).putString("lastfmSession", "sk").commit()
         Scrobbles.init(app, AppPair.EMPTY, net) {}
-        Remote.features = LINK_FEATURES or Groups.mask("scrobWifi")
     }
 
     private fun unitSet(faults: List<String>, card: List<PlayEntry>) = sim(minor = Proto.minor, faults = listOf("scrob-held=3") + faults, card = card)

@@ -195,6 +195,17 @@ class BindTokensTest {
         assertTrue(took < 10_000_000_000L)
     }
 
+    @Test(timeout = 20_000)
+    fun theReadTellsATokenNoneAndNotLoadedApart() {
+        ready()
+        BindTokens.put(a, t1)
+        assertArrayEquals(t1, (BindTokens.read(a) as BindTokens.Read.Token).bytes)
+        assertEquals(BindTokens.Read.None, BindTokens.read(b))
+        BindTokens.reset()
+        BindTokens.init(app, JvmSeal(), Steps())
+        assertEquals(BindTokens.Read.NotLoaded, BindTokens.read(a))
+    }
+
     @Test
     fun theKeyUpperCasesAnRfcommAddress() {
         assertEquals("rfcomm:AA:BB:CC:DD:EE:0F", BindTokens.key("rfcomm:aa:bb:cc:dd:ee:0f"))

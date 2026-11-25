@@ -76,7 +76,7 @@ private const val CLOCK_KEY = "dateTime"
 private const val SLEEP_KEY = "sleep"
 private const val BT_CODEC_KEY = "btCodec"
 private const val BT_CODEC_HEADPHONES_KEY = "btCodecHeadphones"
-private const val REFUSED_ON_DAP = "refused on the dap"
+internal const val REFUSED_ON_DAP = "refused on the dap"
 internal const val BT_PIVOT = "bluetooth"
 private const val HALF_DB = 0.5f
 private const val GRID_CENTER = 34
@@ -253,6 +253,7 @@ internal fun DeviceState.settingText(r: Row, v: String?, minutes: Int): String {
     return when {
         stage != null -> EqSlots.value(playingEqSlot(stage)?.let { eq[it] })
         key == ABOUT_KEY -> hello?.version ?: ""
+        key == SCROBBLE_KEY -> scrobWord ?: r.display(v, liveWord(key))
         r.sleep() -> sleepText(r, if (armed) 0 else minutes, armed)
         else -> r.display(v, liveWord(key))
     }

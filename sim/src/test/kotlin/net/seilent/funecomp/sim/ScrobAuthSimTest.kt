@@ -19,6 +19,7 @@ import net.seilent.funecomp.proto.gen.Proto
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -264,6 +265,43 @@ class ScrobAuthSimTest {
         assertTrue(req(d, out, auth(rev = 6, enabled = 0, records = emptyList())) is Answer.Ok)
         assertEquals(0L to 0, scrob(d, out))
         assertEquals(Err.staleRev to "stale rev", fail(req(d, out, confirm())))
+    }
+
+    @Test
+    fun aHeldPeerGetsNoStateFromEachHoldToItsReleaseAndTheLoadEndsAtTheHook() {
+        val d = device("state-hold", "scrob-load=600000")
+        val out = link(d)
+        d.greet(out)
+        assertEquals(1, out.states().size)
+        assertEquals(Err.busy to "busy", fail(req(d, out)))
+        d.tick(out)
+        d.scrobLoad()
+        set(d, out)
+        d.tick(out)
+        assertEquals(1, out.states().size)
+        d.stateRelease()
+        d.tick(out)
+        assertEquals(listOf(0L, 5L), out.states().map { it.scrobAuthRev })
+        d.tick(out)
+        assertEquals(2, out.states().size)
+        d.stateHold()
+        assertTrue(req(d, out, auth(rev = 6, enabled = 0, records = emptyList())) is Answer.Ok)
+        d.tick(out)
+        assertEquals(2, out.states().size)
+        d.stateRelease()
+        d.tick(out)
+        assertEquals(listOf(0L, 5L, 0L), out.states().map { it.scrobAuthRev })
+    }
+
+    @Test
+    fun aLandedSetKeepsASumPerRecordAndAClearDropsThem() {
+        val d = device()
+        val out = link(d)
+        set(d, out)
+        assertEquals(listOf(lastfm, listenbrainz).map { it.service to scrobSum(it) }, d.scrobLogins)
+        assertNotEquals(scrobSum(lastfm), scrobSum(lastfm.copy(secret = "sk2")))
+        assertTrue(req(d, out, auth(rev = 6, enabled = 0, records = emptyList())) is Answer.Ok)
+        assertTrue(d.scrobLogins.isEmpty())
     }
 
     @Test

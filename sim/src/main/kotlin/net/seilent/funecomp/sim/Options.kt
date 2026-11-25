@@ -243,6 +243,7 @@ class Faults(specs: List<String>) {
     var scrobLost = false
     var scrobExpire = false
     var scrobLeaseOver = false
+    var stateHold = false
 
     init {
         val tokens = specs.flatMap { it.split(',') }.map { it.trim() }.filter { it.isNotEmpty() }.fold(ArrayList<String>()) { acc, t ->
@@ -460,6 +461,7 @@ class Faults(specs: List<String>) {
                 "scrob-lost" -> scrobLost = true
                 "scrob-expire" -> scrobExpire = true
                 "scrob-lease-over" -> scrobLeaseOver = true
+                "state-hold" -> stateHold = true
                 "enum" -> {
                     val target = v.substringBefore('=')
                     val msg = target.substringBefore('.')
