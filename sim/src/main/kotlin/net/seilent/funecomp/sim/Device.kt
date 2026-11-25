@@ -38,6 +38,8 @@ import net.seilent.funecomp.proto.QueueOpReply
 import net.seilent.funecomp.proto.Req
 import net.seilent.funecomp.proto.Row
 import net.seilent.funecomp.proto.Schema
+import net.seilent.funecomp.proto.ScrobAuth
+import net.seilent.funecomp.proto.ScrobDone
 import net.seilent.funecomp.proto.SetReply
 import net.seilent.funecomp.proto.SourceJpeg
 import net.seilent.funecomp.proto.Settings
@@ -94,6 +96,19 @@ private class Forms(val rows: List<Row>, val legacy: List<Row>, val live: String
 
 private class Sent(val schema: Long, val legacy: Long, val live: Long)
 
+private class ScrobSet(val rev: Long, val enabled: Int, val logins: Int, val phone: String?, var confirmedS: Long)
+
+private class ScrobLog {
+    val sent = LongArray(SCROB_SERVICES)
+    val bits = HashMap<Long, Int>()
+    var served = 0L
+    var until = 0L
+}
+
+private class Listen(val seq: Long, val send: ScrobDone?)
+
+private class ScrobWin(val key: String, val log: Long, val entries: List<Listen>)
+
 sealed class Answer {
     class Ok(val payload: ByteArray = ByteArray(0), val state: Boolean = false, val then: ((Out) -> Unit)? = null, val batch: Boolean = false) : Answer()
     class Fail(val code: Int, val text: String, val refused: List<String> = emptyList(), val before: ((Out) -> Unit)? = null, val then: ((Out) -> Unit)? = null) : Answer()
@@ -121,6 +136,16 @@ private val DAC_TRANSPORT = setOf(Enums.TransportCmd.toggle, Enums.TransportCmd.
 private const val BIND_COOL_MS = 60_000L
 private const val BIND_COOL_MAX_MS = 3_600_000L
 private const val QP_PIN_MAX = 4096
+private const val SCROB_SERVICES = 2
+private const val SCROB_STOPPED = "on (stopped)"
+private const val SCROB_GRACE_MS = 120_000L
+private const val SCROB_LEASE_MS = 86_400_000L
+private const val SCROB_BATCH = 50
+private const val SCROB_FUTURE_S = 600L
+private const val SCROB_HOLD_S = 14 * 3600L + SCROB_FUTURE_S
+private const val SCROB_LASTFM_AGE_S = 14 * 24 * 3600L
+private const val SCROB_LISTEN_MIN_S = 1033430400L
+private const val SCROB_CONFIRM_WRITE_S = 86400L
 const val SHUFFLE_SEED = 7
 private const val SEARCH_KEPT = 4
 private const val FAVORITES = "Playlists/favorites.m3u8"
@@ -352,7 +377,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var played = 0L
     private var playAt = 0L
     private var playLogged = false
-    private val cardLog = CardLog(opts.playLogId, opts.cardKey, opts.cardLog, faults.cardLost)
+    private val cardLog = CardLog(opts.playLogId, opts.cardKey, opts.cardLog, faults.cardLost, faults.scrobLost)
     private var firstPeer: String? = null
     private var firstSessions = 0
     private var bound = false
@@ -360,6 +385,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private val bitPeers = HashSet<Out>()
     private val cardPeers = HashSet<Out>()
     private val cardTop = HashMap<Out, HashMap<Long, Long>>()
+    private val cardDone = HashMap<Out, HashMap<Long, Long>>()
+    private val cardLostSent = HashMap<Out, HashSet<Long>>()
+    private val cardRead = HashSet<Out>()
+    private val helloAt = HashMap<Out, Long>()
     private val peerApp = HashMap<Out, String>()
     private var cardFindAt: Long? = null
 
@@ -421,11 +450,22 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var updOut: Out? = null
     private val stream = Phone(opts, clock)
     private var bootId = opts.bootId
-    private var bindHeld: ByteArray? = null
+    private var bindHeld: ByteArray? = faults.bindToken?.copyOf()
     private var bindWindow = faults.bindWindow
     private var bindOut: Out? = null
     private var bindCoolMs = BIND_COOL_MS
     private var bindCoolUntil = Long.MIN_VALUE
+    private var scrobSet: ScrobSet? = null
+    private var scrobPending: ScrobSet? = null
+    private var scrobLandAt: Long? = null
+    private var scrobWait = false
+    private var scrobLoadAt = started + faults.scrobLoadMs
+    private var scrobDiskS = 0L
+    private var scrobWin: ScrobWin? = null
+    private var scrobArmed = faults.scrobWindow
+    private var scrobCut = faults.scrobCut
+    private val scrobLogs = HashMap<Long, ScrobLog>()
+    private val scrobShown = HashMap<Out, Pair<Long, Int>>()
     private var delWait = false
     private var delGone: Set<Long> = emptySet()
     private var delRescanAt: Long? = null
@@ -675,6 +715,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     fun restart() = synchronized(lock) {
         cardLog.restart()
+        scrobLoadAt = now() + faults.scrobLoadMs
         comp = 0
         partials.clear()
         push = null
@@ -838,6 +879,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (late && now() - flagAt >= (faults.lyricsLate ?: 0)) late = false
         val unread = t != null && (late || t.title in faults.lyricsAbsent)
         val svc = row?.service?.takeIf { svcApp(out) }
+        val scrob = if (out != null && scrobBit(out)) scrobNow().also { scrobShown[out] = it } else null
+        val parked = if (both(out, Feature.about)) scrobParked() else 0
         stream.over(State(
             source, output, row?.takeIf { !chapter || bookPeer }?.let { rowTrack(it) }, row?.title, row?.artist, row?.artists.orEmpty(),
             row?.mbids.orEmpty(), row?.durationMs, position(), sample, sent, playing, shuffle, repeat,
@@ -867,6 +910,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             sleepEnd = if (sleepEnd && booksFor(out)) true else null,
             qpRev = if (both(out, Feature.quickplay)) qpRev else null,
             scanFound = if (both(out, Feature.libSections)) scanFound().also { scanSent = it; scanSentAt = now() } else null,
+            scrobParked = parked.takeIf { it != 0 },
+            scrobWord = SCROB_STOPPED.takeIf { parked != 0 && prefs["scrobble"] == "on" },
+            scrobAuthRev = scrob?.first,
+            scrobRefused = scrob?.second,
         )).encode()
     }
 
@@ -878,6 +925,9 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         btEdge()
         cardEdge()
         cardPush(out)
+        scrobPoll()
+        scrobTry()
+        if (faults.scrobExpire && scrobHeld() != null) scrobWipe("not confirmed in 30 days")
         if (svcBoth(linked[out] ?: 0L)) svc.retry(out)
         if (svcAccountPeer(out)) svc.push(out, cardGate == Enums.Card.ready)
         snapAt?.let { at ->
@@ -939,6 +989,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             send(out, Msg.STATE, state(out = out))
         } else if (scanDue(out)) {
             send(out, Msg.STATE, state(out = out))
+        } else if (scrobShown[out]?.let { it != scrobNow() } == true) {
+            send(out, Msg.STATE, state(out = out))
         }
         follow()
     }
@@ -962,6 +1014,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     fun linked(out: Out, features: Long, app: String? = null) = synchronized(lock) {
         if (faults.cardRun?.start == CardRun.Start.Hello) cardStart(now())
         linked[out] = features
+        helloAt[out] = now()
         if (++connects == 2 && faults.newlog) {
             playLog.renew(playLog.id + 1)
             opts.log("playlog new log ${java.lang.Long.toHexString(playLog.id)}")
@@ -992,10 +1045,16 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         bitPeers.remove(out)
         cardPeers.remove(out)
         cardTop.remove(out)
+        cardDone.remove(out)
+        cardLostSent.remove(out)
+        helloAt.remove(out)
+        scrobShown.remove(out)
         peerApp.remove(out)
         if (pushOut === out) pushOut = null
         if (updOut === out) updOut = null
         apps.unlinked(out)
+        if (cardRead.remove(out) && cardRead.isEmpty()) scrobLogs.values.filter { it.served > 0 }.forEach { it.until = now() + SCROB_LEASE_MS }
+        scrobTry()
     }
 
     val plays: List<PlayEntry> get() = synchronized(lock) { playLog.held }
@@ -1385,13 +1444,14 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             Msg.UPD_END -> updEnd(body)
             Msg.APP_BEGIN -> apps.begin(body, out)
             Msg.APP_END -> apps.end(body, out)
-            Msg.PLAYLOG_GET -> if (cardPeer(out) && body.bool(Tags.PlaylogGet.card) == true) cardLogGet(body, out) else playLogGet(body)
-            Msg.PLAYLOG_ACK -> if (cardPeer(out) && body.bool(Tags.PlaylogAck.card) == true) cardLogAck(body, out) else playLogAck(body)
+            Msg.PLAYLOG_GET -> if (body.bool(Tags.PlaylogGet.card) == true && devBit(Feature.cardLog)) cardRoute(out) { cardLogGet(body, out) } else playLogGet(body)
+            Msg.PLAYLOG_ACK -> if (body.bool(Tags.PlaylogAck.card) == true && devBit(Feature.cardLog)) cardRoute(out) { cardLogAck(body, out) } else playLogAck(body)
             Msg.SVC_KEYS -> svcKeys(body)
             Msg.SVC_LOGIN_START -> svcGate(body, out, Tags.SvcLoginStart.service) ?: svc.start(body, out, cardOk(), faults.svcOff || streamingOff()) { o -> state(out = o) }
             Msg.SVC_LOGOUT -> svcGate(body, out, Tags.SvcLogout.service) ?: svc.logout(body, out, cardOk(), faults.svcOff || streamingOff())
             Msg.LIB_DELETE -> libDelete(body, out)
             Msg.BIND_ASK -> bindAsk(out)
+            Msg.SCROB_AUTH -> scrobAuth(body, out)
             Msg.QP_GET -> qpGet(body, out)
             Msg.QP_PIN -> qpPin(body)
             Msg.PL_EDIT -> plEdit(body, out)
@@ -1462,27 +1522,45 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             opts.log("cardlog get, no card")
             return noCard()
         }
+        cardRead += out
         val after = b.long(Tags.PlaylogGet.after) ?: 0
-        val r = cardLog.page(after, b.long(Tags.PlaylogGet.count))
+        val log = cardLog.sub(cardLog.key)
+        val r = cardLog.page(after, b.long(Tags.PlaylogGet.count), scrobBit(out)) { sentTo(log, it) }
         if (cardFindAt == null && cardLog.stops()) faults.cardVerifyMs?.let { cardFindAt = now() + it }
         val top = cardTop.getOrPut(out) { HashMap() }
-        top[r.log!!] = maxOf(top[r.log] ?: 0L, r.newest ?: 0L)
-        opts.log("cardlog get after $after on card ${cardLog.key}: ${r.entries.size} entries to ${r.entries.lastOrNull()?.seq ?: after} of ${r.newest}, held ${r.held ?: 0}")
+        top[log] = maxOf(top[log] ?: 0L, r.newest ?: 0L)
+        r.done.maxOfOrNull { it.seq ?: 0L }?.let { d -> cardDone.getOrPut(out) { HashMap() }.let { m -> m[log] = maxOf(m[log] ?: 0L, d) } }
+        if (r.doneLost == true) cardLostSent.getOrPut(out) { HashSet() } += log
+        val last = r.entries.lastOrNull()?.seq
+        if (last != null && devBit(Feature.scrobWifi)) scrobLogs.getOrPut(log) { ScrobLog() }.let {
+            it.served = maxOf(it.served, last)
+            it.until = now() + SCROB_LEASE_MS
+        }
+        opts.log("cardlog get after $after on card ${cardLog.key}: ${r.entries.size} entries to ${last ?: after} of ${r.newest}, held ${r.held ?: 0}, ${r.done.size} done")
         return Answer.Ok(r.encode())
     }
 
     private fun cardLogAck(b: Node, out: Out): Answer {
         val id = b.long(Tags.PlaylogAck.log)
         val upTo = b.long(Tags.PlaylogAck.upTo)
+        val done = b.long(Tags.PlaylogAck.doneUpTo).takeIf { scrobBit(out) }
         val card = id?.let { cardLog.keyOf(it) }
         val code = when {
-            id == null || upTo == null -> Err.badValue
+            id == null || (upTo == null && done == null) -> Err.badValue
             card == null -> Err.staleRev
-            upTo > (cardTop[out]?.get(id) ?: 0L) -> Err.badValue
+            upTo != null && upTo > (cardTop[out]?.get(id) ?: 0L) -> Err.badValue
+            done != null && done > (cardDone[out]?.get(id) ?: 0L) -> Err.badValue
             else -> null
         }
-        if (code == null) cardLog.ack(card!!, upTo!!)
-        opts.log("cardlog ack up to $upTo, ${code?.let { Err.names[it] } ?: "ok"}")
+        if (code == null && done != null) cardLog.doneAck(card!!, done, cardLostSent[out]?.remove(id!!) == true)
+        if (code == null && upTo != null) {
+            scrobLogs[id!!]?.takeIf { it.served > 0 && upTo >= it.served }?.let {
+                it.served = 0
+                it.until = 0
+            }
+            cardLog.ack(card!!, upTo)
+        }
+        opts.log("cardlog ack up to $upTo${done?.let { ", done $it" }.orEmpty()}, ${code?.let { Err.names[it] } ?: "ok"}")
         return if (code == null) Answer.Ok(state = true) else Answer.Fail(code, Err.names.getValue(code))
     }
 
@@ -1491,10 +1569,187 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     fun rebind(app: String?) = synchronized(lock) {
         firstPeer = app.orEmpty()
         bindHeld = null
+        if (scrobSet?.let { it.phone != firstPeer } == true) scrobWipe("companion phone changed")
         opts.log("cardlog bound ${app.orEmpty()}")
     }
 
     private fun cardPeer(out: Out) = out in cardPeers && peerApp[out] == firstPeer
+
+    private fun cardRoute(out: Out, served: () -> Answer) = if (cardPeer(out)) served() else Answer.Fail(Err.refused, "refused")
+
+    private fun scrobBit(out: Out?) = both(out, Feature.scrobWifi)
+
+    private fun scrobHeld() = scrobSet?.takeIf { now() >= scrobLoadAt }
+
+    private fun refusedNow(s: Int) = scrobHeld() != null && svcOn(faults.scrobRefused, s)
+
+    private fun parkedNow(s: Int) = scrobHeld() != null && svcOn(faults.scrobPark, s)
+
+    private fun scrobParked() = (0 until SCROB_SERVICES).fold(0) { b, s -> if (parkedNow(s)) b or (1 shl s) else b }
+
+    private fun scrobNow() = (scrobHeld()?.rev ?: 0L) to (0 until SCROB_SERVICES).fold(0) { b, s -> if (refusedNow(s)) b or (1 shl s) else b }
+
+    private fun svcOn(bits: Int, s: Int) = (bits shr s) and 1 == 1
+
+    private fun scrobUsable(): Boolean {
+        val set = scrobHeld() ?: return false
+        return set.enabled != 0 && (0 until SCROB_SERVICES).all { s -> !svcOn(set.enabled, s) || (svcOn(set.logins, s) && !refusedNow(s) && !parkedNow(s)) }
+    }
+
+    private fun scrobDefer() = cardPeers.any { it in cardRead || now() - helloAt.getValue(it) < SCROB_GRACE_MS }
+
+    private fun scrobFree() = scrobUsable() && !scrobDefer() && cardOk()
+
+    private fun sentTo(log: Long, seq: Long) = scrobLogs[log]?.let { l -> (0 until SCROB_SERVICES).fold(0) { b, s -> if (l.sent[s] >= seq) b or (1 shl s) else b } } ?: 0
+
+    private fun scrobAuth(b: Node, out: Out): Answer {
+        scrobPoll()
+        val bad = Answer.Fail(Err.badValue, "bad value")
+        if (!scrobBit(out) || !bindPeer(out)) return Answer.Fail(Err.refused, "refused")
+        bindCheck(b.bytes(Tags.ScrobAuthMsg.bindToken))?.let { return it }
+        val rev = b.long(Tags.ScrobAuthMsg.rev)
+        val enabled = b.int(Tags.ScrobAuthMsg.enabled)
+        val auth = b.nodes(Tags.ScrobAuthMsg.auth).map { ScrobAuth.from(it) }
+        val confirm = enabled == null && auth.isEmpty()
+        if (rev == null || (!confirm && enabled == null)) return bad
+        if (scrobWait) return Answer.Fail(Err.busy, "busy")
+        if (now() < scrobLoadAt || scrobLandAt != null || faults.scrobBusy) return Answer.Fail(Err.busy, "busy")
+        val held = scrobSet
+        val nowS = opts.wall() / 1000
+        if (confirm) {
+            if (held == null || held.rev != rev) return Answer.Fail(Err.staleRev, "stale rev")
+            held.confirmedS = nowS
+            return if (nowS - scrobDiskS < SCROB_CONFIRM_WRITE_S) Answer.Ok() else scrobStore(held)
+        }
+        if (rev == 0L) return bad
+        if (enabled == 0) {
+            if (auth.isNotEmpty()) return bad
+            if (held != null) scrobWipe("cleared by the phone app")
+            return Answer.Ok()
+        }
+        if (enabled!! and 3.inv() != 0) return bad
+        var logins = 0
+        for (a in auth) {
+            val s = when (a.service) {
+                Enums.ScrobService.lastfm -> 0
+                Enums.ScrobService.listenbrainz -> 1
+                else -> return bad
+            }
+            if (svcOn(logins, s) || !svcOn(enabled, s) || a.secret.isNullOrEmpty() || (s == 0 && (a.apiKey.isNullOrEmpty() || a.apiSecret.isNullOrEmpty()))) return bad
+            logins = logins or (1 shl s)
+        }
+        opts.log("scrob auth rev $rev enabled $enabled logins $logins, storing")
+        return scrobStore(ScrobSet(rev, enabled, logins, firstPeer, nowS))
+    }
+
+    private fun scrobStore(set: ScrobSet): Answer {
+        scrobWait = true
+        return Answer.Later(0, now()) {
+            scrobWait = false
+            val late = faults.scrobLateMs
+            if (late != null) {
+                scrobPending = set
+                scrobLandAt = now() + late
+                Answer.Fail(Err.busy, "busy")
+            } else {
+                scrobLand(set)
+                Answer.Ok()
+            }
+        }
+    }
+
+    private fun scrobLand(set: ScrobSet) {
+        scrobSet = set
+        scrobDiskS = set.confirmedS
+    }
+
+    private fun scrobPoll() {
+        val at = scrobLandAt ?: return
+        if (now() < at) return
+        scrobLandAt = null
+        scrobPending?.let { scrobLand(it) }
+        scrobPending = null
+        opts.log("scrob auth landed late, rev ${scrobSet?.rev}")
+    }
+
+    private fun scrobWipe(why: String) {
+        scrobSet = null
+        scrobDiskS = 0
+        cardLog.doneWipe()
+        opts.log("scrob login wiped, $why")
+    }
+
+    private fun listen(e: PlayEntry, nowS: Long): Listen? {
+        val pass = Listen(e.seq, null)
+        val local = e.startLocalS
+        if (e.liveSeen == true || local == null) return pass
+        val artist = (e.artist?.takeIf { it.isNotEmpty() } ?: e.artists.joinToString(", ")).trim()
+        val title = e.title.orEmpty().trim()
+        if (artist.isEmpty() || title.isEmpty()) return pass
+        val startS = local - (e.zoneS ?: zoneS ?: return null)
+        if (startS - nowS > SCROB_HOLD_S) return pass
+        if (startS - nowS > SCROB_FUTURE_S) return null
+        return Listen(e.seq, ScrobDone(e.seq, startS, artist, title, null))
+    }
+
+    private fun need(s: Int, startS: Long, nowS: Long) = if (s == 0) nowS - startS <= SCROB_LASTFM_AGE_S else startS >= SCROB_LISTEN_MIN_S
+
+    private fun scrobTry() {
+        val open = scrobWin
+        if (open != null) {
+            if (scrobFree() && open.key == cardLog.key) scrobRun(open) else scrobClose("closed")
+            return
+        }
+        if (!scrobArmed || !scrobFree()) return
+        val key = cardLog.key
+        val log = cardLog.sub(key)
+        val l = scrobLogs[log]
+        val nowS = opts.wall() / 1000
+        val win = ArrayList<Listen>()
+        for (e in cardLog.front()) {
+            if (win.size >= SCROB_BATCH) break
+            if (l != null && !faults.scrobLeaseOver && l.served > 0 && e.seq <= l.served && now() < l.until) break
+            win += listen(e, nowS) ?: break
+        }
+        if (win.isEmpty()) return
+        val w = ScrobWin(key, log, win)
+        scrobWin = w
+        scrobArmed = false
+        cardLog.hold(key, win.first().seq)
+        opts.log("scrob window ${win.size} plays, ${win.first().seq} to ${win.last().seq}")
+        if (win.all { it.send == null }) scrobRun(w)
+    }
+
+    private fun scrobClose(why: String) {
+        scrobWin = null
+        cardLog.hold(null, 0)
+        opts.log("scrob window $why")
+    }
+
+    private fun scrobRun(w: ScrobWin) {
+        val set = scrobHeld() ?: return scrobClose("closed")
+        val l = scrobLogs.getOrPut(w.log) { ScrobLog() }
+        val nowS = opts.wall() / 1000
+        val last = w.entries.last().seq
+        for (s in 0 until SCROB_SERVICES) {
+            if (!svcOn(set.enabled, s) || l.sent[s] >= last) continue
+            val sends = w.entries.filter { e -> e.seq > l.sent[s] && e.send?.let { need(s, it.startS!!, nowS) } == true }
+            val cut = scrobCut?.takeIf { it.first == s && it.second < sends.size }
+            val posted = if (cut != null) sends.take(cut.second) else sends
+            posted.forEach { e -> l.bits[e.seq] = (l.bits[e.seq] ?: 0) or (1 shl s) }
+            if (cut != null) {
+                scrobCut = null
+                posted.lastOrNull()?.let { l.sent[s] = it.seq }
+                return scrobClose("cut, ${Faults.SCROB_SVC_NAMES[s]} answered retry")
+            }
+            l.sent[s] = last
+        }
+        val items = w.entries.mapNotNull { e -> e.send?.let { d -> l.bits[e.seq]?.let { d.copy(sentTo = it) } } }
+        cardLog.doneAdd(w.key, items)
+        cardLog.ack(w.key, last)
+        l.bits.keys.removeAll { it <= last }
+        scrobClose("acked up to $last, ${items.size} done items")
+    }
 
     private fun viewServed(view: Int) = when (view) {
         Enums.View.genres -> genres
@@ -2307,17 +2562,20 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun notAllowed() = Answer.Fail(Err.refused, "not allowed")
 
+    private fun bindCheck(token: ByteArray?): Answer.Fail? {
+        val held = bindHeld
+        if (token == null || held == null) return notAllowed()
+        if (token.size != Proto.bindTokenBytes) return Answer.Fail(Err.badValue, "bad value")
+        return if (MessageDigest.isEqual(token, held)) null else notAllowed()
+    }
+
     private fun libChanged(why: String = "library changed") = Answer.Fail(Err.staleRev, why)
 
     private fun cardDown(): Boolean = edgeAt(now())?.let { it.value != Enums.Card.ready } == true
 
     private fun libDelete(b: Node, out: Out): Answer {
         if (Msg.LIB_DELETE in faults.refuse || !bindPeer(out)) return Answer.Fail(Err.refused, "refused")
-        val token = b.bytes(Tags.LibDelete.bindToken)
-        val held = bindHeld
-        if (token == null || held == null) return notAllowed()
-        if (token.size != Proto.bindTokenBytes) return Answer.Fail(Err.badValue, "bad value")
-        if (!MessageDigest.isEqual(token, held)) return notAllowed()
+        bindCheck(b.bytes(Tags.LibDelete.bindToken))?.let { return it }
         if (delWait) return Answer.Fail(Err.busy, "delete waiting")
         if (cardDown()) {
             val f = noCard()

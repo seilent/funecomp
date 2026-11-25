@@ -260,10 +260,18 @@ object Req {
         bool(Tags.PlaylogGet.card, card)
     }
 
-    fun playLogAck(log: Long, upTo: Long, card: Boolean? = null) = tlv {
+    fun playLogAck(log: Long, upTo: Long?, card: Boolean? = null, doneUpTo: Long? = null) = tlv {
         u64(Tags.PlaylogAck.log, log)
         u32(Tags.PlaylogAck.upTo, upTo)
+        u32(Tags.PlaylogAck.doneUpTo, doneUpTo)
         bool(Tags.PlaylogAck.card, card)
+    }
+
+    fun scrobAuth(rev: Long?, enabled: Int? = null, auth: List<ScrobAuth> = emptyList(), bindToken: ByteArray? = null) = tlv {
+        u32(Tags.ScrobAuthMsg.rev, rev)
+        u8(Tags.ScrobAuthMsg.enabled, enabled)
+        auth.forEach { a -> rec(Tags.ScrobAuthMsg.auth) { a.write(this) } }
+        bytes(Tags.ScrobAuthMsg.bindToken, bindToken)
     }
 
     fun updBegin(board: String, size: Long, md5: String, sig: ByteArray? = null) = tlv {

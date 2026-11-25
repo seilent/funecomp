@@ -322,7 +322,7 @@ class PlayLogSimTest {
     }
 
     @Test
-    fun aCardGetIsNoCardWhileTheCardIsNotReadyAndTag3IsIgnoredWithoutBit42() {
+    fun aCardGetIsNoCardWhileTheCardIsNotReadyAndRefusedWithoutTheGrant() {
         val d = device(seed(2), faults = listOf("card-seq=busy:5000,ready"), card = seed(3))
         d.startCard()
         val out = link(d)
@@ -330,12 +330,9 @@ class PlayLogSimTest {
         run(d, 6000)
         assertEquals(3, cardGet(d, out, 0).entries.size)
         val other = link(d, app = "other")
-        val r = cardGet(d, other, 0)
-        assertEquals(PlayLog.ID, r.log)
-        assertEquals(2, r.entries.size)
-        assertEquals(Err.badValue, code(cardAck(d, other, PlayLog.ID, 3)))
-        ok(cardAck(d, other, PlayLog.ID, 2))
-        assertTrue(d.plays.isEmpty())
+        assertEquals(Err.refused, code(d.request(Msg.PLAYLOG_GET, Node.decode("PLAYLOG_GET", Req.playLogGet(0, 50, card = true)), other)))
+        assertEquals(Err.refused, code(cardAck(d, other, PlayLog.ID, 2)))
+        assertEquals(2, d.plays.size)
         assertEquals(3, d.cardPlays.size)
     }
 
@@ -399,16 +396,14 @@ class PlayLogSimTest {
     }
 
     @Test
-    fun aCardRequestFromAPeerNoLongerBoundGetsTheLinkLogAnswer() {
+    fun aCardRequestFromAPeerNoLongerBoundIsRefused() {
         val d = device(seed(2), card = seed(3))
         val out = link(d)
-        assertEquals(3, cardGet(d, out, 0).entries.size)
+        val log = cardGet(d, out, 0).log!!
         d.rebind("other")
-        val r = cardGet(d, out, 0)
-        assertEquals(PlayLog.ID, r.log)
-        assertEquals(2, r.entries.size)
-        ok(cardAck(d, out, PlayLog.ID, 2))
-        assertTrue(d.plays.isEmpty())
+        assertEquals(Err.refused, code(d.request(Msg.PLAYLOG_GET, Node.decode("PLAYLOG_GET", Req.playLogGet(0, 50, card = true)), out)))
+        assertEquals(Err.refused, code(cardAck(d, out, log, 2)))
+        assertEquals(2, d.plays.size)
         assertEquals(3, d.cardPlays.size)
         assertEquals(3L, state(d, out).cardLogSeq)
     }

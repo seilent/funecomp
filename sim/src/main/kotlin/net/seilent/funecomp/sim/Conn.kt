@@ -261,7 +261,11 @@ class Conn(
         when (val c = Inbound.classify(f)) {
             is Inbound.Close -> close(c.reason)
             is Inbound.Skip -> {}
-            is Inbound.Reply -> if (helloDone) error(f, c.code, c.text)
+            is Inbound.Reply -> when {
+                !helloDone -> {}
+                fromApp(f.type) -> error(f, c.code, c.text)
+                else -> error(f, Err.unknown, "unknown")
+            }
             is Inbound.Accept -> accept(f, c.body)
         }
     }
@@ -292,9 +296,7 @@ class Conn(
             return
         }
         if (f.type == Msg.PING) return reply(f)
-        if (!Groups.allowed(f.type, faults.features) || !(Msg.info[f.type]?.dir in setOf("app", "both"))) {
-            return error(f, Err.unknown, "unknown")
-        }
+        if (!fromApp(f.type)) return error(f, Err.unknown, "unknown")
         if (f.type in faults.refuse) return error(f, Err.refused, "refused")
         faults.fail[f.type]?.let { code -> if ((faults.failLeft[f.type]?.getAndDecrement() ?: 1) > 0) return error(f, code, "fault $code") }
         if ((faults.busy[f.type]?.getAndDecrement() ?: 0) > 0) return error(f, Err.busy, "busy")
@@ -312,6 +314,8 @@ class Conn(
         if (f.type == Msg.LIB_GET) faults.libOkHold?.let { check(it.await(10, TimeUnit.SECONDS)) { "lib-ok-hold: not released in 10 s" } }
         answer(f, a, at, pushing)
     }
+
+    private fun fromApp(type: Int) = Groups.allowed(type, faults.features) && Msg.info[type]?.dir in setOf("app", "both")
 
     private fun askLater(name: String) {
         val (cmd, ms) = faults.askBlock ?: return

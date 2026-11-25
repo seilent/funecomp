@@ -9,6 +9,7 @@ import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.proto.gen.Tags
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -384,6 +385,26 @@ class VectorsTest {
         assertEquals(Triple("tidal", Enums.SvcLoginResult.failed, "exit"), Triple(end.service, end.result, end.reason))
         val taken = ErrorReply.from(node("pl_edit_rename_taken"))
         assertEquals(Err.exists to "name taken", taken.code to taken.text)
+    }
+
+    @Test
+    fun scrobAuthBuildersMatchTheVectors() {
+        val token = ByteArray(Proto.bindTokenBytes) { (0xa0 + it).toByte() }
+        val both = listOf(ScrobAuth(Enums.ScrobService.lastfm, "u", "sk", "k", "s"), ScrobAuth(Enums.ScrobService.listenbrainz, "v", "t"))
+        assertArrayEquals(frame("scrob_auth").payload, Req.scrobAuth(5, 3, both, token))
+        assertArrayEquals(frame("scrob_auth_confirm").payload, Req.scrobAuth(5, bindToken = token))
+        assertArrayEquals(frame("playlog_ack_done").payload, Req.playLogAck(6563364156341409273, null, card = true, doneUpTo = 40))
+        val read = node("scrob_auth").nodes(Tags.ScrobAuthMsg.auth).map { ScrobAuth.from(it) }
+        assertEquals(both, read)
+        assertEquals(listOf("ScrobAuth(service=1)", "ScrobAuth(service=2)"), read.map { it.toString() })
+    }
+
+    @Test
+    fun aScrobAuthRecordPrintsItsServiceAndNoUserKeyOrSecret() {
+        val words = listOf("lfm-user-x", "lfm-sk-x", "lfm-key-x", "lfm-secret-x")
+        val printed = ScrobAuth(Enums.ScrobService.lastfm, words[0], words[1], words[2], words[3]).toString()
+        assertEquals("ScrobAuth(service=1)", printed)
+        for (w in words) assertFalse(w, w in printed)
     }
 
     @Test

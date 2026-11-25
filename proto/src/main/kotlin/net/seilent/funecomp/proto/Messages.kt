@@ -72,7 +72,6 @@ object Groups {
         "phoneFiles",
         "imgSource",
         "libNext",
-        "scrobWifi",
         "web",
         "cardFiles",
         "about",
@@ -1321,6 +1320,22 @@ data class ScrobDone(val seq: Long?, val startS: Long?, val artist: String?, val
 
     companion object {
         fun from(n: Node) = ScrobDone(n.long(Tags.ScrobDone.seq), n.long(Tags.ScrobDone.startS), n.str(Tags.ScrobDone.artist), n.str(Tags.ScrobDone.title), n.int(Tags.ScrobDone.sentTo))
+    }
+}
+
+data class ScrobAuth(val service: Int?, val user: String?, val secret: String?, val apiKey: String? = null, val apiSecret: String? = null) {
+    fun write(o: TlvWriter) = o.apply {
+        enum(Tags.ScrobAuth.service, service)
+        str(Tags.ScrobAuth.user, user)
+        str(Tags.ScrobAuth.secret, secret)
+        str(Tags.ScrobAuth.apiKey, apiKey)
+        str(Tags.ScrobAuth.apiSecret, apiSecret)
+    }
+
+    override fun toString() = "ScrobAuth(service=$service)"
+
+    companion object {
+        fun from(n: Node) = ScrobAuth(n.int(Tags.ScrobAuth.service), n.str(Tags.ScrobAuth.user), n.str(Tags.ScrobAuth.secret), n.str(Tags.ScrobAuth.apiKey), n.str(Tags.ScrobAuth.apiSecret))
     }
 }
 

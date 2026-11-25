@@ -231,17 +231,18 @@ class LibDeleteSimTest {
 
     @Test
     fun theWindowTokenGoesOnceToTheBoundPeerWithBothBits() {
+        val neither = Groups.all and Groups.mask("libDelete", "scrobWifi").inv()
         val d = device("bind-window")
         val other = Sink().also { d.linked(it, Groups.all, "phone") }
         assertNull(d.helloReply(link(d, app = "other")).bindToken)
-        assertNull(d.helloReply(link(d, noBit)).bindToken)
+        assertNull(d.helloReply(link(d, neither)).bindToken)
         val token = d.helloReply(other).bindToken
         assertEquals(16, token!!.size)
         assertArrayEquals(token, d.bindToken)
         assertNull(d.helloReply(other).bindToken)
         val plain = device()
         assertNull(plain.helloReply(link(plain)).bindToken)
-        val off = device("bind-window", "features=$noBit")
+        val off = device("bind-window", "features=$neither")
         assertNull(off.helloReply(link(off)).bindToken)
     }
 

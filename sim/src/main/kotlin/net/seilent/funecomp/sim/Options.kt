@@ -140,6 +140,7 @@ class Faults(specs: List<String>) {
     var appAbortZero = false
     val enums = ArrayList<EnumFault>()
     var features = Groups.all
+    var featuresGiven = false
     var askBlock: Pair<Int, Long>? = null
     var askPick: Pair<String, Long>? = null
     var favsBusy = 0
@@ -214,6 +215,7 @@ class Faults(specs: List<String>) {
     var usbDac = false
     var draftPending = false
     var bindWindow = false
+    var bindToken: ByteArray? = null
     var bindAnswer = "allow"
     var bindMs = 300L
     var delChanged = false
@@ -229,6 +231,16 @@ class Faults(specs: List<String>) {
     var noStretch = false
     var noBooks = false
     var bookLeak = false
+    var scrobWindow = false
+    var scrobRefused = 0
+    var scrobPark = 0
+    var scrobCut: Pair<Int, Int>? = null
+    var scrobBusy = false
+    var scrobLateMs: Long? = null
+    var scrobLoadMs = 0L
+    var scrobLost = false
+    var scrobExpire = false
+    var scrobLeaseOver = false
 
     init {
         val tokens = specs.flatMap { it.split(',') }.map { it.trim() }.filter { it.isNotEmpty() }.fold(ArrayList<String>()) { acc, t ->
@@ -300,7 +312,10 @@ class Faults(specs: List<String>) {
                 "app-end-busy" -> appEndBusy = true
                 "app-abort-late" -> appAbortLate = true
                 "app-abort-zero" -> appAbortZero = true
-                "features" -> features = v.toLong()
+                "features" -> {
+                    features = v.toLong()
+                    featuresGiven = true
+                }
                 "favs-busy" -> {
                     favsBusy = v.substringBefore(':').toIntOrNull() ?: throw IllegalArgumentException("favs-busy: count missing in $v")
                     favsBusyText = v.substringAfter(':', "busy")
@@ -403,6 +418,10 @@ class Faults(specs: List<String>) {
                 "usbdac" -> usbDac = true
                 "draftpending" -> draftPending = true
                 "bind-window" -> bindWindow = true
+                "bind-token" -> {
+                    require(v.length == 2 * Proto.bindTokenBytes) { "bind-token: ${Proto.bindTokenBytes} bytes in hex, not $v" }
+                    bindToken = v.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+                }
                 "bind" -> bindAnswer = v.also { require(it in BIND_ANSWERS) { "bind: one of $BIND_ANSWERS, not $v" } }
                 "bind-ms" -> bindMs = v.toLong()
                 "del-changed" -> delChanged = true
@@ -421,6 +440,21 @@ class Faults(specs: List<String>) {
                 "nostretch" -> noStretch = true
                 "nobooks" -> noBooks = true
                 "bookleak" -> bookLeak = true
+                "scrob-window" -> scrobWindow = true
+                "scrob-refused" -> scrobRefused = v.toInt().also { require(it in 1..3) { "scrob-refused: service bits 1 to 3, not $v" } }
+                "scrob-park" -> scrobPark = v.toInt().also { require(it in 1..3) { "scrob-park: service bits 1 to 3, not $v" } }
+                "scrob-cut" -> {
+                    val s = SCROB_SVC_NAMES.indexOf(v.substringBefore(':'))
+                    val n = v.substringAfter(':', "").toIntOrNull()
+                    require(s >= 0 && n != null && n >= 0) { "scrob-cut: <lastfm|listenbrainz>:<n>, not $v" }
+                    scrobCut = s to n
+                }
+                "scrob-busy" -> scrobBusy = true
+                "scrob-late" -> scrobLateMs = v.toLongOrNull() ?: 0L
+                "scrob-load" -> scrobLoadMs = v.toLong()
+                "scrob-lost" -> scrobLost = true
+                "scrob-expire" -> scrobExpire = true
+                "scrob-lease-over" -> scrobLeaseOver = true
                 "enum" -> {
                     val target = v.substringBefore('=')
                     val msg = target.substringBefore('.')
@@ -460,6 +494,7 @@ class Faults(specs: List<String>) {
     companion object {
         const val SVC_HOST = "svcdemo.test"
         val BIND_ANSWERS = setOf("allow", "allowfail", "keep", "screen", "busy", "cool", "refused")
+        val SCROB_SVC_NAMES = listOf("lastfm", "listenbrainz")
     }
 }
 
@@ -510,6 +545,7 @@ class Options(
     val shuffleSeed: Int? = null,
 ) {
     init {
+        if (board.name == "ap80" && !faults.featuresGiven) faults.features = faults.features and Groups.mask("scrobWifi").inv()
         if (minor < 2) faults.features = faults.features and Groups.mask("art", "lyrics", "update", "clockAuto").inv()
         if (minor < 5) faults.features = faults.features and Groups.mask("eqPresets").inv()
         if (minor < 6) faults.features = faults.features and Groups.mask("artBlock").inv()
@@ -522,7 +558,7 @@ class Options(
         if (minor < 15) faults.features = faults.features and Groups.mask("lyricsOffset", "playLog", "genres", "queueAdd", "updSig", "liveRows", "eqStages").inv()
         if (minor < 16) faults.features = faults.features and Groups.mask("svcLogin").inv()
         if (minor < 17) faults.features = faults.features and Groups.mask("imgFocusX", "svcAccount", "appPkg").inv()
-        if (minor < 18) faults.features = faults.features and Groups.mask("cardLog", "trackArtist", "libDelete").inv()
+        if (minor < 18) faults.features = faults.features and Groups.mask("cardLog", "trackArtist", "libDelete", "scrobWifi").inv()
         if (minor < 19) faults.features = faults.features and Groups.mask("quickplay", "playlistEdit", "trackInfo", "artistSongs").inv()
         if (minor < 20) faults.features = faults.features and Groups.mask("libSections").inv()
         if (minor < 21 || faults.noBooks) faults.features = faults.features and Groups.mask("books").inv()
