@@ -3,6 +3,7 @@ package net.seilent.funecomp.proto
 import net.seilent.funecomp.proto.gen.Base
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
+import net.seilent.funecomp.proto.gen.Feature
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.proto.gen.Tags
@@ -264,11 +265,14 @@ class VectorsTest {
             "qp_pin_service" to Req.qpPin(Enums.QpKind.service, "1", true, snapRev = 4),
             "pl_edit_add" to Req.plEdit(Enums.PlOp.add, source = "Playlists/mix.m3u8", tracks = listOf(201L, 202L)),
             "pl_edit_fav" to Req.plEdit(Enums.PlOp.add, favorites = true, view = Enums.View.albumTracks, parent = "201", libRev = 7, snapRev = 4),
-            "pl_edit_create" to Req.plEdit(Enums.PlOp.create, view = Enums.View.artistSongs, parent = "Utada Hikaru", libRev = 7, snapRev = 4),
+            "pl_edit_create" to Req.plEdit(Enums.PlOp.create, view = Enums.View.artistSongs, parent = "Kirie Hanano", libRev = 7, snapRev = 4),
             "pl_edit_remove" to Req.plEdit(Enums.PlOp.remove, source = "Playlists/mix.m3u8", tracks = listOf(202L), libRev = 8, row = 1),
             "pl_edit_move" to Req.plEdit(Enums.PlOp.move, favorites = true, tracks = listOf(201L), libRev = 9, row = 0, step = 1),
             "pl_edit_drop" to Req.plEdit(Enums.PlOp.drop, source = "Playlists/mix.m3u8", libRev = 10, bindToken = token, bootId = 6840316954749546503),
             "track_info" to Req.trackInfo(201, snapRev = 4),
+            "qp_get_full" to Req.qpGet(0, 8, full = true),
+            "pl_edit_rename" to Req.plEdit(Enums.PlOp.rename, source = "Playlists/mix.m3u8", libRev = 10, name = "road mix"),
+            "pl_edit_move_to" to Req.plEdit(Enums.PlOp.move, source = "Playlists/mix.m3u8", tracks = listOf(201L), libRev = 10, row = 0, to = 5),
         )
         assertEquals(protocol119Names(reply = false), built.keys)
         for ((name, b) in built) assertArrayEquals(name, frame(name).payload, b)
@@ -277,18 +281,18 @@ class VectorsTest {
 
     @Test
     fun protocol119RepliesReadTheVectors() {
-        val automatic = QpItem(Enums.QpSection.pins, Enums.QpKind.song, "Automatic", "201", 201, 1, "Utada Hikaru")
-        val firstLove = QpItem(Enums.QpSection.pins, Enums.QpKind.album, "First Love", "201", 201, 12, "Utada Hikaru")
-        val utada = QpItem(Enums.QpSection.pins, Enums.QpKind.artist, "Utada Hikaru", "Utada Hikaru", 201, 30)
-        val harbor = QpItem(Enums.QpSection.history, Enums.QpKind.service, "Harbor Lights", artist = "Quiet Harbor", service = "tidal", serviceKey = 23088)
-        val heart = QpItem(Enums.QpSection.newAlbums, Enums.QpKind.album, "Heart Station", "301", 301, 13, "Utada Hikaru")
+        val lamplight = QpItem(Enums.QpSection.pins, Enums.QpKind.song, "Lamplight", "201", 201, 1, "Kirie Hanano")
+        val glassBird = QpItem(Enums.QpSection.pins, Enums.QpKind.album, "Glass Bird", "201", 201, 12, "Kirie Hanano")
+        val kirie = QpItem(Enums.QpSection.pins, Enums.QpKind.artist, "Kirie Hanano", "Kirie Hanano", 201, 30)
+        val signal = QpItem(Enums.QpSection.history, Enums.QpKind.service, "Signal Waters", artist = "Quiet Harbor", service = "tidal", serviceKey = 23088)
+        val ember = QpItem(Enums.QpSection.newAlbums, Enums.QpKind.album, "Ember Lantern", "301", 301, 13, "Kirie Hanano")
         val counts = listOf(3L, 1L, 1L)
         val wait = QpGetReply(6, 4, PageInfo(0, 0, false), emptyList(), waiting = true)
-        val info = listOf("First Love", "J-Pop", "1999", "FLAC", "44.1 kHz", "16 bit", "stereo", "1000 kbps", "4:27", "33.4 MB", "Utada Hikaru / First Love / 01 Automatic.flac")
+        val info = listOf("Glass Bird", "J-Pop", "1999", "FLAC", "44.1 kHz", "16 bit", "stereo", "1000 kbps", "4:27", "33.4 MB", "Kirie Hanano / Glass Bird / 01 Lamplight.flac")
         val read = mapOf(
-            "qp_get_reply" to QpGetReply(5, 4, PageInfo(0, 5, false), listOf(automatic, firstLove, utada, harbor, heart), counts = counts),
+            "qp_get_reply" to QpGetReply(5, 4, PageInfo(0, 5, false), listOf(lamplight, glassBird, kirie, signal, ember), counts = counts),
             "qp_get_head_reply" to QpGetReply(5, 4, PageInfo(0, 5, true), emptyList(), counts = counts),
-            "qp_get_next_reply" to QpGetReply(5, 4, PageInfo(1, 5, true), listOf(firstLove, utada), counts = counts),
+            "qp_get_next_reply" to QpGetReply(5, 4, PageInfo(1, 5, true), listOf(glassBird, kirie), counts = counts),
             "qp_get_wait" to wait,
             "qp_get_wait_stale" to wait,
             "qp_pin_reply" to QpPinReply(6),
@@ -299,6 +303,9 @@ class VectorsTest {
             "pl_edit_move_reply" to PlEditReply(row = 1, libRev = 10),
             "pl_edit_drop_reply" to PlEditReply(libRev = 11),
             "track_info_reply" to TrackInfoReply(info, 10, 4),
+            "pl_edit_rename_reply" to PlEditReply(source = "Playlists/road mix.m3u8", libRev = 11),
+            "pl_edit_move_to_reply" to PlEditReply(row = 5, libRev = 11),
+            "track_info_genre_reply" to TrackInfoReply(info.take(4), 3, 4, 1),
         )
         val errors = mapOf(
             "qp_get_nobit" to (Err.unknown to "unknown"),
@@ -315,6 +322,7 @@ class VectorsTest {
             "pl_edit_card" to (Err.noCard to "card not available"),
             "pl_edit_nobit" to (Err.unknown to "unknown"),
             "track_info_gone" to (Err.staleRev to "staleRev"),
+            "pl_edit_rename_taken" to (Err.exists to "name taken"),
         )
         assertEquals(protocol119Names(reply = true), read.keys + errors.keys)
         for ((name, want) in read) {
@@ -336,6 +344,53 @@ class VectorsTest {
         val page = frame("qp_get_reply").payload
         val records = Tlv.parse(page).filter { it.tag == Tags.QpGetReply.item }.map { Proto.tlvHeaderBytes + it.value.size }
         assertEquals(records, QpGetReply.from(Node.decode("QP_GET.reply", page)).items.map { it.size })
+    }
+
+    @Test
+    fun protocol123BuildersMatchTheVectors() {
+        assertArrayEquals(frame("hello_bit54").payload, Hello(1, 23, "0.1.0", 1L shl Feature.about).encode())
+    }
+
+    @Test
+    fun protocol123RepliesReadTheVectors() {
+        val hello = HelloReply.from(node("hello_reply_bit54"))
+        assertTrue(hello.has("about"))
+        assertEquals(listOf("fune v0.4.5", "seilent", "/usr/bin/funeos"), hello.aboutLines.map { it.title })
+        assertEquals(listOf("", "", ""), hello.aboutLines.map { it.value })
+        assertEquals(listOf(true, true, true), hello.aboutLines.map { it.mixed })
+        val st = State.from(node("state_about"))
+        assertEquals(listOf("output" to "44100 S16_LE", "adb" to "off"), st.aboutLines.map { it.title to it.value })
+        assertEquals(listOf(false, false), st.aboutLines.map { it.mixed })
+        assertEquals(Triple("tidal", 1, "on (stopped)"), Triple(st.appsWord, st.scrobParked, st.scrobWord))
+        assertEquals(32400, PlayLogReply.from(node("playlog_get_reply_zone")).zoneS)
+        assertEquals(-18000, PlayLogReply.from(node("playlog_get_reply_zone_negative")).zoneS)
+    }
+
+    @Test
+    fun protocol122BuildersMatchTheVectors() {
+        assertArrayEquals(frame("qp_get_full").payload, Req.qpGet(0, 8, full = true))
+        assertArrayEquals(frame("pl_edit_rename").payload, Req.plEdit(Enums.PlOp.rename, source = "Playlists/mix.m3u8", libRev = 10, name = "road mix"))
+        assertArrayEquals(frame("pl_edit_move_to").payload, Req.plEdit(Enums.PlOp.move, source = "Playlists/mix.m3u8", tracks = listOf(201L), libRev = 10, row = 0, to = 5))
+    }
+
+    private fun node(name: String) = frame(name).let { Node.decode(Inbound.scope(it), it.payload) }
+
+    @Test
+    fun protocol122RepliesReadTheVectors() {
+        assertEquals(1L, TrackInfoReply.from(node("track_info_genre_reply")).genreRow)
+        val st = State.from(node("state_now"))
+        assertEquals(listOf(true, "Playlists/mix.m3u8", "J-Pop", "Kirie Hanano/Glass Bird", "9370176237436207425:201"), listOf(st.scanFailed, st.listKey, st.genre, st.folder, st.albumKey))
+        val end = SvcLoginEnd.from(node("svc_login_end_failed"))
+        assertEquals(Triple("tidal", Enums.SvcLoginResult.failed, "exit"), Triple(end.service, end.result, end.reason))
+        val taken = ErrorReply.from(node("pl_edit_rename_taken"))
+        assertEquals(Err.exists to "name taken", taken.code to taken.text)
+    }
+
+    @Test
+    fun theRichSchemaPageReadsSubAndPage() {
+        val rows = Schema.from(node("schema_page_rich")).rows
+        assertEquals(listOf("mode when a USB cable plugs in", null), rows.map { it.sub })
+        assertEquals(listOf(null, "led"), rows.map { it.page })
     }
 
     @Test

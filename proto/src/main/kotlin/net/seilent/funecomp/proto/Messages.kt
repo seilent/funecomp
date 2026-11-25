@@ -57,6 +57,12 @@ object Groups {
         "trackInfo" to setOf(Msg.TRACK_INFO),
         "artistSongs" to emptySet(),
         "books" to emptySet(),
+        "web" to setOf(Msg.WEB_PAIR_BEGIN, Msg.WEB_PAIR_END, Msg.WEB_AUTH, Msg.WEB_SEALED, Msg.DEV_NAME, Msg.WEB_ACCOUNT, Msg.WEB_LOGIN_INFO, Msg.WEB_LOGIN_BEGIN, Msg.WEB_LOGIN_END, Msg.WEB_PLAY, Msg.WEB_PLAYED, Msg.WEB_PLAY_END),
+        "cardFiles" to setOf(Msg.STORAGE_GET, Msg.CARD_LIST, Msg.TRASH_LIST, Msg.CARD_OP, Msg.CARD_PUT, Msg.CARD_DATA, Msg.CARD_MARK, Msg.CARD_END, Msg.CARD_ACK, Msg.CARD_PLAN),
+        "libPages" to setOf(Msg.LIB_INDEX),
+        "nowState" to emptySet(),
+        "rowPages" to emptySet(),
+        "about" to emptySet(),
     )
     val unserved: Set<String> = setOf(
         "eqPass",
@@ -67,6 +73,12 @@ object Groups {
         "imgSource",
         "libNext",
         "scrobWifi",
+        "web",
+        "cardFiles",
+        "about",
+        "libPages",
+        "nowState",
+        "rowPages",
     )
     private val bits: Map<String, Int> = Feature.names.entries.associate { it.value to it.key }
 
@@ -123,6 +135,10 @@ data class HelloReply(
     val services: List<SvcInfo> = emptyList(),
     val bindToken: ByteArray? = null,
     val bootId: Long? = null,
+    val webNonce: ByteArray? = null,
+    val webId: ByteArray? = null,
+    val webAccount: Boolean? = null,
+    val aboutLines: List<AboutLine> = emptyList(),
 ) {
     fun has(group: String) = Groups.bit(group)?.let { (features ushr it) and 1L == 1L } ?: false
 
@@ -151,6 +167,10 @@ data class HelloReply(
         services.forEach { e -> rec(Tags.HelloReply.service) { e.write(this) } }
         bytes(Tags.HelloReply.bindToken, bindToken)
         u64(Tags.HelloReply.bootId, bootId)
+        bytes(Tags.HelloReply.webNonce, webNonce)
+        bytes(Tags.HelloReply.webId, webId)
+        bool(Tags.HelloReply.webAccount, webAccount)
+        aboutLines.forEach { a -> rec(Tags.HelloReply.aboutLine) { a.write(this) } }
     }
 
     companion object {
@@ -178,6 +198,10 @@ data class HelloReply(
             n.nodes(Tags.HelloReply.service).map { SvcInfo.from(it) },
             n.bytes(Tags.HelloReply.bindToken),
             n.long(Tags.HelloReply.bootId),
+            n.bytes(Tags.HelloReply.webNonce),
+            n.bytes(Tags.HelloReply.webId),
+            n.bool(Tags.HelloReply.webAccount),
+            n.nodes(Tags.HelloReply.aboutLine).map { AboutLine.from(it) },
         )
     }
 }
@@ -261,6 +285,18 @@ data class PageInfo(val offset: Long, val total: Long, val more: Boolean) {
     }
 }
 
+data class AboutLine(val title: String?, val value: String?, val mixed: Boolean? = null) {
+    fun write(o: TlvWriter) = o.apply {
+        str(Tags.AboutLine.title, title)
+        str(Tags.AboutLine.value, value)
+        bool(Tags.AboutLine.mixed, mixed)
+    }
+
+    companion object {
+        fun from(n: Node) = AboutLine(n.str(Tags.AboutLine.title), n.str(Tags.AboutLine.value), n.bool(Tags.AboutLine.mixed))
+    }
+}
+
 data class State(
     val source: Int? = null,
     val output: Int? = null,
@@ -322,6 +358,15 @@ data class State(
     val book: Boolean? = null,
     val speedPct: Int? = null,
     val sleepEnd: Boolean? = null,
+    val scanFailed: Boolean? = null,
+    val listKey: String? = null,
+    val genre: String? = null,
+    val folder: String? = null,
+    val albumKey: String? = null,
+    val aboutLines: List<AboutLine> = emptyList(),
+    val appsWord: String? = null,
+    val scrobParked: Int? = null,
+    val scrobWord: String? = null,
 ) {
     val library: Long? get() = track?.takeIf { it != 0L && service == null }
 
@@ -386,6 +431,15 @@ data class State(
         bool(Tags.State.book, book)
         u16(Tags.State.speedPct, speedPct)
         bool(Tags.State.sleepEnd, sleepEnd)
+        bool(Tags.State.scanFailed, scanFailed)
+        str(Tags.State.listKey, listKey)
+        str(Tags.State.genre, genre)
+        str(Tags.State.folder, folder)
+        str(Tags.State.albumKey, albumKey)
+        aboutLines.forEach { a -> rec(Tags.State.aboutLine) { a.write(this) } }
+        str(Tags.State.appsWord, appsWord)
+        u8(Tags.State.scrobParked, scrobParked)
+        str(Tags.State.scrobWord, scrobWord)
     }
 
     companion object {
@@ -450,6 +504,15 @@ data class State(
             n.bool(Tags.State.book),
             n.int(Tags.State.speedPct),
             n.bool(Tags.State.sleepEnd),
+            n.bool(Tags.State.scanFailed),
+            n.str(Tags.State.listKey),
+            n.str(Tags.State.genre),
+            n.str(Tags.State.folder),
+            n.str(Tags.State.albumKey),
+            n.nodes(Tags.State.aboutLine).map { AboutLine.from(it) },
+            n.str(Tags.State.appsWord),
+            n.int(Tags.State.scrobParked),
+            n.str(Tags.State.scrobWord),
         )
     }
 }
@@ -465,6 +528,8 @@ data class Row(
     val step: Int? = null,
     val words: List<String> = emptyList(),
     val flags: List<Int> = emptyList(),
+    val sub: String? = null,
+    val page: String? = null,
 ) {
     fun write(o: TlvWriter) = o.apply {
         str(Tags.Row.key, key)
@@ -477,6 +542,8 @@ data class Row(
         i32(Tags.Row.step, step)
         words.forEach { str(Tags.Row.word, it) }
         flags.forEach { enum(Tags.Row.flag, it) }
+        str(Tags.Row.sub, sub)
+        str(Tags.Row.page, page)
     }
 
     val size: Int get() = TlvWriter().rec(Tags.Schema.row) { write(this) }.size
@@ -493,6 +560,8 @@ data class Row(
             n.int(Tags.Row.step),
             n.strs(Tags.Row.word),
             n.ints(Tags.Row.flag),
+            n.str(Tags.Row.sub),
+            n.str(Tags.Row.page),
         )
     }
 }
@@ -757,6 +826,11 @@ data class LibRow(
     val albumKey: String? = null,
     val albumArtist: String? = null,
     val writable: Boolean? = null,
+    val codec: Int? = null,
+    val durationMs: Long? = null,
+    val year: Int? = null,
+    val favorite: Boolean? = null,
+    val spotMs: Long? = null,
 ) {
     fun write(o: TlvWriter) = o.apply {
         str(Tags.LibRow.name, name)
@@ -770,6 +844,11 @@ data class LibRow(
         str(Tags.LibRow.albumKey, albumKey)
         str(Tags.LibRow.albumArtist, albumArtist)
         bool(Tags.LibRow.writable, writable)
+        u8(Tags.LibRow.codec, codec)
+        u32(Tags.LibRow.durationMs, durationMs)
+        u16(Tags.LibRow.year, year)
+        bool(Tags.LibRow.favorite, favorite)
+        u32(Tags.LibRow.spotMs, spotMs)
     }
 
     val size: Int get() = TlvWriter().rec(Tags.Lib.row) { write(this) }.size
@@ -807,6 +886,7 @@ data class Lib(val libRev: Long, val view: Int, val parent: String?, val page: P
                 LibRow(
                     it.str(Tags.LibRow.name), it.long(Tags.LibRow.count), it.long(Tags.LibRow.first), it.str(Tags.LibRow.key), it.str(Tags.LibRow.mbid), it.str(Tags.LibRow.artist), it.bool(Tags.LibRow.noDelete),
                     it.str(Tags.LibRow.album), it.str(Tags.LibRow.albumKey), it.str(Tags.LibRow.albumArtist), it.bool(Tags.LibRow.writable),
+                    it.int(Tags.LibRow.codec), it.long(Tags.LibRow.durationMs), it.int(Tags.LibRow.year), it.bool(Tags.LibRow.favorite), it.long(Tags.LibRow.spotMs),
                 )
             },
             n.long(Tags.Lib.snapRev),
@@ -1146,15 +1226,16 @@ data class PlEditReply(val added: Long? = null, val name: String? = null, val so
     }
 }
 
-data class TrackInfoReply(val lines: List<String>, val pathRow: Long?, val snapRev: Long?) {
+data class TrackInfoReply(val lines: List<String>, val pathRow: Long?, val snapRev: Long?, val genreRow: Long? = null) {
     fun encode() = tlv {
         lines.forEach { str(Tags.TrackInfoReply.line, it) }
         u32(Tags.TrackInfoReply.pathRow, pathRow)
         u32(Tags.TrackInfoReply.snapRev, snapRev)
+        u32(Tags.TrackInfoReply.genreRow, genreRow)
     }
 
     companion object {
-        fun from(n: Node) = TrackInfoReply(n.strs(Tags.TrackInfoReply.line), n.long(Tags.TrackInfoReply.pathRow), n.long(Tags.TrackInfoReply.snapRev))
+        fun from(n: Node) = TrackInfoReply(n.strs(Tags.TrackInfoReply.line), n.long(Tags.TrackInfoReply.pathRow), n.long(Tags.TrackInfoReply.snapRev), n.long(Tags.TrackInfoReply.genreRow))
     }
 }
 
@@ -1253,6 +1334,7 @@ data class PlayLogReply(
     val held: Long? = null,
     val done: List<ScrobDone> = emptyList(),
     val doneLost: Boolean? = null,
+    val zoneS: Int? = null,
 ) {
     fun encode() = tlv {
         u64(Tags.PlaylogGetReply.log, log)
@@ -1263,6 +1345,7 @@ data class PlayLogReply(
         u32(Tags.PlaylogGetReply.held, held)
         done.forEach { d -> rec(Tags.PlaylogGetReply.done) { d.write(this) } }
         bool(Tags.PlaylogGetReply.doneLost, doneLost)
+        i32(Tags.PlaylogGetReply.zoneS, zoneS)
     }
 
     companion object {
@@ -1275,6 +1358,7 @@ data class PlayLogReply(
             n.long(Tags.PlaylogGetReply.held),
             n.nodes(Tags.PlaylogGetReply.done).map { ScrobDone.from(it) },
             n.bool(Tags.PlaylogGetReply.doneLost),
+            n.int(Tags.PlaylogGetReply.zoneS),
         )
     }
 }
@@ -1552,15 +1636,16 @@ data class SvcLogin(val service: String?, val uri: String?, val host: String?, v
     }
 }
 
-data class SvcLoginEnd(val service: String?, val seq: Long?, val result: Int?) {
+data class SvcLoginEnd(val service: String?, val seq: Long?, val result: Int?, val reason: String? = null) {
     fun encode() = tlv {
         str(Tags.SvcLoginEnd.service, service)
         u32(Tags.SvcLoginEnd.seq, seq)
         enum(Tags.SvcLoginEnd.result, result)
+        str(Tags.SvcLoginEnd.reason, reason)
     }
 
     companion object {
-        fun from(n: Node) = SvcLoginEnd(n.str(Tags.SvcLoginEnd.service), n.long(Tags.SvcLoginEnd.seq), n.int(Tags.SvcLoginEnd.result))
+        fun from(n: Node) = SvcLoginEnd(n.str(Tags.SvcLoginEnd.service), n.long(Tags.SvcLoginEnd.seq), n.int(Tags.SvcLoginEnd.result), n.str(Tags.SvcLoginEnd.reason))
     }
 }
 

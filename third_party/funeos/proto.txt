@@ -1,7 +1,7 @@
 const uuid 6238ed73-a581-4335-9d8a-df1ecf688118
 const magic 0x50434446
 const major 1
-const minor 21
+const minor 23
 const headerBytes 6
 const tlvHeaderBytes 3
 const maxPayload 16384
@@ -47,6 +47,33 @@ const svcReplyMs 90000
 const svcPkceMs 600000
 const libDeleteMs 90000
 const bindTokenBytes 16
+const webNonceBytes 16
+const webMacBytes 16
+const webSasDigits 6
+const fileChunk 16320
+const fileMarkBytes 4194304
+const fileWindowBytes 131072
+const fileListMax 256
+const fileOpMax 4096
+const fileReserveBytes 67108864
+const webIdBytes 8
+const webPairNonceBytes 16
+const webKeyBytes 32
+const webCommitBytes 32
+const webSaltBytes 32
+const webShareBytes 65
+const webConfirmBytes 32
+const webScalarBytes 32
+const webLabelMaxBytes 32
+const webPassMinChars 8
+const webPassMaxBytes 64
+const webIterationsMin 100000
+const webIterationsMax 10000000
+const webStreamIdBytes 16
+const webStreamsMax 2
+const webPairEndMs 10000
+const webAccountMs 300000
+const webSampleMs 5000
 err unknown 1
 err badValue 2
 err busy 3
@@ -109,6 +136,12 @@ feature playlistEdit 45
 feature trackInfo 46
 feature artistSongs 47
 feature books 48
+feature web 49
+feature cardFiles 50
+feature libPages 51
+feature nowState 52
+feature rowPages 53
+feature about 54
 enum SOURCE 0 local
 enum SOURCE 1 phone
 enum SOURCE 2 phoneFile
@@ -166,6 +199,10 @@ enum VIEW 9 searchAlbums
 enum VIEW 10 searchSongs
 enum VIEW 11 genres
 enum VIEW 12 artistSongs
+enum VIEW 13 genreAlbums
+enum VIEW 14 folderTracks
+enum VIEW 15 books
+enum VIEW 16 albumsAdded
 enum TRANSPORT_CMD 0 toggle
 enum TRANSPORT_CMD 1 play
 enum TRANSPORT_CMD 2 pause
@@ -215,6 +252,7 @@ enum IMG_ORIGIN 1 phone
 enum SVC_LOGIN_RESULT 0 done
 enum SVC_LOGIN_RESULT 1 expired
 enum SVC_LOGIN_RESULT 2 cancelled
+enum SVC_LOGIN_RESULT 3 failed
 enum APP_RESULT 0 installed
 enum APP_RESULT 1 declined
 enum APP_RESULT 2 refused
@@ -233,6 +271,37 @@ enum PL_OP 1 create
 enum PL_OP 2 remove
 enum PL_OP 3 move
 enum PL_OP 4 drop
+enum PL_OP 5 rename
+enum STORAGE_KIND 0 music
+enum STORAGE_KIND 1 books
+enum STORAGE_KIND 2 playlists
+enum STORAGE_KIND 3 lyrics
+enum STORAGE_KIND 4 art
+enum STORAGE_KIND 5 parts
+enum STORAGE_KIND 6 trash
+enum STORAGE_KIND 7 other
+enum CARD_OP_KIND 0 mkdir
+enum CARD_OP_KIND 1 rename
+enum CARD_OP_KIND 2 move
+enum CARD_OP_KIND 3 trash
+enum CARD_OP_KIND 4 restore
+enum CARD_OP_KIND 5 cancel
+enum CARD_OP_KIND 6 close
+enum CARD_FS 0 vfat
+enum CARD_FS 1 exfat
+enum CARD_FS 2 other
+enum CARD_OP_FAIL 0 overCap
+enum CARD_OP_FAIL 1 locked
+enum CARD_OP_FAIL 2 busy
+enum CARD_OP_FAIL 3 notFound
+enum CARD_OP_FAIL 4 exists
+enum CARD_OP_FAIL 5 io
+enum CARD_OP_FAIL 6 badName
+enum CARD_OP_FAIL 7 nested
+enum CARD_OP_FAIL 8 intoSelf
+enum CARD_OP_FAIL 9 cueSub
+enum CARD_OP_FAIL 10 recovered
+enum CARD_OP_FAIL 11 notMade
 msg HELLO 0x01 app req
 tag HELLO 1 magic u32 one
 tag HELLO 2 major u16 one
@@ -263,6 +332,10 @@ tag HELLO.reply 21 phoneMaxBits u8 one
 tag HELLO.reply 22 service SvcInfo list
 tag HELLO.reply 23 bindToken bytes one
 tag HELLO.reply 24 bootId u64 one
+tag HELLO.reply 25 webNonce bytes one
+tag HELLO.reply 26 webId bytes one
+tag HELLO.reply 27 webAccount bool one
+tag HELLO.reply 28 aboutLine AboutLine list
 msg PING 0x02 both req
 msg BYE 0x03 dev push
 tag BYE 1 reason BYE_REASON one
@@ -329,6 +402,15 @@ tag STATE 57 scanFound u32 one
 tag STATE 58 book bool one
 tag STATE 59 speedPct u16 one
 tag STATE 60 sleepEnd bool one
+tag STATE 61 scanFailed bool one
+tag STATE 62 listKey str one
+tag STATE 63 genre str one
+tag STATE 64 folder str one
+tag STATE 65 albumKey str one
+tag STATE 66 aboutLine AboutLine list
+tag STATE 67 appsWord str one
+tag STATE 68 scrobParked u8 one
+tag STATE 69 scrobWord str one
 msg SCHEMA 0x11 dev push
 tag SCHEMA 1 pivot str one
 tag SCHEMA 2 offset u32 one
@@ -359,6 +441,8 @@ tag EQ 14 graphicTotal u32 one
 tag EQ 15 on bool one
 tag EQ 16 target u32 one
 tag EQ 17 headset str one
+tag EQ 18 gainMin10 i32 one
+tag EQ 19 gainMax10 i32 one
 msg QUEUE 0x14 dev push
 tag QUEUE 1 rev u32 one
 tag QUEUE 2 offset u32 one
@@ -451,11 +535,15 @@ tag LIB_GET.reply 1 next u32 one
 msg ACTION 0x28 app req
 tag ACTION 1 cmd ACTION_CMD one
 tag ACTION 2 track u64 one
+tag ACTION 3 service str one
+tag ACTION 4 serviceKey u64 one
 msg ART_GET 0x29 app req
 tag ART_GET 1 track u64 one
 tag ART_GET 2 px u16 one
 tag ART_GET 3 offset u32 one
 tag ART_GET 4 have u32 one
+tag ART_GET 5 service str one
+tag ART_GET 6 serviceKey u64 one
 tag ART_GET.reply 1 crc u32 one
 tag ART_GET.reply 2 total u32 one
 tag ART_GET.reply 3 w u16 one
@@ -580,6 +668,7 @@ tag PLAYLOG_GET.reply 5 first u32 one
 tag PLAYLOG_GET.reply 6 held u32 one
 tag PLAYLOG_GET.reply 7 done ScrobDone list
 tag PLAYLOG_GET.reply 8 doneLost bool one
+tag PLAYLOG_GET.reply 9 zoneS i32 one
 msg PLAYLOG_ACK 0x3e app req
 tag PLAYLOG_ACK 1 log u64 one
 tag PLAYLOG_ACK 2 upTo u32 one
@@ -623,6 +712,7 @@ msg SVC_LOGIN_END 0x44 dev push
 tag SVC_LOGIN_END 1 service str one
 tag SVC_LOGIN_END 2 seq u32 one
 tag SVC_LOGIN_END 3 result SVC_LOGIN_RESULT one
+tag SVC_LOGIN_END 4 reason str one
 msg SVC_PKCE 0x45 dev req
 tag SVC_PKCE 1 service str one
 tag SVC_PKCE 2 authorizeUrl str one
@@ -683,6 +773,7 @@ msg QP_GET 0x53 app req
 tag QP_GET 1 offset u32 one
 tag QP_GET 2 count u32 one
 tag QP_GET 3 rev u32 one
+tag QP_GET 4 full bool one
 tag QP_GET.reply 1 rev u32 one
 tag QP_GET.reply 2 snapRev u32 one
 tag QP_GET.reply 3 offset u32 one
@@ -710,6 +801,8 @@ tag PL_EDIT 9 row u32 one
 tag PL_EDIT 10 step i32 one
 tag PL_EDIT 11 bindToken bytes one
 tag PL_EDIT 12 bootId u64 one
+tag PL_EDIT 14 to u32 one
+tag PL_EDIT 15 name str one
 tag PL_EDIT.reply 1 added u32 one
 tag PL_EDIT.reply 2 name str one
 tag PL_EDIT.reply 3 source str one
@@ -721,6 +814,144 @@ tag TRACK_INFO 2 snapRev u32 one
 tag TRACK_INFO.reply 1 line str list
 tag TRACK_INFO.reply 2 pathRow u32 one
 tag TRACK_INFO.reply 3 snapRev u32 one
+tag TRACK_INFO.reply 4 genreRow u32 one
+tag TRACK_INFO.reply 5 key str list
+msg WEB_PAIR_BEGIN 0x57 app req
+tag WEB_PAIR_BEGIN 1 commit bytes one
+tag WEB_PAIR_BEGIN.reply 1 key bytes one
+tag WEB_PAIR_BEGIN.reply 2 nonce bytes one
+msg WEB_PAIR_END 0x58 app req
+tag WEB_PAIR_END 1 key bytes one
+tag WEB_PAIR_END 2 nonce bytes one
+tag WEB_PAIR_END 3 label str one
+tag WEB_PAIR_END.reply 1 tokenId u32 one
+msg WEB_AUTH 0x59 app req
+tag WEB_AUTH 1 tokenId u32 one
+tag WEB_AUTH 2 proof bytes one
+tag WEB_AUTH.reply 1 name str one
+msg WEB_SEALED 0x5a app push
+tag WEB_SEALED 1 ctr u32 one
+tag WEB_SEALED 2 frame bytes one
+tag WEB_SEALED 3 mac bytes one
+msg DEV_NAME 0x5b app req
+tag DEV_NAME 1 name str one
+tag DEV_NAME.reply 1 name str one
+msg STORAGE_GET 0x5c app req
+tag STORAGE_GET.reply 1 totalMiB u32 one
+tag STORAGE_GET.reply 2 freeMiB u32 one
+tag STORAGE_GET.reply 3 part StoragePart list
+tag STORAGE_GET.reply 4 fs CARD_FS one
+msg CARD_LIST 0x5d app req
+tag CARD_LIST 1 dir str one
+tag CARD_LIST 2 offset u32 one
+tag CARD_LIST 3 rev u32 one
+tag CARD_LIST.reply 1 rev u32 one
+tag CARD_LIST.reply 2 total u32 one
+tag CARD_LIST.reply 3 offset u32 one
+tag CARD_LIST.reply 4 more bool one
+tag CARD_LIST.reply 5 entry CardRow list
+msg TRASH_LIST 0x5e app req
+tag TRASH_LIST 1 offset u32 one
+tag TRASH_LIST.reply 1 total u32 one
+tag TRASH_LIST.reply 2 more bool one
+tag TRASH_LIST.reply 3 entry TrashRow list
+msg CARD_OP 0x5f app req
+tag CARD_OP 1 op CARD_OP_KIND one
+tag CARD_OP 2 path str list
+tag CARD_OP 3 to str one
+tag CARD_OP 4 rev u32 one
+tag CARD_OP 5 trash u32 list
+tag CARD_OP 6 upload u32 list
+tag CARD_OP.reply 1 done u32 one
+tag CARD_OP.reply 2 failed u32 one
+tag CARD_OP.reply 3 failedPath str list
+tag CARD_OP.reply 4 dropped u32 one
+tag CARD_OP.reply 5 lists u32 one
+tag CARD_OP.reply 6 failedWhy CARD_OP_FAIL list
+msg CARD_PUT 0x60 app req
+tag CARD_PUT 1 path str one
+tag CARD_PUT 2 size u64 one
+tag CARD_PUT 3 mtime i64 one
+tag CARD_PUT 4 replace bool one
+tag CARD_PUT 5 restart bool one
+tag CARD_PUT.reply 1 id u32 one
+tag CARD_PUT.reply 2 offset u64 one
+msg CARD_DATA 0x61 app push
+tag CARD_DATA 1 id u32 one
+tag CARD_DATA 2 offset u64 one
+tag CARD_DATA 3 data bytes one
+msg CARD_MARK 0x62 app req
+tag CARD_MARK 1 id u32 one
+tag CARD_MARK 2 offset u64 one
+tag CARD_MARK 3 sha256 bytes one
+tag CARD_MARK.reply 1 good u64 one
+msg CARD_END 0x63 app req
+tag CARD_END 1 id u32 one
+tag CARD_END 2 sha256 bytes one
+tag CARD_END.reply 1 path str one
+msg CARD_ACK 0x64 dev push
+tag CARD_ACK 1 id u32 one
+tag CARD_ACK 2 durable u64 one
+tag CARD_ACK 3 code ABORT_CODE one
+tag CARD_ACK 4 text str one
+tag CARD_ACK 5 wrote u64 one
+msg WEB_ACCOUNT 0x65 app req
+tag WEB_ACCOUNT 1 user str one
+tag WEB_ACCOUNT 2 salt bytes one
+tag WEB_ACCOUNT 3 iterations u32 one
+tag WEB_ACCOUNT 4 verifier bytes one
+tag WEB_ACCOUNT.reply 1 tokenId u32 one
+msg WEB_LOGIN_INFO 0x66 app req
+tag WEB_LOGIN_INFO 1 user str one
+tag WEB_LOGIN_INFO.reply 1 salt bytes one
+tag WEB_LOGIN_INFO.reply 2 iterations u32 one
+msg WEB_LOGIN_BEGIN 0x67 app req
+tag WEB_LOGIN_BEGIN 1 user str one
+tag WEB_LOGIN_BEGIN 2 share bytes one
+tag WEB_LOGIN_BEGIN.reply 1 share bytes one
+tag WEB_LOGIN_BEGIN.reply 2 confirm bytes one
+msg WEB_LOGIN_END 0x68 app req
+tag WEB_LOGIN_END 1 confirm bytes one
+tag WEB_LOGIN_END 2 remember bool one
+tag WEB_LOGIN_END 3 label str one
+tag WEB_LOGIN_END.reply 1 name str one
+tag WEB_LOGIN_END.reply 2 tokenId u32 one
+msg WEB_PLAY 0x69 app req
+tag WEB_PLAY 1 track u64 one
+tag WEB_PLAY 2 snapRev u32 one
+tag WEB_PLAY.reply 1 stream bytes one
+tag WEB_PLAY.reply 2 mime str one
+tag WEB_PLAY.reply 3 size u64 one
+tag WEB_PLAY.reply 4 playId u32 one
+tag WEB_PLAY.reply 5 durationMs u32 one
+tag WEB_PLAY.reply 6 beginMs u32 one
+tag WEB_PLAY.reply 7 endMs u32 one
+msg WEB_PLAYED 0x6a app push
+tag WEB_PLAYED 1 playId u32 one
+tag WEB_PLAYED 2 positionMs u32 one
+tag WEB_PLAYED 3 playing bool one
+tag WEB_PLAYED 4 seek bool one
+msg WEB_PLAY_END 0x6b app push
+tag WEB_PLAY_END 1 playId u32 one
+msg CARD_PLAN 0x6c app req
+tag CARD_PLAN 1 dir str one
+tag CARD_PLAN 2 bytes u64 one
+tag CARD_PLAN 3 files u32 one
+tag CARD_PLAN 4 dirs u32 one
+tag CARD_PLAN.reply 1 ok bool one
+tag CARD_PLAN.reply 2 free u64 one
+tag CARD_PLAN.reply 3 shortfall u64 one
+tag CARD_PLAN.reply 5 dataShortfall u64 one
+msg LIB_INDEX 0x6d app req
+tag LIB_INDEX 1 view VIEW one
+tag LIB_INDEX 2 parent str one
+tag LIB_INDEX 3 key str one
+tag LIB_INDEX 4 libRev u32 one
+tag LIB_INDEX 5 snapRev u32 one
+tag LIB_INDEX.reply 1 offset u32 one
+tag LIB_INDEX.reply 2 total u32 one
+tag LIB_INDEX.reply 3 libRev u32 one
+tag LIB_INDEX.reply 4 snapRev u32 one
 tag error 1 code u8 one
 tag error 2 text str one
 tag error 3 refused str list
@@ -734,6 +965,8 @@ tag Row 7 max i32 one
 tag Row 8 step i32 one
 tag Row 9 word str list
 tag Row 10 flag ROW_FLAG list
+tag Row 11 sub str one
+tag Row 12 page str one
 tag EqName 1 key str one
 tag EqName 2 name str one
 tag EqName 3 preset bool one
@@ -767,6 +1000,14 @@ tag LibRow 10 album str one
 tag LibRow 11 albumKey str one
 tag LibRow 12 albumArtist str one
 tag LibRow 13 writable bool one
+tag LibRow 14 codec u8 one
+tag LibRow 15 durationMs u32 one
+tag LibRow 16 year u16 one
+tag LibRow 17 favorite bool one
+tag LibRow 18 spotMs u32 one
+tag LibRow 19 trackNo u16 one
+tag LibRow 20 genre str one
+tag LibRow 21 added i64 one
 tag ImgEntry 1 name str one
 tag ImgEntry 2 mbid str one
 tag ImgEntry 3 origin IMG_ORIGIN list
@@ -845,3 +1086,20 @@ tag QpItem 8 service str one
 tag QpItem 9 serviceKey u64 one
 tag LibSection 1 letter str one
 tag LibSection 2 rows u32 one
+tag StoragePart 1 kind STORAGE_KIND one
+tag StoragePart 2 mib u32 one
+tag StoragePart 3 files u32 one
+tag CardRow 1 name str one
+tag CardRow 2 dir bool one
+tag CardRow 3 size u64 one
+tag CardRow 4 mtime i64 one
+tag CardRow 5 track u64 one
+tag CardRow 6 locked bool one
+tag TrashRow 1 id u32 one
+tag TrashRow 2 path str one
+tag TrashRow 3 dir bool one
+tag TrashRow 4 size u64 one
+tag TrashRow 5 files u32 one
+tag AboutLine 1 title str one
+tag AboutLine 2 value str one
+tag AboutLine 3 mixed bool one

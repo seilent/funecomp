@@ -526,6 +526,8 @@ class Options(
         if (minor < 19) faults.features = faults.features and Groups.mask("quickplay", "playlistEdit", "trackInfo", "artistSongs").inv()
         if (minor < 20) faults.features = faults.features and Groups.mask("libSections").inv()
         if (minor < 21 || faults.noBooks) faults.features = faults.features and Groups.mask("books").inv()
+        if (minor < 22) faults.features = faults.features and Groups.mask("web", "cardFiles", "libPages", "nowState", "rowPages").inv()
+        if (minor < 23) faults.features = faults.features and Groups.mask("about").inv()
         if (receiver && minor >= 15) faults.features = faults.features or Groups.mask("receiver")
         if (faults.imgSource && minor >= 15) faults.features = faults.features or Groups.mask("imgSource")
     }

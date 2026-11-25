@@ -7,16 +7,16 @@ class Field(val tag: Int, val name: String, val base: Base, val ref: String?, va
 class MsgInfo(val id: Int, val name: String, val dir: String, val push: Boolean)
 
 object Pin {
-    const val COMMIT = "cdb3e239a7bb54a07dfef13b96f2e2566cb96dc8"
-    const val PROTO_SHA256 = "e39abf87b9de92171792e699f28ff65337b5985fbbab522d634b203618e1d882"
-    const val VECTORS_SHA256 = "0b855f72fa0496a5a46b953872bc68f7a8cb646d0d4fce2393e04729c0ec0d8d"
+    const val COMMIT = "3095b175df5291c6d3d99cb1dd8a56e6af9994fa"
+    const val PROTO_SHA256 = "3d0a2b9b28827091b28e3b9cb9e836fd93ca61fefac5935dbb401743ee109d59"
+    const val VECTORS_SHA256 = "fa9e9b8d9dd368da1209a18088a098a2bca34fe2a9035766bb57cdeb94a8a141"
 }
 
 object Proto {
     const val uuid = "6238ed73-a581-4335-9d8a-df1ecf688118"
     const val magic = 0x50434446
     const val major = 1
-    const val minor = 21
+    const val minor = 23
     const val headerBytes = 6
     const val tlvHeaderBytes = 3
     const val maxPayload = 16384
@@ -62,6 +62,33 @@ object Proto {
     const val svcPkceMs = 600000
     const val libDeleteMs = 90000
     const val bindTokenBytes = 16
+    const val webNonceBytes = 16
+    const val webMacBytes = 16
+    const val webSasDigits = 6
+    const val fileChunk = 16320
+    const val fileMarkBytes = 4194304
+    const val fileWindowBytes = 131072
+    const val fileListMax = 256
+    const val fileOpMax = 4096
+    const val fileReserveBytes = 67108864
+    const val webIdBytes = 8
+    const val webPairNonceBytes = 16
+    const val webKeyBytes = 32
+    const val webCommitBytes = 32
+    const val webSaltBytes = 32
+    const val webShareBytes = 65
+    const val webConfirmBytes = 32
+    const val webScalarBytes = 32
+    const val webLabelMaxBytes = 32
+    const val webPassMinChars = 8
+    const val webPassMaxBytes = 64
+    const val webIterationsMin = 100000
+    const val webIterationsMax = 10000000
+    const val webStreamIdBytes = 16
+    const val webStreamsMax = 2
+    const val webPairEndMs = 10000
+    const val webAccountMs = 300000
+    const val webSampleMs = 5000
 }
 
 object Msg {
@@ -128,6 +155,29 @@ object Msg {
     const val QP_PIN = 0x54
     const val PL_EDIT = 0x55
     const val TRACK_INFO = 0x56
+    const val WEB_PAIR_BEGIN = 0x57
+    const val WEB_PAIR_END = 0x58
+    const val WEB_AUTH = 0x59
+    const val WEB_SEALED = 0x5a
+    const val DEV_NAME = 0x5b
+    const val STORAGE_GET = 0x5c
+    const val CARD_LIST = 0x5d
+    const val TRASH_LIST = 0x5e
+    const val CARD_OP = 0x5f
+    const val CARD_PUT = 0x60
+    const val CARD_DATA = 0x61
+    const val CARD_MARK = 0x62
+    const val CARD_END = 0x63
+    const val CARD_ACK = 0x64
+    const val WEB_ACCOUNT = 0x65
+    const val WEB_LOGIN_INFO = 0x66
+    const val WEB_LOGIN_BEGIN = 0x67
+    const val WEB_LOGIN_END = 0x68
+    const val WEB_PLAY = 0x69
+    const val WEB_PLAYED = 0x6a
+    const val WEB_PLAY_END = 0x6b
+    const val CARD_PLAN = 0x6c
+    const val LIB_INDEX = 0x6d
     val info: Map<Int, MsgInfo> = mapOf(
         HELLO to MsgInfo(HELLO, "HELLO", "app", false),
         PING to MsgInfo(PING, "PING", "both", false),
@@ -192,6 +242,29 @@ object Msg {
         QP_PIN to MsgInfo(QP_PIN, "QP_PIN", "app", false),
         PL_EDIT to MsgInfo(PL_EDIT, "PL_EDIT", "app", false),
         TRACK_INFO to MsgInfo(TRACK_INFO, "TRACK_INFO", "app", false),
+        WEB_PAIR_BEGIN to MsgInfo(WEB_PAIR_BEGIN, "WEB_PAIR_BEGIN", "app", false),
+        WEB_PAIR_END to MsgInfo(WEB_PAIR_END, "WEB_PAIR_END", "app", false),
+        WEB_AUTH to MsgInfo(WEB_AUTH, "WEB_AUTH", "app", false),
+        WEB_SEALED to MsgInfo(WEB_SEALED, "WEB_SEALED", "app", true),
+        DEV_NAME to MsgInfo(DEV_NAME, "DEV_NAME", "app", false),
+        STORAGE_GET to MsgInfo(STORAGE_GET, "STORAGE_GET", "app", false),
+        CARD_LIST to MsgInfo(CARD_LIST, "CARD_LIST", "app", false),
+        TRASH_LIST to MsgInfo(TRASH_LIST, "TRASH_LIST", "app", false),
+        CARD_OP to MsgInfo(CARD_OP, "CARD_OP", "app", false),
+        CARD_PUT to MsgInfo(CARD_PUT, "CARD_PUT", "app", false),
+        CARD_DATA to MsgInfo(CARD_DATA, "CARD_DATA", "app", true),
+        CARD_MARK to MsgInfo(CARD_MARK, "CARD_MARK", "app", false),
+        CARD_END to MsgInfo(CARD_END, "CARD_END", "app", false),
+        CARD_ACK to MsgInfo(CARD_ACK, "CARD_ACK", "dev", true),
+        WEB_ACCOUNT to MsgInfo(WEB_ACCOUNT, "WEB_ACCOUNT", "app", false),
+        WEB_LOGIN_INFO to MsgInfo(WEB_LOGIN_INFO, "WEB_LOGIN_INFO", "app", false),
+        WEB_LOGIN_BEGIN to MsgInfo(WEB_LOGIN_BEGIN, "WEB_LOGIN_BEGIN", "app", false),
+        WEB_LOGIN_END to MsgInfo(WEB_LOGIN_END, "WEB_LOGIN_END", "app", false),
+        WEB_PLAY to MsgInfo(WEB_PLAY, "WEB_PLAY", "app", false),
+        WEB_PLAYED to MsgInfo(WEB_PLAYED, "WEB_PLAYED", "app", true),
+        WEB_PLAY_END to MsgInfo(WEB_PLAY_END, "WEB_PLAY_END", "app", true),
+        CARD_PLAN to MsgInfo(CARD_PLAN, "CARD_PLAN", "app", false),
+        LIB_INDEX to MsgInfo(LIB_INDEX, "LIB_INDEX", "app", false),
     )
     val byName: Map<String, Int> = info.values.associate { it.name to it.id }
 }
@@ -263,7 +336,13 @@ object Feature {
     const val trackInfo = 46
     const val artistSongs = 47
     const val books = 48
-    val names: Map<Int, String> = mapOf(0 to "settings", 1 to "eq", 2 to "library", 3 to "queue", 4 to "image", 5 to "art", 6 to "lyrics", 7 to "update", 8 to "clockAuto", 9 to "eqPresets", 10 to "artBlock", 11 to "lyricsGet", 12 to "artPick", 13 to "imgOrigin", 14 to "stateClock", 15 to "eqSlots", 16 to "eqGraphic", 17 to "eqPass", 18 to "outputKinds", 19 to "rowConfirm", 20 to "search", 21 to "lyricsOffset", 22 to "receiver", 23 to "playLog", 24 to "genres", 25 to "queueAdd", 26 to "phoneFiles", 27 to "updSig", 28 to "imgSource", 29 to "eqStages", 30 to "liveRows", 32 to "svcLogin", 34 to "libSections", 35 to "svcAccount", 36 to "imgFocusX", 37 to "appPkg", 39 to "trackArtist", 40 to "libNext", 41 to "libDelete", 42 to "cardLog", 43 to "scrobWifi", 44 to "quickplay", 45 to "playlistEdit", 46 to "trackInfo", 47 to "artistSongs", 48 to "books")
+    const val web = 49
+    const val cardFiles = 50
+    const val libPages = 51
+    const val nowState = 52
+    const val rowPages = 53
+    const val about = 54
+    val names: Map<Int, String> = mapOf(0 to "settings", 1 to "eq", 2 to "library", 3 to "queue", 4 to "image", 5 to "art", 6 to "lyrics", 7 to "update", 8 to "clockAuto", 9 to "eqPresets", 10 to "artBlock", 11 to "lyricsGet", 12 to "artPick", 13 to "imgOrigin", 14 to "stateClock", 15 to "eqSlots", 16 to "eqGraphic", 17 to "eqPass", 18 to "outputKinds", 19 to "rowConfirm", 20 to "search", 21 to "lyricsOffset", 22 to "receiver", 23 to "playLog", 24 to "genres", 25 to "queueAdd", 26 to "phoneFiles", 27 to "updSig", 28 to "imgSource", 29 to "eqStages", 30 to "liveRows", 32 to "svcLogin", 34 to "libSections", 35 to "svcAccount", 36 to "imgFocusX", 37 to "appPkg", 39 to "trackArtist", 40 to "libNext", 41 to "libDelete", 42 to "cardLog", 43 to "scrobWifi", 44 to "quickplay", 45 to "playlistEdit", 46 to "trackInfo", 47 to "artistSongs", 48 to "books", 49 to "web", 50 to "cardFiles", 51 to "libPages", 52 to "nowState", 53 to "rowPages", 54 to "about")
 }
 
 object Enums {
@@ -355,7 +434,11 @@ object Enums {
         const val searchSongs = 10
         const val genres = 11
         const val artistSongs = 12
-        val names: Map<Int, String> = mapOf(0 to "artists", 1 to "albums", 2 to "songs", 3 to "artistAlbums", 4 to "albumTracks", 5 to "playlists", 6 to "folders", 7 to "favorites", 8 to "searchArtists", 9 to "searchAlbums", 10 to "searchSongs", 11 to "genres", 12 to "artistSongs")
+        const val genreAlbums = 13
+        const val folderTracks = 14
+        const val books = 15
+        const val albumsAdded = 16
+        val names: Map<Int, String> = mapOf(0 to "artists", 1 to "albums", 2 to "songs", 3 to "artistAlbums", 4 to "albumTracks", 5 to "playlists", 6 to "folders", 7 to "favorites", 8 to "searchArtists", 9 to "searchAlbums", 10 to "searchSongs", 11 to "genres", 12 to "artistSongs", 13 to "genreAlbums", 14 to "folderTracks", 15 to "books", 16 to "albumsAdded")
     }
     object TransportCmd {
         const val toggle = 0
@@ -443,7 +526,8 @@ object Enums {
         const val done = 0
         const val expired = 1
         const val cancelled = 2
-        val names: Map<Int, String> = mapOf(0 to "done", 1 to "expired", 2 to "cancelled")
+        const val failed = 3
+        val names: Map<Int, String> = mapOf(0 to "done", 1 to "expired", 2 to "cancelled", 3 to "failed")
     }
     object AppResult {
         const val installed = 0
@@ -476,7 +560,50 @@ object Enums {
         const val remove = 2
         const val move = 3
         const val drop = 4
-        val names: Map<Int, String> = mapOf(0 to "add", 1 to "create", 2 to "remove", 3 to "move", 4 to "drop")
+        const val rename = 5
+        val names: Map<Int, String> = mapOf(0 to "add", 1 to "create", 2 to "remove", 3 to "move", 4 to "drop", 5 to "rename")
+    }
+    object StorageKind {
+        const val music = 0
+        const val books = 1
+        const val playlists = 2
+        const val lyrics = 3
+        const val art = 4
+        const val parts = 5
+        const val trash = 6
+        const val other = 7
+        val names: Map<Int, String> = mapOf(0 to "music", 1 to "books", 2 to "playlists", 3 to "lyrics", 4 to "art", 5 to "parts", 6 to "trash", 7 to "other")
+    }
+    object CardOpKind {
+        const val mkdir = 0
+        const val rename = 1
+        const val move = 2
+        const val trash = 3
+        const val restore = 4
+        const val cancel = 5
+        const val close = 6
+        val names: Map<Int, String> = mapOf(0 to "mkdir", 1 to "rename", 2 to "move", 3 to "trash", 4 to "restore", 5 to "cancel", 6 to "close")
+    }
+    object CardFs {
+        const val vfat = 0
+        const val exfat = 1
+        const val other = 2
+        val names: Map<Int, String> = mapOf(0 to "vfat", 1 to "exfat", 2 to "other")
+    }
+    object CardOpFail {
+        const val overCap = 0
+        const val locked = 1
+        const val busy = 2
+        const val notFound = 3
+        const val exists = 4
+        const val io = 5
+        const val badName = 6
+        const val nested = 7
+        const val intoSelf = 8
+        const val cueSub = 9
+        const val recovered = 10
+        const val notMade = 11
+        val names: Map<Int, String> = mapOf(0 to "overCap", 1 to "locked", 2 to "busy", 3 to "notFound", 4 to "exists", 5 to "io", 6 to "badName", 7 to "nested", 8 to "intoSelf", 9 to "cueSub", 10 to "recovered", 11 to "notMade")
     }
     val byName: Map<String, Map<Int, String>> = mapOf(
         "SOURCE" to Source.names,
@@ -508,6 +635,10 @@ object Enums {
         "QP_SECTION" to QpSection.names,
         "QP_KIND" to QpKind.names,
         "PL_OP" to PlOp.names,
+        "STORAGE_KIND" to StorageKind.names,
+        "CARD_OP_KIND" to CardOpKind.names,
+        "CARD_FS" to CardFs.names,
+        "CARD_OP_FAIL" to CardOpFail.names,
     )
 }
 
@@ -544,6 +675,10 @@ object Tags {
         const val service = 22
         const val bindToken = 23
         const val bootId = 24
+        const val webNonce = 25
+        const val webId = 26
+        const val webAccount = 27
+        const val aboutLine = 28
     }
     object Bye {
         const val reason = 1
@@ -611,6 +746,15 @@ object Tags {
         const val book = 58
         const val speedPct = 59
         const val sleepEnd = 60
+        const val scanFailed = 61
+        const val listKey = 62
+        const val genre = 63
+        const val folder = 64
+        const val albumKey = 65
+        const val aboutLine = 66
+        const val appsWord = 67
+        const val scrobParked = 68
+        const val scrobWord = 69
     }
     object Schema {
         const val pivot = 1
@@ -644,6 +788,8 @@ object Tags {
         const val on = 15
         const val target = 16
         const val headset = 17
+        const val gainMin10 = 18
+        const val gainMax10 = 19
     }
     object Queue {
         const val rev = 1
@@ -756,12 +902,16 @@ object Tags {
     object Action {
         const val cmd = 1
         const val track = 2
+        const val service = 3
+        const val serviceKey = 4
     }
     object ArtGet {
         const val track = 1
         const val px = 2
         const val offset = 3
         const val have = 4
+        const val service = 5
+        const val serviceKey = 6
     }
     object ArtGetReply {
         const val crc = 1
@@ -927,6 +1077,7 @@ object Tags {
         const val held = 6
         const val done = 7
         const val doneLost = 8
+        const val zoneS = 9
     }
     object PlaylogAck {
         const val log = 1
@@ -981,6 +1132,7 @@ object Tags {
         const val service = 1
         const val seq = 2
         const val result = 3
+        const val reason = 4
     }
     object SvcPkce {
         const val service = 1
@@ -1063,6 +1215,7 @@ object Tags {
         const val offset = 1
         const val count = 2
         const val rev = 3
+        const val full = 4
     }
     object QpGetReply {
         const val rev = 1
@@ -1096,6 +1249,8 @@ object Tags {
         const val step = 10
         const val bindToken = 11
         const val bootId = 12
+        const val to = 14
+        const val name = 15
     }
     object PlEditReply {
         const val added = 1
@@ -1112,6 +1267,201 @@ object Tags {
         const val line = 1
         const val pathRow = 2
         const val snapRev = 3
+        const val genreRow = 4
+        const val key = 5
+    }
+    object WebPairBegin {
+        const val commit = 1
+    }
+    object WebPairBeginReply {
+        const val key = 1
+        const val nonce = 2
+    }
+    object WebPairEnd {
+        const val key = 1
+        const val nonce = 2
+        const val label = 3
+    }
+    object WebPairEndReply {
+        const val tokenId = 1
+    }
+    object WebAuth {
+        const val tokenId = 1
+        const val proof = 2
+    }
+    object WebAuthReply {
+        const val name = 1
+    }
+    object WebSealed {
+        const val ctr = 1
+        const val frame = 2
+        const val mac = 3
+    }
+    object DevName {
+        const val name = 1
+    }
+    object DevNameReply {
+        const val name = 1
+    }
+    object StorageGetReply {
+        const val totalMiB = 1
+        const val freeMiB = 2
+        const val part = 3
+        const val fs = 4
+    }
+    object CardList {
+        const val dir = 1
+        const val offset = 2
+        const val rev = 3
+    }
+    object CardListReply {
+        const val rev = 1
+        const val total = 2
+        const val offset = 3
+        const val more = 4
+        const val entry = 5
+    }
+    object TrashList {
+        const val offset = 1
+    }
+    object TrashListReply {
+        const val total = 1
+        const val more = 2
+        const val entry = 3
+    }
+    object CardOp {
+        const val op = 1
+        const val path = 2
+        const val to = 3
+        const val rev = 4
+        const val trash = 5
+        const val upload = 6
+    }
+    object CardOpReply {
+        const val done = 1
+        const val failed = 2
+        const val failedPath = 3
+        const val dropped = 4
+        const val lists = 5
+        const val failedWhy = 6
+    }
+    object CardPut {
+        const val path = 1
+        const val size = 2
+        const val mtime = 3
+        const val replace = 4
+        const val restart = 5
+    }
+    object CardPutReply {
+        const val id = 1
+        const val offset = 2
+    }
+    object CardData {
+        const val id = 1
+        const val offset = 2
+        const val `data` = 3
+    }
+    object CardMark {
+        const val id = 1
+        const val offset = 2
+        const val sha256 = 3
+    }
+    object CardMarkReply {
+        const val good = 1
+    }
+    object CardEnd {
+        const val id = 1
+        const val sha256 = 2
+    }
+    object CardEndReply {
+        const val path = 1
+    }
+    object CardAck {
+        const val id = 1
+        const val durable = 2
+        const val code = 3
+        const val text = 4
+        const val wrote = 5
+    }
+    object WebAccount {
+        const val user = 1
+        const val salt = 2
+        const val iterations = 3
+        const val verifier = 4
+    }
+    object WebAccountReply {
+        const val tokenId = 1
+    }
+    object WebLoginInfo {
+        const val user = 1
+    }
+    object WebLoginInfoReply {
+        const val salt = 1
+        const val iterations = 2
+    }
+    object WebLoginBegin {
+        const val user = 1
+        const val share = 2
+    }
+    object WebLoginBeginReply {
+        const val share = 1
+        const val confirm = 2
+    }
+    object WebLoginEnd {
+        const val confirm = 1
+        const val remember = 2
+        const val label = 3
+    }
+    object WebLoginEndReply {
+        const val name = 1
+        const val tokenId = 2
+    }
+    object WebPlay {
+        const val track = 1
+        const val snapRev = 2
+    }
+    object WebPlayReply {
+        const val stream = 1
+        const val mime = 2
+        const val size = 3
+        const val playId = 4
+        const val durationMs = 5
+        const val beginMs = 6
+        const val endMs = 7
+    }
+    object WebPlayed {
+        const val playId = 1
+        const val positionMs = 2
+        const val playing = 3
+        const val seek = 4
+    }
+    object WebPlayEnd {
+        const val playId = 1
+    }
+    object CardPlan {
+        const val dir = 1
+        const val bytes = 2
+        const val files = 3
+        const val dirs = 4
+    }
+    object CardPlanReply {
+        const val ok = 1
+        const val free = 2
+        const val shortfall = 3
+        const val dataShortfall = 5
+    }
+    object LibIndex {
+        const val view = 1
+        const val parent = 2
+        const val key = 3
+        const val libRev = 4
+        const val snapRev = 5
+    }
+    object LibIndexReply {
+        const val offset = 1
+        const val total = 2
+        const val libRev = 3
+        const val snapRev = 4
     }
     object Error {
         const val code = 1
@@ -1129,6 +1479,8 @@ object Tags {
         const val step = 8
         const val word = 9
         const val flag = 10
+        const val sub = 11
+        const val page = 12
     }
     object EqName {
         const val key = 1
@@ -1172,6 +1524,14 @@ object Tags {
         const val albumKey = 11
         const val albumArtist = 12
         const val writable = 13
+        const val codec = 14
+        const val durationMs = 15
+        const val year = 16
+        const val favorite = 17
+        const val spotMs = 18
+        const val trackNo = 19
+        const val genre = 20
+        const val added = 21
     }
     object ImgEntry {
         const val name = 1
@@ -1277,6 +1637,31 @@ object Tags {
         const val letter = 1
         const val rows = 2
     }
+    object StoragePart {
+        const val kind = 1
+        const val mib = 2
+        const val files = 3
+    }
+    object CardRow {
+        const val name = 1
+        const val dir = 2
+        const val size = 3
+        const val mtime = 4
+        const val track = 5
+        const val locked = 6
+    }
+    object TrashRow {
+        const val id = 1
+        const val path = 2
+        const val dir = 3
+        const val size = 4
+        const val files = 5
+    }
+    object AboutLine {
+        const val title = 1
+        const val `value` = 2
+        const val mixed = 3
+    }
     val scopes: Map<String, Map<Int, Field>> = mapOf(
         "HELLO" to mapOf(
             1 to Field(1, "magic", Base.U32, null, false),
@@ -1310,6 +1695,10 @@ object Tags {
             22 to Field(22, "service", Base.RECORD, "SvcInfo", true),
             23 to Field(23, "bindToken", Base.BYTES, null, false),
             24 to Field(24, "bootId", Base.U64, null, false),
+            25 to Field(25, "webNonce", Base.BYTES, null, false),
+            26 to Field(26, "webId", Base.BYTES, null, false),
+            27 to Field(27, "webAccount", Base.BOOL, null, false),
+            28 to Field(28, "aboutLine", Base.RECORD, "AboutLine", true),
         ),
         "BYE" to mapOf(
             1 to Field(1, "reason", Base.ENUM, "BYE_REASON", false),
@@ -1377,6 +1766,15 @@ object Tags {
             58 to Field(58, "book", Base.BOOL, null, false),
             59 to Field(59, "speedPct", Base.U16, null, false),
             60 to Field(60, "sleepEnd", Base.BOOL, null, false),
+            61 to Field(61, "scanFailed", Base.BOOL, null, false),
+            62 to Field(62, "listKey", Base.STR, null, false),
+            63 to Field(63, "genre", Base.STR, null, false),
+            64 to Field(64, "folder", Base.STR, null, false),
+            65 to Field(65, "albumKey", Base.STR, null, false),
+            66 to Field(66, "aboutLine", Base.RECORD, "AboutLine", true),
+            67 to Field(67, "appsWord", Base.STR, null, false),
+            68 to Field(68, "scrobParked", Base.U8, null, false),
+            69 to Field(69, "scrobWord", Base.STR, null, false),
         ),
         "SCHEMA" to mapOf(
             1 to Field(1, "pivot", Base.STR, null, false),
@@ -1410,6 +1808,8 @@ object Tags {
             15 to Field(15, "on", Base.BOOL, null, false),
             16 to Field(16, "target", Base.U32, null, false),
             17 to Field(17, "headset", Base.STR, null, false),
+            18 to Field(18, "gainMin10", Base.I32, null, false),
+            19 to Field(19, "gainMax10", Base.I32, null, false),
         ),
         "QUEUE" to mapOf(
             1 to Field(1, "rev", Base.U32, null, false),
@@ -1522,12 +1922,16 @@ object Tags {
         "ACTION" to mapOf(
             1 to Field(1, "cmd", Base.ENUM, "ACTION_CMD", false),
             2 to Field(2, "track", Base.U64, null, false),
+            3 to Field(3, "service", Base.STR, null, false),
+            4 to Field(4, "serviceKey", Base.U64, null, false),
         ),
         "ART_GET" to mapOf(
             1 to Field(1, "track", Base.U64, null, false),
             2 to Field(2, "px", Base.U16, null, false),
             3 to Field(3, "offset", Base.U32, null, false),
             4 to Field(4, "have", Base.U32, null, false),
+            5 to Field(5, "service", Base.STR, null, false),
+            6 to Field(6, "serviceKey", Base.U64, null, false),
         ),
         "ART_GET.reply" to mapOf(
             1 to Field(1, "crc", Base.U32, null, false),
@@ -1693,6 +2097,7 @@ object Tags {
             6 to Field(6, "held", Base.U32, null, false),
             7 to Field(7, "done", Base.RECORD, "ScrobDone", true),
             8 to Field(8, "doneLost", Base.BOOL, null, false),
+            9 to Field(9, "zoneS", Base.I32, null, false),
         ),
         "PLAYLOG_ACK" to mapOf(
             1 to Field(1, "log", Base.U64, null, false),
@@ -1747,6 +2152,7 @@ object Tags {
             1 to Field(1, "service", Base.STR, null, false),
             2 to Field(2, "seq", Base.U32, null, false),
             3 to Field(3, "result", Base.ENUM, "SVC_LOGIN_RESULT", false),
+            4 to Field(4, "reason", Base.STR, null, false),
         ),
         "SVC_PKCE" to mapOf(
             1 to Field(1, "service", Base.STR, null, false),
@@ -1829,6 +2235,7 @@ object Tags {
             1 to Field(1, "offset", Base.U32, null, false),
             2 to Field(2, "count", Base.U32, null, false),
             3 to Field(3, "rev", Base.U32, null, false),
+            4 to Field(4, "full", Base.BOOL, null, false),
         ),
         "QP_GET.reply" to mapOf(
             1 to Field(1, "rev", Base.U32, null, false),
@@ -1862,6 +2269,8 @@ object Tags {
             10 to Field(10, "step", Base.I32, null, false),
             11 to Field(11, "bindToken", Base.BYTES, null, false),
             12 to Field(12, "bootId", Base.U64, null, false),
+            14 to Field(14, "to", Base.U32, null, false),
+            15 to Field(15, "name", Base.STR, null, false),
         ),
         "PL_EDIT.reply" to mapOf(
             1 to Field(1, "added", Base.U32, null, false),
@@ -1878,6 +2287,201 @@ object Tags {
             1 to Field(1, "line", Base.STR, null, true),
             2 to Field(2, "pathRow", Base.U32, null, false),
             3 to Field(3, "snapRev", Base.U32, null, false),
+            4 to Field(4, "genreRow", Base.U32, null, false),
+            5 to Field(5, "key", Base.STR, null, true),
+        ),
+        "WEB_PAIR_BEGIN" to mapOf(
+            1 to Field(1, "commit", Base.BYTES, null, false),
+        ),
+        "WEB_PAIR_BEGIN.reply" to mapOf(
+            1 to Field(1, "key", Base.BYTES, null, false),
+            2 to Field(2, "nonce", Base.BYTES, null, false),
+        ),
+        "WEB_PAIR_END" to mapOf(
+            1 to Field(1, "key", Base.BYTES, null, false),
+            2 to Field(2, "nonce", Base.BYTES, null, false),
+            3 to Field(3, "label", Base.STR, null, false),
+        ),
+        "WEB_PAIR_END.reply" to mapOf(
+            1 to Field(1, "tokenId", Base.U32, null, false),
+        ),
+        "WEB_AUTH" to mapOf(
+            1 to Field(1, "tokenId", Base.U32, null, false),
+            2 to Field(2, "proof", Base.BYTES, null, false),
+        ),
+        "WEB_AUTH.reply" to mapOf(
+            1 to Field(1, "name", Base.STR, null, false),
+        ),
+        "WEB_SEALED" to mapOf(
+            1 to Field(1, "ctr", Base.U32, null, false),
+            2 to Field(2, "frame", Base.BYTES, null, false),
+            3 to Field(3, "mac", Base.BYTES, null, false),
+        ),
+        "DEV_NAME" to mapOf(
+            1 to Field(1, "name", Base.STR, null, false),
+        ),
+        "DEV_NAME.reply" to mapOf(
+            1 to Field(1, "name", Base.STR, null, false),
+        ),
+        "STORAGE_GET.reply" to mapOf(
+            1 to Field(1, "totalMiB", Base.U32, null, false),
+            2 to Field(2, "freeMiB", Base.U32, null, false),
+            3 to Field(3, "part", Base.RECORD, "StoragePart", true),
+            4 to Field(4, "fs", Base.ENUM, "CARD_FS", false),
+        ),
+        "CARD_LIST" to mapOf(
+            1 to Field(1, "dir", Base.STR, null, false),
+            2 to Field(2, "offset", Base.U32, null, false),
+            3 to Field(3, "rev", Base.U32, null, false),
+        ),
+        "CARD_LIST.reply" to mapOf(
+            1 to Field(1, "rev", Base.U32, null, false),
+            2 to Field(2, "total", Base.U32, null, false),
+            3 to Field(3, "offset", Base.U32, null, false),
+            4 to Field(4, "more", Base.BOOL, null, false),
+            5 to Field(5, "entry", Base.RECORD, "CardRow", true),
+        ),
+        "TRASH_LIST" to mapOf(
+            1 to Field(1, "offset", Base.U32, null, false),
+        ),
+        "TRASH_LIST.reply" to mapOf(
+            1 to Field(1, "total", Base.U32, null, false),
+            2 to Field(2, "more", Base.BOOL, null, false),
+            3 to Field(3, "entry", Base.RECORD, "TrashRow", true),
+        ),
+        "CARD_OP" to mapOf(
+            1 to Field(1, "op", Base.ENUM, "CARD_OP_KIND", false),
+            2 to Field(2, "path", Base.STR, null, true),
+            3 to Field(3, "to", Base.STR, null, false),
+            4 to Field(4, "rev", Base.U32, null, false),
+            5 to Field(5, "trash", Base.U32, null, true),
+            6 to Field(6, "upload", Base.U32, null, true),
+        ),
+        "CARD_OP.reply" to mapOf(
+            1 to Field(1, "done", Base.U32, null, false),
+            2 to Field(2, "failed", Base.U32, null, false),
+            3 to Field(3, "failedPath", Base.STR, null, true),
+            4 to Field(4, "dropped", Base.U32, null, false),
+            5 to Field(5, "lists", Base.U32, null, false),
+            6 to Field(6, "failedWhy", Base.ENUM, "CARD_OP_FAIL", true),
+        ),
+        "CARD_PUT" to mapOf(
+            1 to Field(1, "path", Base.STR, null, false),
+            2 to Field(2, "size", Base.U64, null, false),
+            3 to Field(3, "mtime", Base.I64, null, false),
+            4 to Field(4, "replace", Base.BOOL, null, false),
+            5 to Field(5, "restart", Base.BOOL, null, false),
+        ),
+        "CARD_PUT.reply" to mapOf(
+            1 to Field(1, "id", Base.U32, null, false),
+            2 to Field(2, "offset", Base.U64, null, false),
+        ),
+        "CARD_DATA" to mapOf(
+            1 to Field(1, "id", Base.U32, null, false),
+            2 to Field(2, "offset", Base.U64, null, false),
+            3 to Field(3, "data", Base.BYTES, null, false),
+        ),
+        "CARD_MARK" to mapOf(
+            1 to Field(1, "id", Base.U32, null, false),
+            2 to Field(2, "offset", Base.U64, null, false),
+            3 to Field(3, "sha256", Base.BYTES, null, false),
+        ),
+        "CARD_MARK.reply" to mapOf(
+            1 to Field(1, "good", Base.U64, null, false),
+        ),
+        "CARD_END" to mapOf(
+            1 to Field(1, "id", Base.U32, null, false),
+            2 to Field(2, "sha256", Base.BYTES, null, false),
+        ),
+        "CARD_END.reply" to mapOf(
+            1 to Field(1, "path", Base.STR, null, false),
+        ),
+        "CARD_ACK" to mapOf(
+            1 to Field(1, "id", Base.U32, null, false),
+            2 to Field(2, "durable", Base.U64, null, false),
+            3 to Field(3, "code", Base.ENUM, "ABORT_CODE", false),
+            4 to Field(4, "text", Base.STR, null, false),
+            5 to Field(5, "wrote", Base.U64, null, false),
+        ),
+        "WEB_ACCOUNT" to mapOf(
+            1 to Field(1, "user", Base.STR, null, false),
+            2 to Field(2, "salt", Base.BYTES, null, false),
+            3 to Field(3, "iterations", Base.U32, null, false),
+            4 to Field(4, "verifier", Base.BYTES, null, false),
+        ),
+        "WEB_ACCOUNT.reply" to mapOf(
+            1 to Field(1, "tokenId", Base.U32, null, false),
+        ),
+        "WEB_LOGIN_INFO" to mapOf(
+            1 to Field(1, "user", Base.STR, null, false),
+        ),
+        "WEB_LOGIN_INFO.reply" to mapOf(
+            1 to Field(1, "salt", Base.BYTES, null, false),
+            2 to Field(2, "iterations", Base.U32, null, false),
+        ),
+        "WEB_LOGIN_BEGIN" to mapOf(
+            1 to Field(1, "user", Base.STR, null, false),
+            2 to Field(2, "share", Base.BYTES, null, false),
+        ),
+        "WEB_LOGIN_BEGIN.reply" to mapOf(
+            1 to Field(1, "share", Base.BYTES, null, false),
+            2 to Field(2, "confirm", Base.BYTES, null, false),
+        ),
+        "WEB_LOGIN_END" to mapOf(
+            1 to Field(1, "confirm", Base.BYTES, null, false),
+            2 to Field(2, "remember", Base.BOOL, null, false),
+            3 to Field(3, "label", Base.STR, null, false),
+        ),
+        "WEB_LOGIN_END.reply" to mapOf(
+            1 to Field(1, "name", Base.STR, null, false),
+            2 to Field(2, "tokenId", Base.U32, null, false),
+        ),
+        "WEB_PLAY" to mapOf(
+            1 to Field(1, "track", Base.U64, null, false),
+            2 to Field(2, "snapRev", Base.U32, null, false),
+        ),
+        "WEB_PLAY.reply" to mapOf(
+            1 to Field(1, "stream", Base.BYTES, null, false),
+            2 to Field(2, "mime", Base.STR, null, false),
+            3 to Field(3, "size", Base.U64, null, false),
+            4 to Field(4, "playId", Base.U32, null, false),
+            5 to Field(5, "durationMs", Base.U32, null, false),
+            6 to Field(6, "beginMs", Base.U32, null, false),
+            7 to Field(7, "endMs", Base.U32, null, false),
+        ),
+        "WEB_PLAYED" to mapOf(
+            1 to Field(1, "playId", Base.U32, null, false),
+            2 to Field(2, "positionMs", Base.U32, null, false),
+            3 to Field(3, "playing", Base.BOOL, null, false),
+            4 to Field(4, "seek", Base.BOOL, null, false),
+        ),
+        "WEB_PLAY_END" to mapOf(
+            1 to Field(1, "playId", Base.U32, null, false),
+        ),
+        "CARD_PLAN" to mapOf(
+            1 to Field(1, "dir", Base.STR, null, false),
+            2 to Field(2, "bytes", Base.U64, null, false),
+            3 to Field(3, "files", Base.U32, null, false),
+            4 to Field(4, "dirs", Base.U32, null, false),
+        ),
+        "CARD_PLAN.reply" to mapOf(
+            1 to Field(1, "ok", Base.BOOL, null, false),
+            2 to Field(2, "free", Base.U64, null, false),
+            3 to Field(3, "shortfall", Base.U64, null, false),
+            5 to Field(5, "dataShortfall", Base.U64, null, false),
+        ),
+        "LIB_INDEX" to mapOf(
+            1 to Field(1, "view", Base.ENUM, "VIEW", false),
+            2 to Field(2, "parent", Base.STR, null, false),
+            3 to Field(3, "key", Base.STR, null, false),
+            4 to Field(4, "libRev", Base.U32, null, false),
+            5 to Field(5, "snapRev", Base.U32, null, false),
+        ),
+        "LIB_INDEX.reply" to mapOf(
+            1 to Field(1, "offset", Base.U32, null, false),
+            2 to Field(2, "total", Base.U32, null, false),
+            3 to Field(3, "libRev", Base.U32, null, false),
+            4 to Field(4, "snapRev", Base.U32, null, false),
         ),
         "error" to mapOf(
             1 to Field(1, "code", Base.U8, null, false),
@@ -1895,6 +2499,8 @@ object Tags {
             8 to Field(8, "step", Base.I32, null, false),
             9 to Field(9, "word", Base.STR, null, true),
             10 to Field(10, "flag", Base.ENUM, "ROW_FLAG", true),
+            11 to Field(11, "sub", Base.STR, null, false),
+            12 to Field(12, "page", Base.STR, null, false),
         ),
         "EqName" to mapOf(
             1 to Field(1, "key", Base.STR, null, false),
@@ -1938,6 +2544,14 @@ object Tags {
             11 to Field(11, "albumKey", Base.STR, null, false),
             12 to Field(12, "albumArtist", Base.STR, null, false),
             13 to Field(13, "writable", Base.BOOL, null, false),
+            14 to Field(14, "codec", Base.U8, null, false),
+            15 to Field(15, "durationMs", Base.U32, null, false),
+            16 to Field(16, "year", Base.U16, null, false),
+            17 to Field(17, "favorite", Base.BOOL, null, false),
+            18 to Field(18, "spotMs", Base.U32, null, false),
+            19 to Field(19, "trackNo", Base.U16, null, false),
+            20 to Field(20, "genre", Base.STR, null, false),
+            21 to Field(21, "added", Base.I64, null, false),
         ),
         "ImgEntry" to mapOf(
             1 to Field(1, "name", Base.STR, null, false),
@@ -2042,6 +2656,31 @@ object Tags {
         "LibSection" to mapOf(
             1 to Field(1, "letter", Base.STR, null, false),
             2 to Field(2, "rows", Base.U32, null, false),
+        ),
+        "StoragePart" to mapOf(
+            1 to Field(1, "kind", Base.ENUM, "STORAGE_KIND", false),
+            2 to Field(2, "mib", Base.U32, null, false),
+            3 to Field(3, "files", Base.U32, null, false),
+        ),
+        "CardRow" to mapOf(
+            1 to Field(1, "name", Base.STR, null, false),
+            2 to Field(2, "dir", Base.BOOL, null, false),
+            3 to Field(3, "size", Base.U64, null, false),
+            4 to Field(4, "mtime", Base.I64, null, false),
+            5 to Field(5, "track", Base.U64, null, false),
+            6 to Field(6, "locked", Base.BOOL, null, false),
+        ),
+        "TrashRow" to mapOf(
+            1 to Field(1, "id", Base.U32, null, false),
+            2 to Field(2, "path", Base.STR, null, false),
+            3 to Field(3, "dir", Base.BOOL, null, false),
+            4 to Field(4, "size", Base.U64, null, false),
+            5 to Field(5, "files", Base.U32, null, false),
+        ),
+        "AboutLine" to mapOf(
+            1 to Field(1, "title", Base.STR, null, false),
+            2 to Field(2, "value", Base.STR, null, false),
+            3 to Field(3, "mixed", Base.BOOL, null, false),
         ),
     )
 }

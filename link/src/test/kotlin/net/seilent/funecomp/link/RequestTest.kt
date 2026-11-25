@@ -118,7 +118,7 @@ class RequestTest {
         p.send(vector("art_block"))
         val (type, body) = l.asked.poll(3, TimeUnit.SECONDS)!!
         assertEquals(Msg.ART_BLOCK, type)
-        assertEquals("Utada Hikaru", body.str(Tags.ArtBlock.name))
+        assertEquals("Kirie Hanano", body.str(Tags.ArtBlock.name))
         val r = held.poll(3, TimeUnit.SECONDS)!!
         Thread { r.ok() }.apply { start() }.join()
         assertArrayEquals(vector("art_block_reply"), p.bytes.poll(3, TimeUnit.SECONDS))

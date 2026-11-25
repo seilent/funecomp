@@ -134,10 +134,11 @@ object Req {
 
     fun bindAsk() = tlv {}
 
-    fun qpGet(offset: Long, count: Long, rev: Long? = null) = tlv {
+    fun qpGet(offset: Long, count: Long, rev: Long? = null, full: Boolean? = null) = tlv {
         u32(Tags.QpGet.offset, offset)
         u32(Tags.QpGet.count, count)
         u32(Tags.QpGet.rev, rev)
+        bool(Tags.QpGet.full, full)
     }
 
     fun qpPin(kind: Int, key: String, on: Boolean, snapRev: Long? = null) = tlv {
@@ -160,6 +161,8 @@ object Req {
         step: Int? = null,
         bindToken: ByteArray? = null,
         bootId: Long? = null,
+        to: Long? = null,
+        name: String? = null,
     ) = tlv {
         enum(Tags.PlEdit.op, op)
         str(Tags.PlEdit.source, source)
@@ -173,6 +176,8 @@ object Req {
         i32(Tags.PlEdit.step, step)
         bytes(Tags.PlEdit.bindToken, bindToken)
         u64(Tags.PlEdit.bootId, bootId)
+        u32(Tags.PlEdit.to, to)
+        str(Tags.PlEdit.name, name)
     }
 
     fun trackInfo(track: Long, snapRev: Long? = null) = tlv {

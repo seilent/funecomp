@@ -32,11 +32,13 @@ class OldPeerTest {
     private val v1_12 = table("/proto-1.12.txt")
     private val v1_13 = table("/proto-1.13.txt")
     private val v1_14 = table("/proto-1.14.txt")
-    private val v1_15 = table("/proto-1.15-ebc0751.txt")
+    private val v1_15 = table("/proto-1.15-first.txt")
     private val last15 = table("/proto-1.15.txt")
     private val v1_16 = table("/proto-1.16.txt")
     private val v1_17 = table("/proto-1.17.txt")
     private val v1_18 = table("/proto-1.18.txt")
+    private val v1_21 = table("/proto-1.21.txt")
+    private val v1_22 = table("/proto-1.22.txt")
 
     private fun text(name: String) = OldPeerTest::class.java.getResourceAsStream(name)!!.bufferedReader().readText()
 
@@ -110,7 +112,7 @@ class OldPeerTest {
         val q = Queue.from(Node.decode("QUEUE", body("queue_comp2"), v11))
         assertTrue(q.items.all { it.album == null && it.durationMs == null && it.lyrics == null })
         val q12 = Queue.from(Node.decode("QUEUE", body("queue_comp2")))
-        assertEquals(QueueItem(101, "One", listOf("Utada Hikaru"), listOf(""), "Bad Mode", 261_000, true), q12.items[0])
+        assertEquals(QueueItem(101, "One", listOf("Kirie Hanano"), listOf(""), "Low Tone", 261_000, true), q12.items[0])
 
         val d = Node.decode("DRAFT", body("draft_auto"), v11)
         assertEquals(listOf(7), d.unknownTags)
@@ -182,7 +184,7 @@ class OldPeerTest {
         assertNull(v16["LYR_GET.reply"])
         assertEquals(listOf(34), Node.decode("STATE", body("state_lyrics_crc"), v16).unknownTags)
         assertNull(State.from(Node.decode("STATE", body("state_lyrics_crc"), v16)).lyricsCrc)
-        assertEquals(3205543910L, State.from(Node.decode("STATE", body("state_lyrics_crc"))).lyricsCrc)
+        assertEquals(1068591771L, State.from(Node.decode("STATE", body("state_lyrics_crc"))).lyricsCrc)
         assertEquals(listOf(1, 2, 3, 4, 5, 6, 6), Node.decode("LYR_GET.reply", body("lyr_get_synced"), v16).unknownTags)
         assertFalse(Groups.allowed(Msg.LYR_GET, Groups.all and (1L shl Feature.lyricsGet).inv()))
         assertTrue(Groups.allowed(Msg.LYR_GET, Groups.mask("lyricsGet")))
@@ -206,7 +208,7 @@ class OldPeerTest {
         assertEquals(listOf(11), Node.decode("IMG_BEGIN", body("img_begin_origin"), v18).unknownTags)
         assertEquals(listOf(1, 2), Node.decode("IMG_TAG", body("img_tag"), v18).unknownTags)
         val old = ImgListReply.from(Node.decode("IMG_LIST.reply", body("img_list_origin"), v18))
-        assertEquals(listOf("Utada Hikaru", "Gemma", "Hal"), old.entries.map { it.name })
+        assertEquals(listOf("Kirie Hanano", "Gemma", "Hal"), old.entries.map { it.name })
         assertTrue(old.entries.all { it.origins.isEmpty() })
         assertEquals(listOf(listOf(3), listOf(3, 3), emptyList()), Node.decode("IMG_LIST.reply", body("img_list_origin"), v18).nodes(Tags.ImgListReply.entry).map { it.unknownTags })
         assertFalse(Groups.allowed(Msg.IMG_TAG, Groups.all and (1L shl Feature.imgOrigin).inv()))
@@ -235,7 +237,7 @@ class OldPeerTest {
         assertEquals(listOf(listOf(6), listOf(6)), Node.decode("LIB", body("lib_album_artist"), v1_10).nodes(Tags.Lib.row).map { it.unknownTags })
         assertTrue(old.rows.all { it.artist == null })
         val now = Lib.from(Node.decode("LIB", body("lib_album_artist")))
-        assertEquals(listOf("Utada Hikaru", "various artists"), now.rows.map { it.artist })
+        assertEquals(listOf("Kirie Hanano", "various artists"), now.rows.map { it.artist })
         assertEquals(now.copy(rows = now.rows.map { it.copy(artist = null) }), old)
     }
 
@@ -283,7 +285,7 @@ class OldPeerTest {
         val lib = Lib.from(Node.decode("LIB", body("lib_search"), v1_12))
         assertEquals(Enums.View.searchSongs, lib.view)
         assertFalse(Enums.View.searchSongs in enumValues("/proto-1.12.txt", "VIEW"))
-        assertEquals("Bohemian Rhapsody", lib.rows.single().name)
+        assertEquals("Saltwind Overture", lib.rows.single().name)
         assertEquals(20, Feature.search)
         assertEquals(1L shl Feature.search, Groups.all and (1L shl Feature.search))
     }
@@ -304,7 +306,7 @@ class OldPeerTest {
     }
 
     @Test
-    fun imageSourceFramesDecodeWithTheEbc0751TableToEmptyFields() {
+    fun imageSourceFramesDecodeWithTheFirst115TableToEmptyFields() {
         assertEquals(listOf(14), Node.decode("IMG_BEGIN", body("img_begin_full"), v1_15).unknownTags)
         assertEquals(listOf(14), Node.decode("IMG_BEGIN", body("img_begin_full"), v1_14).unknownTags)
         assertEquals(true, Node.decode("IMG_BEGIN", body("img_begin_full")).bool(Tags.ImgBegin.full))
@@ -314,7 +316,7 @@ class OldPeerTest {
         assertEquals(listOf(listOf(4, 5, 6), listOf(4, 5, 6, 7), listOf(4, 5)), old.nodes(Tags.ImgListReply.entry).map { it.unknownTags })
         val o = ImgListReply.from(old)
         assertNull(o.srcRoom)
-        assertEquals(listOf("Utada Hikaru", "Gemma", "Hal"), o.entries.map { it.name })
+        assertEquals(listOf("Kirie Hanano", "Gemma", "Hal"), o.entries.map { it.name })
         assertTrue(o.entries.all { it.full == null && it.shownS == null && it.crc == null && it.srcCrc == null })
 
         val r = ImgListReply.from(Node.decode("IMG_LIST.reply", body("img_list_reply_src")))
@@ -324,7 +326,7 @@ class OldPeerTest {
         assertEquals(listOf(null, 305441741L, null), r.entries.map { it.srcCrc })
         assertEquals(listOf(1792790400L, 1792700000L, 0L), r.entries.map { it.shownS })
 
-        assertFalse("feature imgSource 28" in text("/proto-1.15-ebc0751.txt"))
+        assertFalse("feature imgSource 28" in text("/proto-1.15-first.txt"))
         assertEquals("imgSource", Feature.names[28])
     }
 
@@ -338,7 +340,7 @@ class OldPeerTest {
     }
 
     @Test
-    fun liveRowsFramesWithTheEbc0751Table() {
+    fun liveRowsFramesWithTheFirst115Table() {
         val live = frames("live").single()
         assertNull(v1_15["LIVE"])
         assertEquals(0, live.flags and (Proto.flagWant or Proto.flagReply))
@@ -348,7 +350,7 @@ class OldPeerTest {
         val s = Schema.from(page)
         assertEquals(listOf("dateTime", "about"), s.rows.map { it.key })
         assertTrue(s.rows.all { it.words.isEmpty() })
-        assertFalse("feature liveRows 30" in text("/proto-1.15-ebc0751.txt"))
+        assertFalse("feature liveRows 30" in text("/proto-1.15-first.txt"))
         assertEquals("liveRows", Feature.names[30])
     }
 
@@ -394,11 +396,11 @@ class OldPeerTest {
         assertEquals(43L to 42L, log.newest to log.first)
         assertEquals(false, log.more)
         assertEquals(
-            PlayEntry(42, null, 120000, 241000, 301, "Bohemian Rhapsody", "Queen", listOf("Queen"), listOf("0383dadf-2a4e-4d10-a46a-e9e041da8eb3"), "A Night at the Opera", trackNo = 11),
+            PlayEntry(42, null, 120000, 241000, 301, "Saltwind Overture", "Tomes", listOf("Tomes"), listOf("1a4c1e70-5d2b-4f83-b6e1-3c7d0a95f2e8"), "A Month at the Quays", trackNo = 11),
             log.entries[0],
         )
         assertEquals(
-            PlayEntry(43, 1792656000, 240000, 512000, 302, "Innuendo", "Queen", listOf("Queen"), emptyList(), "Innuendo", "Queen", 1, 32400, true),
+            PlayEntry(43, 1792656000, 240000, 512000, 302, "Larkspur", "Tomes", listOf("Tomes"), emptyList(), "Larkspur", "Tomes", 1, 32400, true),
             log.entries[1],
         )
         assertArrayEquals(body("playlog_get_reply"), log.encode())
@@ -648,7 +650,7 @@ class OldPeerTest {
         assertEquals(6563364156341409273L, r.log)
         assertEquals(44L to 42L, r.newest to r.held)
         assertNull(r.first)
-        assertEquals(PlayEntry(44, null, 120000, 241000, 301, "Bohemian Rhapsody", "Queen", exposed = true), r.entries.single())
+        assertEquals(PlayEntry(44, null, 120000, 241000, 301, "Saltwind Overture", "Tomes", exposed = true), r.entries.single())
 
         val reply = PlayLogReply(9, 5, false, listOf(PlayEntry(5, 1792656000, exposed = true), PlayEntry(4, exposed = false)), null, held = 3)
         assertEquals(reply, PlayLogReply.from(Node.decode("PLAYLOG_GET.reply", reply.encode())))
@@ -723,6 +725,73 @@ class OldPeerTest {
     }
 
     @Test
+    fun protocol122FramesDecodeWithThe121TableToEmptyFields() {
+        val old = text("/proto-1.21.txt")
+        assertTrue("const minor 21" in old)
+        for (m in (0x57..0x6d).map { "0x%02x".format(it) }) assertFalse(m, Regex("^msg \\S+ $m ", RegexOption.MULTILINE).containsMatchIn(old))
+
+        val state = Node.decode("STATE", body("state_now"), v1_21)
+        assertEquals(listOf(61, 62, 63, 64, 65), state.unknownTags)
+        val st = State.from(state)
+        assertEquals(listOf(null, null, null, null, null), listOf(st.scanFailed, st.listKey, st.genre, st.folder, st.albumKey))
+        assertEquals(201L, st.track)
+
+        val info = Node.decode("TRACK_INFO.reply", body("track_info_genre_reply"), v1_21)
+        assertEquals(listOf(4), info.unknownTags)
+        assertNull(TrackInfoReply.from(info).genreRow)
+        assertEquals(3L, TrackInfoReply.from(info).pathRow)
+
+        val schema = Schema.from(Node.decode("SCHEMA", body("schema_page_rich"), v1_21))
+        assertEquals(listOf("usbMode", "led"), schema.rows.map { it.key })
+        assertEquals(listOf(null, null), schema.rows.map { it.sub })
+        assertEquals(listOf(null, null), schema.rows.map { it.page })
+
+        val end = Node.decode("SVC_LOGIN_END", body("svc_login_end_failed"), v1_21)
+        assertEquals(listOf(4), end.unknownTags)
+        assertNull(SvcLoginEnd.from(end).reason)
+    }
+
+    @Test
+    fun protocol122BitsReadUnnamedByThe121Table() {
+        val old = text("/proto-1.21.txt")
+        val added = listOf("web", "cardFiles", "libPages", "nowState", "rowPages")
+        assertEquals(added, (49..53).map { Feature.names[it] })
+        for (f in added) assertFalse(f, Regex("^feature $f ", RegexOption.MULTILINE).containsMatchIn(old))
+        val oldHello = HelloReply.from(Node.decode("HELLO.reply", body("hello_reply_bit53"), v1_21))
+        assertEquals(HelloReply.from(Node.decode("HELLO.reply", body("hello_reply_bit53"))).features, oldHello.features)
+        assertTrue(oldHello.has("rowPages"))
+    }
+
+    @Test
+    fun protocol123FramesDecodeWithThe122TableToEmptyFields() {
+        assertTrue("const minor 22" in text("/proto-1.22.txt"))
+
+        val state = Node.decode("STATE", body("state_about"), v1_22)
+        assertEquals(listOf(66, 66, 67, 68, 69), state.unknownTags)
+        val st = State.from(state)
+        assertEquals(listOf(emptyList<AboutLine>(), null, null, null), listOf(st.aboutLines, st.appsWord, st.scrobParked, st.scrobWord))
+        assertEquals(201L, st.track)
+
+        val log = Node.decode("PLAYLOG_GET.reply", body("playlog_get_reply_zone"), v1_22)
+        assertEquals(listOf(9), log.unknownTags)
+        assertNull(PlayLogReply.from(log).zoneS)
+        assertEquals(listOf(42L), PlayLogReply.from(log).entries.map { it.seq })
+
+        val hello = Node.decode("HELLO.reply", body("hello_reply_bit54"), v1_22)
+        assertEquals(listOf(28, 28, 28), hello.unknownTags)
+        assertTrue(HelloReply.from(hello).aboutLines.isEmpty())
+    }
+
+    @Test
+    fun protocol123BitsReadUnnamedByThe122Table() {
+        assertEquals("about", Feature.names[54])
+        assertFalse(Regex("^feature about ", RegexOption.MULTILINE).containsMatchIn(text("/proto-1.22.txt")))
+        val oldHello = HelloReply.from(Node.decode("HELLO.reply", body("hello_reply_bit54"), v1_22))
+        assertEquals(HelloReply.from(Node.decode("HELLO.reply", body("hello_reply_bit54"))).features, oldHello.features)
+        assertTrue(oldHello.has("about"))
+    }
+
+    @Test
     fun protocol121BuildersMatchTheVectors() {
         assertArrayEquals(body("transport_skip"), Req.transport(Enums.TransportCmd.skip, skipMs = -30000))
         assertArrayEquals(body("transport_speed"), Req.transport(Enums.TransportCmd.speed, speedPct = 150))
@@ -740,8 +809,8 @@ class OldPeerTest {
         assertArrayEquals(body("lyr_offset_read"), Req.lyrOffset(103))
         assertArrayEquals(body("lyr_offset_set"), Req.lyrOffset(103, -1500))
         assertArrayEquals(body("lyr_offset_bad"), Req.lyrOffset(103, 60001))
-        assertArrayEquals(body("lib_get_search"), Req.libGet(Enums.View.searchSongs, "queen bohemian", 0, 100, 7))
-        assertArrayEquals(body("play_search"), Req.play(Enums.View.searchArtists, "queen", 7, start = 0))
+        assertArrayEquals(body("lib_get_search"), Req.libGet(Enums.View.searchSongs, "tomes saltwind", 0, 100, 7))
+        assertArrayEquals(body("play_search"), Req.play(Enums.View.searchArtists, "tomes", 7, start = 0))
         assertEquals(LyrOffsetReply(0), LyrOffsetReply.from(Node.decode("LYR_OFFSET.reply", body("lyr_offset_read_reply"))))
         assertEquals(LyrOffsetReply(-1500), LyrOffsetReply.from(Node.decode("LYR_OFFSET.reply", body("lyr_offset_set_reply"))))
         assertTrue(LyrOffsetReply(0).encode().isEmpty())
@@ -753,16 +822,16 @@ class OldPeerTest {
     @Test
     fun imgOriginBuildersMatchTheVectors() {
         val mbid = "a1b2c3d4-0000-4000-8000-000000000001"
-        assertArrayEquals(body("img_begin_origin"), Req.imgBegin(Enums.ImgKind.artist, "Utada Hikaru", mbid, 24, 2438839214, 384, 480, true, "Wikimedia Commons", "Jane Doe", Enums.ImgOrigin.phone))
-        assertArrayEquals(body("img_begin_origin_library"), Req.imgBegin(Enums.ImgKind.artist, "Utada Hikaru", null, 24, 2438839214, 384, 480, origin = Enums.ImgOrigin.library))
-        assertArrayEquals(body("img_begin_meta"), Req.imgBegin(Enums.ImgKind.artist, "Utada Hikaru", mbid, 24, 2438839214, 384, 480, true, "Wikimedia Commons", "Jane Doe", null))
-        assertArrayEquals(body("img_tag"), Req.imgTag("Utada Hikaru", Enums.ImgOrigin.library))
+        assertArrayEquals(body("img_begin_origin"), Req.imgBegin(Enums.ImgKind.artist, "Kirie Hanano", mbid, 24, 2438839214, 384, 480, true, "Wikimedia Commons", "Jane Doe", Enums.ImgOrigin.phone))
+        assertArrayEquals(body("img_begin_origin_library"), Req.imgBegin(Enums.ImgKind.artist, "Kirie Hanano", null, 24, 2438839214, 384, 480, origin = Enums.ImgOrigin.library))
+        assertArrayEquals(body("img_begin_meta"), Req.imgBegin(Enums.ImgKind.artist, "Kirie Hanano", mbid, 24, 2438839214, 384, 480, true, "Wikimedia Commons", "Jane Doe", null))
+        assertArrayEquals(body("img_tag"), Req.imgTag("Kirie Hanano", Enums.ImgOrigin.library))
         assertEquals(10, ErrorReply.from(Node.decode("error", body("img_tag_error_notfound"))).code)
         assertEquals(2, ErrorReply.from(Node.decode("error", body("img_begin_origin_bad_error"))).code)
         val list = ImgListReply.from(Node.decode("IMG_LIST.reply", body("img_list_origin")))
         assertEquals(
             listOf(
-                ImgEntry("Utada Hikaru", null, listOf(Enums.ImgOrigin.library)),
+                ImgEntry("Kirie Hanano", null, listOf(Enums.ImgOrigin.library)),
                 ImgEntry("Gemma", null, listOf(Enums.ImgOrigin.library, Enums.ImgOrigin.phone)),
                 ImgEntry("Hal", null),
             ),
@@ -775,8 +844,8 @@ class OldPeerTest {
     @Test
     fun artPickBuildersMatchTheVectors() {
         val mbid = "a1b2c3d4-0000-4000-8000-000000000001"
-        assertEquals(ArtPick("Utada Hikaru", mbid), ArtPick.from(Node.decode("ART_PICK", body("art_pick"))))
-        assertArrayEquals(body("art_pick"), ArtPick("Utada Hikaru", mbid).encode())
+        assertEquals(ArtPick("Kirie Hanano", mbid), ArtPick.from(Node.decode("ART_PICK", body("art_pick"))))
+        assertArrayEquals(body("art_pick"), ArtPick("Kirie Hanano", mbid).encode())
         assertEquals(ArtPick("TSUKI", null), ArtPick.from(Node.decode("ART_PICK", body("art_pick_bare"))))
         assertArrayEquals(body("art_pick_reply_shown"), ArtPickReply(true).encode())
         assertArrayEquals(body("art_pick_reply_posted"), ArtPickReply(false).encode())
@@ -788,18 +857,18 @@ class OldPeerTest {
     @Test
     fun lyrGetBuildersAndCrcMatchTheVectors() {
         assertArrayEquals(body("lyr_get"), Req.lyrGet(103, 0, null))
-        assertArrayEquals(body("lyr_get_have_ask"), Req.lyrGet(103, 0, 3205543910))
+        assertArrayEquals(body("lyr_get_have_ask"), Req.lyrGet(103, 0, 1068591771))
         val synced = LyrGetReply.from(Node.decode("LYR_GET.reply", body("lyr_get_synced")))
-        assertEquals(LyrGetReply(3205543910, Enums.LyricsKind.synced, 2, 0, false, listOf(LyrLine(0, "Light on the water"), LyrLine(2000, "Every road leads back home"))), synced)
+        assertEquals(LyrGetReply(1068591771, Enums.LyricsKind.synced, 2, 0, false, listOf(LyrLine(0, "Frost on the glade"), LyrLine(2000, "Every wave sings once more"))), synced)
         assertArrayEquals(body("lyr_get_synced"), synced.encode())
-        assertEquals(3205543910L, lyricsCrc(Enums.LyricsKind.synced, synced.lines))
+        assertEquals(1068591771L, lyricsCrc(Enums.LyricsKind.synced, synced.lines))
         val plain = LyrGetReply.from(Node.decode("LYR_GET.reply", body("lyr_get_plain")))
-        assertEquals(listOf(LyrLine(null, "Light on the water"), LyrLine(null, ""), LyrLine(null, "Every road leads back home")), plain.lines)
+        assertEquals(listOf(LyrLine(null, "Frost on the glade"), LyrLine(null, ""), LyrLine(null, "Every wave sings once more")), plain.lines)
         assertArrayEquals(body("lyr_get_plain"), plain.encode())
-        assertEquals(576987232L, lyricsCrc(Enums.LyricsKind.plain, plain.lines))
-        assertEquals(576987232L, lyricsCrc(Enums.LyricsKind.plain, plain.lines.map { it.copy(ms = 2000) }))
+        assertEquals(3230735476L, lyricsCrc(Enums.LyricsKind.plain, plain.lines))
+        assertEquals(3230735476L, lyricsCrc(Enums.LyricsKind.plain, plain.lines.map { it.copy(ms = 2000) }))
         val have = LyrGetReply.from(Node.decode("LYR_GET.reply", body("lyr_get_have")))
-        assertEquals(LyrGetReply(3205543910, Enums.LyricsKind.synced, 2, 0, false, emptyList()), have)
+        assertEquals(LyrGetReply(1068591771, Enums.LyricsKind.synced, 2, 0, false, emptyList()), have)
         assertEquals(10, ErrorReply.from(Node.decode("error", body("lyr_get_error_notfound"))).code)
     }
 
@@ -807,14 +876,14 @@ class OldPeerTest {
     fun artBlockBuildersMatchTheVectors() {
         val mbid = "a1b2c3d4-0000-4000-8000-000000000001"
         assertArrayEquals(body("hello_feat"), Hello(1, 6, "0.1.0", 1024).encode())
-        assertArrayEquals(body("art_block"), ArtBlock(Enums.BlockCmd.blockImage, "Utada Hikaru", mbid, 2438839214).encode())
-        assertEquals(ArtBlock(Enums.BlockCmd.blockImage, "Utada Hikaru", mbid, 2438839214), ArtBlock.from(Node.decode("ART_BLOCK", body("art_block"))))
+        assertArrayEquals(body("art_block"), ArtBlock(Enums.BlockCmd.blockImage, "Kirie Hanano", mbid, 2438839214).encode())
+        assertEquals(ArtBlock(Enums.BlockCmd.blockImage, "Kirie Hanano", mbid, 2438839214), ArtBlock.from(Node.decode("ART_BLOCK", body("art_block"))))
         val meta = body("img_begin_meta")
-        assertArrayEquals(meta, Req.imgBegin(Enums.ImgKind.artist, "Utada Hikaru", mbid, 24, 2438839214, 384, 480, true, "Wikimedia Commons", "Jane Doe"))
-        val plain = Req.imgBegin(Enums.ImgKind.artist, "Utada Hikaru", mbid, 24, 2438839214, 384, 480)
+        assertArrayEquals(meta, Req.imgBegin(Enums.ImgKind.artist, "Kirie Hanano", mbid, 24, 2438839214, 384, 480, true, "Wikimedia Commons", "Jane Doe"))
+        val plain = Req.imgBegin(Enums.ImgKind.artist, "Kirie Hanano", mbid, 24, 2438839214, 384, 480)
         assertArrayEquals(meta.copyOf(plain.size), plain)
         assertEquals(listOf(1, 2, 3, 4, 5, 6, 7), Tlv.parse(plain).map { it.tag })
-        val no = Req.imgBegin(Enums.ImgKind.artist, "Utada Hikaru", mbid, 24, 2438839214, 384, 480, false, null, null)
+        val no = Req.imgBegin(Enums.ImgKind.artist, "Kirie Hanano", mbid, 24, 2438839214, 384, 480, false, null, null)
         assertArrayEquals(plain + byteArrayOf(8, 1, 0, 0), no)
     }
 
@@ -935,6 +1004,27 @@ class OldPeerTest {
         }
         for ((id, _) in Msg.info) if (id !in Groups.core) assertTrue("ungrouped ${Msg.info.getValue(id).name}", Groups.group(id) != null)
         assertEquals(8, Feature.clockAuto)
+    }
+
+    @Test
+    fun every122MessageIsGroupedAndRefusedWithoutItsBit() {
+        val groups = mapOf("web" to Feature.web, "cardFiles" to Feature.cardFiles, "libPages" to Feature.libPages)
+        for (id in 0x57..0x6d) {
+            val name = Msg.info.getValue(id).name
+            val g = Groups.group(id)
+            assertTrue("ungrouped $name", g in groups)
+            assertFalse(name, Groups.allowed(id, Groups.all))
+            assertTrue(name, Groups.allowed(id, 1L shl groups.getValue(g!!)))
+        }
+        for (g in listOf("web", "cardFiles", "libPages", "nowState", "rowPages")) assertTrue(g, g in Groups.unserved)
+    }
+
+    @Test
+    fun the123AboutGroupHoldsNoMessageAndIsUnserved() {
+        assertEquals(0x6d, Msg.info.keys.max())
+        assertEquals(emptySet<Int>(), Groups.members.getValue("about"))
+        assertTrue("about" in Groups.unserved)
+        assertEquals(0L, Groups.all and (1L shl Feature.about))
     }
 
     private companion object {

@@ -8,14 +8,14 @@ import org.junit.Test
 import java.io.File
 
 class HeldTest {
-    private fun rows(e: List<Held.Entry>) = e.map { listOf(it.name, it.token, it.value, it.row, it.branch, it.pin) }
+    private fun rows(e: List<Held.Entry>) = e.map { listOf(it.name, it.token, it.value, it.row, it.branch) }
 
     @Test
-    fun theHeldValuesKeepTheirOldPin() {
+    fun theHeldValuesKeepTheirBranchValues() {
         assertEquals(
             listOf(
-                listOf("motion_trackHide", "motion_trackHide", 500f, "T9", "zt9", "2cc18f094"),
-                listOf("motion_trackShow", "motion_trackShow", 400f, "T9", "zt9", "2cc18f094"),
+                listOf("motion_trackHide", "motion_trackHide", 500f, "T9", "zt9"),
+                listOf("motion_trackShow", "motion_trackShow", 400f, "T9", "zt9"),
             ),
             rows(Held.Track.entries),
         )

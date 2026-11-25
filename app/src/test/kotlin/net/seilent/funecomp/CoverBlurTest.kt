@@ -82,7 +82,7 @@ class CoverBlurTest {
     @Test
     fun theBoxPassesEqualFuneosValueForValue() {
         val lines = javaClass.getResource("/coverblur/parity.tsv")!!.readText().lines().filter { it.isNotEmpty() }
-        assertTrue(lines[0].startsWith("#funeos\t83e846240"))
+        assertTrue(lines[0].startsWith("#funeos\t3095b175d"))
         val inputs = HashMap<String, Triple<Int, Int, IntArray>>()
         var outs = 0
         for (l in lines.filter { !it.startsWith("#") }) {
