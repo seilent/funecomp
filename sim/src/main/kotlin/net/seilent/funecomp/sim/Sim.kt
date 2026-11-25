@@ -86,6 +86,14 @@ class Sim(private val opts: Options, lib: Library = Library.synthetic()) {
         }
     }
 
+    fun insert(card: String) {
+        device.card(Enums.Card.out)
+        current?.takeIf { it.closed == null }?.let { it.push(Msg.STATE, device.state(out = it)) }
+        device.insert(card)
+        device.card(Enums.Card.ready)
+        current?.takeIf { it.closed == null }?.let { it.push(Msg.STATE, device.state(out = it)) }
+    }
+
     fun block(cmd: Int, name: String): ArtBlock {
         val (n, mbid, crc) = device.drawn(name) ?: error("$name not stored")
         return ArtBlock(cmd, n, mbid?.takeIf { it.isNotEmpty() }, crc)

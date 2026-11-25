@@ -126,6 +126,13 @@ private const val MIB = 1L shl 20
 private const val UPDATE_RESERVE = 64L shl 20
 private const val LIBRARY = 1
 private const val PHONE = 2
+const val FIRST_CARD = "a"
+private const val CARD_ART_W = 720
+private const val CARD_ART_H = 1280
+private const val CARD_ART_RGB = 0x203040
+private const val CARD_ART_STEP = 0x050301
+
+private fun wide(s: String) = s.map { if (it in '!'..'~') (it.code - '!'.code + 0xFF01).toChar() else it }.joinToString("")
 private const val CROSS_MIN_MS = 30_000L
 private const val CROSS_CAP_MS = 240_000L
 const val USB_DAC_TEXT = "usb dac"
@@ -395,13 +402,15 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var cardFindAt: Long? = null
 
     data class Meta(val wrong: Boolean?, val source: String?, val credit: String?)
-    class Stored(val name: String, val mbid: String?, val crc: Long, val bytes: ByteArray, var at: Long, var meta: Meta, var origins: Int = 0, val shownS: Long = 0)
+    class Stored(val name: String, val mbid: String?, val crc: Long, val bytes: ByteArray, var at: Long, var meta: Meta, var origins: Int = 0, val shownS: Long = 0, val size: Long = bytes.size.toLong())
     class Partial(val name: String, val total: Long, val crc: Long, val w: Int, val h: Int, val data: ByteArrayOutputStream = ByteArrayOutputStream(), var origins: Int = 0, val full: Boolean = false, var focus: Pair<Int, Int>? = null)
-    class Src(val name: String, val mbid: String?, val crc: Long, val bytes: ByteArray, val w: Int, val h: Int, var aside: Boolean, var meta: Meta, var focus: Pair<Int, Int>?, var shownS: Long, var origins: Int = 0, val failed: Boolean = false)
+    class Src(val name: String, val mbid: String?, val crc: Long, val bytes: ByteArray, val w: Int, val h: Int, var aside: Boolean, var meta: Meta, var focus: Pair<Int, Int>?, var shownS: Long, var origins: Int = 0, val failed: Boolean = false, var demoted: Boolean = false)
 
-    private val images = LinkedHashMap<String, Stored>()
+    private var images = LinkedHashMap<String, Stored>()
     private val partials = HashMap<String, Partial>()
-    private val srcs = LinkedHashMap<String, Src>()
+    private var srcs = LinkedHashMap<String, Src>()
+    private val cardStores = HashMap<String, Pair<LinkedHashMap<String, Stored>, LinkedHashMap<String, Src>>>()
+    private var cardName = FIRST_CARD
     private var srcRefused = 0
     private var push: Partial? = null
     private var pushMbid: String? = null
@@ -486,6 +495,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var scanSentAt = 0L
 
     init {
+        faults.cardArt?.let { cardArt(it) }
         opts.lrcDir?.listFiles { f -> f.name.endsWith(".lrc") }?.forEach { f ->
             val id = f.name.removeSuffix(".lrc").toULongOrNull()?.toLong()
             val bytes = f.readBytes()
@@ -516,11 +526,51 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     val imgDuringStream: Int get() = streamFrames.get()
 
     val stored: Map<String, Stored> get() = synchronized(lock) { images.toMap() }
+
+    fun insert(card: String) = synchronized(lock) {
+        cardStores[cardName] = images to srcs
+        val (i, s) = cardStores.remove(card) ?: (LinkedHashMap<String, Stored>() to LinkedHashMap<String, Src>())
+        images = i
+        srcs = s
+        cardName = card
+        shown = null
+        prune()
+        opts.log("card $card inserted, ${images.size} photos")
+    }
+
+    fun cardWrite(name: String, bytes: ByteArray, mbid: String? = null) = synchronized(lock) {
+        images[fold(name)] = Stored(name, mbid, crc(bytes), bytes, ++storeClock, Meta(false, null, null))
+        opts.log("card write name=$name")
+    }
+
+    private fun cardArt(a: CardArt) {
+        val named = lib.rows(Enums.View.artists, "").orEmpty().mapNotNull { it.name }
+        val n = a.n
+        val size = opts.imgCap / n + 1
+        for (i in 0 until n) {
+            val name = named.getOrNull(i) ?: (i - named.size).let { j -> if (j % 2 == 0) wide("Card ${j / 2}") else "Card ${j / 2}" }
+            val img = BufferedImage(CARD_ART_W, CARD_ART_H, BufferedImage.TYPE_INT_RGB)
+            val g = img.createGraphics()
+            g.color = java.awt.Color(CARD_ART_RGB + i * CARD_ART_STEP)
+            g.fillRect(0, 0, CARD_ART_W, CARD_ART_H)
+            g.dispose()
+            val out = ByteArrayOutputStream()
+            ImageIO.write(img, "jpg", out)
+            val bytes = out.toByteArray()
+            val meta = Meta(false, a.source, null)
+            when (a.form) {
+                CardArt.Form.SOURCE -> srcs[fold(name)] = Src(name, null, crc(bytes), bytes, CARD_ART_W, CARD_ART_H, false, meta, null, 0, demoted = true)
+                CardArt.Form.MISMATCH -> images[fold(name)] = Stored(name, null, 0, bytes, ++storeClock, meta, size = size)
+                CardArt.Form.ART -> images[fold(name)] = Stored(name, null, crc(bytes), bytes, ++storeClock, meta, size = size)
+            }
+        }
+        opts.log("card art $n ${a.form.name.lowercase()} photos")
+    }
     val sources: Map<String, Src> get() = synchronized(lock) { srcs.toMap() }
 
     fun drawn(name: String): Triple<String, String?, Long>? = synchronized(lock) {
         val k = fold(name)
-        srcs[k]?.takeIf { !it.aside && !it.failed }?.let { Triple(it.name, it.mbid, it.crc) } ?: images[k]?.let { Triple(it.name, it.mbid, it.crc) }
+        srcs[k]?.takeIf { !it.aside && !it.failed && !it.demoted }?.let { Triple(it.name, it.mbid, it.crc) } ?: images[k]?.let { Triple(it.name, it.mbid, it.crc) }
     }
 
     val pushing: String? get() = synchronized(lock) { push?.name }
@@ -3031,6 +3081,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             fulls += Triple(name, total, focus)
             srcs[key]?.takeIf { it.crc == sum && it.bytes.size.toLong() == total }?.let {
                 it.aside = false
+                it.demoted = false
                 it.meta = meta
                 it.focus = focus
                 push?.let { q -> if (!pushDropped) abort(out, q, Enums.AbortCode.superseded) }
@@ -3050,7 +3101,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         begins += name to origin
         opts.log("begin name=$name origin=${origin?.let { Enums.ImgOrigin.names[it] } ?: ""}")
         images[key]?.let { it.origins = it.origins or bit }
-        images[key]?.takeIf { !full }?.let { if (it.crc == sum && it.bytes.size.toLong() == total) {
+        images[key]?.takeIf { !full }?.let { if (it.crc == sum && it.size == total) {
             srcs[key]?.let { s -> if (!s.aside) {
                 s.aside = true
                 opts.log("source aside name=${s.name}")
@@ -3167,7 +3218,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun line(m: Meta) = "wrong=${if (m.wrong == true) 1 else 0} source=${m.source ?: ""} credit=${m.credit ?: ""}"
 
-    private fun bytes() = images.values.sumOf { it.bytes.size.toLong() }
+    private fun bytes() = images.values.sumOf { it.size }
 
     private fun evict(keep: String) {
         while (bytes() > opts.imgCap) {
@@ -3186,10 +3237,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         } else (images.keys + srcs.keys).map { k ->
             val i = images[k]
             val s = srcs[k]
-            val shows = s != null && !s.aside && !s.failed
+            val shows = s != null && !s.aside && !s.failed && !s.demoted
             ImgEntry(
                 s?.name ?: i!!.name, s?.mbid ?: i?.mbid, origins((i?.origins ?: 0) or (s?.origins ?: 0)),
-                shows, s?.shownS ?: i?.shownS, if (shows) s!!.crc else i?.crc, s?.takeIf { it.aside || it.failed }?.crc,
+                shows, s?.shownS ?: i?.shownS, if (shows) s!!.crc else i?.crc, s?.takeIf { it.aside || it.failed || it.demoted }?.crc,
             )
         }
         val offset = n(b.long(Tags.ImgList.offset), 0).coerceAtMost(all.size)

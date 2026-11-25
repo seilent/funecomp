@@ -33,6 +33,10 @@ class Board(
 
 class EnumFault(val type: Int, val tag: Int, val value: Int)
 
+class CardArt(val n: Int, val source: String?, val form: Form) {
+    enum class Form { ART, MISMATCH, SOURCE }
+}
+
 class SvcAt(val seq: Long, val host: String, val code: String, val ms: Long)
 
 class SvcEndAt(val seq: Long, val result: Int, val ms: Long)
@@ -167,6 +171,7 @@ class Faults(specs: List<String>) {
     var cardVerifyMs: Long? = null
     val cardLost = HashSet<Long>()
     var cardSwap: String? = null
+    var cardArt: CardArt? = null
     var cardRun: CardRun? = null
     var cardSeq: List<Pair<Int, Long>> = emptyList()
     var cardOld = false
@@ -292,6 +297,18 @@ class Faults(specs: List<String>) {
                     ?: throw IllegalArgumentException("bye: unknown reason $v")
                 "restart" -> restart = true
                 "img-source" -> imgSource = true
+                "card-art" -> {
+                    val head = v.substringBefore(':')
+                    val n = head.substringBefore('@').toIntOrNull()
+                    val form = when (v.substringAfter(':', "")) {
+                        "" -> CardArt.Form.ART
+                        "mismatch" -> CardArt.Form.MISMATCH
+                        "source" -> CardArt.Form.SOURCE
+                        else -> null
+                    }
+                    require(n != null && n > 0 && form != null) { "card-art: <n>[@<source>][:mismatch|:source], not $v" }
+                    cardArt = CardArt(n, head.substringAfter('@', "").ifEmpty { null }, form)
+                }
                 "src-room" -> srcRoom = v.toLong()
                 "src-refuse" -> srcRefuse = v.toInt()
                 "src-nospace" -> srcNoSpace = true
