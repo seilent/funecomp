@@ -12,6 +12,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import net.seilent.funecomp.ui.Screen
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funekit.kit.Menu
+import net.seilent.funekit.kit.MenuForm
+import net.seilent.funekit.kit.Metrics
+import net.seilent.funekit.kit.rolePx
+import net.seilent.funekit.Roles
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.Scale
 import net.seilent.funekit.gen.Tok
@@ -151,6 +155,27 @@ internal class KitSettings(private val rule: ComposeTestRule, private val origin
         val e = px(Tok.adjustExit, s.stdPpu) / 2
         tapAt(Offset((s.left + e).toFloat(), e.toFloat()))
     }
+
+    fun item(i: Int): Offset {
+        val m = menu
+        val s = scale
+        val mp = if (m.kept) s.stdPpu else s.ppu
+        val pitch = px(Tok.settingsPitch, mp)
+        val edge = px(Tok.edge, mp)
+        val n = m.items.size
+        check(m.form == MenuForm.Sheet) { "item($i): not a sheet" }
+        check(m.lead == 0) { "item($i): the sheet has ${m.lead} lead lines" }
+        check(m.wraps.isEmpty() && m.subs.isEmpty()) { "item($i): rows taller than one pitch" }
+        check(m.atTop) { "item($i): the sheet is scrolled" }
+        check(i in 0 until n) { "item($i): $n items" }
+        val titlePx = rolePx(Roles.dialogTitle, s, s.stdPpu)
+        val titleH = if (m.title.isEmpty()) 0 else Metrics.ascent(titlePx) + Metrics.descent(titlePx)
+        check(m.bottomPx - m.panelTop == 2 * edge + titleH + n * pitch) { "item($i): the panel does not show its $n items at one pitch each" }
+        val y = m.panelTop + edge + titleH + i * pitch + pitch / 2
+        return Offset((s.left + s.widthPx / 2).toFloat(), y.toFloat())
+    }
+
+    fun tapItem(i: Int) = tapAt(item(i))
 
     fun pick(i: Int) {
         rule.runOnIdle {

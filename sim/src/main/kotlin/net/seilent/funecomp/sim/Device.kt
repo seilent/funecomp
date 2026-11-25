@@ -288,6 +288,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     }
     var settingsRev = 1L
         private set
+    private var usbAsked: String? = null
     private var sleepLeftS = 0L
     private var sleepSetAt = 0L
     private var sleepEnd = false
@@ -1295,6 +1296,24 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         } while (at < gnames.size)
     }
 
+    fun usbConfirm(accept: Boolean, out: Out?) = synchronized(lock) {
+        val v = usbAsked ?: return@synchronized
+        usbAsked = null
+        opts.log("usb mode confirm ${if (accept) "taken" else "declined"}, $v")
+        usbMode(if (accept) v else null, out)
+    }
+
+    fun usbEnter(v: String, out: Out?) = synchronized(lock) {
+        opts.log("usb mode $v on the unit")
+        usbMode(v, out)
+    }
+
+    private fun usbMode(v: String?, out: Out?) {
+        if (v != null) prefs["usbMode"] = v
+        settingsRev++
+        if (out != null) pushSettings(out)
+    }
+
     fun eqHeadset(name: String?, out: Out?) = synchronized(lock) {
         if (name == eqHeadset) return@synchronized
         eqHeadset = name
@@ -1793,7 +1812,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 val r = rows.first { it.key == "usbMode" }
                 if (Enums.RowFlag.readOnly in r.flags) return Answer.Fail(Err.refused, "refused")
                 val v = b.str(Tags.Draft.`value`)?.takeIf { it in r.values } ?: return Answer.Fail(Err.badValue, "bad usb mode")
-                if (faults.draftPending) return Answer.Ok(DraftReply(Enums.DraftStatus.pending).encode())
+                if (faults.draftPending) {
+                    usbAsked = v
+                    return Answer.Ok(DraftReply(Enums.DraftStatus.pending).encode())
+                }
                 prefs["usbMode"] = v
             }
             Enums.DraftKind.btCodec -> {

@@ -293,6 +293,10 @@ class SimControl(
 
     fun eqHeadset(name: String?) = sim.eqHeadset(name, out)
 
+    fun usbConfirm(accept: Boolean) = sim.usbConfirm(accept, out.takeIf { link != null })
+
+    fun usbEnter(mode: String) = sim.usbEnter(mode, out.takeIf { link != null })
+
     override fun eqSet(slot: String, key: String?, ints: Profile?, mode: Int?, graphicKey: String?, gains: List<GraphicBand>?, on: Boolean?, done: (Int?) -> Unit) {
         val payload = EqSlots.setRequest(device, slot, key, ints, mode, graphicKey, gains, on)
         eqSets += Node.decode("EQ_SET", payload)

@@ -232,7 +232,7 @@ internal fun Row.same(o: Row) = values == o.values && words == o.words && flags 
 
 fun settingsRows(rows: List<Row>): List<Row> {
     val listed = rows.filter { it.kind != Enums.RowKind.action || it.actionCmd() != null }
-    val shown = listed.filter { it.pivot != BT_PIVOT }
+    val shown = listed.filter { it.pivot != BT_PIVOT && it.key !in USB_DAC_MOVED }
     if (listed.isEmpty() || shown.any { it.key == ABOUT_KEY }) return shown
     return shown + Row(ABOUT_KEY, "ABOUT", SYSTEM, Enums.RowKind.info)
 }
@@ -295,6 +295,11 @@ internal fun DeviceState.settingPivots(minutes: Int): List<SettingPivot> {
 }
 
 internal fun DeviceState.settingRowOf(r: Row): SettingRow = settingRow(r, 0, false)
+
+internal fun DeviceState.usbDacPivot(): SettingPivot = SettingPivot(
+    USB_DAC_PIVOT,
+    USB_DAC_TITLES.mapNotNull { (k, title) -> schema.rows.firstOrNull { it.key == k }?.let { settingRow(it, 0, false).copy(title = title) } },
+)
 
 private fun DeviceState.settingRow(r: Row, minutes: Int, off: Boolean): SettingRow {
     val key = r.key ?: ""
@@ -426,7 +431,7 @@ private fun settingOpen(ctx: Ctx, key: String, firmware: () -> FirmwareView) {
 }
 
 @Composable
-internal fun rememberSettingsRows(ctx: Ctx, firmware: FirmwareView, live: () -> DeviceState): DeviceRows {
+internal fun rememberSettingsRows(ctx: Ctx, firmware: FirmwareView, live: () -> DeviceState, usbDac: UsbDacOpen): DeviceRows {
     val now by rememberUpdatedState(ctx)
     val fw by rememberUpdatedState(firmware)
     val liveNow by rememberUpdatedState(live)
@@ -440,7 +445,7 @@ internal fun rememberSettingsRows(ctx: Ctx, firmware: FirmwareView, live: () -> 
     LaunchedEffect(ctx.device.playback.state.sleepEnd == true) { (now.sheet.owner as? SleepOpen)?.let { now.sheet.closeIf(it) } }
     LaunchedEffect(ctx.device.updater, ctx.device.installer) { if (now.sheet.items != aboutItems(now, liveNow().updater, liveNow().installer, { fw }).map { it.title }) now.sheet.closeIf(ABOUT_SHEET) }
     return remember(ctx.control) {
-        DeviceRows({ liveNow() }, ctx.control, { minutesNow }, opens = { settingOpen(now, it) { fw } }, typed = { r, side -> balanceSheet(now, r, side) }, toast = { a, b -> now.toast.show(a, b) })
+        DeviceRows({ liveNow() }, ctx.control, { minutesNow }, opens = { settingOpen(now, it) { fw } }, typed = { r, side -> balanceSheet(now, r, side) }, toast = { a, b -> now.toast.show(a, b) }, picks = { k, from, to, refused -> usbDac.picked(liveNow(), k, from, to, refused) })
     }
 }
 

@@ -828,6 +828,25 @@ class DeviceTest {
     }
 
     @Test
+    fun theUsbConfirmsCloseTakesOrKeepsTheAskedModeAtTheNextRev() {
+        val d = device("v1", "draftpending")
+        fun close(accept: Boolean) = Sink().also { d.usbConfirm(accept, it) }.of(Msg.SETTINGS).map { Settings.from(it) }
+        ok(req(d, Msg.DRAFT, Req.draft(Enums.DraftKind.usbMode, "audio")))
+        val rev = d.settingsRev
+        val taken = close(true).single()
+        assertEquals(rev + 1, taken.rev)
+        assertTrue("usbMode=audio" in taken.text.lines())
+        assertTrue(close(true).isEmpty())
+        ok(req(d, Msg.DRAFT, Req.draft(Enums.DraftKind.usbMode, "storage")))
+        val declined = close(false).single()
+        assertEquals(rev + 2, declined.rev)
+        assertTrue("usbMode=audio" in declined.text.lines())
+        val entered = Sink().also { d.usbEnter("prompt", it) }.of(Msg.SETTINGS).map { Settings.from(it) }.single()
+        assertEquals(rev + 3, entered.rev)
+        assertTrue("usbMode=prompt" in entered.text.lines())
+    }
+
+    @Test
     fun draftRowsGoThroughDraft() {
         val d = device()
         val out = Sink()

@@ -800,6 +800,8 @@ private fun Shots.svcSign() {
     settle(600)
 }
 
+private fun usbAudio(c: SimControl) = c.draft(Enums.DraftKind.usbMode, value = "audio")
+
 private fun svcAccounts(name: String, vararg accounts: String, svc: SvcView = SvcView(), prep: (SimControl) -> Unit = {}, act: Shots.(Shell) -> Unit = {}) = Shot(name, board = "v1", pages = STREAMING, services = SVC, accounts = accounts.toList(), svc = svc, prep = {
     Svc.reset()
     prep(it)
@@ -1021,7 +1023,10 @@ val SHOTS = listOf(
     Shot("connection-settings-v1", board = "v1", pages = HOME + Page.Connection, link = LinkView(Phase.LIVE, "V1", everLive = true)) {
         rule.onNodeWithTag("pivot.settings", useUnmergedTree = true).performClick()
     },
-    Shot("connection-dap-v1", board = "v1", pages = HOME + Page.Connection),
+    Shot("connection-dap-v1", board = "v1", pages = HOME + Page.Connection, link = LinkView(Phase.LIVE, "V1", everLive = true)),
+    Shot("usbdac-v1", board = "v1", pages = HOME + Page.Settings + Page.UsbDac, prep = ::usbAudio),
+    Shot("usbdac-nofeedback-v1", board = "v1", pages = HOME + Page.Settings + Page.UsbDac, faults = listOf("rows-off=usbFeedback"), prep = ::usbAudio),
+    Shot("usbdac-r1", board = "r1", pages = HOME + Page.Settings + Page.UsbDac, prep = ::usbAudio),
     Shot("settings-sleep-wide", pages = HOME + Page.Settings, prep = sleep(120, 0)) { power(this) },
     Shot("settings-sleep-wide-v1", board = "v1", pages = HOME + Page.Settings, prep = sleep(120, 0)) { power(this) },
     Shot("settings-system", pages = HOME + Page.Settings) { walk("system") },

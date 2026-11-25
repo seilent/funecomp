@@ -50,6 +50,7 @@ class DeviceRows(
     private val opens: (String) -> Unit = {},
     private val typed: (SettingRow, Int) -> Unit = { _, _ -> },
     private val toast: (String, String) -> Unit = { _, _ -> },
+    private val picks: (String, String?, String, Boolean) -> Unit = { _, _, _, _ -> },
 ) : SettingsRows {
     override val pivots: State<List<SettingPivot>> = derivedStateOf { device().settingPivots(minutes()) }
 
@@ -88,8 +89,13 @@ class DeviceRows(
     override fun draft(key: String, value: String) {
         val r = row(key) ?: return
         val (kind, role) = draftKind(key) ?: return
-        if (device().settings.values[key] == value) return
-        control.draft(kind, value = value, role = role, pending = { toast((r.label ?: key).lowercase(), DeviceState.CONFIRM) }) { code, _ -> refused(r, code) }
+        val now = device().settings.values[key]
+        picks(key, now, value, false)
+        if (now == value) return
+        control.draft(kind, value = value, role = role, pending = { toast((r.label ?: key).lowercase(), DeviceState.CONFIRM) }) { code, _ ->
+            refused(r, code)
+            if (code != null) picks(key, now, value, true)
+        }
     }
 
     override fun adjust(row: SettingRow, level: Int): SettingAdjust? {

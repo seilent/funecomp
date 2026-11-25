@@ -78,7 +78,7 @@ internal sealed interface OwnRow {
 }
 
 internal fun ownKind(p: Page): PageKind = when (p) {
-    Page.Settings, Page.Notification, Page.Connection, is Page.Online, Page.Firmware, Page.Apps, Page.Update, Page.ArtPicked, Page.ArtBlocked, Page.ArtCredits, is Page.AutoEq, is Page.Browse, is Page.Eq -> PageKind.Hub
+    Page.Settings, Page.Notification, Page.UsbDac, Page.Connection, is Page.Online, Page.Firmware, Page.Apps, Page.Update, Page.ArtPicked, Page.ArtBlocked, Page.ArtCredits, is Page.AutoEq, is Page.Browse, is Page.Eq -> PageKind.Hub
     Page.NowPlaying, is Page.PickPreview, Page.Home, Page.Music, Page.Queue, Page.Playlists, is Page.Kit -> PageKind.Plain
 }
 
