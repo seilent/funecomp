@@ -15,6 +15,7 @@ import net.seilent.funecomp.link.Session
 import net.seilent.funecomp.proto.PlayEntry
 import net.seilent.funecomp.proto.PlayLogReply
 import net.seilent.funecomp.proto.Req
+import net.seilent.funecomp.proto.ScrobDone
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.state.Play
@@ -24,6 +25,7 @@ import net.seilent.funecomp.state.Plays
 import net.seilent.funecomp.ui.ScrobbleView
 import net.seilent.funekit.artist.Accounts
 import net.seilent.funekit.artist.AppPair
+import net.seilent.funekit.artist.Done
 import net.seilent.funekit.artist.Http
 import net.seilent.funekit.artist.LastFm
 import net.seilent.funekit.artist.Listen
@@ -58,7 +60,14 @@ internal fun PlayEntry.logged() = LogEntry(
     zoneS = zoneS,
     liveSeen = liveSeen,
     exposed = exposed,
+    sentTo = sentTo,
 )
+
+internal fun ScrobDone.kept(): Done? {
+    val s = seq ?: return null
+    val start = startS ?: return null
+    return Done(s, start, artist.orEmpty(), title.orEmpty(), sentTo ?: 0)
+}
 
 object Scrobbles {
     private const val PREFS = "scrobble"
@@ -234,7 +243,7 @@ object Scrobbles {
                 }
             }
             is PlayLogSync.Store -> {
-                val upTo = try {
+                val upTo = if (d.entries.isEmpty()) d.held else try {
                     scrobbler?.addLog(d.log, d.entries.map { it.logged() }, if (hosted) ZoneOffset.UTC else zone())
                 } catch (e: IOException) {
                     Log.w(Remote.TAG, "playlog store: $e")
@@ -243,14 +252,30 @@ object Scrobbles {
                     Log.w(Remote.TAG, "playlog store: $e")
                     null
                 }
-                perform(p, p.stored(d.gen, d.log, upTo, d.more))
+                val done = if (d.done.isEmpty() && !d.lost) null else storeDone(d)
+                perform(p, p.stored(d.gen, d.log, upTo, d.more, done))
                 if (!d.more) attempt { note(scrobbler?.flush()) }
                 refresh()
             }
-            is PlayLogSync.Ack -> s.request(Msg.PLAYLOG_ACK, Req.playLogAck(d.log, d.upTo, true.takeIf { p.card })) { r ->
-                Log.i(Remote.TAG, "${if (p.card) "cardlog" else "playlog"} ack ${java.lang.Long.toHexString(d.log)} up to ${d.upTo} -> ${if (r is Session.Result.Failed) "error ${r.error.code}" else r.javaClass.simpleName.lowercase()}")
+            is PlayLogSync.Ack -> s.request(Msg.PLAYLOG_ACK, Req.playLogAck(d.log, d.upTo, true.takeIf { p.card }, d.doneUpTo)) { r ->
+                Log.i(Remote.TAG, "${if (p.card) "cardlog" else "playlog"} ack ${java.lang.Long.toHexString(d.log)} up to ${d.upTo} done ${d.doneUpTo} -> ${if (r is Session.Result.Failed) "error ${r.error.code}" else r.javaClass.simpleName.lowercase()}")
                 post { perform(p, p.acked(d.gen, d, (r as? Session.Result.Failed)?.error?.code, r is Session.Result.Ok || r is Session.Result.Failed)) }
             }
+        }
+    }
+
+    private fun storeDone(d: PlayLogSync.Store): Boolean {
+        val s = scrobbler ?: return false
+        return try {
+            if (d.lost) s.doneLost()
+            s.addDone(d.log, d.done.mapNotNull { it.kept() })
+            true
+        } catch (e: IOException) {
+            Log.w(Remote.TAG, "playlog done store: $e")
+            false
+        } catch (e: RuntimeException) {
+            Log.w(Remote.TAG, "playlog done store: $e")
+            false
         }
     }
 

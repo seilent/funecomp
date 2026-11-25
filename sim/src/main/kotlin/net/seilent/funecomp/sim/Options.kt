@@ -235,6 +235,7 @@ class Faults(specs: List<String>) {
     var scrobWindow = false
     var scrobRefused = 0
     var scrobPark = 0
+    var scrobHeld = 0
     var scrobCut: Pair<Int, Int>? = null
     var scrobBusy = false
     var scrobLateMs: Long? = null
@@ -446,6 +447,7 @@ class Faults(specs: List<String>) {
                 "scrob-window" -> scrobWindow = true
                 "scrob-refused" -> scrobRefused = v.toInt().also { require(it in 1..3) { "scrob-refused: service bits 1 to 3, not $v" } }
                 "scrob-park" -> scrobPark = v.toInt().also { require(it in 1..3) { "scrob-park: service bits 1 to 3, not $v" } }
+                "scrob-held" -> scrobHeld = v.toInt().also { require(it in 1..3) { "scrob-held: service bits 1 to 3, not $v" } }
                 "scrob-cut" -> {
                     val s = SCROB_SVC_NAMES.indexOf(v.substringBefore(':'))
                     val n = v.substringAfter(':', "").toIntOrNull()

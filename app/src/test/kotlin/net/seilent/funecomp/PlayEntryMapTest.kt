@@ -43,6 +43,7 @@ class PlayEntryMapTest {
             zoneS = 32_400,
             liveSeen = true,
             exposed = true,
+            sentTo = 2,
         )
         assertEquals(want, wire.logged())
     }

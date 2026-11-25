@@ -373,6 +373,42 @@ class ScrobAuthSimTest {
     }
 
     @Test
+    fun aHeldFaultStartsWithThatLoginSetSoAWindowRunsWithNoPush() {
+        val d = device("scrob-window", "scrob-held=3", card = plays(2))
+        val phone = link(d)
+        assertEquals(1L to 0, scrob(d, phone))
+        assertTrue(req(d, phone, confirm(1)) is Answer.Ok)
+        d.rebind("phone")
+        assertEquals(1L to 0, scrob(d, phone))
+        d.unlinked(phone)
+        window(d)
+        assertEquals(0, d.cardPlays.size)
+        assertEquals(listOf(3, 3), cardGet(d, link(d)).done.map { it.sentTo })
+        val one = device("scrob-window", "scrob-held=2", card = plays(1))
+        one.unlinked(link(one))
+        window(one)
+        assertEquals(listOf(2), cardGet(one, link(one)).done.map { it.sentTo })
+    }
+
+    @Test
+    fun anArmedWindowRunsAtOnceAndAnswersItsEndOrNullWhenNoneOpens() {
+        val d = device("scrob-held=3", card = plays(3))
+        val phone = link(d)
+        assertEquals(3, cardGet(d, phone).entries.size)
+        assertNull(d.scrobArm())
+        d.unlinked(phone)
+        assertNull(d.scrobArm())
+        val other = link(d, noCard, "other")
+        d.tick(other)
+        assertEquals(3, d.cardPlays.size)
+        val free = device("scrob-held=3", card = plays(3))
+        assertEquals("acked up to 3, 3 done items", free.scrobArm())
+        assertEquals(0, free.cardPlays.size)
+        assertNull(free.scrobArm())
+        assertEquals("cut, lastfm answered retry", device("scrob-held=3", "scrob-cut=lastfm:1", card = plays(3)).scrobArm())
+    }
+
+    @Test
     fun aParkedOrRefusedServiceRunsNoWindowForEither() {
         for (f in listOf("scrob-park=1", "scrob-refused=1", "scrob-park=2", "scrob-refused=2")) {
             val d = sent(f)

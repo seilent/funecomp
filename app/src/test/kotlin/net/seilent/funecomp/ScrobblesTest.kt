@@ -12,10 +12,12 @@ import net.seilent.funecomp.proto.HelloReply
 import net.seilent.funecomp.proto.Node
 import net.seilent.funecomp.proto.PlayEntry
 import net.seilent.funecomp.proto.PlayLogReply
+import net.seilent.funecomp.proto.ScrobDone
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
+import net.seilent.funecomp.proto.gen.Tags
 import net.seilent.funekit.artist.Accounts
 import net.seilent.funekit.artist.AppPair
 import net.seilent.funekit.artist.Http
@@ -33,6 +35,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
 import java.io.File
 import java.io.IOException
+import java.net.URLDecoder
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.concurrent.CopyOnWriteArrayList
@@ -417,6 +420,88 @@ class ScrobblesTest {
         answer = "{\"scrobbles\":{\"@attr\":{\"accepted\":1,\"ignored\":0}}}"
         Scrobbles.flush()
         waitFor { cardGets(dap) == 2 }
+    }
+
+    private val sent = CopyOnWriteArrayList<Pair<String, String>>()
+
+    private val both = object : Http {
+        override fun get(url: String, headers: Map<String, String>) = Response(200, "{\"valid\":true,\"user_name\":\"fake\"}".toByteArray())
+
+        override fun post(url: String, headers: Map<String, String>, body: ByteArray): Response {
+            val b = String(body)
+            if (url.startsWith("https://ws.audioscrobbler.com/")) {
+                val form = b.split('&').associate { URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('='), "UTF-8") }
+                if (form["method"] == "track.scrobble") form.filterKeys { it.startsWith("track[") }.values.forEach { sent += Accounts.LAST_FM to it }
+                return Response(200, "{\"scrobbles\":{\"@attr\":{\"accepted\":1,\"ignored\":0}}}".toByteArray())
+            }
+            check(url.startsWith("https://api.listenbrainz.org/")) { "sent to $url" }
+            if ("playing_now" !in b) Regex("\"track_name\":\"([^\"]+)\"").findAll(b).forEach { sent += Accounts.LISTEN_BRAINZ to it.groupValues[1] }
+            return Response(200, "{\"status\":\"ok\"}".toByteArray())
+        }
+    }
+
+    private fun sentTo(service: String) = sent.filter { it.first == service }.map { it.second }.sorted()
+
+    private fun bothOn() {
+        Scrobbles.reset()
+        app.getSharedPreferences("scrobble", Context.MODE_PRIVATE).edit().putBoolean("lastfm", true)
+            .putString("apiKey", "k".repeat(32)).putString("secret", "s".repeat(32)).putString("lastfmSession", "sk").commit()
+        Scrobbles.init(app, AppPair.EMPTY, both) {}
+    }
+
+    private fun doneDap(reply: (Int) -> PlayLogReply): Dap {
+        val n = AtomicInteger()
+        return Dap("v1") { q ->
+            when {
+                q.scope == "PLAYLOG_ACK" -> ByteArray(0)
+                q.bool(3) == true -> reply(n.incrementAndGet()).encode()
+                else -> PlayLogReply(0xA1, null, false, emptyList(), null).encode()
+            }
+        }
+    }
+
+    private fun item(seq: Long) = ScrobDone(seq, at + seq * 300, "Radiohead", "Track $seq", 3)
+
+    private fun acks(dap: Dap) = dap.asked.filter { it.scope == "PLAYLOG_ACK" }
+
+    @Test
+    fun aCardEntryTheUnitSentGoesOnlyToTheServicesItLacks() {
+        bothOn()
+        val dap = cardDap { n -> if (n == 1) listOf(plain(1).copy(sentTo = 1), plain(2).copy(sentTo = 2), plain(3).copy(sentTo = 3), plain(4)) else emptyList() }
+        val s = linkedTo(dap, cardLog = true)
+        waitFor { sentTo(Accounts.LAST_FM).size >= 2 && sentTo(Accounts.LISTEN_BRAINZ).size >= 2 }
+        settle(s, dap)
+        assertEquals(listOf("Track 2", "Track 4"), sentTo(Accounts.LAST_FM))
+        assertEquals(listOf("Track 1", "Track 4"), sentTo(Accounts.LISTEN_BRAINZ))
+    }
+
+    @Test
+    fun aDoneItemSentInTwoSessionsIsAckedAtEachSessionsTopAndSentToNoService() {
+        bothOn()
+        for (round in 1..2) {
+            val dap = doneDap { n -> PlayLogReply(0xC1, 0, false, emptyList(), null, done = if (n == 1) listOf(item(5)) else emptyList()) }
+            val s = linkedTo(dap, cardLog = true)
+            waitFor { acks(dap).isNotEmpty() }
+            settle(s, dap)
+            val k = acks(dap).single()
+            assertEquals("round $round", 5L, k.long(Tags.PlaylogAck.doneUpTo))
+            assertEquals("round $round", null, k.long(Tags.PlaylogAck.upTo))
+            s.close("test")
+            Scrobbles.unlinked()
+        }
+        assertEquals(emptyList<String>(), sentTo(Accounts.LAST_FM) + sentTo(Accounts.LISTEN_BRAINZ))
+    }
+
+    @Test
+    fun aDoneItemTheRecordCannotTakeIsNotAcked() {
+        File(app.filesDir, "scrobble/own.${Accounts.LISTEN_BRAINZ}").mkdirs()
+        bothOn()
+        val dap = doneDap { n -> PlayLogReply(0xC1, 0, false, emptyList(), null, done = if (n == 1) listOf(item(5)) else emptyList()) }
+        val s = linkedTo(dap, cardLog = true)
+        waitFor { cardGets(dap) >= 1 }
+        settle(s, dap)
+        assertTrue(ShadowLog.getLogsForTag(Remote.TAG).any { it.msg.startsWith("playlog done store: ") })
+        assertEquals(emptyList<Node>(), acks(dap))
     }
 
     @Test

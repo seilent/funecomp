@@ -2,6 +2,7 @@ package net.seilent.funecomp.state
 
 import net.seilent.funecomp.proto.PlayEntry
 import net.seilent.funecomp.proto.PlayLogReply
+import net.seilent.funecomp.proto.ScrobDone
 import net.seilent.funecomp.proto.gen.Err
 
 class PlayLogSync(private val cursor: (Long) -> Long?, val card: Boolean = false, private val log: (String) -> Unit = {}) {
@@ -11,9 +12,17 @@ class PlayLogSync(private val cursor: (Long) -> Long?, val card: Boolean = false
 
     data class Get(override val gen: Int, val after: Long, val count: Long = PAGE) : Do()
 
-    data class Store(override val gen: Int, val log: Long, val entries: List<PlayEntry>, val more: Boolean) : Do()
+    data class Store(
+        override val gen: Int,
+        val log: Long,
+        val entries: List<PlayEntry>,
+        val more: Boolean,
+        val done: List<ScrobDone> = emptyList(),
+        val lost: Boolean = false,
+        val held: Long? = null,
+    ) : Do()
 
-    data class Ack(override val gen: Int, val log: Long, val upTo: Long, val more: Boolean) : Do()
+    data class Ack(override val gen: Int, val log: Long, val upTo: Long?, val more: Boolean, val doneUpTo: Long? = null) : Do()
 
     var gen = 0
         private set
@@ -32,6 +41,8 @@ class PlayLogSync(private val cursor: (Long) -> Long?, val card: Boolean = false
     private var asked: Long? = null
     private var epoch = 0
     private var lastEpoch: Int? = null
+    private val doneTop = HashMap<Long, Long>()
+    private val doneFailed = HashSet<Long>()
 
     val logged: Boolean @Synchronized get() = helloBit
 
@@ -52,6 +63,8 @@ class PlayLogSync(private val cursor: (Long) -> Long?, val card: Boolean = false
         refused = null
         asked = null
         lastEpoch = null
+        doneTop.clear()
+        doneFailed.clear()
         return next()
     }
 
@@ -63,6 +76,8 @@ class PlayLogSync(private val cursor: (Long) -> Long?, val card: Boolean = false
         sessionLog = null
         retryAfter = null
         retryNext = false
+        doneTop.clear()
+        doneFailed.clear()
     }
 
     @Synchronized
@@ -105,20 +120,31 @@ class PlayLogSync(private val cursor: (Long) -> Long?, val card: Boolean = false
         val first = r.first
         if (card) answered = asked ?: (r.newest ?: 0)
         if (!card && c != null && first != null && first > c + 1 && gaps.add(l to first)) log("playlog: ${first - c - 1} plays dropped on the DAP")
+        r.done.mapNotNull { it.seq }.maxOrNull()?.let { top -> doneTop[l] = maxOf(doneTop[l] ?: 0, top) }
+        val lost = r.doneLost == true
         if (r.entries.isEmpty()) {
+            if (r.done.isNotEmpty() || lost) {
+                busy = true
+                return Store(gen, l, emptyList(), r.more == true, r.done, lost, heldUp(r, c))
+            }
             if (r.more == true) return get()
             if (!card) {
                 answered = seq
                 return null
             }
-            val held = r.held ?: return settle()
-            val up = minOf(c ?: 0, r.newest ?: 0)
-            if (held > (c ?: 0) || up <= 0 || up < held) return settle()
+            val up = heldUp(r, c) ?: return settle()
             busy = true
             return Ack(gen, l, up, false)
         }
         busy = true
-        return Store(gen, l, r.entries, r.more == true)
+        return Store(gen, l, r.entries.map { it.copy(zoneS = it.zoneS ?: r.zoneS) }, r.more == true, r.done, lost)
+    }
+
+    private fun heldUp(r: PlayLogReply, c: Long?): Long? {
+        if (!card || r.more == true) return null
+        val held = r.held ?: return null
+        val up = minOf(c ?: 0, r.newest ?: 0)
+        return up.takeIf { held <= (c ?: 0) && up > 0 && up >= held }
     }
 
     @Synchronized
@@ -138,13 +164,15 @@ class PlayLogSync(private val cursor: (Long) -> Long?, val card: Boolean = false
     }
 
     @Synchronized
-    fun stored(gen: Int, log: Long, upTo: Long?, more: Boolean): Do? {
+    fun stored(gen: Int, log: Long, upTo: Long?, more: Boolean, done: Boolean? = null): Do? {
         if (gen != this.gen) return null
-        if (upTo == null) {
+        if (done == false) doneFailed += log
+        val doneUpTo = if (done == true && log !in doneFailed) doneTop[log] ?: 0 else null
+        if (upTo == null && doneUpTo == null) {
             busy = false
             return if (card) settle() else null
         }
-        return Ack(gen, log, upTo, more)
+        return Ack(gen, log, upTo, more, doneUpTo)
     }
 
     @Synchronized

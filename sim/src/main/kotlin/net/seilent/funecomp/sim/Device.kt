@@ -96,7 +96,7 @@ private class Forms(val rows: List<Row>, val legacy: List<Row>, val live: String
 
 private class Sent(val schema: Long, val legacy: Long, val live: Long)
 
-private class ScrobSet(val rev: Long, val enabled: Int, val logins: Int, val phone: String?, var confirmedS: Long)
+private class ScrobSet(val rev: Long, val enabled: Int, val logins: Int, var phone: String?, var confirmedS: Long)
 
 private class ScrobLog {
     val sent = LongArray(SCROB_SERVICES)
@@ -455,15 +455,16 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var bindOut: Out? = null
     private var bindCoolMs = BIND_COOL_MS
     private var bindCoolUntil = Long.MIN_VALUE
-    private var scrobSet: ScrobSet? = null
+    private var scrobSet: ScrobSet? = faults.scrobHeld.takeIf { it != 0 }?.let { ScrobSet(1, it, it, null, opts.wall() / 1000) }
     private var scrobPending: ScrobSet? = null
     private var scrobLandAt: Long? = null
     private var scrobWait = false
     private var scrobLoadAt = started + faults.scrobLoadMs
-    private var scrobDiskS = 0L
+    private var scrobDiskS = scrobSet?.confirmedS ?: 0L
     private var scrobWin: ScrobWin? = null
     private var scrobArmed = faults.scrobWindow
     private var scrobCut = faults.scrobCut
+    private var scrobEnd: String? = null
     private val scrobLogs = HashMap<Long, ScrobLog>()
     private val scrobShown = HashMap<Out, Pair<Long, Int>>()
     private var delWait = false
@@ -1022,7 +1023,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (faults.cardExpose) cardLog.expose()
         val peer = app.orEmpty()
         peerApp[out] = peer
-        if (opts.bind && firstPeer == null) firstPeer = peer
+        if (opts.bind && firstPeer == null) {
+            firstPeer = peer
+            scrobSet?.takeIf { it.phone == null }?.phone = peer
+        }
         if (peer == firstPeer) firstSessions++
         if (peer != firstPeer || (faults.bindLate && firstSessions < 2)) return@synchronized
         bound = true
@@ -1566,6 +1570,15 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     val cardPlays: List<PlayEntry> get() = synchronized(lock) { cardLog.held }
 
+    fun scrobArm(): String? = synchronized(lock) {
+        scrobArmed = true
+        scrobEnd = null
+        scrobTry()
+        if (scrobWin != null) scrobTry()
+        if (scrobWin == null) scrobArmed = false
+        scrobEnd
+    }
+
     fun rebind(app: String?) = synchronized(lock) {
         firstPeer = app.orEmpty()
         bindHeld = null
@@ -1722,6 +1735,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun scrobClose(why: String) {
         scrobWin = null
+        scrobEnd = why
         cardLog.hold(null, 0)
         opts.log("scrob window $why")
     }

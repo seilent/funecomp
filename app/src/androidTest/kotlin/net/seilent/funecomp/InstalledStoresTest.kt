@@ -53,7 +53,7 @@ class InstalledStoresTest {
         val input = file.readText().split('\n').dropLast(1)
         val next = input.first().removePrefix("next\t").toLong()
         val cursors = input.drop(1).filter { it.startsWith("${ScrobbleQueue.DAP}\t") }.map { it.split('\t') }.associate { java.lang.Long.parseUnsignedLong(it[1], 16) to it[2].toLong() }
-        val listens = input.drop(1).filter { !it.startsWith("${ScrobbleQueue.DAP}\t") && !it.startsWith("${Listen.MARK}\t") }
+        val listens = input.drop(1).filter { !it.startsWith("${ScrobbleQueue.DAP}\t") && !it.startsWith("${Listen.MARK}\t") && !it.startsWith("${Listen.SENT_MARK}\t") }
         val services = listOf(Accounts.LAST_FM, Accounts.LISTEN_BRAINZ).filter { File(dir, "${ScrobbleQueue.SENT}.$it").isFile }
         val sent = services.associateWith { File(dir, "${ScrobbleQueue.SENT}.$it").readBytes() }
         val q = ScrobbleQueue(dir)

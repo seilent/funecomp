@@ -1,7 +1,10 @@
 package net.seilent.funecomp.state
 
+import net.seilent.funecomp.proto.FrameReader
+import net.seilent.funecomp.proto.Node
 import net.seilent.funecomp.proto.PlayEntry
 import net.seilent.funecomp.proto.PlayLogReply
+import net.seilent.funecomp.proto.ScrobDone
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
 import org.junit.Assert.assertEquals
@@ -9,6 +12,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class PlayLogSyncTest {
     private val cursors = HashMap<Long, Long>()
@@ -27,15 +31,21 @@ class PlayLogSyncTest {
 
     private fun ack(d: PlayLogSync.Do?) = d as? PlayLogSync.Ack ?: throw AssertionError("not an ack: $d")
 
-    private fun stored(s: PlayLogSync.Store, upTo: Long? = s.entries.maxOfOrNull { it.seq }, p: PlayLogSync = sync): PlayLogSync.Do? {
+    private fun stored(s: PlayLogSync.Store, upTo: Long? = s.entries.maxOfOrNull { it.seq }, p: PlayLogSync = sync, done: Boolean? = null): PlayLogSync.Do? {
         if (upTo != null) cursors[s.log] = maxOf(cursors[s.log] ?: 0, upTo)
-        return p.stored(s.gen, s.log, upTo, s.more)
+        return p.stored(s.gen, s.log, upTo, s.more, done)
     }
 
     private fun cycle(r: PlayLogReply, from: PlayLogSync.Get): PlayLogSync.Do? {
         val s = store(sync.reply(from.gen, r))
         val k = ack(stored(s))
         return sync.acked(k.gen, k, null, true)
+    }
+
+    private fun vector(name: String): PlayLogReply {
+        val hex = File("../third_party/funeos/vectors.txt").readLines().filter { it.startsWith("hex $name ") }.joinToString("") { it.substringAfter("hex $name ") }
+        val b = ByteArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+        return PlayLogReply.from(Node.decode("PLAYLOG_GET.reply", FrameReader().feed(b, 0, b.size).single().payload))
     }
 
     @Test
@@ -64,6 +74,24 @@ class PlayLogSyncTest {
         val n = get(sync.state(4))
         assertEquals(3L, n.after)
         assertNull(sync.state(5))
+    }
+
+    @Test
+    fun anEntryWithNoZoneOfItsOwnTakesThePagesZone() {
+        for ((name, zone) in listOf("playlog_get_reply_zone" to 32400, "playlog_get_reply_zone_negative" to -18000)) {
+            val p = PlayLogSync({ null })
+            val r = vector(name)
+            assertEquals(name, listOf<Int?>(null), r.entries.map { it.zoneS })
+            assertEquals(name, listOf<Int?>(zone), store(p.reply(get(p.hello(true, true)).gen, r)).entries.map { it.zoneS })
+        }
+    }
+
+    @Test
+    fun anEntrysOwnZoneWinsAndAPageWithNoneLeavesEntriesWithout() {
+        val own = PlayLogReply(a, 2, false, listOf(PlayEntry(1, 1_800_000_001L, zoneS = 3600), PlayEntry(2, 1_800_000_002L)), 1, zoneS = 32400)
+        assertEquals(listOf<Int?>(3600, 32400), store(sync.reply(get(sync.hello(true, true)).gen, own)).entries.map { it.zoneS })
+        val p = PlayLogSync({ null })
+        assertEquals(listOf<Int?>(null, null), store(p.reply(get(p.hello(true, true)).gen, page(a, 1L..2L))).entries.map { it.zoneS })
     }
 
     @Test
@@ -409,6 +437,88 @@ class PlayLogSyncTest {
         val low = PlayLogSync({ cursors[it] }, true) { logs += it }
         val m = get(low.hello(true, true))
         assertEquals(2L, ack(low.reply(m.gen, PlayLogReply(a, 2, false, emptyList(), null, 1))).upTo)
+    }
+
+    private fun done(vararg seqs: Long) = seqs.map { ScrobDone(it, 1_800_000_000L + it, "Radiohead", "Track $it", 3) }
+
+    private fun doneOnly(l: Long, items: List<ScrobDone>, more: Boolean = false, lost: Boolean? = null) = PlayLogReply(l, 0, more, emptyList(), null, done = items, doneLost = lost)
+
+    @Test
+    fun storedDoneItemsAreAckedAtTheSessionsTopWithTheEntries() {
+        val g = get(cards.hello(true, true))
+        val s = store(cards.reply(g.gen, cardPage(a, 1L..3L).copy(done = done(7, 8))))
+        assertEquals(listOf(7L, 8L), s.done.map { it.seq })
+        val k = ack(stored(s, p = cards, done = true))
+        assertEquals(3L to 8L, k.upTo to k.doneUpTo)
+        assertNull(cards.acked(k.gen, k, null, true))
+    }
+
+    @Test
+    fun aDoneOnlyPageAndALostOnlyReplyEachGiveOneAckAndNoRepeatedGet() {
+        val g = get(cards.hello(true, true))
+        val s = store(cards.reply(g.gen, doneOnly(a, done(4, 5))))
+        assertTrue(s.entries.isEmpty())
+        val k = ack(stored(s, s.held, cards, true))
+        assertEquals(null to 5L, k.upTo to k.doneUpTo)
+        assertNull(cards.acked(k.gen, k, null, true))
+
+        val paged = PlayLogSync({ cursors[it] }, true) { logs += it }
+        val h = get(paged.hello(true, true))
+        val m = store(paged.reply(h.gen, doneOnly(a, done(4), more = true)))
+        val km = ack(stored(m, m.held, paged, true))
+        val next = get(paged.acked(km.gen, km, null, true))
+        assertNull(paged.reply(next.gen, doneOnly(a, emptyList())))
+
+        val lost = PlayLogSync({ cursors[it] }, true) { logs += it }
+        val n = get(lost.hello(true, true))
+        val l = store(lost.reply(n.gen, doneOnly(a, emptyList(), lost = true)))
+        assertTrue(l.lost)
+        val kl = ack(stored(l, l.held, lost, true))
+        assertEquals(null to 0L, kl.upTo to kl.doneUpTo)
+        assertNull(lost.acked(kl.gen, kl, null, true))
+    }
+
+    @Test
+    fun aLinkDroppedBeforeTheAckLeavesTheNextSessionAckingOnlyWhatItWasSentAgain() {
+        val g = get(cards.hello(true, true))
+        val s = store(cards.reply(g.gen, doneOnly(a, done(4, 5, 6))))
+        cards.closed()
+        assertNull(stored(s, s.held, cards, true))
+        val h = get(cards.hello(true, true))
+        val t = store(cards.reply(h.gen, doneOnly(a, done(4, 5))))
+        assertEquals(5L, ack(stored(t, t.held, cards, true)).doneUpTo)
+    }
+
+    @Test
+    fun aDoneStoreThatThrowsSendsNoDoneUpToAndTheNextSessionAcksTheItemsItWasSentAgain() {
+        val g = get(cards.hello(true, true))
+        val s = store(cards.reply(g.gen, cardPage(a, 1L..2L).copy(done = done(7))))
+        val k = ack(stored(s, p = cards, done = false))
+        assertEquals(2L to null, k.upTo to k.doneUpTo)
+        val h = get(cards.hello(true, true))
+        val t = store(cards.reply(h.gen, doneOnly(a, done(7))))
+        assertEquals(7L, ack(stored(t, t.held, cards, true)).doneUpTo)
+    }
+
+    @Test
+    fun afterADoneStoreThrowsALaterPageOfTheSessionSendsNoDoneUpTo() {
+        val g = get(cards.hello(true, true))
+        val s = store(cards.reply(g.gen, doneOnly(a, done(4, 5, 6))))
+        assertNull(stored(s, s.held, cards, false))
+        val n = get(cards.state(7, ready1))
+        val t = store(cards.reply(n.gen, cardPage(a, 7L..7L).copy(done = done(4, 5))))
+        val k = ack(stored(t, p = cards, done = true))
+        assertEquals(7L to null, k.upTo to k.doneUpTo)
+        val h = get(cards.hello(true, true))
+        val u = store(cards.reply(h.gen, doneOnly(a, done(4, 5, 6))))
+        assertEquals(6L, ack(stored(u, u.held, cards, true)).doneUpTo)
+    }
+
+    @Test
+    fun aLostReplyWhoseWriteThrowsGetsNoAck() {
+        val g = get(cards.hello(true, true))
+        val s = store(cards.reply(g.gen, doneOnly(a, emptyList(), lost = true)))
+        assertNull(stored(s, s.held, cards, false))
     }
 
     @Test

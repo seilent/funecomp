@@ -285,6 +285,7 @@ object Remote : Control, LinkPort {
     private val refusalToast = AtomicReference<((String, String) -> Unit)?>()
     private val main = Handler(Looper.getMainLooper())
     @Volatile internal var helloHook: (() -> Unit)? = null
+    @Volatile internal var features = LINK_FEATURES
     private val sessionRequest = BindAsk.Request { s, type, payload, timeoutMs, done -> (s as? Session)?.request(type, payload, timeoutMs, done) ?: done(Session.Result.Closed) }
     private val binder = BindAsk(sessionRequest) { Log.i(TAG, it) }
     internal val bindAsking: Boolean get() = binder.asking
@@ -327,7 +328,7 @@ object Remote : Control, LinkPort {
             Log.i(TAG, "link $spec")
             wake(context)
             val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0"
-            val l = Link(connect, listener(generation, BindTokens.key(spec)), Reconnect(clock = SystemClock::elapsedRealtime), Session.Config(version, features = LINK_FEATURES), SystemClock::elapsedRealtime)
+            val l = Link(connect, listener(generation, BindTokens.key(spec)), Reconnect(clock = SystemClock::elapsedRealtime), Session.Config(version, features = features), SystemClock::elapsedRealtime)
             link = l
             art = worker(context, l)
             l.start()
@@ -1718,7 +1719,7 @@ object Remote : Control, LinkPort {
                 if (boot != null && kept != boot) prefs?.edit()?.putString(BOOT + dap, boot)?.commit()
                 t.session()
             }
-            update { it.withHello(hello, LINK_FEATURES) }
+            update { it.withHello(hello, features) }
             backdropSeen(hello)
             synchronized(asked) {
                 asked.clear()

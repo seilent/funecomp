@@ -15,6 +15,7 @@ import net.seilent.funecomp.proto.Req
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Msg
+import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.sim.Board
 import net.seilent.funecomp.sim.Faults
 import net.seilent.funecomp.sim.Library
@@ -27,6 +28,7 @@ import net.seilent.funekit.artist.Http
 import net.seilent.funekit.artist.Response
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -37,6 +39,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
+import java.net.URLDecoder
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -51,6 +54,7 @@ class PlayLogLinkTest {
     private val skew = AtomicLong()
     private val logs = CopyOnWriteArrayList<String>()
     private val bodies = CopyOnWriteArrayList<String>()
+    private val lfm = CopyOnWriteArrayList<String>()
     private val gets = CopyOnWriteArrayList<String>()
     @Volatile private var account = emptyList<PlayEntry>()
     private lateinit var kit: KitPlay
@@ -64,6 +68,12 @@ class PlayLogLinkTest {
         }
 
         override fun post(url: String, headers: Map<String, String>, body: ByteArray): Response {
+            if (url.startsWith("https://ws.audioscrobbler.com/")) {
+                val form = String(body).split('&').associate { URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('='), "UTF-8") }
+                check(form["sk"] == "sk") { "real credentials" }
+                if (form["method"] == "track.scrobble") lfm += form.filterKeys { it.startsWith("track[") }.values
+                return Response(200, "{\"scrobbles\":{\"@attr\":{\"accepted\":1,\"ignored\":0}}}".toByteArray())
+            }
             check(url.startsWith("https://api.listenbrainz.org/")) { "sent to $url" }
             check(headers["Authorization"] == "Token fake-token") { "real credentials" }
             bodies += String(body)
@@ -91,6 +101,7 @@ class PlayLogLinkTest {
 
     @After
     fun tearDown() {
+        Remote.features = LINK_FEATURES
         built.destroy()
         Remote.stop()
         kit.close()
@@ -113,10 +124,10 @@ class PlayLogLinkTest {
         return s to s.listen(0)
     }
 
-    private fun link(port: Int, live: Boolean = true) {
-        built.service(Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:$port"))).create().startCommand(0, 1)
-        if (live) waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.track != null }
-    }
+    private fun link(port: Int, live: Boolean = true) =
+        built.service(Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:$port"))).create().startCommand(0, 1).also {
+            if (live) waitFor { Remote.phase == Phase.LIVE && Remote.device.playback.state.track != null }
+        }
 
     private fun start(minor: Int = 15, faults: List<String> = emptyList(), seed: List<PlayEntry> = emptyList(), live: Boolean = true, card: List<PlayEntry> = emptyList()): Sim {
         val (s, port) = sim(minor, faults, seed, card)
@@ -440,6 +451,75 @@ class PlayLogLinkTest {
         assertEquals(0, cardGets())
         assertEquals(1, s.device.cardPlays.size)
         assertEquals(1, ShadowLog.getLogsForTag(Remote.TAG).count { it.msg.startsWith("card ready edge") })
+    }
+
+    private fun bothOn() {
+        Scrobbles.reset()
+        app.getSharedPreferences("scrobble", Context.MODE_PRIVATE).edit().putBoolean("lastfm", true)
+            .putString("apiKey", "k".repeat(32)).putString("secret", "s".repeat(32)).putString("lastfmSession", "sk").commit()
+        Scrobbles.init(app, AppPair.EMPTY, net) {}
+        Remote.features = LINK_FEATURES or Groups.mask("scrobWifi")
+    }
+
+    private fun unitSet(faults: List<String>, card: List<PlayEntry>) = sim(minor = Proto.minor, faults = listOf("scrob-held=3") + faults, card = card)
+
+    private fun simClosed() = waitFor { logs.any { it.startsWith("conn ") && " closed " in it } }
+
+    @Test
+    fun aLastFmCutWindowLeavesItsFirstEntryToListenBrainzAndTheRestToBoth() {
+        bothOn()
+        val (s, port) = unitSet(listOf("scrob-cut=lastfm:1"), seed(3))
+        assertEquals("cut, lastfm answered retry", s.device.scrobArm())
+        link(port, live = false)
+        waitFor(20_000) { s.device.cardPlays.isEmpty() && listens().size == 3 && lfm.size == 2 }
+        Scrobbles.idle()
+        assertEquals(listOf("Seed 1", "Seed 2", "Seed 3"), listens())
+        assertEquals(listOf("Seed 2", "Seed 3"), lfm.sorted())
+    }
+
+    @Test
+    fun aListenBrainzCutWindowLeavesItsFirstEntryToNeitherAndTheRestToListenBrainz() {
+        bothOn()
+        val (s, port) = unitSet(listOf("scrob-cut=listenbrainz:1"), seed(3))
+        assertEquals("cut, listenbrainz answered retry", s.device.scrobArm())
+        link(port, live = false)
+        waitFor(20_000) { s.device.cardPlays.isEmpty() && listens().size == 2 }
+        Scrobbles.idle()
+        assertEquals(listOf("Seed 2", "Seed 3"), listens())
+        assertEquals(emptyList<String>(), lfm.toList())
+    }
+
+    @Test
+    fun anAckedWindowsDoneItemsReachNoServiceFromThePhone() {
+        bothOn()
+        val (s, port) = unitSet(emptyList(), seed(2))
+        assertEquals("acked up to 2, 2 done items", s.device.scrobArm())
+        assertTrue(s.device.cardPlays.isEmpty())
+        link(port, live = false)
+        waitFor(20_000) { ShadowLog.getLogsForTag(Remote.TAG).any { it.msg.startsWith("cardlog ack ") && " done 2 -> ok" in it.msg } }
+        Scrobbles.idle()
+        assertEquals(emptyList<String>(), listens())
+        assertEquals(emptyList<String>(), lfm.toList())
+    }
+
+    @Test
+    fun entriesThePhoneReadAndDidNotAckWaitForTheLeaseAndReachEachServiceOnce() {
+        bothOn()
+        val (s, port) = unitSet(listOf("fail=PLAYLOG_ACK:3:1"), seed(2))
+        val c = link(port, live = false)
+        waitFor(20_000) { listens().size == 2 && lfm.size == 2 && logs.any { "rx PLAYLOG_ACK" in it } }
+        built.destroy(c)
+        waitFor { Remote.phase != Phase.LIVE }
+        simClosed()
+        assertNull(s.device.scrobArm())
+        assertEquals(2, s.device.cardPlays.size)
+        fx.scrobLeaseOver = true
+        assertEquals("acked up to 2, 2 done items", s.device.scrobArm())
+        link(port, live = false)
+        waitFor(20_000) { ShadowLog.getLogsForTag(Remote.TAG).any { it.msg.startsWith("cardlog ack ") && " done 2 -> ok" in it.msg } }
+        Scrobbles.idle()
+        assertEquals(listOf("Seed 1", "Seed 2"), listens())
+        assertEquals(listOf("Seed 1", "Seed 2"), lfm.sorted())
     }
 
     companion object {
