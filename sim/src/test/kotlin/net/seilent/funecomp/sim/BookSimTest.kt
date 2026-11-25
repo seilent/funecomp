@@ -412,10 +412,10 @@ class BookSimTest {
 
     @Test
     fun aChapterOpensNoPlayInEitherLog() {
-        for (mode in listOf("phone", "card")) {
+        for (mask in listOf(Groups.all and Groups.mask("cardLog").inv(), Groups.all)) {
             val d = device("bookplay")
-            val out = peer(d)
-            assertTrue(req(d, out, Msg.SET, Req.set("scrobble=$mode\n")) is Answer.Ok)
+            val out = peer(d, mask)
+            assertTrue(req(d, out, Msg.SET, Req.set("scrobble=on\n")) is Answer.Ok)
             repeat(300) {
                 t += 1000
                 d.tick(out)

@@ -209,38 +209,37 @@ class PlayLogSimTest {
     }
 
     @Test
-    fun getAndAckAreServedInCardAndOffAndOnlyPhoneAppends() {
-        for (mode in listOf("card", "off")) {
+    fun getAndAckAreServedOnAndOffAndOnlyOnAppends() {
+        for (mode in listOf("on", "off")) {
             val d = device(seed(2), minor = 17)
             ok(set(d, "scrobble=$mode\n"))
             assertEquals(2, get(d, 0).entries.size)
             ok(ack(d, PlayLog.ID, 2))
-            play(d)
-            run(d, 240_000)
-            assertTrue(mode, d.plays.isEmpty())
+            cross(d)
+            assertEquals(mode, if (mode == "on") 1 else 0, d.plays.size)
         }
     }
 
     @Test
-    fun theScrobbleRowFollowsPhoneAppOnBothBoardsAndStartsAtCard() {
+    fun theScrobbleRowFollowsPhoneAppOnBothBoardsAndStartsOn() {
         for (b in listOf("v1", "ap80")) {
             val d = Device(Options(Board.of(b)), lib) { t }
             val keys = d.rows.map { it.key }
             assertEquals(keys.indexOf("companionPair") + 1, keys.indexOf("scrobble"))
             val row = d.rows.first { it.key == "scrobble" }
             assertEquals("system", row.pivot)
-            assertEquals(Enums.RowKind.choice, row.kind)
+            assertEquals(Enums.RowKind.toggle, row.kind)
             assertEquals("SCROBBLE", row.label)
-            assertEquals(listOf("phone", "card", "off"), row.values)
-            assertEquals(listOf("PHONE", "CARD LOG", "OFF"), row.words)
+            assertEquals(listOf("off", "on"), row.values)
+            assertEquals(listOf("OFF", "ON"), row.words)
             val out = Sink()
             d.greet(out)
             val text = out.frames.filter { it.first == Msg.SETTINGS }.map { Settings.from(Node.decode("SETTINGS", it.second)).text }.single()
-            assertTrue("scrobble=card" in text.lines())
+            assertTrue("scrobble=on" in text.lines())
         }
         val out = Sink()
         Device(Options(Board.of("v1"), minor = 17), lib) { t }.greet(out)
-        assertTrue("scrobble=phone" in out.frames.filter { it.first == Msg.SETTINGS }.map { Settings.from(Node.decode("SETTINGS", it.second)).text }.single().lines())
+        assertTrue("scrobble=on" in out.frames.filter { it.first == Msg.SETTINGS }.map { Settings.from(Node.decode("SETTINGS", it.second)).text }.single().lines())
     }
 
     @Test
@@ -309,17 +308,16 @@ class PlayLogSimTest {
         assertEquals(1, comp.plays.size)
         assertEquals(1, comp.cardPlays.size)
 
-        val phone = device()
-        link(phone)
-        ok(set(phone, "scrobble=phone\n"))
-        cross(phone)
-        assertEquals(1, phone.plays.size)
-        assertTrue(phone.cardPlays.isEmpty())
+        val off = device()
+        link(off)
+        ok(set(off, "scrobble=off\n"))
+        cross(off)
+        assertTrue(off.plays.isEmpty())
+        assertTrue(off.cardPlays.isEmpty())
 
         val below = device(minor = 17)
-        ok(set(below, "scrobble=card\n"))
         cross(below)
-        assertTrue(below.plays.isEmpty())
+        assertEquals(1, below.plays.size)
         assertTrue(below.cardPlays.isEmpty())
     }
 

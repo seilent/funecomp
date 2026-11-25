@@ -1,60 +1,65 @@
-output	outputPriority	choice	PRIORITY	headphones,bluetooth	JACK,BLUETOOTH	-	-	-
-output	volumeStep	steps	VOLUME STEP	2,5,10	2%,5%,10%	-	-	-
-output	maxVolume	steps	MAX VOLUME	5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100	5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100	-	-	-
-output	powerOnScale	steps	POWER ON VOLUME	0,1,5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100	LAST,1,5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100	-	-	-
-output	balance	range	BALANCE	-	-	-20,20,1	-	-
-output	outputGain	choice	GAIN	high,mid,low	HIGH,MID,LOW	-	boardOnly	-
-output	digitalFilter	choice	DIGITAL FILTER	0,1,2,3,4	FAST,FAST PHASE,SLOW,SLOW PHASE,NOS	-	-	-
-output	dsdOutput	choice	DSD OUTPUT	dop,pcm	DOP,PCM	-	boardOnly	-
-output	sampleRate	info	SAMPLE RATE	-	-	-	readOnly	-
-effects	eqEar	info	CORRECTION EQ	-	-	-	readOnly	-
-effects	eq	info	EQ	-	-	-	readOnly	-
-effects	crossfeed	choice	CROSSFEED	off,default,chuMoy,janMeier	OFF,DEFAULT,CHU MOY,JAN MEIER	-	-	-
-effects	tube	choice	TUBE	off,low,mid,high	OFF,LOW,MID,HIGH	-	-	-
-effects	stereoWidth	choice	STEREO WIDTH	off,50,75,125,150,200	OFF,50%,75%,125%,150%,200%	-	-	-
-effects	replaygain	choice	REPLAYGAIN	off,track,album	OFF,TRACK,ALBUM	-	-	-
-effects	crossfade	steps	CROSSFADE	0,1,2,3,5	OFF,1 S,2 S,3 S,5 S	-	-	-
-library	folders	info	LIBRARY FOLDERS	-	-	-	readOnly	-
-library	rescan	action	RESCAN LIBRARY	-	-	-	-	-
-library	checkCard	action	CHECK CARD	-	-	-	readOnly	-
-library	format	action	FORMAT CARD	-	-	-	readOnly	-
-library	playThrough	choice	PLAY THROUGH	off,folders,albums,playlist,library	OFF,FOLDERS,ALBUMS,PLAYLIST,LIBRARY	-	-	-
-library	resume	choice	RESUME	off,track,position	OFF,TRACK,POSITION	-	-	-
-display	brightness	steps	BRIGHTNESS	10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100	10%,15%,20%,25%,30%,35%,40%,45%,50%,55%,60%,65%,70%,75%,80%,85%,90%,95%,100%	-	-	-
-display	led	choice	LED	off,low,mid,high	OFF,LOW,MID,HIGH	-	boardOnly	-
-display	accentHue	range	ACCENT	-	-	0,350,10	-	-
-display	accentOff	toggle	ACCENT OFF	off,on	OFF,ON	-	-	-
-display	bootLogo	choice	BOOT LOGO	fune,picture	FUNE,PICTURE	-	boardOnly	-
-display	clock	choice	CLOCK	24h,12h,off	24H,12H,OFF	-	-	-
-display	batteryPercent	toggle	BATTERY PERCENT	off,on	OFF,ON	-	-	-
-display	statusVolume	toggle	STATUS VOLUME	off,on	OFF,ON	-	-	-
-screens	saverMode	choice	SAVER	off,on,charge	OFF,ON,CHARGE	-	-	-
-screens	screenLock	toggle	LOCKSCREEN	off,on	OFF,ON	-	-	-
-screens	saverLyricsScene	toggle	LYRICS SCENE	off,on	OFF,ON	-	-	-
-screens	saverBlur	toggle	SAVER BLUR	off,on	OFF,ON	-	-	-
-screens	quickplay	toggle	QUICKPLAY	off,on	OFF,ON	-	-	-
-screens	artistPhoto	toggle	ARTIST PHOTO	off,on	OFF,ON	-	-	-
-screens	navBar	toggle	NAV BAR	off,on	OFF,ON	-	-	-
-screens	navOrder	choice	NAV ORDER	backLeft,backRight	BACK LEFT,BACK RIGHT	-	-	navBar=on
-screens	navButton	choice	NAV BUTTON	play,np,bt,next,shuffle,search,settings	PLAY/PAUSE,NOW PLAYING,BLUETOOTH,NEXT,SHUFFLE ALL,SEARCH,SETTINGS	-	-	navBar=on
-power	screenOffSeconds	steps	SCREEN OFF AFTER	0,10,30,60,120,300,600,1800	OFF,10 S,30 S,1 MIN,2 MIN,5 MIN,10 MIN,30 MIN	-	-	-
-power	sleep	draft	SLEEP TIMER	0,15,30,45,60,90,120	OFF,15 MIN,30 MIN,45 MIN,60 MIN,90 MIN,120 MIN	0,999	-	-
-power	idleShutdownMinutes	steps	IDLE SHUTDOWN	0,5,10,30,60	OFF,5 MIN,10 MIN,30 MIN,60 MIN	-	-	-
-power	chargeLimit	choice	CHARGE LIMIT	off,4200	OFF,4.20 V	-	boardOnly	-
-power	chargeSpeed	choice	CHARGE SPEED	normal,500,300	NORMAL,500 MA,300 MA	-	boardOnly	-
-power	lockKnob	toggle	LOCK VOLUME	off,on	OFF,ON	-	-	-
-power	screenOffKeys	choice	SCREEN OFF KEYS	all,play,none	ALL,PLAY ONLY,NONE	-	-	-
-power	inlineRemote	toggle	IN-LINE REMOTE	off,on	OFF,ON	-	-	-
-connect	usbMode	draft	USB MODE	prompt,storage,dock,audio,mtp	PROMPT,STORAGE,DOCK,AUDIO,MTP	-	-	-
-connect	usbFeedback	toggle	USB DAC FEEDBACK	off,on	OFF,ON	-	boardOnly	-
-connect	usbOutput	choice	USB DAC OUTPUT	headphones,bluetooth	JACK,BLUETOOTH	-	boardOnly	-
-connect	usbStorage	action	USB STORAGE	-	-	-	readOnly	-
-connect	usbDebug	toggle	USB DEBUGGING	off,on	OFF,ON	-	readOnly,boardOnly	-
-connect	wifi	info	WI-FI	-	-	-	readOnly,boardOnly	-
-connect	streaming	toggle	STREAMING	off,on	OFF,ON	-	boardOnly	-
-system	dateTime	draft	DATE/TIME	-	-	-	-	-
-system	companion	toggle	PHONE APP	off,on	OFF,ON	-	readOnly,boardOnly	-
-system	companionPair	action	PAIR PHONE APP	-	-	-	readOnly	companion=on
-system	scrobble	choice	SCROBBLE	phone,card,off	PHONE,CARD LOG,OFF	-	-	-
-system	about	info	ABOUT	-	-	-	readOnly	-
-bluetooth	btCodec	draft	CODEC	auto,aptx,aac,sbc	AUTO,APTX,AAC,SBC	-	restart	-
+output	outputPriority	choice	PRIORITY	headphones,bluetooth	JACK,BLUETOOTH	-	-	-	jack or headset when both connect
+output	volumeStep	steps	VOLUME STEP	2,5,10	2%,5%,10%	-	-	-	-
+output	maxVolume	steps	MAX VOLUME	5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100	5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100	-	-	-	-
+output	powerOnScale	steps	POWER ON VOLUME	0,1,5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100	LAST,1,5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100	-	-	-	-
+output	balance	range	BALANCE	-	-	-20,20,1	-	-	-
+output	outputGain	choice	GAIN	high,mid,low	HIGH,MID,LOW	-	boardOnly	-	jack level: high 2 V, mid 1 V, low 0.5 V
+output	digitalFilter	choice	DIGITAL FILTER	0,1,2,3,4	FAST,FAST PHASE,SLOW,SLOW PHASE,NOS	-	-	-	-
+output	dsdOutput	choice	DSD OUTPUT	dop,pcm	DOP,PCM	-	boardOnly	-	DoP skips EQ, crossfeed, tube, width
+output	sampleRate	info	SAMPLE RATE	-	-	-	readOnly	-	-
+effects	eqEar	info	CORRECTION EQ	-	-	-	readOnly	-	headphone correction before EQ
+effects	eq	info	EQ	-	-	-	readOnly	-	-
+effects	crossfeed	choice	CROSSFEED	off,default,chuMoy,janMeier	OFF,DEFAULT,CHU MOY,JAN MEIER	-	-	-	blends left and right on the jack
+effects	tube	choice	TUBE	off,low,mid,high	OFF,LOW,MID,HIGH	-	-	-	adds tube harmonics on the jack
+effects	stereoWidth	choice	STEREO WIDTH	off,50,75,125,150,200	OFF,50%,75%,125%,150%,200%	-	-	-	widens or narrows stereo on the jack
+effects	replaygain	choice	REPLAYGAIN	off,track,album	OFF,TRACK,ALBUM	-	-	-	plays at the ReplayGain tag level
+effects	crossfade	steps	CROSSFADE	0,1,2,3,5	OFF,1 S,2 S,3 S,5 S	-	-	-	-
+library	folders	info	LIBRARY FOLDERS	-	-	-	readOnly	-	-
+library	rescan	action	RESCAN LIBRARY	-	-	-	-	-	-
+library	checkCard	action	CHECK CARD	-	-	-	readOnly	-	-
+library	format	action	FORMAT CARD	-	-	-	readOnly	-	erases everything on the card
+library	playThrough	choice	PLAY THROUGH	off,folders,albums,playlist,library	OFF,FOLDERS,ALBUMS,PLAYLIST,LIBRARY	-	-	-	what plays when the queue ends
+library	resume	choice	RESUME	off,track,position	OFF,TRACK,POSITION	-	-	-	restores the queue at power on
+display	brightness	steps	BRIGHTNESS	10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100	10%,15%,20%,25%,30%,35%,40%,45%,50%,55%,60%,65%,70%,75%,80%,85%,90%,95%,100%	-	-	-	-
+display	led	choice	LED	off,low,mid,high	OFF,LOW,MID,HIGH	-	boardOnly	-	-
+display	background	choice	BACKGROUND	gray,black	GRAY,BLACK	-	boardOnly	-	-
+display	accentHue	range	ACCENT	-	-	0,350,10	-	-	-
+display	accentOff	toggle	ACCENT OFF	off,on	OFF,ON	-	-	-	-
+display	bootLogo	choice	BOOT LOGO	fune,picture	FUNE,PICTURE	-	boardOnly	-	-
+display	clock	choice	CLOCK	24h,12h,off	24H,12H,OFF	-	-	-	-
+display	batteryPercent	toggle	BATTERY PERCENT	off,on	OFF,ON	-	-	-	-
+display	statusVolume	toggle	STATUS VOLUME	off,on	OFF,ON	-	-	-	-
+screens	saverMode	choice	SAVER	off,on,charge	OFF,ON,CHARGE	-	-	-	CHARGE shows it on external power
+screens	screenLock	toggle	LOCKSCREEN	off,on	OFF,ON	-	-	-	-
+screens	saverLyricsScene	toggle	LYRICS SCENE	off,on	OFF,ON	-	-	-	lyrics as the saver text
+screens	saverBlur	toggle	SAVER BLUR	off,on	OFF,ON	-	-	-	blurs the photo behind the saver
+screens	quickplay	toggle	QUICKPLAY	off,on	OFF,ON	-	-	-	the tile panel left of home
+screens	artistPhoto	toggle	ARTIST PHOTO	off,on	OFF,ON	-	-	-	drawn behind now playing
+screens	navBar	toggle	NAV BAR	off,on	OFF,ON	-	-	-	-
+screens	navOrder	choice	NAV ORDER	backLeft,backRight	BACK LEFT,BACK RIGHT	-	-	navBar=on	-
+screens	navButton	choice	NAV BUTTON	play,np,bt,next,shuffle,search,settings	PLAY/PAUSE,NOW PLAYING,BLUETOOTH,NEXT,SHUFFLE ALL,SEARCH,SETTINGS	-	-	navBar=on	assignable button on the nav bar
+screens	gestures	toggle	GESTURES	off,on	OFF,ON	-	-	-	-
+screens	lyricsStyle	choice	LYRICS STYLE	text,mv	TEXT,STATIC MV	-	-	-	the look of lyrics mode
+screens	noSyncedLyrics	choice	NO SYNCED LYRICS	saver,text	SAVER,TEXT	-	-	lyricsStyle=mv	lyrics mode with no synced lyrics
+power	screenOffSeconds	steps	SCREEN OFF AFTER	0,10,30,60,120,300,600,1800	OFF,10 S,30 S,1 MIN,2 MIN,5 MIN,10 MIN,30 MIN	-	-	-	-
+power	sleep	draft	SLEEP TIMER	0,15,30,45,60,90,120	OFF,15 MIN,30 MIN,45 MIN,60 MIN,90 MIN,120 MIN	0,999	-	-	-
+power	idleShutdownMinutes	steps	IDLE SHUTDOWN	0,5,10,30,60	OFF,5 MIN,10 MIN,30 MIN,60 MIN	-	-	-	-
+power	chargeLimit	choice	CHARGE LIMIT	off,4200	OFF,4.20 V	-	boardOnly	-	-
+power	chargeSpeed	choice	CHARGE SPEED	normal,500,300	NORMAL,500 MA,300 MA	-	boardOnly	-	charge current while funeOS runs
+power	lockKnob	toggle	LOCK VOLUME	off,on	OFF,ON	-	-	-	volume holds with the screen off
+power	screenOffKeys	choice	SCREEN OFF KEYS	all,play,none	ALL,PLAY ONLY,NONE	-	-	-	keys that work while the screen is off
+power	inlineRemote	toggle	IN-LINE REMOTE	off,on	OFF,ON	-	-	-	-
+connect	usbMode	draft	USB MODE	prompt,storage,dock,audio,mtp	PROMPT,STORAGE,DOCK,AUDIO,MTP	-	-	-	mode when a USB cable plugs in
+connect	usbFeedback	toggle	USB DAC FEEDBACK	off,on	OFF,ON	-	boardOnly	-	-
+connect	usbOutput	choice	USB DAC OUTPUT	headphones,bluetooth	JACK,BLUETOOTH	-	boardOnly	-	-
+connect	usbStorage	action	USB STORAGE	-	-	-	readOnly	-	-
+connect	usbDebug	toggle	USB DEBUGGING	off,on	OFF,ON	-	readOnly,boardOnly	-	adb shell over the USB cable
+connect	wifi	info	WI-FI	-	-	-	readOnly,boardOnly	-	-
+connect	webui	action	WEB UI	-	-	-	readOnly	-	-
+connect	streaming	toggle	STREAMING	off,on	OFF,ON	-	boardOnly	-	-
+system	dateTime	draft	DATE/TIME	-	-	-	-	-	-
+system	companion	toggle	PHONE APP	off,on	OFF,ON	-	readOnly,boardOnly	-	keeps Bluetooth on for funeCOMP
+system	companionPair	action	PAIR PHONE APP	-	-	-	readOnly	companion=on	-
+system	scrobble	toggle	SCROBBLE	off,on	OFF,ON	-	-	-	sends plays to scrobble services
+system	about	info	ABOUT	-	-	-	readOnly	-	-
+bluetooth	btCodec	draft	CODEC	auto,aptx,aac,sbc	AUTO,APTX,AAC,SBC	-	restart	-	-

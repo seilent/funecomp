@@ -106,7 +106,7 @@ class LibGapLinkTest {
 
     private fun barrier() {
         val done = AtomicBoolean(false)
-        Remote.set("scrobble", "card") { done.set(true) }
+        Remote.set("scrobble", "on") { done.set(true) }
         waitFor { done.get() }
     }
 

@@ -78,7 +78,6 @@ object Groups {
         "about",
         "libPages",
         "nowState",
-        "rowPages",
     )
     private val bits: Map<String, Int> = Feature.names.entries.associate { it.value to it.key }
 

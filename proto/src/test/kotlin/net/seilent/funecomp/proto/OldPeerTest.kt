@@ -1016,7 +1016,8 @@ class OldPeerTest {
             assertFalse(name, Groups.allowed(id, Groups.all))
             assertTrue(name, Groups.allowed(id, 1L shl groups.getValue(g!!)))
         }
-        for (g in listOf("web", "cardFiles", "libPages", "nowState", "rowPages")) assertTrue(g, g in Groups.unserved)
+        for (g in listOf("web", "cardFiles", "libPages", "nowState")) assertTrue(g, g in Groups.unserved)
+        assertFalse("rowPages" in Groups.unserved)
     }
 
     @Test

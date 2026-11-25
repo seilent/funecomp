@@ -170,7 +170,7 @@ class DeviceRowsTest {
         rows.draft("btCodec", "aac")
         assertEquals(Enums.DraftKind.btCodec, c.draftBodies.single().int(Tags.Draft.kind))
         rows.action("scrobble")
-        rows.draft("scrobble", "card")
+        rows.draft("scrobble", "on")
         assertEquals(1, c.actions.size)
         assertEquals(1, c.draftBodies.size)
         val p = SimControl("v1", faults = listOf("draftpending"))

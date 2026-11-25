@@ -1382,7 +1382,6 @@ val SHOTS = listOf(
     },
     Shot("online-scrobbling-plain", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE, labels = false),
     Shot("settings-insert-above", pages = HOME + Page.Settings) { insertAbove(it) },
-    Shot("online-scrobbling-card", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE, prep = { it.set("scrobble", "card") }),
     Shot("online-scrobbling-off", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE, prep = { it.set("scrobble", "off") }),
     Shot("online-scrobbling-dapsheet", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE) { tapRow("scrobble.dap") },
     Shot("online-scrobbling-unlinked", pages = HOME + Page.Online(ONLINE_SCROBBLING), scrobble = SCROBBLE, link = LinkView(Phase.DOWN, "AP80", everLive = true), prep = { it.device = it.device.copy(hello = null) }),

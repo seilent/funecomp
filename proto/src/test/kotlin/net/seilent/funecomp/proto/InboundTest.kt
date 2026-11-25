@@ -77,7 +77,7 @@ class InboundTest {
         assertEquals(Groups.members.keys.filter { it !in Groups.unserved }.fold(0L) { m, g -> m or (1L shl Groups.bit(g)!!) }, Groups.all)
         assertTrue(Groups.allowed(Msg.LYR_OFFSET, Groups.all))
         for (f in Feature.eqPass..Feature.rowConfirm) assertEquals(0L, Groups.all and (1L shl f))
-        assertEquals(32767L or (3L shl 15) or (3L shl 20) or (7L shl 23) or (1L shl 27) or (1L shl 29) or (1L shl 30) or (1L shl 32) or (1L shl 34) or (1L shl 35) or (1L shl 36) or (1L shl 37) or (1L shl 39) or (1L shl 41) or (1L shl 42) or (31L shl 44), Groups.all)
+        assertEquals(32767L or (3L shl 15) or (3L shl 20) or (7L shl 23) or (1L shl 27) or (1L shl 29) or (1L shl 30) or (1L shl 32) or (1L shl 34) or (1L shl 35) or (1L shl 36) or (1L shl 37) or (1L shl 39) or (1L shl 41) or (1L shl 42) or (31L shl 44) or (1L shl 53), Groups.all)
         assertTrue(Groups.allowed(Msg.LIVE, Groups.mask("liveRows")))
         assertFalse(Groups.allowed(Msg.LIVE, Groups.mask("settings")))
         assertTrue(Groups.allowed(Msg.LIVE, Groups.all))

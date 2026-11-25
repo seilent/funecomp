@@ -151,10 +151,10 @@ class DeviceTest {
 
     @Test
     fun rowCountsAtTheDefaultsAndWithEveryRuntimeRowShown() {
-        for ((b, n) in listOf("ap80" to 47, "v1" to 56, "r1" to 57)) assertEquals(b, n, device(b).schemaRows().size)
-        for ((b, n) in listOf("ap80" to 50, "v1" to 60, "r1" to 61)) {
+        for ((b, n) in listOf("ap80" to 49, "v1" to 60, "r1" to 61)) assertEquals(b, n, device(b).schemaRows().size)
+        for ((b, n) in listOf("ap80" to 53, "v1" to 65, "r1" to 66)) {
             val d = Device(Options(Board.of(b), headset = true, companion = true, services = listOf(SvcInfo("tidal", "TIDAL", listOf("client_id"), true))), Library.synthetic()) { t }
-            ok(req(d, Msg.SET, Req.set("navBar=on\n")))
+            ok(req(d, Msg.SET, Req.set("navBar=on\nlyricsStyle=mv\n")))
             assertEquals(b, n, d.schemaRows().size)
             assertEquals(b, d.rows.size, d.schemaRows().size)
         }
@@ -168,31 +168,32 @@ class DeviceTest {
                 "eqEar", "eq", "crossfeed", "tube", "stereoWidth", "replaygain", "crossfade", "folders", "rescan",
                 "checkCard", "format", "playThrough", "resume", "brightness", "accentHue", "accentOff", "scale",
                 "clock", "batteryPercent", "statusVolume", "saverMode", "screenLock", "saverLyricsScene", "saverBlur",
-                "quickplay", "artistPhoto", "navBar", "navOrder", "navButton", "screenOffSeconds", "sleep",
-                "idleShutdownMinutes", "lockKnob", "screenOffKeys", "inlineRemote", "usbMode", "usbStorage",
-                "dateTime", "companion", "companionPair", "scrobble", "about", "btCodec",
+                "quickplay", "artistPhoto", "navBar", "navOrder", "navButton", "gestures", "lyricsStyle",
+                "noSyncedLyrics", "screenOffSeconds", "sleep", "idleShutdownMinutes", "lockKnob", "screenOffKeys",
+                "inlineRemote", "usbMode", "usbStorage", "dateTime", "companion", "companionPair", "scrobble",
+                "about", "btCodec",
             ),
             "v1" to listOf(
                 "outputPriority", "volumeStep", "maxVolume", "powerOnScale", "balance", "outputGain", "digitalFilter",
                 "dsdOutput", "sampleRate", "eqEar", "eq", "crossfeed", "tube", "stereoWidth", "replaygain",
                 "crossfade", "folders", "rescan", "checkCard", "format", "playThrough", "resume", "brightness", "led",
-                "accentHue", "accentOff", "bootLogo", "clock", "batteryPercent", "statusVolume", "saverMode",
-                "screenLock", "saverLyricsScene", "saverBlur", "quickplay", "artistPhoto", "navBar", "navOrder",
-                "navButton", "screenOffSeconds", "sleep", "idleShutdownMinutes", "chargeLimit", "chargeSpeed",
-                "lockKnob", "screenOffKeys", "inlineRemote", "usbMode", "usbFeedback", "usbOutput", "usbStorage",
-                "usbDebug", "wifi", "streaming", "dateTime", "companion", "companionPair", "scrobble", "about",
-                "btCodec",
+                "background", "accentHue", "accentOff", "bootLogo", "clock", "batteryPercent", "statusVolume",
+                "saverMode", "screenLock", "saverLyricsScene", "saverBlur", "quickplay", "artistPhoto", "navBar",
+                "navOrder", "navButton", "gestures", "lyricsStyle", "noSyncedLyrics", "screenOffSeconds", "sleep",
+                "idleShutdownMinutes", "chargeLimit", "chargeSpeed", "lockKnob", "screenOffKeys", "inlineRemote",
+                "usbMode", "usbFeedback", "usbOutput", "usbStorage", "usbDebug", "wifi", "webui", "streaming",
+                "dateTime", "companion", "companionPair", "scrobble", "about", "btCodec",
             ),
             "r1" to listOf(
                 "outputPriority", "volumeStep", "maxVolume", "powerOnScale", "balance", "outputGain", "digitalFilter",
                 "dsdOutput", "sampleRate", "eqEar", "eq", "crossfeed", "tube", "stereoWidth", "replaygain",
                 "crossfade", "folders", "rescan", "checkCard", "format", "playThrough", "resume", "brightness", "led",
-                "accentHue", "accentOff", "bootLogo", "clock", "batteryPercent", "statusVolume", "saverMode",
-                "screenLock", "saverLyricsScene", "saverBlur", "quickplay", "artistPhoto", "navBar", "navOrder",
-                "navButton", "screenOffSeconds", "sleep", "idleShutdownMinutes", "chargeLimit", "chargeSpeed",
-                "lockKnob", "screenOffKeys", "fourthKey", "inlineRemote", "usbMode", "usbFeedback", "usbOutput",
-                "usbStorage", "usbDebug", "wifi", "streaming", "dateTime", "companion", "companionPair", "scrobble",
-                "about", "btCodec",
+                "background", "accentHue", "accentOff", "bootLogo", "clock", "batteryPercent", "statusVolume",
+                "saverMode", "screenLock", "saverLyricsScene", "saverBlur", "quickplay", "artistPhoto", "navBar",
+                "navOrder", "navButton", "gestures", "lyricsStyle", "noSyncedLyrics", "screenOffSeconds", "sleep",
+                "idleShutdownMinutes", "chargeLimit", "chargeSpeed", "lockKnob", "screenOffKeys", "fourthKey",
+                "inlineRemote", "usbMode", "usbFeedback", "usbOutput", "usbStorage", "usbDebug", "wifi", "webui",
+                "streaming", "dateTime", "companion", "companionPair", "scrobble", "about", "btCodec",
             ),
         )
         for ((b, want) in pinned) assertEquals(b, want, device(b).rows.map { it.key })
@@ -200,7 +201,7 @@ class DeviceTest {
 
     @Test
     fun pivotsAsFuneos032080031() {
-        val screens = listOf("saverMode", "screenLock", "saverLyricsScene", "saverBlur", "quickplay", "artistPhoto", "navBar", "navOrder", "navButton")
+        val screens = listOf("saverMode", "screenLock", "saverLyricsScene", "saverBlur", "quickplay", "artistPhoto", "navBar", "navOrder", "navButton", "gestures", "lyricsStyle")
         for (b in listOf("ap80", "v1", "r1")) {
             val d = Device(Options(Board.of(b), companion = true, services = listOf(SvcInfo("tidal", "TIDAL", listOf("client_id"), true))), Library.synthetic()) { t }
             ok(req(d, Msg.SET, Req.set("navBar=on\n")))
@@ -210,7 +211,7 @@ class DeviceTest {
             fun on(p: String) = rows.filter { it.pivot == p }.map { it.key }
             assertEquals(b, listOf("output", "effects", "library", "display", "screens", "power", "connect", "system", "bluetooth"), rows.map { it.pivot }.distinct())
             assertEquals(b, screens, on("screens"))
-            val usb = if (b == "ap80") listOf("usbMode", "usbStorage") else listOf("usbMode", "usbFeedback", "usbOutput", "usbStorage", "usbDebug", "wifi", "streaming")
+            val usb = if (b == "ap80") listOf("usbMode", "usbStorage") else listOf("usbMode", "usbFeedback", "usbOutput", "usbStorage", "usbDebug", "wifi", "webui", "streaming")
             assertEquals(b, usb, on("connect"))
             assertEquals(b, listOf("dateTime", "companion", "companionPair", "scrobble", "about"), on("system"))
             val power = on("power")
@@ -309,7 +310,7 @@ class DeviceTest {
         assertEquals(listOf("2026-01-01 00:01"), next.flatMap { it.rows }.single { it.key == "dateTime" }.words)
         assertEquals(listOf("${Library.synthetic().tracks.size} SONGS"), d.schemaRows().single { it.key == "rescan" }.words)
         assertEquals(listOf("sim.v1"), d.schemaRows().single { it.key == "about" }.words)
-        assertEquals(listOf("1 ON"), d.schemaRows().single { it.key == "folders" }.words)
+        assertEquals(emptyList<String>(), d.schemaRows().single { it.key == "folders" }.words)
     }
 
     @Test
@@ -391,7 +392,7 @@ class DeviceTest {
             assertEquals("brightness", d.schemaRows().first { it.pivot == "display" }.key)
             val screens = d.schemaRows().filter { it.pivot == "screens" }.map { it.key }
             assertEquals(screens.indexOf("artistPhoto") + 1, screens.indexOf("navBar"))
-            assertEquals("navBar", screens.last())
+            assertEquals(listOf("navBar", "gestures", "lyricsStyle"), screens.takeLast(3))
             val xf = d.rows.first { it.key == "crossfeed" }
             assertEquals(Enums.RowKind.choice, xf.kind)
             assertEquals(listOf("off", "default", "chuMoy", "janMeier"), xf.values)
@@ -436,11 +437,11 @@ class DeviceTest {
             assertEquals(listOf("off", "on"), row.values)
             assertTrue(row.flags.isEmpty())
             assertEquals(listOf("OFF", "50%", "75%", "125%", "150%", "200%"), d.rows.first { it.key == "stereoWidth" }.words)
-            assertEquals(listOf("PHONE", "CARD LOG", "OFF"), d.rows.first { it.key == "scrobble" }.words)
+            assertEquals(listOf("OFF", "ON"), d.rows.first { it.key == "scrobble" }.words)
             val out = Sink()
             d.greet(out)
             val text = Settings.from(out.of(Msg.SETTINGS).single()).text.lines()
-            assertTrue("saverBlur=off" in text && "screenLock=off" in text && "tube=off" in text && "stereoWidth=off" in text && "scrobble=card" in text)
+            assertTrue("saverBlur=off" in text && "screenLock=off" in text && "tube=off" in text && "stereoWidth=off" in text && "scrobble=on" in text)
             assertTrue(text.none { it.startsWith("saverDelay=") || it.startsWith("saverLyrics=") || it.startsWith("saverDrift=") })
             assertTrue("saverLyricsScene=off" in text)
             val set = Sink()
@@ -449,6 +450,24 @@ class DeviceTest {
             assertTrue("saverBlur=on" in Settings.from(set.of(Msg.SETTINGS).single()).text.lines())
             assertEquals(listOf("saverBlur"), fail(req(d, Msg.SET, Req.set("saverBlur=yes\n"))).refused)
         }
+    }
+
+    @Test
+    fun backgroundGesturesAndLyricsRowsStartAtTheUnitsDefaults() {
+        fun settings(out: Sink) = Settings.from(out.of(Msg.SETTINGS).last()).text.lines()
+        fun screens(d: Device) = d.schemaRows().filter { it.pivot == "screens" }.mapNotNull { it.key }
+        for (b in listOf("ap80", "v1", "r1")) {
+            val d = device(b)
+            val text = settings(Sink().also { d.greet(it) })
+            assertTrue(b, "gestures=off" in text && "lyricsStyle=text" in text && "scrobble=on" in text)
+            assertEquals(b, b != "ap80", "background=gray" in text)
+            assertTrue(b, "noSyncedLyrics" !in screens(d) && text.none { it.startsWith("noSyncedLyrics=") })
+            assertTrue(b, "noSyncedLyrics=saver" in settings(Sink().also { ok(req(d, Msg.SET, Req.set("lyricsStyle=mv\n"), it)) }))
+            assertEquals(b, screens(d).indexOf("lyricsStyle") + 1, screens(d).indexOf("noSyncedLyrics"))
+        }
+        val v1 = device("v1")
+        assertTrue("background=black" in settings(Sink().also { ok(req(v1, Msg.SET, Req.set("background=black\n"), it)) }))
+        assertEquals(listOf("background"), fail(req(device("ap80"), Msg.SET, Req.set("background=black\n"))).refused)
     }
 
     @Test
@@ -507,7 +526,7 @@ class DeviceTest {
 
     @Test
     fun theScreensRowsHoldAtEverySaverAndLockValue() {
-        val screens = listOf("saverMode", "screenLock", "saverLyricsScene", "saverBlur", "quickplay", "artistPhoto", "navBar")
+        val screens = listOf("saverMode", "screenLock", "saverLyricsScene", "saverBlur", "quickplay", "artistPhoto", "navBar", "gestures", "lyricsStyle")
         fun settings(out: Sink) = Settings.from(out.of(Msg.SETTINGS).last()).text.lines()
         fun keys(d: Device) = Sink().also { d.greet(it) }.of(Msg.SCHEMA).map { Schema.from(it) }.flatMap { it.rows }.filter { it.pivot == "screens" }.mapNotNull { it.key }
         for (b in listOf("ap80", "v1", "r1")) {

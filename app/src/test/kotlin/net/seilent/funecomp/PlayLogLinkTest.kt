@@ -288,10 +288,10 @@ class PlayLogLinkTest {
     }
 
     @Test
-    fun withCardLogTheLogIsStillReadAndThePlayAddsNothing() {
+    fun withScrobbleOffTheLogIsStillReadAndThePlayAddsNothing() {
         val s = start()
-        Remote.set("scrobble", "card")
-        waitFor { Remote.device.settings.values["scrobble"] == "card" }
+        Remote.set("scrobble", "off")
+        waitFor { Remote.device.settings.values["scrobble"] == "off" }
         s.device.logPlay(seed(1).single())
         playShort()
         cross()
@@ -340,8 +340,8 @@ class PlayLogLinkTest {
 
     private fun roundTrip() {
         Scrobbles.idle()
-        Remote.set("scrobble", "phone") {}
-        waitFor { Remote.device.settings.values["scrobble"] == "phone" }
+        Remote.set("scrobble", "off") {}
+        waitFor { Remote.device.settings.values["scrobble"] == "off" }
         Scrobbles.idle()
     }
 

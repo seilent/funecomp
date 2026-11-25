@@ -243,11 +243,11 @@ class SettingsRefusalTest {
         sheetPick(0)
         assertEquals(listOf(Err.refused), c.failed)
         assertEquals("scrobble" to "refused on the dap", toast())
-        assertEquals("card", c.device.settings.values["scrobble"])
+        assertEquals("on", c.device.settings.values["scrobble"])
         rule.onNodeWithTag("scrobble.dap").performClick()
         settle(600)
         sheetPick(0)
-        assertEquals("phone", c.device.settings.values["scrobble"])
+        assertEquals("off", c.device.settings.values["scrobble"])
         assertEquals(1, shell.toast.shows)
     }
 }

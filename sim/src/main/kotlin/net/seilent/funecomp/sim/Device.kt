@@ -90,7 +90,7 @@ interface Out {
 
 data class LibAsk(val view: Int?, val offset: Long, val count: Long, val result: Int?)
 
-private class Forms(val rows: List<Row>, val legacy: List<Row>, val live: String)
+private class Forms(val rows: List<Row>, val legacy: List<Row>, val live: String, val rich: List<Row>)
 
 private class Sent(val schema: Long, val legacy: Long, val live: Long)
 
@@ -146,6 +146,30 @@ class Lyr(val kind: Int, val lines: List<LyrLine>) {
 private val MD5 = Regex("^[0-9a-f]{32}$")
 private const val EQ_DIR = "/data/funeos/eq/"
 private const val GRAPHIC_DIR = "/data/funeos/eq/graphic/"
+private val LED_SLOTS = listOf(
+    "ledIdle" to "IDLE", "ledUpTo48k" to "UP TO 48K", "ledUpTo192k" to "UP TO 192K", "ledHigher" to "HIGHER", "ledDsd" to "DSD",
+    "ledSbc" to "SBC", "ledAacAptx" to "AAC AND APTX", "ledLdac" to "LDAC", "ledPhone" to "PHONE STREAM", "ledUsbAudio" to "USB AUDIO",
+    "ledCharging" to "CHARGING",
+)
+private val LED_BY_RATE = setOf("ledPhone", "ledUsbAudio")
+private val LED_LEVELS = listOf("low", "mid", "high")
+
+private class LedBoard(val picks: List<Pair<String, String>>, val defaults: List<Int>)
+
+private val LED_BOARDS = mapOf(
+    "v1" to LedBoard(
+        listOf(
+            "blue" to "BLUE", "deepBlue" to "DEEP BLUE", "yellow" to "YELLOW", "seaBlue" to "SEA BLUE", "orange" to "ORANGE",
+            "green" to "GREEN", "magenta" to "MAGENTA", "redPulse" to "RED PULSE", "white" to "WHITE", "off" to "OFF",
+        ),
+        listOf(0, 2, 3, 4, 8, 5, 1, 6, -1, -1, 7),
+    ),
+    "r1" to LedBoard(
+        listOf("blue" to "BLUE", "red" to "RED", "magenta" to "MAGENTA", "redPulse" to "RED PULSE", "off" to "OFF"),
+        listOf(0, 0, 2, 2, 2, 0, 0, 2, -1, -1, 3),
+    ),
+)
+
 private val BT_AUDIO_ROW = Row("btAudio", "BLUETOOTH", "bluetooth", Enums.RowKind.toggle, listOf("off", "on"), words = listOf("OFF", "ON"))
 private val BT_CODEC_HEADPHONES_ROW = Row(
     "btCodecHeadphones", "CODEC", "bluetooth", Enums.RowKind.draft, listOf("auto", "ldac", "aptx", "aac", "sbc"),
@@ -205,8 +229,25 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     val svc = SvcAccounts(opts, lock) { now() }
 
     private val conditions = HashMap<String, List<Triple<String, String, Boolean>>>()
+    private val subs = HashMap<String, String>()
     val rows: List<Row> = loadRows()
     private val pivots = rows.mapNotNull { it.pivot }.distinct()
+    private val led = LED_BOARDS[board.name]?.takeIf { rows.any { it.key == "led" } }
+    private val ledRows: List<Row> = led?.let { l ->
+        LED_SLOTS.flatMap { (key, title) ->
+            val rate = key in LED_BY_RATE
+            listOf(
+                Row(
+                    key, title, "led", Enums.RowKind.choice, listOfNotNull("byRate".takeIf { rate }) + l.picks.map { it.first },
+                    words = listOfNotNull("BY RATE".takeIf { rate }) + l.picks.map { it.second }, flags = listOf(Enums.RowFlag.boardOnly),
+                ),
+                Row(
+                    "${key}Level", "$title BRIGHTNESS", "led", Enums.RowKind.choice, LED_LEVELS,
+                    words = LED_LEVELS.map { it.uppercase() }, flags = listOf(Enums.RowFlag.boardOnly),
+                ),
+            )
+        }
+    }.orEmpty()
     private var schemaRev = 1L
     private var legacyRev = 1L
     private var liveRev = 1L
@@ -229,13 +270,19 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         "crossfade" to whole(Tok.settings_crossfadeDefault), "crossfeed" to "off", "artistPhoto" to "on",
         "brightness" to whole(tok.settings_brightnessDefault),
         "outputPriority" to "headphones", "outputGain" to "high", "dsdOutput" to "dop", "tube" to "off", "stereoWidth" to "off",
-        "led" to "high", "screenLock" to "off", "saverLyricsScene" to "off", "saverBlur" to "off", "statusVolume" to "off", "navBar" to "off", "navOrder" to "backLeft",
-        "navButton" to "play", "chargeLimit" to "off", "chargeSpeed" to "normal", "fourthKey" to "play", "usbFeedback" to "on", "usbOutput" to "headphones",
-        "companion" to if (opts.companion) "on" else "off", "scrobble" to if (devBit(Feature.cardLog)) "card" else "phone", "usbDebug" to "off",
+        "led" to "high", "background" to "gray", "screenLock" to "off", "saverLyricsScene" to "off", "saverBlur" to "off", "statusVolume" to "off", "navBar" to "off", "navOrder" to "backLeft",
+        "navButton" to "play", "gestures" to "off", "lyricsStyle" to "text", "noSyncedLyrics" to "saver", "chargeLimit" to "off", "chargeSpeed" to "normal", "fourthKey" to "play", "usbFeedback" to "on", "usbOutput" to "headphones",
+        "companion" to if (opts.companion) "on" else "off", "scrobble" to "on", "usbDebug" to "off",
         "bootLogo" to "fune", "streaming" to if (opts.services.isNotEmpty()) "on" else "off", "btAudio" to "on",
     ).apply {
         if (board.name == "r1") put("outputGain", "low")
         keys.retainAll(rows.mapNotNull { it.key }.toSet() + setOf("btCodec", "btCodecHeadphones", "btAudio"))
+        led?.let { l ->
+            LED_SLOTS.forEachIndexed { i, (key, _) ->
+                put(key, l.defaults[i].let { d -> if (d < 0) "byRate" else l.picks[d].first })
+                put("${key}Level", "high")
+            }
+        }
         val steps = tok.settings_maxVolumeSteps.split(',').map { it.toInt() }
         opts.maxPct?.let { n -> put("maxVolume", steps.minBy { kotlin.math.abs(it - n) }.toString()) }
     }
@@ -441,6 +488,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             val p = line.split('\t')
             fun list(s: String) = if (s == "-") emptyList() else s.split(',')
             val range = list(p[6]).map { it.toInt() }
+            p.getOrNull(9)?.takeIf { it != "-" }?.let { subs[p[1]] = it }
             p.getOrNull(8)?.takeIf { it != "-" }?.let { c ->
                 val clauses = c.split('|')
                 require(clauses.none { it.isEmpty() }) { "empty clause in when of ${p[1]}: $c" }
@@ -991,15 +1039,12 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         qpRev++
     }
 
-    private fun route(): String? = when (prefs["scrobble"]) {
-        "phone" -> "phone"
-        "card" -> when {
-            !devBit(Feature.cardLog) -> null
-            linked.values.any { !Groups.allowed(Msg.PLAYLOG_GET, it) } -> "phone"
-            comp == 1 || (comp == 0 && bound && prefs["companion"] == "on") -> "phone"
-            else -> "card"
-        }
-        else -> null
+    private fun route(): String? = when {
+        prefs["scrobble"] != "on" -> null
+        !devBit(Feature.cardLog) -> "phone"
+        linked.values.any { !Groups.allowed(Msg.PLAYLOG_GET, it) } -> "phone"
+        comp == 1 || (comp == 0 && bound && prefs["companion"] == "on") -> "phone"
+        else -> "card"
     }
 
     private fun entry(t: Track): PlayEntry {
@@ -1045,6 +1090,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         playFresh = true
     }
 
+    fun subOf(key: String?): String? = subs[key]
+
     fun conditionOf(key: String?): String? = conditions[key]?.joinToString("|") { (k, v, eq) -> if (eq) "$k=$v" else "$k!=$v" }
 
     fun schemaRows(): List<Row> = synchronized(lock) { legacy(structureRows()) }
@@ -1053,6 +1100,14 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         rows.filter { r -> r.key !in faults.rowsOff && conditions[r.key]?.any { (k, v, eq) -> (prefs[k] == v) == eq } != false && (r.key != "streaming" || opts.services.isNotEmpty()) }
             .flatMap { structure(it) }
 
+    private fun rich(rows: List<Row>): List<Row> {
+        val page = led != null && rows.any { it.key == "led" }
+        val base = rows.map { r -> r.copy(sub = subs[r.key], page = "led".takeIf { page && r.key == "led" }) }
+        return if (page) base + ledRows.filter { it.key !in faults.rowsOff } else base
+    }
+
+    private fun richPeer(out: Out?) = out != null && livePeer(out) && both(out, Feature.rowPages)
+
     private fun legacy(rows: List<Row>): List<Row> = rows.map { r -> liveWord(r)?.let { r.copy(words = listOf(it)) } ?: r }
 
     private fun liveText(rows: List<Row>): String =
@@ -1060,7 +1115,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun forms(): Forms {
         val rows = structureRows()
-        val f = Forms(rows, legacy(rows), liveText(rows))
+        val f = Forms(rows, legacy(rows), liveText(rows), rich(rows))
         formsShown?.let { o ->
             if (f.rows != o.rows) schemaRev++
             if (f.legacy != o.legacy) legacyRev++
@@ -1080,22 +1135,22 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private fun pushForms(out: Out, f: Forms, sent: Sent?) {
         if (livePeer(out)) {
             if (sent?.live != liveRev) send(out, Msg.LIVE, Live(liveRev, f.live).encode())
-            if (sent?.schema != schemaRev) pushSchema(out, schemaRev, f.rows)
+            if (sent?.schema != schemaRev) if (richPeer(out)) pushSchema(out, schemaRev, f.rich, pivots + listOfNotNull("led".takeIf { f.rich.any { it.pivot == "led" } })) else pushSchema(out, schemaRev, f.rows, pivots)
         } else if (sent?.legacy != legacyRev) {
-            pushSchema(out, legacyRev, f.legacy)
+            pushSchema(out, legacyRev, f.legacy, pivots)
         }
         schemaAt[out] = Sent(schemaRev, legacyRev, liveRev)
     }
 
-    private fun pushSchema(out: Out, rev: Long, shown: List<Row>) {
-        val fixed = Schema(rev, "system", 0, pivots.size, PageInfo(0, 0, false), emptyList()).encode().size + 8
-        pivots.forEachIndexed { pi, pivot ->
+    private fun pushSchema(out: Out, rev: Long, shown: List<Row>, order: List<String>) {
+        val fixed = Schema(rev, "system", 0, order.size, PageInfo(0, 0, false), emptyList()).encode().size + 8
+        order.forEachIndexed { pi, pivot ->
             val prow = shown.filter { it.pivot == pivot }
             var at = 0
             do {
                 val n = PageInfo.fill(prow.map { it.size }, at, fixed + pivot.length)
                 val more = at + n < prow.size
-                send(out, Msg.SCHEMA, Schema(rev, pivot, pi, pivots.size, PageInfo(at.toLong(), prow.size.toLong(), more), prow.subList(at, at + n)).encode())
+                send(out, Msg.SCHEMA, Schema(rev, pivot, pi, order.size, PageInfo(at.toLong(), prow.size.toLong(), more), prow.subList(at, at + n)).encode())
                 at += n
             } while (at < prow.size)
         }
@@ -1113,7 +1168,6 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         "about" -> opts.version ?: "sim.${board.name}"
         "rescan" -> if (scanning()) "SCANNING" else if (lib.tracks.size == 1) "1 SONG" else "${lib.tracks.size} SONGS"
         "dateTime" -> wallClock()
-        "folders" -> "1 ON"
         "sampleRate" -> "AUTO"
         "eq" -> eqWord(playingUser())
         "eqEar" -> eqWord(playingEar())
@@ -1133,8 +1187,9 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         else -> (eqNames.firstOrNull { it.key == k }?.name ?: k).uppercase()
     }
 
-    private fun settingsText(): String {
-        val shown = structureRows().mapNotNull { it.key }.toSet() + setOf("btCodec", "btCodecHeadphones")
+    private fun settingsText(paged: Boolean): String {
+        val rows = structureRows()
+        val shown = (if (paged) rich(rows) else rows).mapNotNull { it.key }.toSet() + setOf("btCodec", "btCodecHeadphones")
         return prefs.entries.filter { it.key in shown }.joinToString("") { "${it.key}=${it.value}\n" } + (saverSeconds()?.let { "saverSeconds=$it\n" } ?: "")
     }
 
@@ -1144,7 +1199,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         else -> Tok.settings_saverSteps.split(',').first { it.toInt() > 0 }
     }
 
-    private fun pushSettings(out: Out) = send(out, Msg.SETTINGS, Settings(settingsRev, settingsText()).encode())
+    private fun pushSettings(out: Out) = send(out, Msg.SETTINGS, Settings(settingsRev, settingsText(richPeer(out))).encode())
 
     private fun shownUnit(slot: String): EqUnit = eqHeadset?.takeIf { slot == EqSlots.EAR_BLUETOOTH }?.let { headsetPicks[it] } ?: eqUnits.getValue(slot)
 
@@ -1658,7 +1713,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         next["powerOnScale"] = powerOnAt(powerOnN(power, max) - raise, max).toString()
     }
 
-    private fun accept(key: String, value: String): String? {
+    private fun accept(key: String, value: String, paged: Boolean): String? {
         if (key == "bootLogo" && value == "picture") return null
         if (key == "playThrough" && value == "playlist" && (opts.through == null || !mounted())) return null
         if (key in setWhileHidden) return when (key) {
@@ -1666,7 +1721,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             "saverSeconds" -> nearest(Tok.settings_saverSteps.split(','), value)
             else -> null
         }
-        val r = structureRows().firstOrNull { it.key == key } ?: return null
+        val r = structureRows().let { if (paged) rich(it) else it }.firstOrNull { it.key == key } ?: return null
         if (Enums.RowFlag.readOnly in r.flags || key in readOnlyToSet) return null
         return when (r.kind) {
             Enums.RowKind.choice, Enums.RowKind.toggle -> value.takeIf { it in r.values }
@@ -1700,7 +1755,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             val eq = line.indexOf('=')
             if (eq <= 0) continue
             val k = line.substring(0, eq).trim()
-            val v = accept(k, line.substring(eq + 1).trim())
+            val v = accept(k, line.substring(eq + 1).trim(), richPeer(out))
             mode = mode || k == "saverMode"
             if (v == null || (k !in prefs && !(k == "saverSeconds" && "saverMode" in prefs))) refused += k else {
                 if (k == "saverSeconds") seconds = v else next[k] = v

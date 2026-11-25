@@ -112,7 +112,6 @@ class SettingsLiveTest {
         pivot("effects")
         shows("eq", "OFF")
         pivot("library")
-        shows("folders", "1 ON")
         shows("rescan", "$n SONGS")
         pivot("display")
         shows("scale", "1.5")

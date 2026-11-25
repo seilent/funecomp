@@ -68,7 +68,7 @@ class LiveSimTest {
         assertEquals("1.5", live["scale"])
         assertEquals(songs, live["rescan"])
         assertEquals("sim.ap80", live["about"])
-        assertEquals("1 ON", live["folders"])
+        assertTrue("folders" !in live)
         assertEquals("AUTO", live["sampleRate"])
         assertEquals(listOf("1.5"), d.schemaRows().single { it.key == "scale" }.words)
         assertEquals(listOf("1.5"), Sink().also { d.greet(it) }.rows().single { it.key == "scale" }.words)
@@ -136,7 +136,7 @@ class LiveSimTest {
     fun emptyValuesHaveNoLine() {
         val l = device("v1", version = "a\nb")
         val live = peer(l).lives().single()
-        assertEquals(setOf("dateTime", "rescan", "about", "folders", "sampleRate", "eqEar", "eq"), lines(live).keys)
+        assertEquals(setOf("dateTime", "rescan", "about", "sampleRate", "eqEar", "eq"), lines(live).keys)
         assertTrue(live.text.lines().none { it.endsWith("=") })
         assertEquals("a b", lines(live)["about"])
         assertEquals(listOf("a\nb"), Sink().also { l.greet(it) }.rows().single { it.key == "about" }.words)

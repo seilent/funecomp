@@ -167,24 +167,25 @@ class SelectorUiTest {
     @Test
     fun theLastValueRowScrollsPastTheEndAndBack() {
         val c = startAt(411, 640, "ap80", "screens")
-        val before = scrolledTo("navBar")
-        kit.tap("navBar")
+        assertEquals("premise: the last row of the screens pivot", "lyricsStyle", kit.model.let { m -> m.rows(m.pivot).last().key })
+        val before = scrolledTo("lyricsStyle")
+        kit.tap("lyricsStyle")
         settle(600)
         assertTrue(kit.sheet)
         val sheet = checkNotNull(shell.nav.pages.overlay)
         assertTrue("premise: the sheet opened on the stack clock, ${sheet.start} against ${shell.nav.pages.clock}", sheet.start <= shell.nav.pages.clock)
-        assertTrue(top("navBar") < before)
-        clearsThePanel("navBar")
-        val open = top("navBar")
+        assertTrue(top("lyricsStyle") < before)
+        clearsThePanel("lyricsStyle")
+        val open = top("lyricsStyle")
         rule.runOnIdle { shell.nav.pages.close() }
         settle(Tok.motion_scroll.toLong() / 2)
-        val half = top("navBar")
+        val half = top("lyricsStyle")
         assertTrue("$open $half $before", half - open > (before - open) / 2)
         settle(Tok.motion_scroll.toLong())
-        assertEquals(before, top("navBar"), 1.5f)
+        assertEquals(before, top("lyricsStyle"), 1.5f)
         assertNotNull(shell.nav.pages.overlay)
         settle(1000)
-        assertEquals(before, top("navBar"), 1.5f)
+        assertEquals(before, top("lyricsStyle"), 1.5f)
         assertEquals(emptyList<String>(), writes(c))
     }
 

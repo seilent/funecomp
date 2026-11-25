@@ -75,12 +75,12 @@ class SettingsRemoteTest {
     fun aSetReportsItsReplyCode() {
         live("fail=SET:${Err.refused}:1")
         val codes = ArrayList<Int?>()
-        Remote.set("scrobble", "card") { codes += it }
+        Remote.set("scrobble", "off") { codes += it }
         waitFor { codes.size == 1 }
-        Remote.set("scrobble", "card") { codes += it }
+        Remote.set("scrobble", "off") { codes += it }
         waitFor { codes.size == 2 }
         assertEquals(listOf(Err.refused, null), codes)
-        waitFor { Remote.device.settings.values["scrobble"] == "card" }
+        waitFor { Remote.device.settings.values["scrobble"] == "off" }
     }
 
     @Test
