@@ -253,13 +253,13 @@ class KitPlatformTest {
     fun theLyricsModeOutlivesARestartOnTheKitNowPlaying() {
         start()
         open()
-        assertFalse("premise: the saved mode is off", np().lyrics.mode)
+        assertFalse("premise: the saved mode is off", np().lyrics.want)
         lyrics(true)
         assertTrue("the turn is saved", c.mode)
         fresh()
         gen++
         settle(1000)
-        assertTrue("the new model starts in the saved mode", np().lyrics.mode)
+        assertTrue("the new model starts in the saved mode", np().lyrics.want)
         open()
         assertTrue("the kit now playing opens on the lyrics view", np().lyricsShown())
     }

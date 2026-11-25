@@ -145,7 +145,9 @@ class NowPlayingIdleTest {
         return m
     }
 
-    private fun dimmed(name: String, full: Int, now: Int) = assertEquals(name, Tok.motion_idleAlpha, now.toFloat() / full, DIM_TOLERANCE)
+    private fun alpha(full: Int, now: Int) = (now - GROUND) / (full - GROUND)
+
+    private fun dimmed(name: String, full: Int, now: Int) = assertEquals(name, Tok.motion_idleAlpha, alpha(full, now), DIM_TOLERANCE)
 
     private fun wake(): Long {
         val np = bounds("np")
@@ -194,7 +196,7 @@ class NowPlayingIdleTest {
             assertEquals(s.name, status, luma(st))
             assertEquals(s.name, repeat, luma("np.repeat.ring"))
             until(at + MID_FADE)
-            val mid = luma(st).toFloat() / status
+            val mid = alpha(status, luma(st))
             assertTrue("${s.name} mid fade $mid", mid > Tok.motion_idleAlpha + DIM_TOLERANCE && mid < 1f - DIM_TOLERANCE)
             until(at + DIMMED)
             dimmed("${s.name} status", status, luma(st))
@@ -359,6 +361,7 @@ class NowPlayingIdleTest {
         val MID_FADE = Tok.motion_idle.toLong() + FRAMES / 2 + Tok.motion_idleFade.toLong() / 2
         val OVERLAY_GONE = OVERLAY_SPAN + 300L
         const val DIM_TOLERANCE = 0.02f
+        val GROUND = (Tok.color_bg shr 16 and 0xFF).toFloat()
         val PLAY_CONTROLS = listOf("np.prev", "np.toggle", "np.nextTrack")
     }
 }

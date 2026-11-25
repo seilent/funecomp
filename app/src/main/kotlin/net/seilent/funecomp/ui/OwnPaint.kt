@@ -151,7 +151,7 @@ internal class OwnInk(private val ui: Ui, private val m: TextMeasurer, private v
 
     fun line(text: String): TextLayoutResult = m.measure(shown(text, Roles.listPrimary.case), roleStyle(KitRoles.listPrimary, s, density, Ink.white), softWrap = false, maxLines = 1)
 
-    fun word(text: String, role: KitRole): Word = m.word(text, role, roleStyle(role, s, density, Ink.white), fonts, density, covers)
+    fun word(text: String, role: KitRole): Word = m.word(text, role, roleStyle(role, s, density, Ink.white), fonts, density, covers, s.board.fontHanMinPx)
 }
 
 internal class OwnPaint(

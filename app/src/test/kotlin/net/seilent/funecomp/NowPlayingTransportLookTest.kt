@@ -108,10 +108,10 @@ class NowPlayingTransportLookTest {
 
     private fun lit(name: String, tag: String) = assertEquals("$name $tag", FULL, luma(tag), TOLERANCE)
 
-    private fun mid(name: String, tag: String) = assertEquals("$name $tag", MID, luma(tag), TOLERANCE)
+    private fun mid(name: String, tag: String) = assertEquals("$name $tag", over(Tok.alpha_mid, Tok.color_bg), luma(tag), TOLERANCE)
 
-    private fun overTile(alpha: Float): Int {
-        val t = Tok.color_tile.toInt()
+    private fun over(alpha: Float, ground: Long): Int {
+        val t = ground.toInt()
         val under = (299 * (t shr 16 and 0xff) + 587 * (t shr 8 and 0xff) + 114 * (t and 0xff)) / 1000
         return (alpha * FULL + (1 - alpha) * under).roundToInt()
     }
@@ -134,7 +134,7 @@ class NowPlayingTransportLookTest {
             lit(s.name, "np.nextTrack")
             mid(s.name, "np.shuffle")
             mid(s.name, "np.repeat")
-            assertEquals("${s.name} np.heart.off", overTile(Tok.alpha_mid), luma("np.heart.off"), TOLERANCE)
+            assertEquals("${s.name} np.heart.off", over(Tok.alpha_mid, Tok.color_tile), luma("np.heart.off"), TOLERANCE)
         }
     }
 
@@ -213,7 +213,6 @@ class NowPlayingTransportLookTest {
 
     private companion object {
         const val FULL = 255
-        const val MID = 153
         const val TOLERANCE = 3
         const val INK_LEFT = 5f
         const val GLOW_LIFT = 60

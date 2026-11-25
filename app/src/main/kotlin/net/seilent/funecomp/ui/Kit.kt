@@ -77,6 +77,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.hostGround
 import net.seilent.funekit.kit.rememberCovers
 import net.seilent.funekit.kit.settingMeasure
 import net.seilent.funekit.kit.titleLines
@@ -191,7 +192,7 @@ fun Pressable(onTap: (Offset) -> Unit, modifier: Modifier = Modifier, onLong: ((
 @Composable
 fun PageSurface() {
     Box(
-        Modifier.fillMaxSize().bleed(LocalBleed.current).background(Black).then(
+        Modifier.fillMaxSize().bleed(LocalBleed.current).hostGround().then(
             if (AccentOff) Modifier else Modifier.background(Brush.verticalGradient(listOf(Accent.copy(alpha = Tok.pageSurface_alphaTop), Accent.copy(alpha = 0f)))),
         ),
     )

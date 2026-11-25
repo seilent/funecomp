@@ -155,8 +155,8 @@ class AccentOffTest {
     private fun pageGround(off: Boolean) {
         start(off, listOf(Page.Home, Page.Settings))
         val m = shot(rule.onRoot())
-        val black = rgb(Color(Tok.color_black).toArgb())
-        assertEquals(off, (0 until 40).any { y -> (0 until m.width).any { x -> rgb(m.getRGB(x, y)) == black } })
+        val ground = rgb(Color(Tok.color_bg).toArgb())
+        assertEquals(off, (0 until 40).any { y -> (0 until m.width).any { x -> rgb(m.getRGB(x, y)) == ground } })
     }
 
     @Test

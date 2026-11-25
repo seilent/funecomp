@@ -23,6 +23,7 @@ import net.seilent.funekit.api.NoCard
 import net.seilent.funekit.api.Page
 import net.seilent.funekit.api.Refused
 import net.seilent.funekit.api.Row
+import net.seilent.funekit.api.Stale
 import net.seilent.funekit.api.TrackIds
 import net.seilent.funekit.api.TrackInfo
 import net.seilent.funekit.core.Section
@@ -223,15 +224,21 @@ class LinkView internal constructor(private val core: LinkCore, override val gen
         var at = offset.toLong()
         var rev = -1L
         var total = 0L
+        var rereads = 0
         while (true) {
             val n = offset + count - at
             val w = try {
                 core.ask(Msg.QUEUE_OP, Req.queueOp(Enums.QueueCmd.page, offset = at, count = n), serial, queue = { QueueWant(at, n) }).queue!!
             } catch (e: Fail) {
+                if (e.code == Err.noLibrary) throw Busy(e.text.orEmpty())
                 if (e.code != Err.badValue || offset == 0) throw LinkCore.outcome(e.code, e.text)
                 val p = queue(0, 0, serial)
-                if (offset < p.total) throw IllegalArgumentException("offset $offset")
-                return p.copy(offset = p.total)
+                if (offset >= p.total) return p.copy(offset = p.total)
+                if (rereads++ >= REREADS) throw Stale(p.revision)
+                items.clear()
+                at = offset.toLong()
+                rev = -1
+                continue
             }
             if (rev >= 0 && w.rev != rev) {
                 items.clear()

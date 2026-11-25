@@ -15,6 +15,7 @@ import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funekit.api.Anchor
+import net.seilent.funekit.api.Busy
 import net.seilent.funekit.api.Disconnected
 import net.seilent.funekit.api.EngineEvent
 import net.seilent.funekit.api.Kind
@@ -138,7 +139,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
         try {
             edit(Msg.PLAY, Req.play(start = index.toLong(), tracks = ids))
         } catch (e: Fail) {
-            throw if (e.code == Err.staleRev) IllegalArgumentException("unknown track") else LinkCore.outcome(e.code, e.text)
+            throw if (e.code == Err.staleRev) Stale(core.withEpoch(core.revs.value.lib)) else outcome(e)
         }
         origin(null)
         if (posMs > 0) start(posMs)
@@ -174,14 +175,16 @@ class LinkPlayer(private val core: LinkCore) : Player {
         try {
             edit(Msg.PLAY, payload(at, lib, snap, start), serial)
         } catch (e: Fail) {
-            if (e.code != Err.staleRev) throw LinkCore.outcome(e.code, e.text)
+            if (e.code != Err.staleRev) throw outcome(e)
             if (!at.live) {
                 view.probe(at.view, serial)
-                throw IllegalArgumentException("nothing to play")
+                throw Stale(generation)
             }
             again(view, listing, lib!!, index, serial) { l, i -> edit(Msg.PLAY, payload(at, l, null, i), serial) }
         }
     }
+
+    private fun outcome(e: Fail): Exception = if (e.code == Err.noLibrary) Busy(e.text.orEmpty()) else LinkCore.outcome(e.code, e.text)
 
     private suspend fun random(view: LinkView, listing: Listing): Long? {
         val total = view.page(listing, 0, 0).total
@@ -190,7 +193,12 @@ class LinkPlayer(private val core: LinkCore) : Player {
 
     private suspend fun again(view: LinkView, listing: Listing, lib: Long, index: Int?, serial: Long, send: suspend (Long, Long?) -> Unit) {
         val stale = Stale(core.withEpoch(lib))
-        if (!view.moved(lib, serial)) throw stale
+        val moved = try {
+            view.moved(lib, serial)
+        } catch (_: Dropped) {
+            throw Disconnected()
+        }
+        if (!moved) throw stale
         val now = core.revs.value.lib
         val at = if (index == null || index < 0) {
             null
@@ -201,7 +209,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
         try {
             send(now, at?.toLong() ?: index?.takeIf { it >= 0 }?.toLong())
         } catch (e: Fail) {
-            throw if (e.code == Err.staleRev) Stale(core.withEpoch(now)) else LinkCore.outcome(e.code, e.text)
+            throw if (e.code == Err.staleRev) Stale(core.withEpoch(now)) else outcome(e)
         }
     }
 
@@ -241,7 +249,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
         try {
             queued(cmd == Enums.QueueCmd.playNext) { rev -> Req.queueOp(cmd, rev = rev, tracks = ids) }
         } catch (e: Fail) {
-            throw if (e.code == Err.staleRev) IllegalArgumentException("unknown track") else LinkCore.outcome(e.code, e.text)
+            throw if (e.code == Err.staleRev) Stale(core.withEpoch(core.revs.value.lib)) else outcome(e)
         }
     }
 
@@ -270,10 +278,10 @@ class LinkPlayer(private val core: LinkCore) : Player {
         try {
             queued(next, serial) { rev -> payload(lib, rev) }
         } catch (e: Fail) {
-            if (e.code != Err.staleRev) throw LinkCore.outcome(e.code, e.text)
+            if (e.code != Err.staleRev) throw outcome(e)
             if (!at.live) {
                 view.probe(at.view, serial)
-                throw IllegalArgumentException("nothing to add")
+                throw Stale(generation)
             }
             again(view, listing, lib!!, null, serial) { l, _ -> queued(next, serial) { rev -> payload(l, rev) } }
         }
@@ -307,7 +315,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
             when {
                 e.code == Err.staleRev -> throw Stale(revision)
                 e.code == Err.badValue && quiet -> return
-                else -> throw LinkCore.outcome(e.code, e.text)
+                else -> throw outcome(e)
             }
         }
     }
@@ -324,7 +332,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
         try {
             queued(true) { rev -> Req.queueOp(Enums.QueueCmd.clear, rev = rev) }
         } catch (e: Fail) {
-            throw if (e.code == Err.staleRev) Stale(_state.value.queueRevision) else LinkCore.outcome(e.code, e.text)
+            throw if (e.code == Err.staleRev) Stale(_state.value.queueRevision) else outcome(e)
         }
         origin(null)
     }

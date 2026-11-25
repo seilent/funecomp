@@ -203,6 +203,8 @@ class HomeRingTest {
 
     private fun lit(p: Int) = (p shr 16 and 0xff) > (Tok.alpha_mid * 255 / 2).toInt()
 
+    private fun over(alpha: Float) = alpha * 255 + (1 - alpha) * (Tok.color_bg shr 16 and 0xFF).toFloat()
+
     @Test
     fun theRingIsTheDeviceRing() {
         start(off = true)
@@ -233,7 +235,7 @@ class HomeRingTest {
         val shell = start()
         sim.queueOp(Enums.QueueCmd.clear)
         settle(1000)
-        assertEquals(Tok.alpha_mid * 255, ringBrightness().toFloat(), 3f)
+        assertEquals(over(Tok.alpha_mid), ringBrightness().toFloat(), 3f)
         val u = ui().u
         val rest = alphas()
         val width = ringWidth()
@@ -274,7 +276,7 @@ class HomeRingTest {
         rule.mainClock.advanceTimeByFrame()
         assertEquals("music back at the slop", rest.getValue("music"), alphas().getValue("music"))
         rule.mainClock.advanceTimeBy(Tok.motion_press.toLong())
-        assertEquals("the ring at its idle look once the halo is back", Tok.alpha_mid * 255, ringBrightness().toFloat(), 3f)
+        assertEquals("the ring at its idle look once the halo is back", over(Tok.alpha_mid), ringBrightness().toFloat(), 3f)
         ring.performTouchInput { up() }
         settle(1000)
         assertEquals(listOf(Enums.ActionCmd.shuffleLibrary to null), sim.actions)
@@ -335,7 +337,7 @@ class HomeRingTest {
     @Test
     fun anEmptyQueueRestsAtTheIdleAlpha() {
         start(Library(emptyList()))
-        assertEquals((Tok.alpha_mid * 255).toInt().toFloat(), ringBrightness().toFloat(), 3f)
+        assertEquals(over(Tok.alpha_mid), ringBrightness().toFloat(), 3f)
     }
 
     @Test

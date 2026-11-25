@@ -110,6 +110,8 @@ class HubChromeTest {
 
     private fun level(p: Int) = maxOf(p shr 16 and 0xff, p shr 8 and 0xff, p and 0xff)
 
+    private val ground = level(Tok.color_bg.toInt())
+
     private fun ink(img: BufferedImage, n: SemanticsNode, from: Float): Pair<Float, Float>? {
         val b = n.boundsInRoot
         val out = ArrayList<TextLayoutResult>()
@@ -117,7 +119,7 @@ class HubChromeTest {
         val base = n.positionInRoot.y + out.single().firstBaseline
         val ys = max(0, max(b.top, from).roundToInt()) until min(img.height, base.roundToInt())
         val xs = max(0, b.left.toInt()) until min(img.width, b.right.toInt())
-        val col = xs.associateWith { x -> ys.maxOf { y -> level(img.getRGB(x, y)) } }
+        val col = xs.associateWith { x -> ys.maxOf { y -> level(img.getRGB(x, y)) } - ground }
         val lit = xs.filter { col.getValue(it) > 8 }
         if (lit.isEmpty()) return null
         val full = col.values.max().toFloat()
@@ -277,7 +279,7 @@ class HubChromeTest {
         val rows = bounds("header.clip").bottom.roundToInt() until (capTop - u).toInt()
         val cols = c.left.roundToInt().coerceAtLeast(0) until right
         assertTrue(rows.first < rows.last && cols.first < cols.last)
-        val lit = rows.flatMap { y -> cols.map { x -> img.getRGB(x, y) } }.count { p -> (p shr 16 and 0xff) > 8 || (p shr 8 and 0xff) > 8 || (p and 0xff) > 8 }
+        val lit = rows.flatMap { y -> cols.map { x -> img.getRGB(x, y) } }.count { p -> level(p) > ground + 8 }
         assertEquals(0, lit)
     }
 

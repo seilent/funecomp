@@ -37,7 +37,6 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.IntentCompat
 import androidx.browser.customtabs.CustomTabsIntent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
@@ -51,7 +50,6 @@ import net.seilent.funecomp.sources.ArtSources
 import net.seilent.funecomp.sources.YouTubeArt
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.Battery
-import net.seilent.funecomp.ui.Black
 import net.seilent.funecomp.ui.REMEDY
 import net.seilent.funecomp.ui.Bonded
 import net.seilent.funecomp.ui.Control
@@ -73,6 +71,7 @@ import net.seilent.funekit.artist.AutoEqIndex
 import net.seilent.funekit.artist.AutoEqList
 import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.artist.Wikimedia
+import net.seilent.funekit.kit.hostGround
 import net.seilent.funekit.kit.stack.InputGate
 import net.seilent.funekit.screens.music.MusicPage
 import java.util.UUID
@@ -421,7 +420,7 @@ class Main : ComponentActivity() {
             updateFrom(intent)
         }
         setContent {
-            Box(Modifier.fillMaxSize().background(Black)) {
+            Box(Modifier.fillMaxSize().hostGround()) {
                 val b = battery
                 val link = LinkView(Remote.phase, name, Remote.bye, granted, Remote.everLive, Remote.board, b, askBattery(), mediaControls, Lyrics.sources, reconnect, reconnectAsk, Remote.bluetoothOff)
                 App(Remote.device, link, control, shell, sources, { saveSources(it) }, Remote.backdrop, Remote.credits, { e ->

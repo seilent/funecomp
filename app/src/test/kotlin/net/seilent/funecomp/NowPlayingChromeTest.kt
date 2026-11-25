@@ -132,7 +132,8 @@ class NowPlayingChromeTest {
         assertEquals(art.width, track.width, 1f)
         val img = rule.onRoot().pixels().also { System.gc() }
         val p = img.getRGB((track.right - 2f).toInt(), track.center.y.toInt())
-        assertEquals(Tok.npBarTrack * 255f, (p shr 16 and 0xff).toFloat(), 3f)
+        val ground = (Tok.color_bg shr 16 and 0xFF).toFloat()
+        assertEquals(Tok.npBarTrack * 255f + (1 - Tok.npBarTrack) * ground, (p shr 16 and 0xff).toFloat(), 3f)
         val elapsed = rule.onNodeWithTag("np.elapsed", useUnmergedTree = true).fetchSemanticsNode()
         val layout = ArrayList<TextLayoutResult>().also { elapsed.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }.single()
         assertEquals(Tok.npTimeBaseline * u, elapsed.positionInRoot.y + layout.firstBaseline - art.bottom, 1f)

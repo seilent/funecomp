@@ -1,7 +1,6 @@
 package net.seilent.funecomp.ui
 
 import androidx.compose.foundation.LocalOverscrollFactory
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
@@ -20,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import net.seilent.funekit.kit.hostGround
 
 @Composable
 fun LoginPage(
@@ -33,7 +33,7 @@ fun LoginPage(
     val density = LocalDensity.current
     val dir = LocalLayoutDirection.current
     val bleed = Bleed(insets.getLeft(density, dir), insets.getTop(density), insets.getRight(density, dir), insets.getBottom(density))
-    BoxWithConstraints(Modifier.fillMaxSize().background(Black).windowInsetsPadding(insets)) {
+    BoxWithConstraints(Modifier.fillMaxSize().hostGround().windowInsetsPadding(insets)) {
         val fits = rememberFits(constraints.maxWidth, constraints.maxHeight)
         CompositionLocalProvider(LocalOverscrollFactory provides null) {
             InFit(fits.page, bleed) {

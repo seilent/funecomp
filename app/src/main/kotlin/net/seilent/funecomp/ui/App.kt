@@ -5,7 +5,6 @@ import android.os.Looper
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.LocalOverscrollFactory
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
@@ -57,6 +56,7 @@ import net.seilent.funekit.artist.ArtPicks
 import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Toast as KitToast
+import net.seilent.funekit.kit.hostGround
 import net.seilent.funekit.kit.motion.NpForm
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay as KitOverlay
@@ -170,7 +170,7 @@ fun App(
             }
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().then(root).background(Black).windowInsetsPadding(insets)) {
+    BoxWithConstraints(Modifier.fillMaxSize().then(root).hostGround().windowInsetsPadding(insets)) {
         val fits = rememberFits(constraints.maxWidth, constraints.maxHeight)
         val ui = fits.page.ui
         val base = LocalViewConfiguration.current
