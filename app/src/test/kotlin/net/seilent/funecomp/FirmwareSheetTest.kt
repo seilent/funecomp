@@ -123,6 +123,14 @@ class FirmwareSheetTest {
     }
 
     @Test
+    fun theReadyLineHasTheUnitsUpdateFirmwarePath() {
+        start(FirmwareView(info = "ready on the dap"))
+        assertTrue(rule.titleText("fw.info").equals("ready on the dap", ignoreCase = true))
+        assertTrue(rule.titleText("fw.path").equals("settings > system > about", ignoreCase = true))
+        assertTrue(rule.onNodeWithTag("fw.info").fetchSemanticsNode().boundsInRoot.top < rule.onNodeWithTag("fw.path").fetchSemanticsNode().boundsInRoot.top)
+    }
+
+    @Test
     fun thePageOpenAsksOnceAndARecomposeDoesNot() {
         start(found.copy(ready = true, sigListed = true, info = "bad signature file"))
         assertEquals(1, c.firmware.count { it == "opened" })

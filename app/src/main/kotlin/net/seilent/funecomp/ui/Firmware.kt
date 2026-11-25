@@ -18,7 +18,7 @@ import java.util.Locale
 
 private const val CANCEL = "cancel"
 private const val READY = "ready on the dap"
-private const val PATH = "settings > about > update firmware"
+private const val PATH = "settings > system > about"
 const val UNSIGNED_RELEASE = "unsigned release"
 const val UNSIGNED_FIRMWARE = "unsigned firmware"
 const val PICK_ONE = "pick one image and its signature"
