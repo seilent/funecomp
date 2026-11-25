@@ -107,8 +107,8 @@ class SettingsRefusalTest {
         val c = settings("display")
         tap("bootLogo")
         assertEquals("boot logo", kit.menu.title)
-        assertEquals(listOf("FUNE", "STOCK", "PICTURE"), kit.menu.items)
-        pick(2)
+        assertEquals(listOf("FUNE", "PICTURE"), kit.menu.items)
+        pick(1)
         assertFalse(kit.sheet)
         assertEquals(listOf(Err.refused), c.failed)
         assertEquals(1, shell.toast.shows)
@@ -150,14 +150,14 @@ class SettingsRefusalTest {
     }
 
     @Test
-    fun aBootLogoPickTheDapTakesShowsNoToast() {
+    fun aClockPickTheDapTakesShowsNoToast() {
         val c = settings("display")
-        tap("bootLogo")
+        tap("clock")
         pick(1)
-        assertEquals("stock", c.device.settings.values["bootLogo"])
-        tap("bootLogo")
+        assertEquals("12h", c.device.settings.values["clock"])
+        tap("clock")
         pick(0)
-        assertEquals("fune", c.device.settings.values["bootLogo"])
+        assertEquals("24h", c.device.settings.values["clock"])
         assertEquals(2, c.sent.count { it == "SET" })
         assertTrue(c.failed.isEmpty())
         assertEquals(0, shell.toast.shows)
@@ -166,10 +166,10 @@ class SettingsRefusalTest {
     @Test
     fun aBadValueSetShowsNoToast() {
         val c = settings("display", faults = listOf("fail=SET:${Err.badValue}:1"))
-        tap("bootLogo")
+        tap("clock")
         pick(1)
         assertEquals(listOf(Err.badValue), c.failed)
-        assertEquals("fune", c.device.settings.values["bootLogo"])
+        assertEquals("24h", c.device.settings.values["clock"])
         assertEquals(0, shell.toast.shows)
     }
 

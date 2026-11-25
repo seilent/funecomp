@@ -71,7 +71,7 @@ class SaverRowsTest {
         shows("saverMode", "ON")
         shows("screenLock", "OFF")
         shows("saverBlur", "OFF")
-        assertTrue(kit.shown().none { it.key == "saverLyricsScene" })
+        shows("saverLyricsScene", "OFF")
         val before = screens()
         tap("saverMode")
         assertEquals("saver", kit.menu.title)

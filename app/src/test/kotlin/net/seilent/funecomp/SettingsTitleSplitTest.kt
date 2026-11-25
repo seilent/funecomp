@@ -145,7 +145,6 @@ class SettingsTitleSplitTest {
         split("powerOnScale", "POWER ON", "VOLUME")
         show("library")
         split("rescan", "RESCAN", "LIBRARY")
-        split("autoNowPlaying", "AUTO NOW", "PLAYING")
         show("power")
         val key = "screenOffSeconds"
         val k = ink(key)

@@ -225,13 +225,13 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         "inlineRemote" to "on", "clock" to "24h", "batteryPercent" to "off", "playThrough" to "off",
         "usbMode" to "prompt", "btCodec" to "auto", "btCodecHeadphones" to "auto", "digitalFilter" to "0",
         "balance" to "0", "maxVolume" to whole(Tok.settings_maxVolumeDefault), "powerOnScale" to "0", "replaygain" to "off",
-        "quickplay" to "on", "resume" to "position", "autoNowPlaying" to "off",
+        "quickplay" to "on", "resume" to "position",
         "crossfade" to whole(Tok.settings_crossfadeDefault), "crossfeed" to "off", "artistPhoto" to "on",
         "brightness" to whole(tok.settings_brightnessDefault),
         "outputPriority" to "headphones", "outputGain" to "high", "dsdOutput" to "dop", "tube" to "off", "stereoWidth" to "off",
-        "led" to "high", "screenLock" to "off", "saverBlur" to "off", "statusVolume" to "off", "navBar" to "off", "navOrder" to "backLeft",
-        "navButton" to "play", "whenIdle" to "powerOff", "chargeLimit" to "off", "chargeSpeed" to "normal", "fourthKey" to "play", "usbFeedback" to "on", "usbOutput" to "headphones",
-        "companion" to if (opts.companion) "on" else "off", "scrobble" to if (devBit(Feature.cardLog)) "card" else "phone", "size" to "standard",
+        "led" to "high", "screenLock" to "off", "saverLyricsScene" to "off", "saverBlur" to "off", "statusVolume" to "off", "navBar" to "off", "navOrder" to "backLeft",
+        "navButton" to "play", "chargeLimit" to "off", "chargeSpeed" to "normal", "fourthKey" to "play", "usbFeedback" to "on", "usbOutput" to "headphones",
+        "companion" to if (opts.companion) "on" else "off", "scrobble" to if (devBit(Feature.cardLog)) "card" else "phone", "usbDebug" to "off",
         "bootLogo" to "fune", "streaming" to if (opts.services.isNotEmpty()) "on" else "off", "btAudio" to "on",
     ).apply {
         if (board.name == "r1") put("outputGain", "low")

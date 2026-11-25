@@ -103,8 +103,8 @@ class ReadOnlyRowsTest {
     @Test
     fun aTapOnAReadOnlyRowSendsNothingAndOpensNoSheet() {
         start()
-        walk("display")
-        tap("size")
+        walk("connect")
+        tap("usbDebug")
         walk("system")
         tap("companion")
         assertEquals(emptyList<String>(), writes())

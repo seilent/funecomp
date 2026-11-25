@@ -18,7 +18,6 @@ library	checkCard	action	CHECK CARD	-	-	-	readOnly	-
 library	format	action	FORMAT CARD	-	-	-	readOnly	-
 library	playThrough	choice	PLAY THROUGH	off,folders,albums,playlist,library	OFF,FOLDERS,ALBUMS,PLAYLIST,LIBRARY	-	-	-
 library	resume	choice	RESUME	off,track,position	OFF,TRACK,POSITION	-	-	-
-library	autoNowPlaying	toggle	AUTO NOW PLAYING	off,on	OFF,ON	-	-	-
 display	brightness	steps	BRIGHTNESS	10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100	10%,15%,20%,25%,30%,35%,40%,45%,50%,55%,60%,65%,70%,75%,80%,85%,90%,95%,100%	-	-	-
 display	accentHue	range	ACCENT	-	-	0,350,10	-	-
 display	accentOff	toggle	ACCENT OFF	off,on	OFF,ON	-	-	-
@@ -28,6 +27,7 @@ display	batteryPercent	toggle	BATTERY PERCENT	off,on	OFF,ON	-	-	-
 display	statusVolume	toggle	STATUS VOLUME	off,on	OFF,ON	-	-	-
 screens	saverMode	choice	SAVER	off,on,charge	OFF,ON,CHARGE	-	-	-
 screens	screenLock	toggle	LOCKSCREEN	off,on	OFF,ON	-	-	-
+screens	saverLyricsScene	toggle	LYRICS SCENE	off,on	OFF,ON	-	-	-
 screens	saverBlur	toggle	SAVER BLUR	off,on	OFF,ON	-	-	-
 screens	quickplay	toggle	QUICKPLAY	off,on	OFF,ON	-	-	-
 screens	artistPhoto	toggle	ARTIST PHOTO	off,on	OFF,ON	-	-	-

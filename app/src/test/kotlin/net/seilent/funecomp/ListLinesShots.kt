@@ -139,11 +139,11 @@ class ListLinesShots {
     fun readonly() = shots("readonly") { dir ->
         for (sz in SHAPES) {
             load(sz, HOME + Page.Settings, prep = ::phoneAppOn)
-            kit.pivot("display")
+            kit.pivot("connect")
             settle(1000)
-            kit.show("size")
+            kit.show("usbDebug")
             settle(600)
-            shoot(dir, "display-size")
+            shoot(dir, "connect-usbdebug")
             kit.pivot("system")
             settle(1000)
             kit.show("companion")

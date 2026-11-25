@@ -151,8 +151,8 @@ class DeviceTest {
 
     @Test
     fun rowCountsAtTheDefaultsAndWithEveryRuntimeRowShown() {
-        for ((b, n) in listOf("ap80" to 47, "v1" to 57, "r1" to 57)) assertEquals(b, n, device(b).schemaRows().size)
-        for ((b, n) in listOf("ap80" to 50, "v1" to 61, "r1" to 61)) {
+        for ((b, n) in listOf("ap80" to 47, "v1" to 56, "r1" to 57)) assertEquals(b, n, device(b).schemaRows().size)
+        for ((b, n) in listOf("ap80" to 50, "v1" to 60, "r1" to 61)) {
             val d = Device(Options(Board.of(b), headset = true, companion = true, services = listOf(SvcInfo("tidal", "TIDAL", listOf("client_id"), true))), Library.synthetic()) { t }
             ok(req(d, Msg.SET, Req.set("navBar=on\n")))
             assertEquals(b, n, d.schemaRows().size)
@@ -161,8 +161,46 @@ class DeviceTest {
     }
 
     @Test
+    fun theRowsOfEachBoardAreThePinnedFuneosRows() {
+        val pinned = mapOf(
+            "ap80" to listOf(
+                "outputPriority", "volumeStep", "maxVolume", "powerOnScale", "balance", "digitalFilter", "sampleRate",
+                "eqEar", "eq", "crossfeed", "tube", "stereoWidth", "replaygain", "crossfade", "folders", "rescan",
+                "checkCard", "format", "playThrough", "resume", "brightness", "accentHue", "accentOff", "scale",
+                "clock", "batteryPercent", "statusVolume", "saverMode", "screenLock", "saverLyricsScene", "saverBlur",
+                "quickplay", "artistPhoto", "navBar", "navOrder", "navButton", "screenOffSeconds", "sleep",
+                "idleShutdownMinutes", "lockKnob", "screenOffKeys", "inlineRemote", "usbMode", "usbStorage",
+                "dateTime", "companion", "companionPair", "scrobble", "about", "btCodec",
+            ),
+            "v1" to listOf(
+                "outputPriority", "volumeStep", "maxVolume", "powerOnScale", "balance", "outputGain", "digitalFilter",
+                "dsdOutput", "sampleRate", "eqEar", "eq", "crossfeed", "tube", "stereoWidth", "replaygain",
+                "crossfade", "folders", "rescan", "checkCard", "format", "playThrough", "resume", "brightness", "led",
+                "accentHue", "accentOff", "bootLogo", "clock", "batteryPercent", "statusVolume", "saverMode",
+                "screenLock", "saverLyricsScene", "saverBlur", "quickplay", "artistPhoto", "navBar", "navOrder",
+                "navButton", "screenOffSeconds", "sleep", "idleShutdownMinutes", "chargeLimit", "chargeSpeed",
+                "lockKnob", "screenOffKeys", "inlineRemote", "usbMode", "usbFeedback", "usbOutput", "usbStorage",
+                "usbDebug", "wifi", "streaming", "dateTime", "companion", "companionPair", "scrobble", "about",
+                "btCodec",
+            ),
+            "r1" to listOf(
+                "outputPriority", "volumeStep", "maxVolume", "powerOnScale", "balance", "outputGain", "digitalFilter",
+                "dsdOutput", "sampleRate", "eqEar", "eq", "crossfeed", "tube", "stereoWidth", "replaygain",
+                "crossfade", "folders", "rescan", "checkCard", "format", "playThrough", "resume", "brightness", "led",
+                "accentHue", "accentOff", "bootLogo", "clock", "batteryPercent", "statusVolume", "saverMode",
+                "screenLock", "saverLyricsScene", "saverBlur", "quickplay", "artistPhoto", "navBar", "navOrder",
+                "navButton", "screenOffSeconds", "sleep", "idleShutdownMinutes", "chargeLimit", "chargeSpeed",
+                "lockKnob", "screenOffKeys", "fourthKey", "inlineRemote", "usbMode", "usbFeedback", "usbOutput",
+                "usbStorage", "usbDebug", "wifi", "streaming", "dateTime", "companion", "companionPair", "scrobble",
+                "about", "btCodec",
+            ),
+        )
+        for ((b, want) in pinned) assertEquals(b, want, device(b).rows.map { it.key })
+    }
+
+    @Test
     fun pivotsAsFuneos032080031() {
-        val screens = listOf("saverMode", "screenLock", "saverBlur", "quickplay", "artistPhoto", "navBar", "navOrder", "navButton")
+        val screens = listOf("saverMode", "screenLock", "saverLyricsScene", "saverBlur", "quickplay", "artistPhoto", "navBar", "navOrder", "navButton")
         for (b in listOf("ap80", "v1", "r1")) {
             val d = Device(Options(Board.of(b), companion = true, services = listOf(SvcInfo("tidal", "TIDAL", listOf("client_id"), true))), Library.synthetic()) { t }
             ok(req(d, Msg.SET, Req.set("navBar=on\n")))
@@ -172,7 +210,7 @@ class DeviceTest {
             fun on(p: String) = rows.filter { it.pivot == p }.map { it.key }
             assertEquals(b, listOf("output", "effects", "library", "display", "screens", "power", "connect", "system", "bluetooth"), rows.map { it.pivot }.distinct())
             assertEquals(b, screens, on("screens"))
-            val usb = if (b == "ap80") listOf("usbMode", "usbStorage") else listOf("usbMode", "usbFeedback", "usbOutput", "usbStorage", "wifi", "streaming")
+            val usb = if (b == "ap80") listOf("usbMode", "usbStorage") else listOf("usbMode", "usbFeedback", "usbOutput", "usbStorage", "usbDebug", "wifi", "streaming")
             assertEquals(b, usb, on("connect"))
             assertEquals(b, listOf("dateTime", "companion", "companionPair", "scrobble", "about"), on("system"))
             val power = on("power")
@@ -340,7 +378,7 @@ class DeviceTest {
         assertTrue(d.schemaRows().map { it.key }.containsAll(listOf("usbFeedback", "usbOutput", "wifi", "outputGain", "bootLogo")))
         assertTrue(d.schemaRows().none { it.key in setOf("whenIdle", "scale", "streaming") })
         assertEquals(5, d.rows.single { it.key == "digitalFilter" }.values.size)
-        assertTrue(d.schemaRows().any { it.key == "size" } && d.schemaRows().any { it.key == "led" } && d.schemaRows().any { it.key == "chargeLimit" })
+        assertTrue(d.schemaRows().none { it.key == "size" } && d.schemaRows().any { it.key == "usbDebug" } && d.schemaRows().any { it.key == "led" } && d.schemaRows().any { it.key == "chargeLimit" })
         assertEquals(listOf("prompt", "storage", "dock", "audio", "mtp"), device("v1").rows.single { it.key == "usbMode" }.values)
         assertEquals(listOf("prompt", "storage", "dock", "audio"), device("ap80").rows.single { it.key == "usbMode" }.values)
     }
@@ -381,9 +419,13 @@ class DeviceTest {
             val d = device(b)
             val keys = d.rows.map { it.key }
             assertEquals(keys.indexOf("saverMode") + 1, keys.indexOf("screenLock"))
-            assertEquals(keys.indexOf("screenLock") + 1, keys.indexOf("saverBlur"))
+            assertEquals(keys.indexOf("screenLock") + 1, keys.indexOf("saverLyricsScene"))
+            assertEquals(keys.indexOf("saverLyricsScene") + 1, keys.indexOf("saverBlur"))
             assertEquals(keys.indexOf("saverBlur") + 1, keys.indexOf("quickplay"))
-            assertTrue("saverLyricsScene" !in keys)
+            val scene = d.rows.first { it.key == "saverLyricsScene" }
+            assertEquals(listOf("screens", "LYRICS SCENE", listOf("off", "on"), listOf("OFF", "ON")), listOf(scene.pivot, scene.label, scene.values, scene.words))
+            assertEquals(Enums.RowKind.toggle, scene.kind)
+            assertTrue(scene.flags.isEmpty())
             assertEquals(keys.indexOf("crossfeed") + 1, keys.indexOf("tube"))
             assertEquals(keys.indexOf("tube") + 1, keys.indexOf("stereoWidth"))
             assertEquals("LOCKSCREEN", d.rows.first { it.key == "screenLock" }.label)
@@ -399,7 +441,8 @@ class DeviceTest {
             d.greet(out)
             val text = Settings.from(out.of(Msg.SETTINGS).single()).text.lines()
             assertTrue("saverBlur=off" in text && "screenLock=off" in text && "tube=off" in text && "stereoWidth=off" in text && "scrobble=card" in text)
-            assertTrue(text.none { it.startsWith("saverDelay=") || it.startsWith("saverLyrics=") || it.startsWith("saverDrift=") || it.startsWith("saverLyricsScene=") })
+            assertTrue(text.none { it.startsWith("saverDelay=") || it.startsWith("saverLyrics=") || it.startsWith("saverDrift=") })
+            assertTrue("saverLyricsScene=off" in text)
             val set = Sink()
             val r = SetReply.from(Node.decode("SET.reply", ok(req(d, Msg.SET, Req.set("saverBlur=on\nstereoWidth=150\n"), set))))
             assertEquals(listOf("saverBlur", "stereoWidth"), r.kept)
@@ -445,7 +488,8 @@ class DeviceTest {
             assertTrue(b, "saverMode=off" in text && "saverSeconds=0" in text)
             val shown = keys(d)
             assertEquals(b, shown.indexOf("saverMode") + 1, shown.indexOf("screenLock"))
-            assertEquals(b, shown.indexOf("screenLock") + 1, shown.indexOf("saverBlur"))
+            assertEquals(b, shown.indexOf("screenLock") + 1, shown.indexOf("saverLyricsScene"))
+            assertEquals(b, shown.indexOf("saverLyricsScene") + 1, shown.indexOf("saverBlur"))
             val blur = Sink()
             assertEquals(b, listOf("saverBlur"), SetReply.from(Node.decode("SET.reply", ok(req(d, Msg.SET, Req.set("saverBlur=on\n"), blur)))).kept)
             assertTrue(b, "saverBlur=on" in settings(blur))
@@ -463,7 +507,7 @@ class DeviceTest {
 
     @Test
     fun theScreensRowsHoldAtEverySaverAndLockValue() {
-        val screens = listOf("saverMode", "screenLock", "saverBlur", "quickplay", "artistPhoto", "navBar")
+        val screens = listOf("saverMode", "screenLock", "saverLyricsScene", "saverBlur", "quickplay", "artistPhoto", "navBar")
         fun settings(out: Sink) = Settings.from(out.of(Msg.SETTINGS).last()).text.lines()
         fun keys(d: Device) = Sink().also { d.greet(it) }.of(Msg.SCHEMA).map { Schema.from(it) }.flatMap { it.rows }.filter { it.pivot == "screens" }.mapNotNull { it.key }
         for (b in listOf("ap80", "v1", "r1")) {
@@ -545,7 +589,8 @@ class DeviceTest {
         for (b in listOf("ap80", "v1", "r1")) {
             val d = device(b)
             val keys = d.rows.map { it.key }
-            assertEquals(b, keys.indexOf("screenLock") + 1, keys.indexOf("saverBlur"))
+            assertEquals(b, keys.indexOf("screenLock") + 1, keys.indexOf("saverLyricsScene"))
+            assertEquals(b, keys.indexOf("saverLyricsScene") + 1, keys.indexOf("saverBlur"))
             assertEquals(b, keys.indexOf("saverBlur") + 1, keys.indexOf("quickplay"))
             assertEquals(b, null, d.conditionOf("screenLock"))
             assertEquals(b, null, d.conditionOf("saverBlur"))
@@ -560,7 +605,7 @@ class DeviceTest {
     fun theRemovedSaverKeysAreRefused() {
         for (b in listOf("ap80", "v1", "r1")) {
             val d = device(b)
-            for (kv in listOf("saverDelay=30", "saverLyrics=on", "saverDrift=on", "saverLyricsScene=on")) {
+            for (kv in listOf("saverDelay=30", "saverLyrics=on", "saverDrift=on")) {
                 val f = fail(req(d, Msg.SET, Req.set("$kv\n")))
                 assertEquals("$b $kv", Err.refused, f.code)
                 assertEquals("$b $kv", listOf(kv.substringBefore('=')), f.refused)
@@ -585,25 +630,27 @@ class DeviceTest {
         val ap80 = device("ap80")
         val r1 = device("r1")
         for (d in listOf(v1, r1)) {
-            val size = d.rows.first { it.key == "size" }
-            assertEquals(Enums.RowKind.draft, size.kind)
-            assertEquals(listOf("standard", "large"), size.values)
-            assertEquals(listOf(Enums.RowFlag.readOnly, Enums.RowFlag.boardOnly, Enums.RowFlag.restart), size.flags)
-            assertTrue(d.rows.none { it.key == "scale" })
+            assertTrue(d.rows.none { it.key == "size" || it.key == "scale" })
+            val debug = d.rows.first { it.key == "usbDebug" }
+            assertEquals(listOf("connect", "USB DEBUGGING", listOf("off", "on"), listOf("OFF", "ON")), listOf(debug.pivot, debug.label, debug.values, debug.words))
+            assertEquals(Enums.RowKind.toggle, debug.kind)
+            assertEquals(listOf(Enums.RowFlag.readOnly, Enums.RowFlag.boardOnly), debug.flags)
+            val keys = d.rows.map { it.key }
+            assertEquals(keys.indexOf("usbStorage") + 1, keys.indexOf("usbDebug"))
+            assertEquals(keys.indexOf("usbDebug") + 1, keys.indexOf("wifi"))
         }
-        val keys = v1.rows.map { it.key }
-        assertEquals(keys.indexOf("usbStorage") + 1, keys.indexOf("wifi"))
         val wifi = v1.rows.first { it.key == "wifi" }
         assertEquals(Enums.RowKind.info, wifi.kind)
         assertEquals(listOf(Enums.RowFlag.readOnly, Enums.RowFlag.boardOnly), wifi.flags)
-        assertTrue(ap80.rows.any { it.key == "scale" } && ap80.rows.none { it.key == "size" || it.key == "wifi" })
+        assertTrue(ap80.rows.any { it.key == "scale" } && ap80.rows.none { it.key == "size" || it.key == "wifi" || it.key == "usbDebug" })
         assertTrue(ap80.rows.none { it.key in setOf("whenIdle", "chargeLimit", "led", "dsdOutput", "outputGain", "usbFeedback", "usbOutput") })
-        assertTrue(v1.rows.map { it.key }.containsAll(listOf("whenIdle", "chargeLimit", "led", "dsdOutput", "outputGain", "usbFeedback", "usbOutput")))
+        assertTrue(v1.rows.map { it.key }.containsAll(listOf("chargeLimit", "led", "dsdOutput", "outputGain", "usbFeedback", "usbOutput")))
+        for (d in listOf(v1, r1)) assertTrue(d.rows.none { it.key == "whenIdle" || it.key == "autoNowPlaying" })
         for (d in listOf(v1, ap80, r1)) assertTrue(d.rows.none { it.key in setOf("btCodecHeadphones", "binary", "track", "pcm", "update", "exportSettings", "importSettings", "keyboardTest") })
         val out = Sink()
         v1.greet(out)
-        assertTrue("size=standard" in Settings.from(out.of(Msg.SETTINGS).single()).text.lines())
-        assertEquals(listOf("size"), fail(req(v1, Msg.SET, Req.set("size=large\n"))).refused)
+        assertTrue("usbDebug=off" in Settings.from(out.of(Msg.SETTINGS).single()).text.lines())
+        assertEquals(listOf("usbDebug"), fail(req(v1, Msg.SET, Req.set("usbDebug=on\n"))).refused)
     }
     private fun pref(d: Device, key: String): String? {
         val out = Sink()
@@ -624,11 +671,13 @@ class DeviceTest {
         assertTrue(device("ap80").schemaRows().none { it.key == "bootLogo" })
         for (b in listOf("v1", "r1")) {
             val d = device(b)
-            assertEquals(b, listOf("fune", "stock", "picture"), d.schemaRows().single { it.key == "bootLogo" }.values)
+            val logo = d.schemaRows().single { it.key == "bootLogo" }
+            assertEquals(b, listOf("fune", "picture"), logo.values)
+            assertEquals(b, listOf("FUNE", "PICTURE"), logo.words)
             assertEquals("fune", pref(d, "bootLogo"))
             assertEquals(listOf("bootLogo"), fail(req(d, Msg.SET, Req.set("bootLogo=picture\n"))).refused)
-            ok(req(d, Msg.SET, Req.set("bootLogo=stock\n")))
-            assertEquals("stock", pref(d, "bootLogo"))
+            assertEquals(listOf("bootLogo"), fail(req(d, Msg.SET, Req.set("bootLogo=stock\n"))).refused)
+            assertEquals("fune", pref(d, "bootLogo"))
         }
     }
 

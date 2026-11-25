@@ -1004,7 +1004,7 @@ val SHOTS = listOf(
         settle(600)
         kit.tap("bootLogo")
         settle(600)
-        kit.pick(2)
+        kit.pick(1)
     },
     Shot("settings-codec-headphones", board = "v1", pages = HOME + Page.Settings, btRole = Enums.BtRole.headphones) {
         walk("bluetooth")
