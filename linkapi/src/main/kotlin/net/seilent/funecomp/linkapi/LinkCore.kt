@@ -223,6 +223,7 @@ class LinkCore(
         serial: Long,
         edit: Boolean = false,
         search: Boolean = false,
+        failBusy: Boolean = false,
         lib: (() -> LibWant)? = null,
         queue: (() -> QueueWant)? = null,
         bound: (() -> Unit)? = null,
@@ -235,7 +236,7 @@ class LinkCore(
             } catch (e: Fail) {
                 if (e.code != Err.busy || e.text == CardView.REFUSED) throw e
                 val next = Proto.backoffMs[minOf(tries, Proto.backoffMs.lastIndex)]
-                if ((!search && tries >= 1) || cardState.value.card != Card.Present || waited + next > BUSY_MS) throw Busy(e.text.orEmpty())
+                if ((!search && tries >= 1) || cardState.value.card != Card.Present || waited + next > BUSY_MS) throw if (failBusy) e else Busy(e.text.orEmpty())
                 pause(next)
                 waited += next
                 tries++
@@ -474,14 +475,19 @@ class LinkCore(
         private const val RESCAN = "rescan"
         private const val SCANNING = "SCANNING"
 
-        fun outcome(code: Int, text: String?): Exception = when (code) {
-            Err.busy -> if (text == CardView.REFUSED) NoCard() else Busy(text.orEmpty())
-            Err.noCard -> NoCard()
-            Err.noSpace -> NoSpace()
-            Err.badValue -> IllegalArgumentException(text ?: "bad value")
-            Err.unknown -> UnsupportedOperationException(text ?: "unknown")
-            Err.staleRev, Err.noLibrary -> IllegalStateException("code $code is the caller's")
-            else -> Refused(text.orEmpty())
+        fun line(code: Int, text: String?): String? = text?.takeIf { it.isNotEmpty() && it != Err.names[code] }
+
+        fun outcome(code: Int, text: String?): Exception {
+            val t = line(code, text)
+            return when (code) {
+                Err.busy -> if (t == CardView.REFUSED) NoCard() else Busy(t.orEmpty())
+                Err.noCard -> NoCard()
+                Err.noSpace -> NoSpace()
+                Err.badValue -> IllegalArgumentException(t ?: "bad value")
+                Err.unknown -> UnsupportedOperationException(t ?: "unknown")
+                Err.staleRev, Err.noLibrary -> IllegalStateException("code $code is the caller's")
+                else -> Refused(t.orEmpty())
+            }
         }
     }
 }

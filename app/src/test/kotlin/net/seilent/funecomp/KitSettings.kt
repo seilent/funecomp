@@ -163,16 +163,17 @@ internal class KitSettings(private val rule: ComposeTestRule, private val origin
         val pitch = px(Tok.settingsPitch, mp)
         val edge = px(Tok.edge, mp)
         val n = m.items.size
-        check(m.form == MenuForm.Sheet) { "item($i): not a sheet" }
-        check(m.lead == 0) { "item($i): the sheet has ${m.lead} lead lines" }
+        check(m.form == MenuForm.Sheet || m.form == MenuForm.Dlg) { "item($i): not a sheet or a dialog" }
+        check(m.lead == 0) { "item($i): the menu has ${m.lead} lead lines" }
         check(m.wraps.isEmpty() && m.subs.isEmpty()) { "item($i): rows taller than one pitch" }
-        check(m.atTop) { "item($i): the sheet is scrolled" }
         check(i in 0 until n) { "item($i): $n items" }
+        val x = (s.left + s.widthPx / 2).toFloat()
+        if (m.form == MenuForm.Dlg) return Offset(x, (px(Tok.contentTop, mp) + i * pitch + pitch / 2).toFloat())
+        check(m.atTop) { "item($i): the sheet is scrolled" }
         val titlePx = rolePx(Roles.dialogTitle, s, s.stdPpu)
         val titleH = if (m.title.isEmpty()) 0 else Metrics.ascent(titlePx) + Metrics.descent(titlePx)
         check(m.bottomPx - m.panelTop == 2 * edge + titleH + n * pitch) { "item($i): the panel does not show its $n items at one pitch each" }
-        val y = m.panelTop + edge + titleH + i * pitch + pitch / 2
-        return Offset((s.left + s.widthPx / 2).toFloat(), y.toFloat())
+        return Offset(x, (m.panelTop + edge + titleH + i * pitch + pitch / 2).toFloat())
     }
 
     fun tapItem(i: Int) = tapAt(item(i))

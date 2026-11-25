@@ -100,6 +100,7 @@ class SimControl(
     val sent = ArrayList<String>()
     val pushed = ArrayList<Int>()
     val failed = ArrayList<Int>()
+    private val failText = HashMap<Int, String>()
     val actions = ArrayList<Pair<Int, Long?>>()
     var usage: Map<String?, ArtCache.Usage> = emptyMap()
     val cleared = ArrayList<String?>()
@@ -209,7 +210,7 @@ class SimControl(
 
     private fun call(type: Int, payload: ByteArray): Answer {
         sent += Msg.info.getValue(type).name
-        faultSet.fail[type]?.let { code -> if ((faultSet.failLeft[type]?.getAndDecrement() ?: 1) > 0) return Answer.Fail(code, "fault $code").also { failed += code } }
+        faultSet.fail[type]?.let { code -> if ((faultSet.failLeft[type]?.getAndDecrement() ?: 1) > 0) return Answer.Fail(code, failText[type] ?: "fault $code").also { failed += code } }
         return sim.request(type, Node.decode(Msg.info.getValue(type).name, payload), out).let { if (it is Answer.Later) sim.resolve(it) else it }.also { if (it is Answer.Fail) failed += it.code }
     }
 
@@ -783,9 +784,10 @@ class SimControl(
 
     val deletes = LibDeletes(Executor { it.run() }, deleteRequest, bindAsk, { device }, { it() }, log = { deleteLogs += it })
 
-    fun fail(type: Int, code: Int, times: Int) {
+    fun fail(type: Int, code: Int, times: Int, text: String? = null) {
         faultSet.fail[type] = code
         faultSet.failLeft[type] = AtomicInteger(times)
+        if (text == null) failText.remove(type) else failText[type] = text
     }
 
     fun answer(i: Int = 0) {

@@ -1,5 +1,6 @@
 package net.seilent.funecomp.linkapi
 
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
@@ -16,6 +17,7 @@ import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.proto.gen.Tags
 import net.seilent.funecomp.state.CardView
 import net.seilent.funekit.api.Busy
+import net.seilent.funekit.api.Card
 import net.seilent.funekit.api.Disconnected
 import net.seilent.funekit.api.Expired
 import net.seilent.funekit.api.FailFast
@@ -51,6 +53,118 @@ class OutcomeTest {
         for (code in listOf(Err.refused, Err.tooBig, Err.notFound, Err.readOnly)) assertEquals("$code", "line", (o(code) as Refused).text)
         assertTrue(o(Err.badValue) is IllegalArgumentException)
         assertTrue(o(Err.unknown) is UnsupportedOperationException)
+    }
+
+    @Test
+    fun aTextThatIsTheErrorsNameIsBlankAndTheUnitsOwnLineStays() {
+        fun o(code: Int, text: String?) = LinkCore.outcome(code, text)
+        assertEquals("", (o(Err.tooBig, "tooBig") as Refused).text)
+        assertEquals("", (o(Err.refused, "refused") as Refused).text)
+        assertEquals("", (o(Err.busy, "busy") as Busy).text)
+        assertEquals("bad value", (o(Err.badValue, "badValue") as IllegalArgumentException).message)
+        assertEquals("card read only", (o(Err.readOnly, "card read only") as Refused).text)
+        assertEquals("name taken", (o(Err.exists, "name taken") as Refused).text)
+    }
+
+    private suspend fun TestScope.read(r: Rig, listing: Listing): Long {
+        val p = async { r.library.view().page(listing, 0, 3) }
+        runCurrent()
+        r.answer(r.lib(), listOf(Rig.track(10), Rig.track(11), Rig.track(12)))
+        runCurrent()
+        return p.await().revision
+    }
+
+    private suspend fun TestScope.edits(r: Rig): List<Pair<String, suspend () -> Unit>> {
+        val id = r.core.ids.of(Kind.Playlist, road)
+        val rows = read(r, Listing.PlaylistTracks(id))
+        val favs = read(r, Listing.Favorites)
+        val create: suspend () -> Unit = { r.playlists.create(TrackSet.Ids(listOf(1))) }
+        val add: suspend () -> Unit = { r.playlists.add(id, TrackSet.Ids(listOf(1))) }
+        val favorites: suspend () -> Unit = { r.favorites.add(TrackSet.Ids(listOf(1))) }
+        val delete: suspend () -> Unit = { r.playlists.delete(id) }
+        val remove: suspend () -> Unit = { r.playlists.remove(id, 0, rows) }
+        val move: suspend () -> Unit = { r.favorites.move(0, 1, favs) }
+        return listOf("create" to create, "add" to add, "favorites" to favorites, "delete" to delete, "remove" to remove, "move" to move)
+    }
+
+    private fun TestScope.resent(r: Rig, run: Deferred<*>, type: Int, code: Int, text: String?, then: Pair<Int, String?>) {
+        if (code != Err.busy || text == CardView.REFUSED) return
+        assertFalse("premise: the first busy is asked again after the backoff", run.isCompleted)
+        r.port.advance(Proto.backoffMs[0])
+        runCurrent()
+        r.port.one(type).fail(then.first, then.second)
+        runCurrent()
+    }
+
+    private fun TestScope.failed(r: Rig, edit: suspend () -> Unit, code: Int, text: String?, then: Pair<Int, String?> = code to text, resend: Boolean = true): Throwable? {
+        val run = async { runCatching { edit() } }
+        runCurrent()
+        r.port.one(Msg.PL_EDIT).fail(code, text)
+        runCurrent()
+        if (resend) resent(r, run, Msg.PL_EDIT, code, text, then)
+        return run.getCompleted().exceptionOrNull()
+    }
+
+    @Test
+    fun aListEditsBlankBusyIsABlankRefusedAndItsUnreadableListIsIllegalState() = runTest {
+        val r = started()
+        for ((name, edit) in edits(r)) {
+            for (text in listOf(null, "", "busy")) assertEquals("$name $text", "", (failed(r, edit, Err.busy, text) as Refused).text)
+            assertTrue(name, failed(r, edit, Err.busy, "playlist not readable") is IllegalStateException)
+            assertTrue(name, failed(r, edit, Err.busy, "favorites not readable") is IllegalStateException)
+            assertTrue(name, failed(r, edit, Err.busy, CardView.REFUSED) is NoCard)
+            assertEquals(name, "", (failed(r, edit, Err.tooBig, "tooBig") as Refused).text)
+            assertEquals(name, "card read only", (failed(r, edit, Err.readOnly, "card read only") as Refused).text)
+        }
+    }
+
+    @Test
+    fun aListEditsResendAnswerIsTheOneMapped() = runTest {
+        val r = started()
+        for ((name, edit) in edits(r)) {
+            assertTrue(name, failed(r, edit, Err.busy, "busy", Err.busy to CardView.REFUSED) is NoCard)
+            assertTrue(name, failed(r, edit, Err.busy, null, Err.busy to "playlist not readable") is IllegalStateException)
+            assertEquals(name, "card read only", (failed(r, edit, Err.busy, "busy", Err.readOnly to "card read only") as Refused).text)
+        }
+    }
+
+    @Test
+    fun aBusyWhileTheCardIsNotPresentIsReadAtOnce() = runTest {
+        val r = started()
+        val all = edits(r)
+        for (card in listOf(Enums.Card.out, Enums.Card.busy)) {
+            r.port.state(State(card = card))
+            runCurrent()
+            assertTrue("premise: the card is not present at $card", r.core.cardState.value.card != Card.Present)
+            for ((name, edit) in all) {
+                val sent = r.port.asks.count { it.type == Msg.PL_EDIT }
+                assertEquals("$name $card", "", (failed(r, edit, Err.busy, null, resend = false) as Refused).text)
+                assertTrue("$name $card", failed(r, edit, Err.busy, "playlist not readable", resend = false) is IllegalStateException)
+                assertEquals("$name $card sends each once", sent + 2, r.port.asks.count { it.type == Msg.PL_EDIT })
+            }
+            assertEquals("$card", "", (hearted(r, Err.busy, "busy", resend = false) as Busy).text)
+        }
+    }
+
+    private fun TestScope.hearted(r: Rig, code: Int, text: String?, resend: Boolean = true): Throwable? {
+        val run = async { runCatching { r.favorites.toggle(10) } }
+        runCurrent()
+        r.port.open(Msg.LIB_GET).firstOrNull()?.let { r.answer(it, emptyList()) }
+        runCurrent()
+        r.port.one(Msg.ACTION).fail(code, text)
+        runCurrent()
+        if (resend) resent(r, run, Msg.ACTION, code, text, code to text)
+        return run.getCompleted().exceptionOrNull()
+    }
+
+    @Test
+    fun aHeartsNoLibraryIsABlankRefusedAndItsStaleRevIsStale() = runTest {
+        val r = started()
+        assertEquals("", (hearted(r, Err.noLibrary, "noLibrary") as Refused).text)
+        assertTrue(hearted(r, Err.staleRev, "staleRev") is Stale)
+        assertTrue(hearted(r, Err.busy, "favorites not readable") is IllegalStateException)
+        assertTrue(hearted(r, Err.busy, CardView.REFUSED) is NoCard)
+        assertEquals("", (hearted(r, Err.busy, "busy") as Busy).text)
     }
 
     @Test

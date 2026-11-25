@@ -16,10 +16,19 @@ import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.Playlists
 import net.seilent.funekit.api.Quickplay
+import net.seilent.funekit.api.Refused
 import net.seilent.funekit.api.Stale
 import net.seilent.funekit.api.TrackSet
 
 internal class Unknown : Exception("unknown track")
+
+private val UNREADABLE = setOf("playlist not readable", "favorites not readable")
+
+internal fun listFail(code: Int, text: String?, blank: Boolean): Exception = when {
+    code == Err.busy && text in UNREADABLE -> IllegalStateException(text)
+    blank && code == Err.busy && LinkCore.line(code, text) == null -> Refused()
+    else -> LinkCore.outcome(code, text)
+}
 
 internal class Edits(private val core: LinkCore) {
     private class Batch(val tracks: List<Long>, val at: Src.At?, val lib: Long?, val snap: Long?, val generation: Long?)
@@ -51,10 +60,10 @@ internal class Edits(private val core: LinkCore) {
         var generation = core.generation.value
         repeat(EDIT_TRIES) { i ->
             try {
-                val r = core.ask(Msg.PL_EDIT, Req.plEdit(op, source, favorites, s.tracks, s.at?.view, s.at?.parent, s.lib, s.snap), serial, edit = true)
+                val r = core.ask(Msg.PL_EDIT, Req.plEdit(op, source, favorites, s.tracks, s.at?.view, s.at?.parent, s.lib, s.snap), serial, edit = true, failBusy = true)
                 return PlEditReply.from(r.body)
             } catch (e: Fail) {
-                if (e.code != Err.staleRev) throw LinkCore.outcome(e.code, e.text)
+                if (e.code != Err.staleRev) throw listFail(e.code, e.text, true)
             }
             try {
                 LinkView(core, generation).probe(V.songs, serial)
@@ -78,10 +87,10 @@ internal class Edits(private val core: LinkCore) {
         if (core.epochOf(revision) != core.epoch.value) throw Stale(revision)
         val track = core.servedRow(listing, revision, index) ?: throw Stale(revision)
         try {
-            val r = core.ask(Msg.PL_EDIT, Req.plEdit(op, source, if (source == null) true else null, listOf(track), libRev = revision and LinkCore.LOW, row = index.toLong(), step = step), core.liveNow(), edit = true)
+            val r = core.ask(Msg.PL_EDIT, Req.plEdit(op, source, if (source == null) true else null, listOf(track), libRev = revision and LinkCore.LOW, row = index.toLong(), step = step), core.liveNow(), edit = true, failBusy = true)
             return PlEditReply.from(r.body)
         } catch (e: Fail) {
-            throw if (e.code == Err.staleRev) Stale(revision) else LinkCore.outcome(e.code, e.text)
+            throw if (e.code == Err.staleRev) Stale(revision) else listFail(e.code, e.text, true)
         }
     }
 
@@ -94,12 +103,12 @@ internal class Edits(private val core: LinkCore) {
         var at = from
         while (at != to) {
             try {
-                val r = core.ask(Msg.PL_EDIT, Req.plEdit(Enums.PlOp.move, source, if (source == null) true else null, listOf(track), libRev = rev and LinkCore.LOW, row = at.toLong(), step = step), core.liveNow(), edit = true)
+                val r = core.ask(Msg.PL_EDIT, Req.plEdit(Enums.PlOp.move, source, if (source == null) true else null, listOf(track), libRev = rev and LinkCore.LOW, row = at.toLong(), step = step), core.liveNow(), edit = true, failBusy = true)
                 val reply = PlEditReply.from(r.body)
                 rev = core.withEpoch(reply.libRev ?: throw Stale(rev))
                 at += step
             } catch (e: Fail) {
-                throw if (e.code == Err.staleRev) Stale(rev) else LinkCore.outcome(e.code, e.text)
+                throw if (e.code == Err.staleRev) Stale(rev) else listFail(e.code, e.text, true)
             }
         }
     }
@@ -126,10 +135,13 @@ class LinkFavorites(private val core: LinkCore, private val shown: StateFlow<Boo
     override suspend fun toggle(track: Long): Boolean {
         val was = has(track)
         try {
-            core.ask(Msg.ACTION, Req.action(Enums.ActionCmd.favorite, track), core.liveNow(), edit = true) { core.log("favorite $track: no state in ${Proto.pushGateMs} ms") }
+            core.ask(Msg.ACTION, Req.action(Enums.ActionCmd.favorite, track), core.liveNow(), edit = true, failBusy = true) { core.log("favorite $track: no state in ${Proto.pushGateMs} ms") }
         } catch (e: Fail) {
-            if (e.code == Err.staleRev) return false
-            throw LinkCore.outcome(e.code, e.text)
+            throw when (e.code) {
+                Err.staleRev -> Stale(core.withEpoch(core.revs.value.lib))
+                Err.noLibrary -> Refused()
+                else -> listFail(e.code, e.text, false)
+            }
         }
         return !was
     }
@@ -184,9 +196,9 @@ class LinkPlaylists(private val core: LinkCore) : Playlists {
         val token = core.port.bindToken
         val payload = Req.plEdit(Enums.PlOp.drop, source, libRev = r.lib, bindToken = token, bootId = core.hello?.bootId)
         try {
-            core.ask(Msg.PL_EDIT, payload, core.liveNow(), edit = true)
+            core.ask(Msg.PL_EDIT, payload, core.liveNow(), edit = true, failBusy = true)
         } catch (e: Fail) {
-            throw if (e.code == Err.staleRev) Stale(core.withEpoch(r.lib)) else LinkCore.outcome(e.code, e.text)
+            throw if (e.code == Err.staleRev) Stale(core.withEpoch(r.lib)) else listFail(e.code, e.text, true)
         } finally {
             token?.fill(0)
             payload.fill(0)
