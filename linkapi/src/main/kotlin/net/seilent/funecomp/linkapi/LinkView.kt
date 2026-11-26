@@ -320,7 +320,8 @@ class LinkView internal constructor(private val core: LinkCore, override val gen
         fixed()
         return try {
             val r = TrackInfoReply.from(core.ask(Msg.TRACK_INFO, Req.trackInfo(track, low), serial).body)
-            TrackInfo(r.pathRow?.toInt()?.let { r.lines.getOrNull(it) }.orEmpty(), r.lines)
+            val at = r.pathRow?.toInt()?.takeIf { it in r.lines.indices }
+            TrackInfo(at?.let { r.lines[it].split(PATH).joinToString("/") }.orEmpty(), r.lines.filterIndexed { i, _ -> i != at })
         } catch (e: Fail) {
             when (e.code) {
                 Err.noLibrary -> null
@@ -335,7 +336,7 @@ class LinkView internal constructor(private val core: LinkCore, override val gen
 
     override suspend fun trackIds(track: Long): TrackIds? {
         val info = trackInfo(track) ?: return null
-        val parts = info.path.split(PATH).dropLast(1)
+        val parts = info.path.split("/").dropLast(1)
         val folders = parts.indices.map { core.ids.of(Kind.Folder, parts.take(it + 1).joinToString("/")) }
         val artists = core.artistsOf(track)?.split(", ", " / ")?.filter { it.isNotEmpty() }?.map { core.ids.of(Kind.Artist, it) }.orEmpty()
         return TrackIds(artists, core.albumOf(track), null, folders)
