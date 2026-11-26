@@ -5,12 +5,21 @@ import android.bluetooth.BluetoothManager
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.Looper
+import net.seilent.funecomp.link.ImagePush
+import net.seilent.funecomp.link.Session
+import net.seilent.funecomp.link.TcpTransport
 import net.seilent.funecomp.proto.ArtBlock
 import net.seilent.funecomp.proto.FwStatementBuilder
+import net.seilent.funecomp.proto.Groups
+import net.seilent.funecomp.proto.HelloReply
 import net.seilent.funecomp.proto.Node
 import net.seilent.funecomp.proto.Req
 import net.seilent.funecomp.proto.gen.Enums
+import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Msg
+import net.seilent.funecomp.push.ArtPusher
+import net.seilent.funecomp.push.Full
+import net.seilent.funecomp.push.FullPush
 import net.seilent.funecomp.sim.Board
 import net.seilent.funecomp.sim.Faults
 import net.seilent.funecomp.sim.Library
@@ -18,12 +27,15 @@ import net.seilent.funecomp.sim.Options
 import net.seilent.funecomp.sim.Sim
 import net.seilent.funecomp.sim.Track
 import net.seilent.funecomp.ui.Phase
+import net.seilent.funecomp.ui.blockLines
+import net.seilent.funekit.artist.Art
 import net.seilent.funekit.artist.ArtBlocks
 import net.seilent.funekit.artist.ArtCache
 import net.seilent.funekit.artist.Http
 import net.seilent.funekit.artist.Names
 import net.seilent.funekit.artist.PushLedger
 import net.seilent.funekit.artist.Response
+import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.artist.Wikimedia
 import net.seilent.funekit.core.ArtKey
 import org.junit.After
@@ -47,6 +59,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import java.util.zip.CRC32
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -344,10 +357,13 @@ class ArtBlockTest {
         link(port)
         waitFor(10_000) { stored().isNotEmpty() }
         val q = s.block(block, utadaEn)
-        assertEquals("error 7 stale rev", s.askBlock(q.copy(crc = q.crc!! + 1)))
-        File(app.filesDir, "art").listFiles { f -> f.name.endsWith(".240x320.jpg") }!!.forEach { it.delete() }
-        assertEquals("error 10 not found", s.askBlock(q))
+        val renders = File(app.filesDir, "art").listFiles { f -> f.name.endsWith(".240x320.jpg") }!!.toList()
+        renders.forEach { it.writeBytes(jpeg(java.awt.Color(5, 5, 5))) }
+        assertEquals("error 7 stale rev", s.askBlock(q))
         assertTrue(blocks().isEmpty())
+        renders.forEach { it.delete() }
+        assertEquals("error 10 not found", s.askBlock(q))
+        assertEquals(setOf(q.crc!!), (blocks().single() as ArtBlocks.Block).crcs)
     }
 
     @Test
@@ -703,6 +719,185 @@ class ArtBlockTest {
     }
 
     private fun logged(msg: String) = ShadowLog.getLogsForTag(Remote.TAG).count { it.msg == msg }
+
+    private val rejectionKey = "name:rejection"
+
+    private fun rejectionLib(mbid: String = "") = Library(listOf(
+        Library.track("REJECTION", "A", "One", 1, 200_000, mbids = listOf(mbid)),
+        Library.track("rejection", "B", "Two", 1, 200_000, mbids = listOf(mbid)),
+    ))
+
+    private fun rejection(lib: Library = rejectionLib()): Pair<Sim, ServiceControl> {
+        Remote.artist(app, http)
+        val s = Sim(Options(Board.of("v1"), Faults(listOf("img-source", "card-art=2@tool")), log = { lines += it }, imgDir = File(app.cacheDir, "img").apply { deleteRecursively() }), lib)
+        sims += s
+        Remote.shown(true)
+        val port = s.listen(0)
+        val c = link(port)
+        waitFor(10_000) { Remote.phase == Phase.LIVE && ShadowLog.getLogsForTag(Remote.TAG).count { it.msg.startsWith("art list 1 kept 1 in ") } == 1 }
+        return s to ServiceControl(port, c)
+    }
+
+    private class ServiceControl(val port: Int, val service: org.robolectric.android.controller.ServiceController<LinkService>)
+
+    private fun otherPhone(port: Int): Session {
+        val ready = CountDownLatch(1)
+        val c = Session(TcpTransport("127.0.0.1", port), object : Session.Listener {
+            override fun onHello(hello: HelloReply) = ready.countDown()
+        }, Session.Config("test", features = Groups.mask("imgOrigin", "imgSource")))
+        Thread { c.run() }.apply { isDaemon = true }.start()
+        assertTrue(ready.await(5, TimeUnit.SECONDS))
+        return c
+    }
+
+    private fun picture(w: Int, h: Int, color: java.awt.Color): ByteArray {
+        val img = java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        img.createGraphics().apply { this.color = color; fillRect(0, 0, w, h); dispose() }
+        return ByteArrayOutputStream().also { javax.imageio.ImageIO.write(img, "jpg", it) }.toByteArray()
+    }
+
+    private fun cardPut(port: Int, name: String, color: java.awt.Color) {
+        val c = otherPhone(port)
+        assertTrue(ImagePush(c, name, null, picture(240, 320, color), 240, 320).run() is ImagePush.Outcome.Done)
+        c.close("card writer")
+    }
+
+    private fun sourcePut(port: Int, name: String, color: java.awt.Color) {
+        val c = otherPhone(port)
+        val b = picture(900, 1200, color)
+        val full = FullPush({ Full(b, 900, 1200, CRC32().apply { update(b) }.value, null) }, { 1 })
+        assertEquals(setOf(name), ArtPusher(c, { n, m, w, h -> Art(b, w, h, n, m, Sources.DEEZER, null, key = "other") }, full, { true }) { true }.run(listOf(name to null)).pushed.keys)
+        c.close("other phone")
+    }
+
+    private val notFound = "error ${Err.notFound} not found"
+
+    @Test
+    fun aUnitBlockOnACardWrittenPhotoRecordsItOnceAndTheNextRunDeletesIt() {
+        cache().putMbid("rejection", "0e7b3c4f-1f2a-4b5c-8d6e-7f8091a2b3c5", System.currentTimeMillis())
+        val (s, _) = rejection()
+        val q = s.block(block, "rejection")
+        assertEquals(notFound, s.askBlock(q))
+        assertEquals(notFound, s.askBlock(q))
+        assertEquals(notFound, s.askBlock(ArtBlock(wrong, q.name, q.mbid, q.crc)))
+        val r = blocks().single() as ArtBlocks.Block
+        assertEquals(rejectionKey, r.key)
+        assertEquals("", r.source)
+        assertEquals(setOf(q.crc!!), r.crcs)
+        assertTrue(blockLines(r).isEmpty())
+        waitFor(10_000) { "deleted name=rejection" in lines }
+        assertEquals(1, blocks().size)
+    }
+
+    @Test
+    fun afterAClearAUnitBlockOnACardWrittenPhotoStillRecordsAndDeletes() {
+        val (s, _) = rejection()
+        Remote.clearArt(null)
+        waitFor { ShadowLog.getLogsForTag(Remote.TAG).any { it.msg.startsWith("art clear all ") } }
+        assertEquals(notFound, s.askBlock(s.block(block, "rejection")))
+        assertEquals(1, blocks().size)
+        waitFor(10_000) { "deleted name=rejection" in lines }
+    }
+
+    @Test
+    fun wrongArtistOnACardWrittenPhotoGivesTheSameRecordAndItsDelete() {
+        val (s, _) = rejection()
+        assertEquals(notFound, s.askBlock(s.block(wrong, "rejection")))
+        val r = blocks().single() as ArtBlocks.Block
+        assertEquals(rejectionKey, r.key)
+        waitFor(10_000) { "deleted name=rejection" in lines }
+    }
+
+    @Test
+    fun wrongArtistOnACardWrittenPhotoWithATagMbidIsRefused() {
+        val (s, _) = rejection(rejectionLib("0e7b3c4f-1f2a-4b5c-8d6e-7f8091a2b3c6"))
+        assertEquals("error ${Err.refused} wrong artist not offered", s.askBlock(s.block(wrong, "rejection")))
+        assertTrue(blocks().isEmpty())
+    }
+
+    @Test
+    fun aSecondUnitDeletesItOnItsFirstSessionAndAnotherPhotoOfTheNameStays() {
+        val (s, c) = rejection()
+        assertEquals(notFound, s.askBlock(s.block(block, "rejection")))
+        waitFor(10_000) { "deleted name=rejection" in lines }
+        s.insert("b")
+        cardPut(c.port, "rejection", java.awt.Color(10, 200, 90))
+        built.destroy(c.service)
+        waitFor { Remote.phase != Phase.LIVE }
+        val other = Sim(Options(Board.of("v1"), Faults(listOf("img-source", "card-art=2@tool")), log = { lines += "other $it" }, imgDir = File(app.cacheDir, "img2").apply { deleteRecursively() }), rejectionLib())
+        sims += other
+        val done = lines.count { it == "deleted name=rejection" }
+        link(other.listen(0))
+        waitFor(10_000) { "other deleted name=rejection" in lines }
+        assertEquals(done, lines.count { it == "deleted name=rejection" })
+        assertTrue(s.device.stored.containsKey("rejection"))
+    }
+
+    @Test
+    fun aUnitBlockTakesTheHeldSourceCrcOfAnotherPhoneAndNeverThisPhonesOwn() {
+        ArtCache(File(app.filesDir, "art")).putHit(ArtCache.Entry(rejectionKey, "REJECTION", null, Wikimedia.SOURCE, null, "https://upload.wikimedia.org/r.jpg", 1, "File:R.jpg"), jpeg(java.awt.Color(30, 60, 200)))
+        Remote.artist(app, http)
+        val lib = Library(listOf(Library.track("REJECTION", "A", "One", 1, 200_000)) + (1..6).map { Library.track("Other $it", "B$it", "Two", 1, 200_000) })
+        val s = Sim(Options(Board.of("v1"), Faults(listOf("img-source")), log = { lines += it }, imgDir = File(app.cacheDir, "img").apply { deleteRecursively() }), lib)
+        sims += s
+        Remote.shown(true)
+        val port = s.listen(0)
+        val c = link(port)
+        waitFor(10_000) { s.device.sources.values.any { ArtKey.fold(it.name) == "rejection" } }
+        val own = s.device.sources.getValue("rejection").crc
+        Remote.transport(Enums.TransportCmd.next)
+        waitFor { Remote.device.playback.state.artists.firstOrNull() == "Other 1" }
+        cardPut(port, "rejection", java.awt.Color(10, 200, 90))
+        sourcePut(port, "Stranger", java.awt.Color(200, 10, 90))
+        cardPut(port, "Stranger", java.awt.Color(90, 10, 200))
+        waitFor { s.device.sources.getValue("rejection").aside && s.device.sources.getValue("stranger").aside }
+        built.destroy(c)
+        waitFor { Remote.phase != Phase.LIVE }
+        val lists = ShadowLog.getLogsForTag(Remote.TAG).count { it.msg.startsWith("art list ") }
+        link(port)
+        waitFor(10_000) { Remote.phase == Phase.LIVE && ShadowLog.getLogsForTag(Remote.TAG).count { it.msg.startsWith("art list ") } > lists }
+        assertEquals(own, s.device.sources.getValue("rejection").crc)
+        assertTrue(s.device.sources.getValue("rejection").aside)
+        val q = s.block(block, "rejection")
+        assertEquals(notFound, s.askBlock(q))
+        assertEquals(setOf(q.crc!!), (blocks().single { it.key == rejectionKey } as ArtBlocks.Block).crcs)
+        val stranger = s.block(block, "Stranger")
+        val held = s.device.sources.getValue("stranger").crc
+        assertEquals(notFound, s.askBlock(stranger))
+        assertEquals(setOf(stranger.crc!!, held), (blocks().single { it.key == "name:stranger" } as ArtBlocks.Block).crcs)
+    }
+
+    @Test
+    fun theAskedCrcIsAnotherPhonesWhileThisPhoneHoldsItsOwnPhotoSoItIsRecordedAndTheOwnPhotoPushed() {
+        ArtCache(File(app.filesDir, "art")).putHit(ArtCache.Entry(rejectionKey, "REJECTION", null, Wikimedia.SOURCE, null, "https://upload.wikimedia.org/r.jpg", 1, "File:R.jpg"), jpeg(java.awt.Color(30, 60, 200)))
+        Remote.artist(app, http)
+        val lib = Library(listOf(Library.track("REJECTION", "A", "One", 1, 200_000)) + (1..6).map { Library.track("Other $it", "B$it", "Two", 1, 200_000) })
+        val s = Sim(Options(Board.of("v1"), Faults(listOf("img-source")), log = { lines += it }, imgDir = File(app.cacheDir, "img").apply { deleteRecursively() }), lib)
+        sims += s
+        Remote.shown(true)
+        val port = s.listen(0)
+        val c = link(port)
+        waitFor(10_000) { s.device.sources.values.any { ArtKey.fold(it.name) == "rejection" } }
+        val own = s.device.sources.getValue("rejection").crc
+        Remote.transport(Enums.TransportCmd.next)
+        waitFor { Remote.device.playback.state.artists.firstOrNull() == "Other 1" }
+        cardPut(port, "rejection", java.awt.Color(10, 200, 90))
+        waitFor { s.device.sources.getValue("rejection").aside }
+        built.destroy(c)
+        waitFor { Remote.phase != Phase.LIVE }
+        val lists = ShadowLog.getLogsForTag(Remote.TAG).count { it.msg.startsWith("art list ") }
+        link(port)
+        waitFor(10_000) { Remote.phase == Phase.LIVE && ShadowLog.getLogsForTag(Remote.TAG).count { it.msg.startsWith("art list ") } > lists }
+        assertTrue("premise: the reconnect leaves this phone's own photo held aside", s.device.sources.getValue("rejection").aside)
+        val q = s.block(block, "rejection")
+        assertTrue(q.crc != own)
+        assertEquals(notFound, s.askBlock(q))
+        assertEquals(setOf(q.crc!!), (blocks().single() as ArtBlocks.Block).crcs)
+        runCatching { waitFor(10_000) { "rejection" !in s.device.stored && "rejection" !in s.device.sources } }.getOrElse { throw AssertionError("the asked photo is still on the card; sim: $lines", it) }
+        Remote.queueOp(Enums.QueueCmd.playAt, 0, null, emptyList())
+        runCatching { waitFor(10_000) { s.device.sources["rejection"]?.let { it.crc == own && !it.aside } == true } }.getOrElse { throw AssertionError("this phone's own photo is not shown; sim: $lines", it) }
+    }
+
 
     private val utadaKey = "name:${Names.fold(utadaEn)}"
 

@@ -119,6 +119,7 @@ import net.seilent.funekit.artist.Sweep
 import net.seilent.funekit.artist.Targets
 import net.seilent.funekit.artist.Tile
 import net.seilent.funekit.artist.UrlHttp
+import net.seilent.funekit.core.ArtKey
 import net.seilent.funekit.screens.music.overlay.DeleteDone
 import java.io.File
 import java.io.IOException
@@ -259,6 +260,7 @@ object Remote : Control, LinkPort {
     private var sentLog: SentLog? = null
     private var artDrops: ArtBlocks? = null
     @Volatile private var art: ArtWorker? = null
+    @Volatile private var forward: Forward? = null
     internal val artIdle: Boolean get() = art?.idle != false
     @Volatile private var artKey: List<Any?>? = null
     @Volatile private var backdropFor: List<String>? = null
@@ -768,10 +770,18 @@ object Remote : Control, LinkPort {
             }
             return null
         }
+        val key = "name:${Names.fold(name)}"
+        if (a.blocks.records().any { it is ArtBlocks.Block && it.key == key && it.source.isEmpty() && crc in it.crcs + setOfNotNull(it.crc) }) return Err.notFound
         val keys = found.mapTo(HashSet()) { it.first.key } + a.keyOf(name, mbid)
         val r = a.blocks.covering(wrong, name, keys, mbid, crc, dev)
         if (r != null) return if (r is ArtBlocks.Reject && !a.resolves(r.resolvedBy, name)) Err.refused else null
-        return if (found.any { it.second.isNotEmpty() }) Err.staleRev else Err.notFound
+        val c = app
+        if (found.any { it.second.isNotEmpty() } && c != null && sentLog(c).sent(name, crc)) return Err.staleRev
+        val held = forward?.listed(session())?.firstOrNull { ArtKey.fold(it.name) == ArtKey.fold(name) }?.srcCrc?.takeIf { c != null && !own(c, a, name, mbid, setOf(it)) }
+        a.blocks.add(ArtBlocks.Block(key, mbid, "", "", "", name, System.currentTimeMillis(), crc = crc, crcs = setOfNotNull(crc, held)))
+        Log.i(TAG, "art block unit photo $name")
+        blockedArt(a) {}
+        return Err.notFound
     }
 
     private fun blockPick(e: ArtCache.Entry, crc: Long?, origin: Int?) {
@@ -1317,6 +1327,7 @@ object Remote : Control, LinkPort {
             mine = { n, m, c -> own(context, a, n, m, c) },
             picked = { a.picks.list().mapTo(HashSet()) { ArtKey.fold(it.name) }.let { names -> { n: String, m: String? -> a.picks.of(m, n) != null || ArtKey.fold(n) in names } } },
         ) { Log.i(TAG, it) }
+        this.forward = forward
         return ArtWorker(
             { l.session },
             { s, run ->

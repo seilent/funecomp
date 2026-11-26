@@ -22,6 +22,7 @@ import net.seilent.funekit.artist.PushLedger
 import net.seilent.funekit.artist.Sweep
 import net.seilent.funekit.core.ArtKey
 import java.io.IOException
+import java.util.zip.CRC32
 
 class Forward(
     private val device: () -> DeviceState,
@@ -717,11 +718,20 @@ class Forward(
             val a = art(name, mbid, w, h, library)
             if (counted) breaker.result(false)
             if (a != null) synchronized(sizes) { sizes[name] = a.jpeg.size }
-            return a
+            return a?.takeIf { !barred(name, it) }
         } catch (e: IOException) {
             if (counted) breaker.result(true)
             throw e
         }
+    }
+
+    private fun barred(name: String, a: Art): Boolean {
+        val b = blocks ?: return false
+        val f = ArtKey.fold(name)
+        val records = b.records.records().filter { ArtKey.fold(it.name) == f }
+        if (records.isEmpty()) return false
+        val made = a.key?.let(b.holds).orEmpty() + CRC32().apply { update(a.jpeg) }.value
+        return records.any { r -> (sums(r) - b.lift(r)).any { it in made } }
     }
 
     private sealed class Rows {

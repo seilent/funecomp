@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.sources.ArtSources
 import net.seilent.funecomp.ui.App
@@ -188,6 +189,15 @@ class ArtBlockUiTest {
         assertEquals(listOf("unblock"), shell.sheet.items)
         tap("sheet.item.0")
         assertEquals(listOf("unblock むと"), calls)
+    }
+
+    @Test
+    fun aSourcelessBlockRowShowsTheNameWithNoLine() {
+        val unit = ArtBlocks.Block("name:rejection", null, "", "", "", "rejection", 3, crc = 7)
+        start(listOf(Page.Home, Page.Online(), Page.ArtBlocked), blocked = listOf(unit) + records)
+        fun texts(tag: String) = rule.onAllNodes(hasAnyAncestor(hasTestTag(tag)) and hasText("", substring = true), useUnmergedTree = true).fetchSemanticsNodes().map { it.config[SemanticsProperties.Text].joinToString() }
+        assertEquals("premise: a row with a source draws its line", 2, texts("art.blocked.1").size)
+        assertEquals(listOf("rejection"), texts("art.blocked.0"))
     }
 
     @Test

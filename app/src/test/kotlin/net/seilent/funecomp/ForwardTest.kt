@@ -1674,8 +1674,8 @@ class ForwardTest {
         assertNull("a later card gets none", f.listed(s))
     }
 
-    private fun blocked(name: String, vararg crcs: Long, key: String = "name:${Names.fold(name)}", mbid: String? = null, at: Long = 1) =
-        ArtBlocks.Block(key, mbid, "test", "x", "", name, at, crcs = crcs.toSet())
+    private fun blocked(name: String, vararg crcs: Long, key: String = "name:${Names.fold(name)}", mbid: String? = null, at: Long = 1, applied: Set<String> = emptySet()) =
+        ArtBlocks.Block(key, mbid, "test", "x", "", name, at, applied, crcs = crcs.toSet())
 
     private fun client(port: Int): Session {
         val ready = CountDownLatch(1)
@@ -1963,6 +1963,33 @@ class ForwardTest {
         records.add(blocked("Artist 001", sim.device.stored.values.single().crc))
         forward(Lookups(), sweeping = { false }, missing = { true }, blocks = blocks(records, "tcp:A")).run(s) { true }
         assertTrue(records.pending("tcp:A").isEmpty())
+    }
+
+    @Test
+    fun aBlockedPhotosBytesAreNotPushedUnderItsNameUntilTheUnblockAndAnotherNameGetsThem() {
+        val (sim, port) = sim(2)
+        val s = session(port)
+        val p = jpeg(240, 320)
+        val records = ArtBlocks(ledger = PushLedger())
+        val block = blocked("Artist 001", crc(p), applied = setOf("tcp:A"))
+        records.add(block)
+        forward(Lookups(), sweeping = { false }, blocks = blocks(records, "tcp:A")).run(s) { true }
+        assertEquals(listOf("Artist 002"), begins(sim).map { it.first })
+        records.remove(block)
+        sim.device.begins.clear()
+        forward(Lookups(), sweeping = { false }, blocks = blocks(records, "tcp:A")).run(s) { true }
+        assertTrue(begins(sim).toString(), "Artist 001" in begins(sim).map { it.first })
+    }
+
+    @Test
+    fun aBannedPushFailsAndWritesNoRecord() {
+        val (sim, port) = sim(1, Proto.minor, Options.IMG_CAP, "fail=IMG_BEGIN:${Err.refused}:1")
+        val records = ArtBlocks(ledger = PushLedger())
+        val logs: MutableList<String> = java.util.concurrent.CopyOnWriteArrayList()
+        forward(Lookups(), sweeping = { false }, blocks = blocks(records, "tcp:A"), log = { logs += it }).run(session(port)) { true }
+        assertTrue(logs.toString(), logs.any { it.startsWith("art current DONE ") && "failed=1" in it })
+        assertTrue(records.records().isEmpty())
+        assertTrue(sim.device.stored.isEmpty())
     }
 
     private val stream = listOf(

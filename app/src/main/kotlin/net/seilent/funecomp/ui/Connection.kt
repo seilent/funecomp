@@ -323,7 +323,7 @@ internal fun pickLines(p: ArtPicks.Pick, missing: Set<String>): List<String> = l
 )
 
 internal fun blockLines(r: ArtBlocks.Record): List<String> = when (r) {
-    is ArtBlocks.Block -> listOf(Sources.label(r.source))
+    is ArtBlocks.Block -> if (r.source.isEmpty()) emptyList() else listOf(Sources.label(r.source))
     is ArtBlocks.Reject -> listOf("wrong artist")
     is ArtBlocks.Drop -> emptyList()
 }
