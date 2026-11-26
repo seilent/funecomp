@@ -70,10 +70,8 @@ class ArtBlockTest {
     private val sims = ArrayList<Sim>()
     private val faced = Remote.faced
     private val asked = CopyOnWriteArrayList<String>()
-    @Volatile private var fetched: () -> Unit = {}
     private val http = Http { url, _ ->
         asked += url
-        fetched()
         Response(404, ByteArray(0))
     }
 
@@ -100,18 +98,8 @@ class ArtBlockTest {
         Remote.faced = faced
         Remote.forgetting = {}
         Remote.queuedAsk = {}
-        Remote.asking = {}
         Remote.phoneA2dp = Remote::a2dpPlaying
         scrobblesReset()
-    }
-
-    private fun waitFor(ms: Long = 5000, cond: () -> Boolean) {
-        val end = System.currentTimeMillis() + ms
-        while (!cond()) {
-            check(System.currentTimeMillis() < end) { "timed out" }
-            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20))
-            Thread.sleep(20)
-        }
     }
 
     private fun jpeg(color: java.awt.Color = java.awt.Color(120, 80, 40)): ByteArray {
@@ -138,7 +126,7 @@ class ArtBlockTest {
         assertTrue(e.sha.isNotEmpty())
         Remote.blockArt(e)
         assertNull(Remote.backdrop)
-        assertEquals(1, Remote.blocked.size)
+        waitFor { Remote.blocked.size == 1 }
         repeat(3) {
             Remote.reordered()
             Thread.sleep(300)
@@ -172,6 +160,7 @@ class ArtBlockTest {
         waitFor { Remote.phase == Phase.LIVE }
         assertTrue(decoding.await(5, TimeUnit.SECONDS))
         Remote.blockArt(e)
+        waitFor { Remote.blocked.size == 1 }
         release.countDown()
         repeat(5) {
             Thread.sleep(200)
@@ -375,6 +364,7 @@ class ArtBlockTest {
         assertTrue(blocks().isEmpty())
         val crc = s.block(wrong, utadaEn).crc
         Remote.wrongArtist(cache().hit(mbid)!!)
+        waitFor { blocks().isNotEmpty() }
         assertEquals(crc, (blocks().single() as ArtBlocks.Reject).crc)
     }
 
@@ -624,8 +614,13 @@ class ArtBlockTest {
         seed(mbid, utadaJa, mbid, utadaJa, utadaJa to mbid)
         val s = asking(track(utadaJa), utadaJa)
         val latch = CountDownLatch(1)
-        Remote.forgetting = { latch.await(30, TimeUnit.SECONDS) }
+        val holding = CountDownLatch(1)
+        Remote.forgetting = {
+            holding.countDown()
+            latch.await(30, TimeUnit.SECONDS)
+        }
         Remote.blockArt(radiohead)
+        assertTrue(holding.await(5, TimeUnit.SECONDS))
         return latch to s
     }
 
@@ -644,28 +639,39 @@ class ArtBlockTest {
         latch.countDown()
         t.join(10_000)
         assertEquals("ok", answer)
+        waitFor { logged("art block $utadaJa already recorded") == 1 }
         assertEquals(1, ja())
         assertEquals(q.crc, (blocks().single { it.key == mbid } as ArtBlocks.Block).crc)
     }
 
     @Test
-    fun aSheetBlockAppliedBeforeTheQueuedAskRunsCoversIt() {
+    fun aSheetBlockEnqueuedBeforeADeviceAskCoversIt() {
         val (latch, s) = held()
         val q = s.block(block, utadaJa)
-        val looked = CountDownLatch(1)
-        fetched = { if (cache().hit(mbid) == null) looked.countDown() }
-        Remote.asking = { looked.await(10, TimeUnit.SECONDS) }
+        Remote.blockArt(cache().hit(mbid)!!)
         val queued = CountDownLatch(1)
         Remote.queuedAsk = { queued.countDown() }
         var answer = ""
         val t = Thread { answer = s.askBlock(q) }.apply { start() }
         assertTrue(queued.await(5, TimeUnit.SECONDS))
-        Remote.blockArt(cache().hit(mbid)!!)
         latch.countDown()
-        t.join(15_000)
-        assertEquals(0, looked.count)
-        assertTrue(deleted(utadaJa))
+        t.join(10_000)
         assertEquals("ok", answer)
+        assertEquals(1, ja())
+        assertEquals(q.crc, (blocks().single { it.key == mbid } as ArtBlocks.Block).crc)
+        assertTrue(recorded(utadaJa))
+        waitFor(10_000) { deleted(utadaJa) }
+    }
+
+    @Test
+    fun aDeviceAskAfterTheSheetRecordsForgetIsCoveredByItsShownCrc() {
+        seed(mbid, utadaJa, mbid, utadaJa, utadaJa to mbid)
+        val s = asking(track(utadaJa), utadaJa)
+        waitFor { Remote.backdrop?.entry?.key == mbid }
+        val q = s.block(block, utadaJa)
+        Remote.blockArt(Remote.backdrop!!.entry!!)
+        waitFor { blocks().size == 1 && cache().hit(mbid) == null }
+        assertEquals("ok", s.askBlock(q))
         assertEquals(1, ja())
         assertEquals(q.crc, (blocks().single { it.key == mbid } as ArtBlocks.Block).crc)
         assertFalse(recorded(utadaJa))
@@ -720,12 +726,110 @@ class ArtBlockTest {
         waitFor { Remote.phase != Phase.LIVE }
         val push = checkNotNull(Remote.artist(app, chain).pushCrc(e))
         Remote.blockArt(e)
+        waitFor { Remote.blocked.size == 1 }
         val r = Remote.blocked.single() as ArtBlocks.Block
         assertNull(r.crc)
         assertTrue(r.crcs.toString(), push in r.crcs)
         val file = File(app.filesDir, "artblock.tsv")
         waitFor { file.isFile && ArtBlocks(file, ledger = PushLedger()).records().isNotEmpty() }
         assertEquals(r.crcs, (ArtBlocks(file, ledger = PushLedger()).records().single() as ArtBlocks.Block).crcs)
+    }
+
+    private val ichiko = "Ichiko Aoba"
+
+    private fun art() = File(app.filesDir, "art")
+
+    @Test
+    fun aSheetBlockAndWrongArtistFillTheShaOffTheTapThread() {
+        val b = seed("name:${Names.fold(ichiko)}", ichiko, null, "")
+        seed(mbid, utadaEn, mbid, utadaEn, utadaEn to mbid)
+        val metas = listOf(b.key, mbid).map { k -> cacheFile(art(), k, ".meta").also { without(it, "sha") } }
+        val a = Remote.artist(app, http)
+        val held = CountDownLatch(1)
+        Remote.forgetting = { held.await(30, TimeUnit.SECONDS) }
+        Remote.clearArt(Sources.DEEZER)
+        Remote.blockArt(cache().hit(b.key)!!)
+        Remote.wrongArtist(cache().hit(mbid)!!)
+        assertTrue(metas.none { props(it).containsKey("sha") })
+        assertTrue(a.blocks.records().isEmpty())
+        held.countDown()
+        waitFor { a.blocks.records().size == 2 }
+        assertTrue(a.blocks.records().filterIsInstance<ArtBlocks.Block>().single().sha.isNotEmpty())
+    }
+
+    @Test
+    fun aSheetBlockAndWrongArtistWhoseShaFillFailsLogAndRecordNothing() {
+        val b = seed("name:${Names.fold(ichiko)}", ichiko, null, "")
+        seed(mbid, utadaEn, mbid, utadaEn, utadaEn to mbid)
+        val tmps = listOf(b.key, mbid).map { k -> cacheFile(art(), k, ".meta").let { without(it, "sha"); jam(it) } }
+        val a = Remote.artist(app, http)
+        Remote.blockArt(cache().hit(b.key)!!)
+        Remote.wrongArtist(cache().hit(mbid)!!)
+        waitFor { logged("art block $ichiko not saved: write ${tmps[0].name}") == 1 && logged("art wrong artist $utadaEn not saved: write ${tmps[1].name}") == 1 }
+        assertTrue(a.blocks.records().isEmpty())
+    }
+
+    @Test
+    fun aSecondSheetBlockOrWrongArtistOfOnePhotoAddsNoRecord() {
+        val b = seed("name:${Names.fold(ichiko)}", ichiko, null, "")
+        val w = seed(mbid, utadaEn, mbid, utadaEn, utadaEn to mbid)
+        val a = Remote.artist(app, http)
+        repeat(2) {
+            Remote.blockArt(b)
+            Remote.wrongArtist(w)
+        }
+        waitFor { logged("art block $ichiko already recorded") == 1 && logged("art wrong artist $utadaEn already recorded") == 1 }
+        assertEquals(2, a.blocks.records().size)
+    }
+
+    @Test
+    fun aBlockWhoseSaveFailsStillForgetsThePhoto() {
+        val b = seed("name:${Names.fold(ichiko)}", ichiko, null, "")
+        val a = Remote.artist(app, http)
+        val tmp = jam(File(app.filesDir, "artblock.tsv"))
+        Remote.blockArt(b)
+        waitFor { a.hitAt(b.key) == null }
+        assertEquals(1, logged("art blocks not saved: write ${tmp.name}"))
+        assertEquals(1, a.blocks.records().size)
+        assertFalse(File(app.filesDir, "artblock.tsv").exists())
+    }
+
+    @Test
+    fun anUnblockWhoseNameSaveFailsStillSavesTheBlocks() {
+        records(ArtBlocks.Reject(mbid, mbid, utadaEn, utadaEn, 1))
+        seed(mbid, utadaEn, mbid, utadaEn, utadaEn to mbid)
+        val a = Remote.artist(app, http)
+        val tmp = jam(File(art(), "names.properties"))
+        Remote.unblock(a.blocks.records().single())
+        waitFor { ArtBlocks(File(app.filesDir, "artblock.tsv"), ledger = PushLedger()).records().isEmpty() }
+        assertEquals(1, logged("art names not saved: write ${tmp.name}"))
+    }
+
+    @Test
+    fun anUnblockWhoseBlockSaveFailsLeavesTheFileAsItWas() {
+        records(ArtBlocks.Block("name:${Names.fold(ichiko)}", null, Wikimedia.SOURCE, "File:I.jpg", "", ichiko, 1))
+        val file = File(app.filesDir, "artblock.tsv")
+        val before = file.readText()
+        val a = Remote.artist(app, http)
+        val tmp = jam(file)
+        Remote.unblock(a.blocks.records().single())
+        waitFor { logged("art blocks not saved: write ${tmp.name}") == 1 }
+        assertTrue(a.blocks.records().isEmpty())
+        assertEquals(before, file.readText())
+    }
+
+    @Test
+    fun anAskWhoseShaFillFailsAnswersBusyAndRecordsNothing() {
+        seed(mbid, utadaJa, mbid, utadaJa, utadaJa to mbid)
+        val s = asking(track(utadaJa), utadaJa)
+        waitFor(10_000) { Remote.artIdle }
+        val meta = cacheFile(art(), mbid, ".meta")
+        val tmp = jam(meta)
+        without(meta, "sha")
+        Remote.artist(app, http).cache.drop("name:none")
+        assertEquals("error ${Err.busy} busy", s.askBlock(block, utadaJa))
+        assertEquals(1, logged("art ask $utadaJa not saved: write ${tmp.name}"))
+        assertTrue(blocks().isEmpty())
     }
 
     private fun logged(msg: String) = ShadowLog.getLogsForTag(Remote.TAG).count { it.msg == msg }
@@ -933,6 +1037,7 @@ class ArtBlockTest {
         assertEquals("REJECTION", p.artist.name)
         assertTrue("the fresh listing shows the crc, so block image is offered", p.drawn)
         Remote.blockUnit(p.name, p.mbid)
+        waitFor { blocks().isNotEmpty() }
         val r = blocks().single() as ArtBlocks.Block
         assertEquals(rejectionKey, r.key)
         assertEquals("", r.source)
@@ -985,6 +1090,7 @@ class ArtBlockTest {
         val held = CountDownLatch(1)
         Remote.forgetting = { held.await(30, TimeUnit.SECONDS) }
         Remote.blockUnit(again.name, again.mbid)
+        waitFor { logged("art block unit photo rejection again") == 1 }
         val armed = record()
         assertFalse("the tap re-arms the record for this unit", dev in armed.applied)
         assertEquals(was.applied - dev, armed.applied)
@@ -1052,13 +1158,113 @@ class ArtBlockTest {
         val p = checkNotNull(unitPhoto())
         val held = CountDownLatch(1)
         Remote.forgetting = { held.await(30, TimeUnit.SECONDS) }
+        Remote.clearArt(Sources.DEEZER)
         Remote.blockUnit(p.name, p.mbid)
         Remote.blockUnit(p.name, p.mbid)
-        assertEquals(1, blocks().size)
-        assertEquals(1, logged("art block unit photo rejection already recorded"))
         held.countDown()
+        waitFor { logged("art block unit photo rejection already recorded") == 1 }
+        assertEquals(1, blocks().size)
         waitFor(10_000) { "deleted name=rejection" in lines }
         assertEquals(1, blocks().size)
+    }
+
+    @Test
+    fun aUnitPhotoBlockRecordsOffTheTapThread() {
+        rejection()
+        val p = checkNotNull(unitPhoto())
+        val held = CountDownLatch(1)
+        Remote.forgetting = { held.await(30, TimeUnit.SECONDS) }
+        Remote.clearArt(Sources.DEEZER)
+        Remote.blockUnit(p.name, p.mbid)
+        assertTrue(blocks().isEmpty())
+        held.countDown()
+        waitFor { blocks().size == 1 }
+        waitFor(10_000) { "deleted name=rejection" in lines }
+    }
+
+    private fun strangerSetAside(lookup: Http): Int {
+        app.getSharedPreferences(Main.ART_PREFS, android.content.Context.MODE_PRIVATE).edit().putInt("defaults", 2).putString("order", "commons,theaudiodb,fanarttv,discogs,youtube,deezer").putBoolean("theaudiodb", true).putBoolean("discogs", false).putBoolean("fanarttv", false).putBoolean("deezer", false).putBoolean("youtube", false).commit()
+        Remote.artist(app, lookup)
+        val s = Sim(Options(Board.of("v1"), Faults(listOf("img-source")), log = { lines += it }, imgDir = File(app.cacheDir, "img").apply { deleteRecursively() }), rejectionLib())
+        sims += s
+        Remote.shown(true)
+        val port = s.listen(0)
+        val c = link(port)
+        waitFor(10_000) { Remote.phase == Phase.LIVE && Remote.artIdle }
+        sourcePut(port, "Stranger", java.awt.Color(200, 10, 90))
+        cardPut(port, "Stranger", java.awt.Color(90, 10, 200))
+        waitFor { s.device.sources.getValue("stranger").aside }
+        built.destroy(c)
+        waitFor { Remote.phase != Phase.LIVE && Remote.artIdle }
+        return port
+    }
+
+    private fun lists() = ShadowLog.getLogsForTag(Remote.TAG).count { it.msg.startsWith("art list ") }
+
+    @Test
+    fun aUnitPhotoBlockWhoseNameRewriteFailsLogsAndRecordsNothing() {
+        val armed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val looking = CountDownLatch(1)
+        val hold = CountDownLatch(1)
+        val port = strangerSetAside(Http { url, h ->
+            if (armed.get()) {
+                looking.countDown()
+                hold.await(30, TimeUnit.SECONDS)
+            }
+            http.get(url, h)
+        })
+        try {
+            Remote.artist(app, http).cache.apply {
+                drop(rejectionKey)
+                forgetName("REJECTION")
+            }
+            armed.set(true)
+            val walks = lists()
+            link(port)
+            assertTrue("premise: the relink's pass waits in a lookup after its walk", looking.await(10, TimeUnit.SECONDS))
+            assertTrue(lists() > walks)
+            val names = File(art(), "names.properties")
+            without(names, ".kana")
+            val tmp = jam(names)
+            Remote.resetArtist()
+            Remote.artist(app, http)
+            Remote.blockUnit("Stranger", null)
+            waitFor { logged("art block unit photo Stranger not saved: write ${tmp.name}") == 1 }
+            assertTrue(blocks().isEmpty())
+        } finally {
+            hold.countDown()
+        }
+    }
+
+    @Test
+    fun aUnitBlockWhoseOwnTestCannotReadTheCacheLeavesTheHeldSourceCrcOut() {
+        ArtCache(File(app.filesDir, "art")).putHit(ArtCache.Entry(rejectionKey, "REJECTION", null, Wikimedia.SOURCE, null, "https://upload.wikimedia.org/r.jpg", 1, "File:R.jpg"), jpeg(java.awt.Color(30, 60, 200)))
+        Remote.artist(app, http)
+        val s = Sim(Options(Board.of("v1"), Faults(listOf("img-source")), log = { lines += it }, imgDir = File(app.cacheDir, "img").apply { deleteRecursively() }), rejectionLib())
+        sims += s
+        Remote.shown(true)
+        val port = s.listen(0)
+        val c = link(port)
+        waitFor(10_000) { s.device.sources.values.any { ArtKey.fold(it.name) == "rejection" } }
+        val own = s.device.sources.values.single().crc
+        cardPut(port, "rejection", java.awt.Color(10, 200, 90))
+        waitFor { s.device.sources.values.single().aside }
+        built.destroy(c)
+        waitFor { Remote.phase != Phase.LIVE && Remote.artIdle }
+        Remote.resetArtist()
+        assertTrue(File(app.filesDir, "artsent.tsv").delete())
+        val meta = cacheFile(art(), rejectionKey, ".meta")
+        without(meta, "renders")
+        jam(meta)
+        Remote.artist(app, http)
+        val walks = lists()
+        link(port)
+        waitFor(10_000) { Remote.phase == Phase.LIVE && lists() > walks }
+        val q = s.block(block, "rejection")
+        assertTrue("premise: the asked crc is the card photo's", q.crc != own)
+        assertEquals(notFound, s.askBlock(q))
+        assertEquals(setOf(q.crc!!), (blocks().single() as ArtBlocks.Block).crcs)
+        assertTrue(logged("art crcs REJECTION not saved: write ${meta.name}.tmp") > 0)
     }
 
     private val utadaKey = "name:${Names.fold(utadaEn)}"
@@ -1121,8 +1327,7 @@ class ArtBlockTest {
         assertEquals(0, added)
     }
 
-    @Test
-    fun withTheRowsGoneACropThePhoneSentIsItsOwnByTheCachesCrcs() {
+    private fun cropRelisted(change: () -> Unit, kept: Int) {
         Remote.phoneA2dp = { true }
         val name = utadaEn
         cache().putHit(ArtCache.Entry(utadaKey, name, null, Wikimedia.SOURCE, null, "https://upload.wikimedia.org/a.jpg", 1, "File:A.jpg"), jpeg())
@@ -1139,10 +1344,24 @@ class ArtBlockTest {
         waitFor { Remote.phase != Phase.LIVE }
         Remote.resetArtist()
         assertTrue(sent.delete())
+        change()
         Remote.artist(app, http)
-        val walks = lists(0)
+        val walks = lists(kept)
         link(port)
-        waitFor(10_000) { lists(0) > walks }
+        waitFor(10_000) { lists(kept) > walks }
+    }
+
+    @Test
+    fun withTheRowsGoneACropThePhoneSentIsItsOwnByTheCachesCrcs() = cropRelisted({}, 0)
+
+    @Test
+    fun aCrcsFillThatFailsIsLoggedAndTheCropIsKeptAsAnotherPhones() {
+        val meta = cacheFile(art(), utadaKey, ".meta")
+        cropRelisted({
+            without(meta, "renders")
+            jam(meta)
+        }, 1)
+        assertTrue(logged("art crcs $utadaEn not saved: write ${meta.name}.tmp") > 0)
     }
 
     private fun deleted(name: String) = lines.contains("deleted name=$name")

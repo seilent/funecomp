@@ -36,6 +36,7 @@ import net.seilent.funekit.artist.LyricSources
 import net.seilent.funekit.artist.Names
 import net.seilent.funekit.artist.PushLedger
 import net.seilent.funekit.artist.Response
+import net.seilent.funekit.artist.Size
 import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.artist.Wikimedia
 import org.junit.After
@@ -180,6 +181,11 @@ class ArtClearLinkTest {
 
     private fun cleared(mark: String = CLEAR) = logged().any { it.startsWith(mark) }
 
+    private fun redone(bytes: ByteArray) = File(app.filesDir, "art").listFiles { f -> Regex("\\.\\d+x\\d+\\.jpg$").containsMatchIn(f.name) }!!.onEach { f ->
+        val (w, h) = f.name.substringAfter('.').removeSuffix(".jpg").split('x').map { it.toInt() }
+        Remote.artist(app, http).cache.putRendered(key, w, h, bytes)
+    }
+
     private fun after(prefix: String, mark: String = CLEAR) = logged().let { l -> l.drop(l.indexOfFirst { it.startsWith(mark) } + 1).count { it.startsWith(prefix) } }
 
     @Test
@@ -299,9 +305,9 @@ class ArtClearLinkTest {
         sources(Sources.DEEZER)
         keep()
         link(true, "img-source", "src-nospace")
-        waitFor { stored(name).isNotEmpty() && File(app.filesDir, "artsent.tsv").let { it.isFile && it.length() > 0 } }
+        waitFor { stored(name).isNotEmpty() && File(app.filesDir, "artsent.tsv").let { it.isFile && it.length() > 0 } && Remote.artIdle }
         val other = ByteArrayOutputStream().also { javax.imageio.ImageIO.write(java.awt.image.BufferedImage(240, 320, java.awt.image.BufferedImage.TYPE_INT_RGB), "jpg", it) }.toByteArray()
-        File(app.filesDir, "art").listFiles { f -> Regex("\\.\\d+x\\d+\\.jpg$").containsMatchIn(f.name) }!!.forEach { it.writeBytes(other) }
+        redone(other)
         File(app.filesDir, "art").listFiles { f -> f.name.endsWith(".meta") }!!.forEach { f ->
             val p = java.util.Properties().apply { f.reader(Charsets.UTF_8).use { load(it) } }
             if (p.remove("cropCrcs") != null) f.writer(Charsets.UTF_8).use { p.store(it, null) }
@@ -341,9 +347,7 @@ class ArtClearLinkTest {
         link(true, "img-source", "src-nospace")
         waitFor { stored(name).isNotEmpty() }
         val other = ByteArrayOutputStream().also { javax.imageio.ImageIO.write(java.awt.image.BufferedImage(240, 320, java.awt.image.BufferedImage.TYPE_INT_RGB), "jpg", it) }.toByteArray()
-        val renders = File(app.filesDir, "art").listFiles { f -> Regex("\\.\\d+x\\d+\\.jpg$").containsMatchIn(f.name) }!!.toList()
-        assertTrue(renders.isNotEmpty())
-        renders.forEach { it.writeBytes(other) }
+        assertTrue(redone(other).isNotEmpty())
         Remote.clearArt(Sources.DEEZER)
         waitFor { "deleted name=$name" in lines }
         waitFor { records().any { it.key == key && it.applied.isNotEmpty() } }
@@ -405,7 +409,62 @@ class ArtClearLinkTest {
         assertTrue("premise: a directory where artdrop.tsv goes fails its save", File(app.filesDir, "artdrop.tsv/x").apply { parentFile!!.mkdirs() }.createNewFile())
         Remote.artist(app, http)
         assertEquals(before, main.readText())
-        assertTrue(ShadowLog.getLogsForTag(Remote.TAG).any { it.msg == "art drops not moved" })
+        assertTrue(logged().contains("art drops not saved: rename artdrop.tsv.tmp"))
+        assertTrue(logged().contains("art drops not moved"))
+    }
+
+    @Test
+    fun aDropMoveWhoseBlockSaveFailsKeepsTheMovedDropsAndTheBlockFile() {
+        val main = File(app.filesDir, "artblock.tsv")
+        ArtBlocks(main, ledger = PushLedger()).apply {
+            cleared(key, null, name, System.currentTimeMillis(), setOf(7L))
+            save()
+        }
+        val before = main.readText()
+        val tmp = jam(main)
+        Remote.artist(app, http)
+        assertEquals(setOf(7L), ArtBlocks(File(app.filesDir, "artdrop.tsv")).drops().single().crcs)
+        assertEquals(before, main.readText())
+        assertTrue(logged().contains("art blocks not saved: write ${tmp.name}"))
+        assertTrue(logged().contains("art drops moved 1"))
+    }
+
+    @Test
+    fun aClearWhoseMissRewriteFailsKeepsEveryHitAndRecordsNoDrop() {
+        keep()
+        cache().putMiss("name:nobody", System.currentTimeMillis(), setOf(Sources.DEEZER), Size(240, 320))
+        val tmp = jam(File(app.filesDir, "art").listFiles { f -> f.name.endsWith(".miss") }!!.single())
+        Remote.artist(app, http)
+        Remote.clearArt(Sources.DEEZER)
+        waitFor { logged().contains("art clear deezer 0") }
+        assertTrue(logged().contains("art clear deezer not saved: write ${tmp.name}"))
+        assertNotNull(cache().hit(key))
+        assertTrue(records().isEmpty())
+    }
+
+    @Test
+    fun aClearWhoseDropSaveFailsStillClears() {
+        keep()
+        Remote.artist(app, http)
+        val tmp = jam(File(app.filesDir, "artdrop.tsv"))
+        Remote.clearArt(Sources.DEEZER)
+        waitFor { cleared(DEEZER_CLEAR) }
+        assertTrue(logged().contains("art drops not saved: write ${tmp.name}"))
+        assertTrue(logged().contains("art clear deezer 1"))
+        assertNull(cache().hit(key))
+    }
+
+    @Test
+    fun aClearOfAPhotoWithNoShaWritesNoMetaAndRecordsItsDrop() {
+        keep()
+        val meta = cacheFile(File(app.filesDir, "art"), key, ".meta")
+        without(meta, "sha")
+        jam(meta)
+        Remote.artist(app, http)
+        Remote.clearArt(Sources.DEEZER)
+        waitFor { cleared(DEEZER_CLEAR) }
+        assertTrue(logged().contains("art clear deezer 1"))
+        assertEquals(key, records().single().key)
     }
 
     private companion object {

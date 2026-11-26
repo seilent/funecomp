@@ -35,6 +35,7 @@ import net.seilent.funekit.artist.Art
 import net.seilent.funekit.artist.ArtBlocks
 import net.seilent.funekit.artist.Names
 import net.seilent.funekit.artist.PushLedger
+import net.seilent.funekit.artist.StoreException
 import net.seilent.funekit.artist.Sweep
 import net.seilent.funekit.core.ArtKey
 import org.junit.After
@@ -126,6 +127,7 @@ class ForwardTest {
         retagging: () -> Boolean = { true },
         breaker: Sweep.Breaker = Sweep.Breaker({ 0L }),
         fail: Boolean = false,
+        store: Boolean = false,
         missing: (String) -> Boolean = { false },
         marks: Forward.Marks? = null,
         blocks: Forward.Blocks? = null,
@@ -147,6 +149,7 @@ class ForwardTest {
         { n, m, w, h, library ->
             looked.names += n
             looked.library += n to library
+            if (store) throw StoreException("write x.meta.tmp")
             if (fail) throw IOException("http 403: x")
             if (missing(n)) null else Art(jpeg(w, h, 2000 + version(n)), w, h, n, m, "test", null)
         },
@@ -176,7 +179,7 @@ class ForwardTest {
         log = log,
     )
 
-    private class Ups(@Volatile var open: Boolean, val due: List<String>, val replace: Set<String> = emptySet()) : Forward.Upgrades {
+    private class Ups(@Volatile var open: Boolean, val due: List<String>, val replace: Set<String> = emptySet(), val store: Set<String> = emptySet()) : Forward.Upgrades {
         val ran: MutableList<String> = java.util.concurrent.CopyOnWriteArrayList()
         val done = Collections.synchronizedSet(HashSet<String>())
         override fun due() = due.filter { it !in done }.map { it to null }
@@ -184,6 +187,7 @@ class ForwardTest {
         override fun run(name: String, mbid: String?, w: Int, h: Int): Forward.Upgraded? {
             if (!done.add(name)) return null
             ran += name
+            if (name in store) throw StoreException("write x.meta.tmp")
             if (name in replace) ats[name] = 1
             return Forward.Upgraded(name in replace, 1000, name, 1)
         }
@@ -605,6 +609,30 @@ class ForwardTest {
         assertTrue(breaker.open)
         assertEquals(Sweep.TRIP, looked.names.size)
         assertTrue(sim.device.stored.isEmpty())
+    }
+
+    @Test
+    fun aLookupWhoseStoreFailsNeverTripsTheBreaker() {
+        val (sim, port) = sim()
+        val looked = Lookups()
+        val breaker = Sweep.Breaker({ 0L })
+        forward(looked, breaker = breaker, store = true).run(session(port)) { true }
+        assertFalse(breaker.open)
+        assertTrue(looked.names.size > Sweep.TRIP)
+        assertTrue(sim.device.stored.isEmpty())
+    }
+
+    @Test
+    fun anUpgradeWhoseStoreFailsIsLoggedAndNeverTripsTheBreaker() {
+        val (_, port) = sim(30)
+        val names = (1..30).map { "Artist %03d".format(it) }
+        val ups = Ups(true, names, store = names.toSet())
+        val breaker = Sweep.Breaker({ 0L })
+        val logged: MutableList<String> = java.util.concurrent.CopyOnWriteArrayList()
+        forward(Lookups(), breaker = breaker, upgrades = ups, log = { logged += it }).run(session(port)) { true }
+        assertFalse(breaker.open)
+        assertEquals(names, ups.ran.sorted())
+        assertTrue(logged.contains("art upgrade Artist 001 not saved: write x.meta.tmp"))
     }
 
     @Test

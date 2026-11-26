@@ -37,6 +37,7 @@ import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.artist.Tile
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -157,6 +158,66 @@ class ArtPickTest {
     private fun offer() = Offer(ArtPicks.IMAGE, YouTubeArt.SOURCE, avatar, avatar.substringBefore('='), null, null, "月-Tsuki-", picked)
 
     private fun crc(b: ByteArray) = "%08x".format(CRC32().apply { update(b) }.value)
+
+    private fun logged(msg: String) = ShadowLog.getLogsForTag(Remote.TAG).count { it.msg == msg }
+
+    @Test
+    fun aPickWhoseStoreFailsLogsAndStillSavesThePick() {
+        Remote.artist(app, http)
+        val tmp = jam(cacheFile(File(app.filesDir, "art"), "pick:name:tsuki", ".src")).also { assertTrue(File(it, "held").createNewFile()) }
+        Remote.pick(PickFor("TSUKI"), offer())
+        waitFor { Remote.picks.size == 1 }
+        assertEquals(1, logged("art pick not saved: write ${tmp.name}"))
+        assertTrue(File(app.filesDir, "artpick.tsv").readText().contains(avatar))
+    }
+
+    @Test
+    fun aPickWhoseStoreFailsStillQueuesItsPush() {
+        val a = Remote.artist(app, http)
+        val tmp = jam(cacheFile(File(app.filesDir, "art"), "pick:name:tsuki", ".src")).also { assertTrue(File(it, "held").createNewFile()) }
+        Remote.pick(PickFor("TSUKI"), offer())
+        waitFor { Remote.picks.size == 1 }
+        assertEquals("premise: the store failed", 1, logged("art pick not saved: write ${tmp.name}"))
+        assertEquals(listOf("TSUKI"), a.blocks.ledger!!.pushes("tcp:A").map { it.name })
+    }
+
+    @Test
+    fun aPickWhosePicksAndBlocksSavesFailLogsEachAndStillShowsIt() {
+        Remote.artist(app, http)
+        val picks = jam(File(app.filesDir, "artpick.tsv"))
+        val blocks = jam(File(app.filesDir, "artblock.tsv"))
+        Remote.pick(PickFor("TSUKI"), offer())
+        waitFor { Remote.picks.size == 1 }
+        assertEquals(1, logged("art picks not saved: write ${picks.name}"))
+        assertEquals(1, logged("art blocks not saved: write ${blocks.name}"))
+        assertFalse(File(app.filesDir, "artpick.tsv").exists())
+    }
+
+    @Test
+    fun anUndoWhoseDropSaveFailsLogsAndStillUndoes() {
+        Remote.artist(app, http)
+        Remote.pick(PickFor("TSUKI"), offer())
+        waitFor { Remote.picks.size == 1 }
+        val tmp = jam(File(app.filesDir, "artdrop.tsv"))
+        Remote.undoPick(Remote.picks.single())
+        waitFor { Remote.picks.isEmpty() }
+        assertEquals(1, logged("art drops not saved: write ${tmp.name}"))
+        assertNull(ArtCache(File(app.filesDir, "art")).hit("pick:name:tsuki"))
+        assertFalse(File(app.filesDir, "artpick.tsv").readText().contains(avatar))
+    }
+
+    @Test
+    fun aPreviewWhoseShaFillFailsLogsAndShowsNoImage() {
+        val a = Remote.artist(app, http)
+        a.cache.putHit(ArtCache.Entry(pinned, "tsuki", pinned, Sources.THE_AUDIO_DB, null, thumb, 1), jpeg(java.awt.Color(40, 40, 200)))
+        val meta = cacheFile(File(app.filesDir, "art"), pinned, ".meta")
+        without(meta, "sha")
+        val tmp = jam(meta)
+        val shown = (previewed { Remote.pickLink("https://musicbrainz.org/artist/$pinned", "TSUKI", it) } as Previewed.Ok).previews.single()
+        assertEquals(pinned, shown.offer.mbid)
+        assertNull(shown.image)
+        assertEquals(1, logged("art preview not saved: write ${tmp.name}"))
+    }
 
     @Test
     fun aPickToADevUnitOverTheCapIsPushed() {
@@ -356,6 +417,26 @@ class ArtPickTest {
         waitFor { Remote.picks.singleOrNull()?.kind == ArtPicks.IMAGE }
         waitFor { stored("TSUKI").size >= 3 }
         assertEquals(crc(ArtCache(File(app.filesDir, "art")).rendered("pick:name:tsuki", 240, 320)!!), stored("TSUKI").last())
+    }
+
+    @Test
+    fun aDapBlockOfAPickAndItsUnblockWhosePicksSavesFailLogAndStillLand() {
+        val s = sim(track(1, "TSUKI"))
+        Remote.shown(true)
+        link(s)
+        waitFor { Remote.phase == Phase.LIVE && stored("TSUKI").isNotEmpty() }
+        Remote.pick(PickFor("TSUKI"), offer())
+        waitFor { stored("TSUKI").size >= 2 }
+        val file = File(app.filesDir, "artpick.tsv")
+        val before = file.readText()
+        val fail = "art picks not saved: write ${jam(file).name}"
+        assertEquals("ok", s.askBlock(s.block(Enums.BlockCmd.blockImage, "TSUKI")))
+        waitFor { logged(fail) == 1 && deleted("TSUKI") == 1 }
+        assertEquals(ArtPicks.NONE, Remote.picks.single().kind)
+        Remote.unblock(Remote.blocked.single())
+        waitFor { Remote.picks.singleOrNull()?.kind == ArtPicks.IMAGE && Remote.blocked.isEmpty() }
+        assertEquals(2, logged(fail))
+        assertEquals(before, file.readText())
     }
 
     @Test

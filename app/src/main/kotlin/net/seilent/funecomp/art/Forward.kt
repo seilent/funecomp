@@ -19,6 +19,7 @@ import net.seilent.funekit.artist.Art
 import net.seilent.funekit.artist.ArtBlocks
 import net.seilent.funekit.artist.Names
 import net.seilent.funekit.artist.PushLedger
+import net.seilent.funekit.artist.StoreException
 import net.seilent.funekit.artist.Sweep
 import net.seilent.funekit.core.ArtKey
 import java.io.IOException
@@ -403,6 +404,9 @@ class Forward(
                 if (gate?.invoke() == false || breaker.open) break
                 val r = try {
                     u.run(name, mbid, w, h).also { if (it != null) breaker.result(false) }
+                } catch (e: StoreException) {
+                    log("art upgrade $name not saved: ${e.message}")
+                    null
                 } catch (e: IOException) {
                     if (online()) breaker.result(true)
                     log("art upgrade $name: $e")
@@ -567,6 +571,8 @@ class Forward(
             }
             val a = try {
                 lookup(it.name, it.mbid, ArtPusher.FIT_W, ArtPusher.FIT_H, true)
+            } catch (e: StoreException) {
+                throw e
             } catch (e: IOException) {
                 null
             }
@@ -735,6 +741,8 @@ class Forward(
             if (counted) breaker.result(false)
             if (a != null) synchronized(sizes) { sizes[name] = a.jpeg.size }
             return a?.takeIf { !barred(name, it) }
+        } catch (e: StoreException) {
+            throw e
         } catch (e: IOException) {
             if (counted) breaker.result(true)
             throw e

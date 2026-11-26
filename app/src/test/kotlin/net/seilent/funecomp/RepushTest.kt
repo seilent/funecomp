@@ -24,6 +24,7 @@ import net.seilent.funecomp.ui.LIB_PAGE
 import net.seilent.funekit.artist.Art
 import net.seilent.funekit.artist.ArtBlocks
 import net.seilent.funekit.artist.PushLedger
+import net.seilent.funekit.artist.StoreException
 import net.seilent.funekit.artist.Sweep
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -141,10 +142,12 @@ class RepushTest {
         retag: Boolean = false,
         evicts: (String?) -> Boolean = { false },
         mine: (String, String?, Set<Long>) -> Boolean = { _, _, _ -> true },
+        store: (String) -> Boolean = { false },
     ) = Forward(
         { device },
         { n, m, w, h, _ ->
             looked += n
+            if (store(n)) throw StoreException("write x.meta.tmp")
             if ("k:$n" !in sources) null else Art(crop(w, h, n.hashCode()), w, h, n, m, "test", null, key = "k:$n")
         },
         gate,
@@ -421,6 +424,24 @@ class RepushTest {
         f.run(s) { true }
         assertEquals(n, sim.device.fulls.size)
         assertTrue(logs.last { it.startsWith("art repush list") }.startsWith("art repush list 0 of"))
+    }
+
+    @Test
+    fun aRepushWhoseLookupCannotSaveEndsThePassAndKeepsTheItemQueued() {
+        val (sim, port) = sim()
+        old(port, 8)
+        full(8)
+        cached += name(8)
+        var failing = true
+        val f = forward(store = { failing && it == name(8) })
+        val s = session(port)
+        val e = runCatching { f.run(s) { true } }.exceptionOrNull()
+        assertTrue("$e", e is StoreException)
+        assertTrue(sim.device.sources.isEmpty())
+        failing = false
+        f.run(s) { true }
+        assertEquals(setOf("artist 008"), sim.device.sources.keys)
+        assertEquals(1, logs.count { it.startsWith("art repush list") })
     }
 
     @Test

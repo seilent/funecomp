@@ -118,6 +118,7 @@ import net.seilent.funekit.artist.PickLink
 import net.seilent.funekit.artist.PushLedger
 import net.seilent.funekit.artist.Size
 import net.seilent.funekit.artist.Sources
+import net.seilent.funekit.artist.StoreException
 import net.seilent.funekit.artist.Sweep
 import net.seilent.funekit.artist.Targets
 import net.seilent.funekit.artist.Tile
@@ -179,7 +180,6 @@ object Remote : Control, LinkPort {
     private val faces = Memo<Found>(FACES)
     internal var forgetting: () -> Unit = {}
     internal var queuedAsk: () -> Unit = {}
-    internal var asking: () -> Unit = {}
     internal var dropsSaved: () -> Unit = {}
     @Volatile var pickAsk: ((PickFor) -> Boolean)? = null
     @Volatile var svcShown: (() -> Boolean)? = null
@@ -632,14 +632,14 @@ object Remote : Control, LinkPort {
             drops.cleared(d.key, d.mbid, d.name, d.at, d.crcs)
             d.applied.forEach { drops.applied(d, it) }
         }
-        drops.save()
+        saving("drops") { drops.save() }
         val landed = ArtBlocks(file) { Log.w(TAG, it) }.drops().mapTo(HashSet()) { it.key }
         if (moved.any { it.key !in landed }) {
             Log.w(TAG, "art drops not moved")
             return
         }
         moved.forEach { blocks.remove(it) }
-        blocks.save()
+        saving("blocks") { blocks.save() }
         Log.i(TAG, "art drops moved ${moved.size}")
     }
 
@@ -691,9 +691,28 @@ object Remote : Control, LinkPort {
         refreshNames.remove(name)
     }
 
-    override fun blockArt(e: ArtCache.Entry) = blockArt(e, shownCrc(e))
+    override fun blockArt(e: ArtCache.Entry) {
+        val crc = shownCrc(e)
+        resetBackdrop()
+        blockExec.execute {
+            saving("block ${e.name}") {
+                val a = artist ?: return@saving
+                val s = a.withSha(e)
+                if (a.blocked(s)) Log.i(TAG, "art block ${e.name} already recorded") else blockArt(s, crc)
+            }
+        }
+    }
 
-    override fun wrongArtist(e: ArtCache.Entry) = wrongArtist(e, shownCrc(e))
+    override fun wrongArtist(e: ArtCache.Entry) {
+        val crc = shownCrc(e)
+        resetBackdrop()
+        blockExec.execute {
+            saving("wrong artist ${e.name}") {
+                val a = artist ?: return@saving
+                if (rejected(a, e)) Log.i(TAG, "art wrong artist ${e.name} already recorded") else wrongArtist(e, crc)
+            }
+        }
+    }
 
     override fun unitPhoto(done: (UnitPhoto?) -> Unit) {
         val f = forward
@@ -726,7 +745,8 @@ object Remote : Control, LinkPort {
             Log.i(TAG, "art block unit photo $name not listed")
             return
         }
-        unitBlock(a, "name:${Names.fold(name)}", name, mbid, crc, e, spec)
+        val dev = spec
+        blockExec.execute { saving("block unit photo $name") { unitBlock(a, "name:${Names.fold(name)}", name, mbid, crc, e, dev) } }
     }
 
     private fun shownCrc(e: ArtCache.Entry): Long? {
@@ -756,8 +776,15 @@ object Remote : Control, LinkPort {
         return a.picks.list().filter { it.at > r.at && (r.key in it.keys || Names.fold(it.name) == f) }.flatMapTo(HashSet()) { pickCrcs(context, a, it) }
     }
 
-    private fun own(context: Context, a: ArtistArt, name: String, mbid: String?, crcs: Set<Long>): Boolean =
-        crcs.any { sentLog(context).sent(name, it) } || a.candidates(name, mbid).any { e -> a.cache.crcs(e.key).any { it in crcs } }
+    private fun own(context: Context, a: ArtistArt, name: String, mbid: String?, crcs: Set<Long>, unread: Boolean = false): Boolean =
+        crcs.any { sentLog(context).sent(name, it) } || a.candidates(name, mbid).any { e -> ownCrcs(a, e)?.any { it in crcs } ?: unread }
+
+    private fun ownCrcs(a: ArtistArt, e: ArtCache.Entry): Set<Long>? = try {
+        a.cache.crcs(e.key)
+    } catch (x: StoreException) {
+        Log.w(TAG, "art crcs ${e.name} not saved: ${x.message}", x)
+        null
+    }
 
     private val ArtistArt.pushes: PushLedger get() = requireNotNull(blocks.ledger) { "art blocks with no push ledger" }
 
@@ -780,11 +807,15 @@ object Remote : Control, LinkPort {
     }
 
     private fun artAsk(q: ArtBlock, st: State, dev: String?, w: Int?, h: Int?, r: Responder) {
-        asking()
         val cmd = q.cmd
         val name = q.name?.takeIf { it.isNotBlank() }
         val crc = q.crc
-        val code = if (cmd == null || name == null || crc == null) Err.badValue else artAsk(cmd == Enums.BlockCmd.wrongArtist, name, Names.mbid(q.mbid), crc, st, dev, w, h)
+        val code = if (cmd == null || name == null || crc == null) Err.badValue else try {
+            artAsk(cmd == Enums.BlockCmd.wrongArtist, name, Names.mbid(q.mbid), crc, st, dev, w, h)
+        } catch (e: StoreException) {
+            Log.w(TAG, "art ask $name not saved: ${e.message}", e)
+            Err.busy
+        }
         if (code == null) r.ok() else r.error(code, ASK_ERRORS.getValue(code))
         Log.i(TAG, "art ask ${Enums.BlockCmd.names[cmd ?: -1]} $name -> ${code ?: "ok"}")
     }
@@ -845,7 +876,7 @@ object Remote : Control, LinkPort {
             return
         }
         val c = app
-        val held = e?.srcCrc?.takeIf { c != null && !own(c, a, name, mbid, setOf(it)) }
+        val held = e?.srcCrc?.takeIf { c != null && !own(c, a, name, mbid, setOf(it), unread = true) }
         val now = System.currentTimeMillis()
         if (old != null) {
             synchronized(a.blocks) {
@@ -1060,6 +1091,9 @@ object Remote : Control, LinkPort {
                 val src = offer.mbid?.let { m ->
                     try {
                         a.previewArtist(name.ifBlank { offer.title }, m, w, hh)
+                    } catch (e: StoreException) {
+                        Log.w(TAG, "art preview not saved: ${e.message}", e)
+                        null
                     } catch (e: IOException) {
                         if (run.cancelled) return Previewed.Closed
                         null
@@ -1159,8 +1193,10 @@ object Remote : Control, LinkPort {
             a.picks.add(p)
             a.picks.setPoint(p, point)
             offer.src?.let {
-                if (p.source == Sources.GALLERY) a.gallery?.put(it)
-                a.store(p, it)
+                saving("pick") {
+                    if (p.source == Sources.GALLERY) a.gallery?.put(it)
+                    a.store(p, it)
+                }
             }
             a.pushes.addPush(p.name, mbid, Origins.of(if (target.library) Enums.ImgOrigin.library else target.origin))
         }
@@ -1175,7 +1211,7 @@ object Remote : Control, LinkPort {
             val set = a.cache.hit(p.cacheKey)?.let { blockSet(a, it, null) }.orEmpty()
             a.picks.remove(p)
             p.keys.forEach { k -> dropped(d, k, p.mbid, p.name, set) }
-            d.save()
+            saving("drops") { d.save() }
             dropsSaved()
             a.forget(p.cacheKey)
             a.pushes.addPush(p.name, Names.mbid(p.key))
@@ -1191,9 +1227,9 @@ object Remote : Control, LinkPort {
     private fun picked(a: ArtistArt, change: () -> Unit) {
         blockExec.execute {
             forgetting()
-            change()
-            a.picks.save()
-            a.blocks.save()
+            saving("pick") { change() }
+            saving("picks") { a.picks.save() }
+            saving("blocks") { a.blocks.save() }
             gallery(a)
             resetBackdrop()
             decoded.clear()
@@ -1221,18 +1257,18 @@ object Remote : Control, LinkPort {
                 a.picks.none(r.key)?.takeIf { it.source == r.source && it.id == r.id }?.let { p ->
                     a.blocks.records().filter { it is ArtBlocks.Block && it != r && it.key in p.keys && it.at == r.at && it.source == r.source && it.id == r.id }.forEach { a.blocks.remove(it) }
                     a.picks.add(p.copy(kind = p.was, was = ""))
-                    a.picks.save()
+                    saving("picks") { a.picks.save() }
                     showPicks { a.picks.list() }
                 }
             }
             if (r is ArtBlocks.Reject) {
-                a.forgetName(r.resolvedBy)
+                saving("names") { a.forgetName(r.resolvedBy) }
                 a.forget("name:${Names.fold(r.name)}")
                 a.forget("name:${Names.fold(r.resolvedBy)}")
             }
             a.forget(r.key)
             a.blocks.remove(r)
-            a.blocks.save()
+            saving("blocks") { a.blocks.save() }
             showBlocked { a.blocks.records() }
             trigger.incrementAndGet()
             art?.want()
@@ -1241,6 +1277,14 @@ object Remote : Control, LinkPort {
 
     private fun showBlocked(list: () -> List<ArtBlocks.Record>) = synchronized(blockedLock) { blocked = list() }
 
+    private fun saving(step: String, write: () -> Unit) {
+        try {
+            write()
+        } catch (e: StoreException) {
+            Log.w(TAG, "art $step not saved: ${e.message}", e)
+        }
+    }
+
     override fun clearArt(source: String?) {
         val a = artist ?: return
         val d = requireNotNull(artDrops) { "art drops with no artist" }
@@ -1248,10 +1292,15 @@ object Remote : Control, LinkPort {
             forgetting()
             val crcs = HashMap<String, Set<Long>>()
             val sent = app?.let { sentLog(it) }
-            val seen = { e: ArtCache.Entry, c: Set<Long> -> crcs[e.key] = c + sent?.crcs(e.source, a.imageId(e), a.withSha(e).sha).orEmpty() }
-            val gone = if (source == null) a.clearAll(seen) else a.clearSource(source, seen)
+            val seen = { e: ArtCache.Entry, c: Set<Long> -> crcs[e.key] = c + sent?.crcs(e.source, a.imageId(e), e.sha.ifEmpty { a.source(e)?.let { ArtCache.sha256(it) }.orEmpty() }).orEmpty() }
+            val gone = try {
+                if (source == null) a.clearAll(seen) else a.clearSource(source, seen)
+            } catch (e: StoreException) {
+                Log.w(TAG, "art clear ${source ?: "all"} not saved: ${e.message}", e)
+                emptyList()
+            }
             for (e in gone) dropped(d, e.key, e.mbid, e.name, crcs[e.key].orEmpty())
-            d.save()
+            saving("drops") { d.save() }
             if (source == null) app?.getSharedPreferences(Main.ART_PREFS, Context.MODE_PRIVATE)?.edit()?.remove(SWEEP)?.apply()
             Log.i(TAG, "art clear ${source ?: "all"} ${gone.size}")
             resetBackdrop()
@@ -1282,8 +1331,8 @@ object Remote : Control, LinkPort {
         trigger.incrementAndGet()
         blockExec.execute {
             forgetting()
-            a.blocks.save()
-            forget()
+            saving("blocks") { a.blocks.save() }
+            saving("picks") { forget() }
             decoded.clear()
             trigger.incrementAndGet()
             art?.want()

@@ -42,6 +42,7 @@ class ArtYouTubeTest {
         Remote.resetArtist()
     }
 
+
     @Test
     fun theAppsArtLookupSearchesYouTube() {
         val a = Remote.artist(app, http)
@@ -56,6 +57,7 @@ class ArtYouTubeTest {
         val e = ArtCache.Entry("name:kobasolo", "Kobasolo", null, YouTubeArt.SOURCE, null, url, 1)
         a.cache.putHit(e, ByteArray(16) { it.toByte() })
         Remote.blockArt(e)
+        waitFor { a.blocks.records().isNotEmpty() }
         val b = a.blocks.records().single() as ArtBlocks.Block
         assertEquals("https://yt3.googleusercontent.com/ytc/AIdro_l2Ct30OyvxG3NA", b.id)
         assertEquals(YouTubeArt.SOURCE, b.source)

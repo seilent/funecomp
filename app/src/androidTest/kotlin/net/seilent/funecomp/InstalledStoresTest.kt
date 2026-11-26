@@ -93,9 +93,10 @@ class InstalledStoresTest {
             StoresMode.Mode.LIVE -> {
                 val all = File(context.filesDir, "art").listFiles().orEmpty().filter { it.isFile }.sortedBy { it.name }
                 val names = all.mapTo(HashSet()) { it.name }
-                val hits = all.filter { f -> f.name.endsWith(".meta") && f.name.removeSuffix(".meta") + ".src" in names && props(f.readBytes()).let { it["state"] == "hit" && HIT_KEYS.containsAll(it.keys) } }.take(MAX_HITS)
+                val hits = all.filter { sampled(it, names) }.take(MAX_HITS)
                 val misses = all.filter { f -> f.name.endsWith(".miss") && props(f.readBytes()).let { it["cleaned"] == CLEANED && it["floor"] != null } }
-                val keep = all.filter { it.name.endsWith(".properties") } + misses + hits + hits.map { File(it.parentFile, it.name.removeSuffix(".meta") + ".src") }
+                val renders = all.filter { f -> RENDER.matches(f.name.substringAfter('.')) && hits.any { f.name.startsWith(it.name.removeSuffix("meta")) } }
+                val keep = all.filter { it.name.endsWith(".properties") } + misses + hits + hits.map { File(it.parentFile, it.name.removeSuffix(".meta") + ".src") } + renders
                 keep.forEach { it.copyTo(File(dir, it.name)) }
             }
             StoresMode.Mode.GOLDEN -> GOLDEN_CACHE.forEach { File(dir, it).writeBytes(golden("cache/$it")) }
@@ -106,7 +107,10 @@ class InstalledStoresTest {
             val key = p.getValue("key")
             val e = c.hit(key)
             assertNotNull(n, e)
+            val hash = n.removeSuffix("meta")
+            val jpgs = dir.listFiles { f -> f.name.startsWith(hash) && RENDER.matches(f.name.removePrefix(hash)) }.orEmpty().associate { it.name.removePrefix(hash).removeSuffix(".jpg") to it.readBytes() }
             c.putHit(e!!, c.source(key)!!)
+            if (RENDERS in p) jpgs.forEach { (size, b) -> size.split('x').map { it.toInt() }.let { (w, h) -> c.putRendered(key, w, h, b) } }
             if (e.sized.isNotEmpty()) c.putSized(key, e.at, e.sized)
             if (e.failed != 0L) c.putFailed(key, e.at, e.failed)
         }
@@ -116,7 +120,21 @@ class InstalledStoresTest {
             assertNotNull(n, m)
             c.putMiss(key, m!!.at, m.sources, m.floor!!, m.keyHash)
         }
-        for ((n, p) in copied) assertEquals(n, p, props(File(dir, n).readBytes()))
+        for ((n, p) in copied) assertEquals(n, if (n.endsWith(".meta")) p + (RENDERS to p[RENDERS].orEmpty()) else p, props(File(dir, n).readBytes()))
+    }
+
+    private fun sampled(f: File, names: Set<String>) =
+        f.name.endsWith(".meta") && f.name.removeSuffix(".meta") + ".src" in names && props(f.readBytes()).let { it["state"] == "hit" && HIT_KEYS.containsAll(it.keys) }
+
+    @Test
+    fun aRenderedHitStaysInTheSample() {
+        val dir = File(stores, "sample").apply { mkdirs() }
+        val c = ArtCache(dir)
+        c.putHit(ArtCache.Entry("name:sample", "Sample", null, Wikimedia.SOURCE, null, "https://upload.wikimedia.org/s.jpg", 1, "File:S.jpg"), ByteArray(16) { it.toByte() })
+        c.putRendered("name:sample", 240, 320, ByteArray(16) { (it * 3).toByte() })
+        val meta = dir.listFiles { f -> f.name.endsWith(".meta") }!!.single()
+        assertTrue(props(meta.readBytes()).getValue(RENDERS).isNotEmpty())
+        assertTrue(sampled(meta, dir.list()!!.toSet()))
     }
 
     @Test
@@ -178,9 +196,11 @@ class InstalledStoresTest {
         private const val MAX_HITS = 100
         private const val CLEAR_KEEP_MS = 90L * 24 * 60 * 60 * 1000
         private const val CLEANED = "3"
+        private const val RENDERS = "renders"
+        private val RENDER = Regex("\\d+x\\d+\\.jpg")
         private val HIT_KEYS = setOf(
             "state", "key", "name", "mbid", "source", "url", "at", "id", "sha", "resolvedBy", "w", "h", "base", "bare", "channel",
-            "author", "license", "page", "licenseUrl", "refusedSha", "refusals", "sized", "failed",
+            "author", "license", "page", "licenseUrl", "refusedSha", "refusals", "sized", "failed", RENDERS,
         )
         private val GOLDEN_CACHE = listOf(
             "1a3f934c19eb4074b856.miss", "36e8bb102593070cfc91.miss", "bare.properties", "f5a383c16210a8ea4dbf.meta",
