@@ -177,6 +177,7 @@ object Remote : Control, LinkPort {
     internal var forgetting: () -> Unit = {}
     internal var queuedAsk: () -> Unit = {}
     internal var asking: () -> Unit = {}
+    internal var dropsSaved: () -> Unit = {}
     @Volatile var pickAsk: ((PickFor) -> Boolean)? = null
     @Volatile var svcShown: (() -> Boolean)? = null
     @Volatile var svcFront: ((String) -> Unit)? = null
@@ -617,6 +618,9 @@ object Remote : Control, LinkPort {
         }
     }
 
+    private fun dropped(d: ArtBlocks, key: String, mbid: String?, name: String, crcs: Set<Long>) =
+        d.cleared(key, mbid, name, System.currentTimeMillis(), d.drops().firstOrNull { it.key == key }?.crcs.orEmpty() + crcs)
+
     private fun moveDrops(blocks: ArtBlocks, drops: ArtBlocks, file: File) {
         val moved = blocks.drops().filter { it.cleared }
         if (moved.isEmpty()) return
@@ -704,11 +708,15 @@ object Remote : Control, LinkPort {
         return setOfNotNull(crc) + crcs(a, e, h?.backdropW, h?.backdropH) + app?.let { sentLog(it).crcs(s.source, a.imageId(s), s.sha) }.orEmpty()
     }
 
+    private fun heldCrcs(context: Context, a: ArtistArt, key: String): Set<Long> =
+        a.cache.crcs(key) + a.picks.list().filter { it.kind == ArtPicks.IMAGE && key in it.keys }.flatMapTo(HashSet()) { pickCrcs(context, a, it) }
+
+    private fun pickCrcs(context: Context, a: ArtistArt, p: ArtPicks.Pick): Set<Long> =
+        a.cache.crcs(p.cacheKey) + a.cache.hit(p.cacheKey)?.let { e -> sentLog(context).crcs(e.source, a.imageId(e), a.withSha(e).sha) }.orEmpty()
+
     private fun lifted(context: Context, a: ArtistArt, r: ArtBlocks.Record): Set<Long> {
         val f = Names.fold(r.name)
-        return a.picks.list().filter { it.at > r.at && (r.key in it.keys || Names.fold(it.name) == f) }.flatMapTo(HashSet()) { p ->
-            a.cache.crcs(p.cacheKey) + a.cache.hit(p.cacheKey)?.let { e -> sentLog(context).crcs(e.source, a.imageId(e), a.withSha(e).sha) }.orEmpty()
-        }
+        return a.picks.list().filter { it.at > r.at && (r.key in it.keys || Names.fold(it.name) == f) }.flatMapTo(HashSet()) { pickCrcs(context, a, it) }
     }
 
     private fun own(context: Context, a: ArtistArt, name: String, mbid: String?, crcs: Set<Long>): Boolean =
@@ -1092,10 +1100,15 @@ object Remote : Control, LinkPort {
 
     override fun undoPick(p: ArtPicks.Pick) {
         val a = artist ?: return
+        val d = requireNotNull(artDrops) { "art drops with no artist" }
         Log.i(TAG, "art undo pick ${p.name}")
         pickHandled(p.name)
         picked(a) {
+            val set = a.cache.hit(p.cacheKey)?.let { blockSet(a, it, null) }.orEmpty()
             a.picks.remove(p)
+            p.keys.forEach { k -> dropped(d, k, p.mbid, p.name, set) }
+            d.save()
+            dropsSaved()
             a.forget(p.cacheKey)
             a.pushes.addPush(p.name, Names.mbid(p.key))
         }
@@ -1162,14 +1175,15 @@ object Remote : Control, LinkPort {
 
     override fun clearArt(source: String?) {
         val a = artist ?: return
+        val d = requireNotNull(artDrops) { "art drops with no artist" }
         blockExec.execute {
             forgetting()
             val crcs = HashMap<String, Set<Long>>()
-            val seen = { e: ArtCache.Entry, c: Set<Long> -> crcs[e.key] = c }
+            val sent = app?.let { sentLog(it) }
+            val seen = { e: ArtCache.Entry, c: Set<Long> -> crcs[e.key] = c + sent?.crcs(e.source, a.imageId(e), a.withSha(e).sha).orEmpty() }
             val gone = if (source == null) a.clearAll(seen) else a.clearSource(source, seen)
-            val now = System.currentTimeMillis()
-            for (e in gone) if (a.picks.of(e.mbid, e.name) == null) a.blocks.cleared(e.key, e.mbid, e.name, now, crcs[e.key].orEmpty())
-            a.blocks.save()
+            for (e in gone) dropped(d, e.key, e.mbid, e.name, crcs[e.key].orEmpty())
+            d.save()
             if (source == null) app?.getSharedPreferences(Main.ART_PREFS, Context.MODE_PRIVATE)?.edit()?.remove(SWEEP)?.apply()
             Log.i(TAG, "art clear ${source ?: "all"} ${gone.size}")
             resetBackdrop()
@@ -1301,7 +1315,7 @@ object Remote : Control, LinkPort {
                 override fun mark(): Any = a.mark()
                 override fun holds(mark: Any) = mark is ArtistArt.Mark && a.holds(mark, unmetered)
             },
-            Forward.Blocks(a.blocks, { spec }, a::keyOf, a::hasHit, drops, { r -> lifted(context, a, r) }, a.cache::crcs) { !bulkSending() && !PushGate.card(device) },
+            Forward.Blocks(a.blocks, { spec }, a::keyOf, a::hasHit, drops, { r -> lifted(context, a, r) }, { k -> heldCrcs(context, a, k) }) { !bulkSending() && !PushGate.card(device) },
             a::known,
             { !shown },
             { PushGate.card(device) },

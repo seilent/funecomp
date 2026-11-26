@@ -147,7 +147,7 @@ class ArtClearLinkTest {
     private fun keep(artist: String = name, source: String = Sources.DEEZER) =
         cache().putHit(ArtCache.Entry("name:${Names.fold(artist)}", artist, null, source, null, "https://e/$artist.jpg", System.currentTimeMillis(), artist), jpeg())
 
-    private fun records() = ArtBlocks(File(app.filesDir, "artblock.tsv"), ledger = PushLedger()).drops()
+    private fun records() = ArtBlocks(File(app.filesDir, "artdrop.tsv")).drops()
 
     private fun stored(artist: String) = lines.filter { it.startsWith("stored name=$artist ") }
 
@@ -271,11 +271,55 @@ class ArtClearLinkTest {
         waitFor { stored(name).isNotEmpty() }
         Remote.clearArt(Sources.DEEZER)
         waitFor { cleared(DEEZER_CLEAR) }
-        waitFor { after("art DONE ", DEEZER_CLEAR) > 0 }
-        Thread.sleep(500)
+        waitFor { records().singleOrNull { it.key == key }?.applied?.isNotEmpty() == true }
         assertNull(cache().hit(key))
-        assertTrue(records().none { it.key == key })
+        assertTrue(records().single { it.key == key }.cleared)
         assertTrue(lines.none { " rx IMG_DEL " in it })
+    }
+
+    @Test
+    fun aClearOfAPickedArtistOnACrcDeviceDropsItsAutoPhotoAndKeepsThePick() {
+        sources(Sources.DEEZER)
+        keep()
+        val (k, k2) = ArtPicks.keys(name, null, false)
+        ArtPicks(File(app.filesDir, "artpick.tsv")).apply {
+            add(ArtPicks.Pick(k, k2, name, ArtPicks.IMAGE, Sources.LINK, PICKED, ImageIds.of(Sources.LINK, PICKED), "", null, null, 1))
+            save()
+        }
+        link(true, "img-source")
+        waitFor { sims.single().device.sources.isNotEmpty() && Remote.artIdle }
+        Remote.clearArt(Sources.DEEZER)
+        waitFor { records().any { it.key == key && it.applied.isNotEmpty() } }
+        assertTrue(lines.none { " rx IMG_DEL " in it })
+        assertTrue(sims.single().device.sources.isNotEmpty())
+    }
+
+    @Test
+    fun aClearDeletesACropTheCacheNoLongerListsByItsSentCrc() {
+        sources(Sources.DEEZER)
+        keep()
+        link(true, "img-source", "src-nospace")
+        waitFor { stored(name).isNotEmpty() && File(app.filesDir, "artsent.tsv").let { it.isFile && it.length() > 0 } }
+        val other = ByteArrayOutputStream().also { javax.imageio.ImageIO.write(java.awt.image.BufferedImage(240, 320, java.awt.image.BufferedImage.TYPE_INT_RGB), "jpg", it) }.toByteArray()
+        File(app.filesDir, "art").listFiles { f -> Regex("\\.\\d+x\\d+\\.jpg$").containsMatchIn(f.name) }!!.forEach { it.writeBytes(other) }
+        File(app.filesDir, "art").listFiles { f -> f.name.endsWith(".meta") }!!.forEach { f ->
+            val p = java.util.Properties().apply { f.reader(Charsets.UTF_8).use { load(it) } }
+            if (p.remove("cropCrcs") != null) f.writer(Charsets.UTF_8).use { p.store(it, null) }
+        }
+        Remote.clearArt(Sources.DEEZER)
+        waitFor { "deleted name=$name" in lines }
+    }
+
+    @Test
+    fun aClearOnACardWrittenStoreDeletesNoCardPhoto() {
+        sources(Sources.DEEZER)
+        keep()
+        link(true, "img-source", "card-art=3@tool")
+        waitFor { Remote.artIdle && logged().any { it.startsWith("art list ") } }
+        Remote.clearArt(Sources.DEEZER)
+        waitFor { records().any { it.key == key && it.applied.isNotEmpty() } }
+        assertTrue(lines.none { " rx IMG_DEL " in it })
+        assertEquals(3, sims.single().device.stored.size)
     }
 
     @Test

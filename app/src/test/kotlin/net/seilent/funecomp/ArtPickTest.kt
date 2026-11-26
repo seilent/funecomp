@@ -210,6 +210,113 @@ class ArtPickTest {
         waitFor { s.device.begins.any { it.first == "TSUKI" } }
     }
 
+    private val nobody = "Nobody Here"
+
+    private fun drop(key: String) = ArtBlocks(File(app.filesDir, "artdrop.tsv")).drops().singleOrNull { it.key == key }
+
+    private fun sourcesOff() = app.getSharedPreferences(Main.ART_PREFS, Context.MODE_PRIVATE).edit().putBoolean("deezer", false).putBoolean("theaudiodb", false).commit()
+
+    @Test
+    fun anUndoWithNoOtherPhotoDeletesThePickedPhoto() {
+        sourcesOff()
+        val s = sim(track(1, nobody), faults = listOf("img-source"))
+        Remote.shown(true)
+        link(s)
+        waitFor { Remote.phase == Phase.LIVE && Remote.artIdle }
+        Remote.pick(PickFor(nobody), offer())
+        waitFor { "nobody here" in s.device.sources.keys && Remote.artIdle }
+        Remote.undoPick(Remote.picks.single())
+        waitFor { deleted(nobody) == 1 }
+        assertTrue(drop("name:nobody here")!!.crcs.isNotEmpty())
+        waitFor { Remote.artIdle }
+        assertTrue("nobody here" !in s.device.sources.keys)
+    }
+
+    @Test
+    fun anUndoOnAUnitThatListsNoCrcsDeletesThePickedPhotoInAPassRightAfterTheDrop() {
+        sourcesOff()
+        val s = sim(track(1, nobody))
+        Remote.shown(true)
+        link(s)
+        waitFor { Remote.phase == Phase.LIVE && Remote.artIdle }
+        Remote.pick(PickFor(nobody), offer())
+        waitFor { "nobody here" in s.device.stored.keys && Remote.artIdle }
+        val passed = CountDownLatch(1)
+        Remote.dropsSaved = {
+            val runs = ShadowLog.getLogsForTag(Remote.TAG).count { it.msg.startsWith("art current ") }
+            Remote.reordered()
+            val end = System.currentTimeMillis() + 10_000
+            while (ShadowLog.getLogsForTag(Remote.TAG).count { it.msg.startsWith("art current ") } == runs || !Remote.artIdle) {
+                check(System.currentTimeMillis() < end) { "no pass ran" }
+                Thread.sleep(20)
+            }
+            passed.countDown()
+        }
+        try {
+            Remote.undoPick(Remote.picks.single())
+            waitFor { passed.count == 0L && Remote.artIdle }
+        } finally {
+            Remote.dropsSaved = {}
+        }
+        assertEquals(1, deleted(nobody))
+    }
+
+    @Test
+    fun anUndoWithAnotherPhotoFoundDeletesThePickAndPushesThatPhoto() {
+        val s = sim(track(1, "TSUKI"), faults = listOf("img-source"))
+        Remote.shown(true)
+        link(s)
+        waitFor { Remote.phase == Phase.LIVE && "tsuki" in s.device.sources.keys && Remote.artIdle }
+        val chain = s.device.sources.getValue("tsuki").crc
+        Remote.pick(PickFor("TSUKI"), offer())
+        waitFor { s.device.sources.getValue("tsuki").crc != chain && Remote.artIdle }
+        Remote.undoPick(Remote.picks.single())
+        waitFor { deleted("TSUKI") == 1 && s.device.sources["tsuki"]?.crc == chain }
+    }
+
+    @Test
+    fun anUndoAfterAClearKeepsTheClearsCrcs() {
+        val s = sim(track(1, "TSUKI"), faults = listOf("img-source"))
+        Remote.shown(true)
+        link(s)
+        waitFor { Remote.phase == Phase.LIVE && "tsuki" in s.device.sources.keys && Remote.artIdle }
+        Remote.clearArt(Sources.DEEZER)
+        waitFor { drop("name:tsuki") != null }
+        val cleared = drop("name:tsuki")!!.crcs
+        assertTrue(cleared.isNotEmpty())
+        waitFor { Remote.artIdle }
+        Remote.pick(PickFor("TSUKI"), offer())
+        waitFor { Remote.picks.isNotEmpty() && Remote.artIdle }
+        Remote.undoPick(Remote.picks.single())
+        waitFor { drop("name:tsuki")!!.crcs.size > cleared.size }
+        assertTrue(drop("name:tsuki")!!.crcs.containsAll(cleared))
+    }
+
+    @Test
+    fun anUndoReachesTheUnitThatGotThePickWhileAnotherWasLinked() {
+        sourcesOff()
+        val x = sim(track(1, nobody), faults = listOf("img-source"))
+        Remote.shown(true)
+        val port = x.listen(0)
+        val cx = link(x, port)
+        waitFor { Remote.phase == Phase.LIVE && Remote.artIdle }
+        Remote.pick(PickFor(nobody), offer())
+        waitFor { "nobody here" in x.device.sources.keys && Remote.artIdle }
+        built.destroy(cx)
+        waitFor { Remote.phase != Phase.LIVE }
+        val y = Sim(Options(Board.of("v1"), Faults(listOf("img-source")), log = { lines += "y $it" }, imgDir = File(app.cacheDir, "imgy").apply { deleteRecursively() }), Library(listOf(track(1, nobody))))
+        sims += y
+        val cy = link(y)
+        waitFor { Remote.phase == Phase.LIVE && "nobody here" in y.device.sources.keys && Remote.artIdle }
+        Remote.undoPick(Remote.picks.single())
+        waitFor { "y deleted name=$nobody" in lines }
+        built.destroy(cy)
+        waitFor { Remote.phase != Phase.LIVE }
+        assertTrue("nobody here" in x.device.sources.keys)
+        link(x, port)
+        waitFor { deleted(nobody) == 1 }
+    }
+
     @Test
     fun aPickWhileUnlinkedForAnArtistNotPlayingPushesAfterTheNextHello() {
         val s = sim(*(1L..8L).map { track(it, "Other $it") }.toTypedArray(), track(9, "TSUKI"))

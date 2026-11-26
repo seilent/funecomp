@@ -288,7 +288,7 @@ class Forward(
         if (l != null) {
             val k = known?.takeIf { it.session === s }
             for ((owner, r) in todo) {
-                if ((!withCrcs && r is ArtBlocks.Drop && b.hit(r.key)) || (withCrcs && r !is ArtBlocks.Drop && sums(r).isEmpty())) {
+                if ((!withCrcs && r is ArtBlocks.Drop && (b.hit(r.key) || (r.cleared && picked()(r.name, r.mbid)))) || (withCrcs && r !is ArtBlocks.Drop && sums(r).isEmpty())) {
                     owner.applied(r, dev)
                     owner.save()
                     continue
