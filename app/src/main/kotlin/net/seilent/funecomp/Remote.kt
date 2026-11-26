@@ -670,6 +670,9 @@ object Remote : Control, LinkPort {
     private fun crcs(a: ArtistArt, e: ArtCache.Entry, w: Int?, h: Int?): Set<Long> =
         setOfNotNull(if (w != null && h != null) a.renderedCrc(e, w, h) else null, a.pushCrc(e))
 
+    private fun own(context: Context, a: ArtistArt, name: String, mbid: String?, crcs: Set<Long>): Boolean =
+        crcs.any { sentLog(context).sent(name, it) } || a.candidates(name, mbid).any { e -> a.cache.crcs(e.key).any { it in crcs } }
+
     private val ArtistArt.pushes: PushLedger get() = requireNotNull(blocks.ledger) { "art blocks with no push ledger" }
 
     private fun blockArt(e: ArtCache.Entry, crc: Long?, after: () -> Unit = {}) {
@@ -1271,6 +1274,8 @@ object Remote : Control, LinkPort {
                 { device.playback.state.playing == true },
             ),
             { t -> t.key?.let { k -> a.cache.hit(k)?.let { e -> sentLog(context).add(t.name, k, e.source, a.imageId(e), a.withSha(e).sha, t.crc, t.size) } } },
+            mine = { n, m, c -> own(context, a, n, m, c) },
+            picked = { a.picks.list().mapTo(HashSet()) { ArtKey.fold(it.name) }.let { names -> { n: String, m: String? -> a.picks.of(m, n) != null || ArtKey.fold(n) in names } } },
         ) { Log.i(TAG, it) }
         return ArtWorker(
             { l.session },

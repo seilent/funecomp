@@ -25,6 +25,7 @@ import net.seilent.funekit.artist.Names
 import net.seilent.funekit.artist.PushLedger
 import net.seilent.funekit.artist.Response
 import net.seilent.funekit.artist.Wikimedia
+import net.seilent.funekit.core.ArtKey
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -680,6 +681,92 @@ class ArtBlockTest {
     }
 
     private fun recorded(name: String) = ShadowLog.getLogsForTag(Remote.TAG).any { it.msg == "art ask $name already recorded" }
+
+    private fun logged(msg: String) = ShadowLog.getLogsForTag(Remote.TAG).count { it.msg == msg }
+
+    private val utadaKey = "name:${Names.fold(utadaEn)}"
+
+    private fun other() = ArtCache.Entry(utadaKey, utadaEn, null, Wikimedia.SOURCE, null, "https://upload.wikimedia.org/b.jpg", 2, "File:B.jpg")
+
+    private fun lists(kept: Int) = ShadowLog.getLogsForTag(Remote.TAG).count { it.msg.startsWith("art list 1 kept $kept in ") }
+
+    private fun relisted(change: () -> Unit, kept: Int): Int {
+        val name = utadaEn
+        cache().putHit(ArtCache.Entry(utadaKey, name, null, Wikimedia.SOURCE, null, "https://upload.wikimedia.org/a.jpg", 1, "File:A.jpg"), jpeg())
+        Remote.artist(app, http)
+        val s = Sim(Options(Board.of("v1"), Faults(listOf("img-source")), log = { lines += it }, imgDir = File(app.cacheDir, "img").apply { deleteRecursively() }))
+        sims += s
+        val port = s.listen(0)
+        Remote.shown(true)
+        val c = link(port)
+        val sent = File(app.filesDir, "artsent.tsv")
+        waitFor(10_000) { Remote.phase == Phase.LIVE && s.device.sources.values.any { it.name == name } && sent.isFile && sent.readText().startsWith("${ArtKey.fold(name)}\t") }
+        built.destroy(c)
+        waitFor { Remote.phase != Phase.LIVE }
+        val before = s.device.fulls.count { it.first == name }
+        val runs = ShadowLog.getLogsForTag(Remote.TAG).count { it.msg.startsWith("art current ") }
+        val walks = lists(kept)
+        change()
+        link(port)
+        waitFor(10_000) { lists(kept) > walks && ShadowLog.getLogsForTag(Remote.TAG).count { it.msg.startsWith("art current ") } > runs }
+        return s.device.fulls.count { it.first == name } - before
+    }
+
+    @Test
+    fun withTheCacheGoneThePhotoThisInstallSentIsItsOwnByItsRow() {
+        val added = relisted({
+            val a = Remote.artist(app, http)
+            a.forget(utadaKey)
+            a.cache.putHit(other(), jpeg(java.awt.Color(20, 160, 60)))
+        }, kept = 0)
+        assertTrue(added > 0)
+    }
+
+    @Test
+    fun withTheRowsGoneThePhotoTheCacheHoldsIsItsOwn() {
+        val added = relisted({
+            Remote.resetArtist()
+            assertTrue(File(app.filesDir, "artsent.tsv").delete())
+            Remote.artist(app, http)
+        }, kept = 0)
+        assertTrue(added > 0)
+    }
+
+    @Test
+    fun aReinstallWithNoRowsKeepsEveryListedPhoto() {
+        val added = relisted({
+            Remote.resetArtist()
+            assertTrue(File(app.filesDir, "artsent.tsv").delete())
+            assertTrue(File(app.filesDir, "art").deleteRecursively())
+            cache().putHit(other(), jpeg(java.awt.Color(20, 160, 60)))
+            Remote.artist(app, http)
+        }, kept = 1)
+        assertEquals(0, added)
+    }
+
+    @Test
+    fun withTheRowsGoneACropThePhoneSentIsItsOwnByTheCachesCrcs() {
+        Remote.phoneA2dp = { true }
+        val name = utadaEn
+        cache().putHit(ArtCache.Entry(utadaKey, name, null, Wikimedia.SOURCE, null, "https://upload.wikimedia.org/a.jpg", 1, "File:A.jpg"), jpeg())
+        Remote.artist(app, http)
+        val s = Sim(Options(Board.of("v1"), Faults(listOf("img-source")), log = { lines += it }, imgDir = File(app.cacheDir, "img").apply { deleteRecursively() }))
+        sims += s
+        val port = s.listen(0)
+        Remote.shown(true)
+        val c = link(port)
+        val sent = File(app.filesDir, "artsent.tsv")
+        waitFor(10_000) { Remote.phase == Phase.LIVE && s.device.stored.values.any { it.name == name } && sent.isFile && sent.readText().startsWith("${ArtKey.fold(name)}\t") }
+        assertTrue("premise: a crop went, no source", s.device.sources.values.none { it.name == name })
+        built.destroy(c)
+        waitFor { Remote.phase != Phase.LIVE }
+        Remote.resetArtist()
+        assertTrue(sent.delete())
+        Remote.artist(app, http)
+        val walks = lists(0)
+        link(port)
+        waitFor(10_000) { lists(0) > walks }
+    }
 
     private fun deleted(name: String) = lines.contains("deleted name=$name")
 }

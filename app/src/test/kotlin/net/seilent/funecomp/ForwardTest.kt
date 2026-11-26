@@ -17,6 +17,7 @@ import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.push.ArtPusher
 import net.seilent.funecomp.push.Origins
 import net.seilent.funecomp.push.Releases
+import net.seilent.funecomp.push.SentLog
 import net.seilent.funecomp.sim.Board
 import net.seilent.funecomp.sim.FIRST_CARD
 import net.seilent.funecomp.sim.Faults
@@ -34,6 +35,7 @@ import net.seilent.funekit.artist.ArtBlocks
 import net.seilent.funekit.artist.Names
 import net.seilent.funekit.artist.PushLedger
 import net.seilent.funekit.artist.Sweep
+import net.seilent.funekit.core.ArtKey
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,6 +49,7 @@ import java.io.IOException
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.zip.CRC32
 
 class ForwardTest {
     @get:Rule
@@ -136,6 +139,8 @@ class ForwardTest {
         version: (String) -> Int = { 0 },
         looking: () -> Boolean = { true },
         evicts: (String?) -> Boolean = { false },
+        mine: (String, String?, Set<Long>) -> Boolean = { _, _, _ -> true },
+        picked: () -> (String, String?) -> Boolean = { { _, _ -> false } },
     ) = Forward(
         { device },
         { n, m, w, h, library ->
@@ -165,6 +170,8 @@ class ForwardTest {
         upgrades = upgrades,
         looking = looking,
         evicts = evicts,
+        mine = mine,
+        picked = picked,
         log = log,
     )
 
@@ -1298,6 +1305,7 @@ class ForwardTest {
             Sweep.Breaker({ 0L }),
             blocks = blocks(records, "tcp:A"),
             cached = { n, _ -> n !in setOf("Silhouette", "Plain") || n in looked.names },
+            mine = { _, _, _ -> true },
         )
         f.run(s) { true }
         assertTrue(listOf("silhouette", "plain").all { it in sim.device.stored.keys })
@@ -1414,6 +1422,7 @@ class ForwardTest {
                 override fun mark(): Any = a.mark()
                 override fun holds(mark: Any) = mark is net.seilent.funekit.artist.ArtistArt.Mark && a.holds(mark, unmetered)
             },
+            mine = { _, _, _ -> true },
             log = { logged += it },
         )
         val first = (1..6).map { "Artist %03d".format(it) }
@@ -1519,6 +1528,148 @@ class ForwardTest {
         assertEquals(2, stores().count { it == "Ha" })
         assertTrue("ha" in sim.device.stored.keys)
         assertTrue(records.ledger!!.held("tcp:A").isEmpty())
+    }
+
+    private val src = Session.Config("test", features = Groups.mask("imgOrigin", "imgSource"))
+
+    private fun cardSim(lib: Library, vararg faults: String): Pair<Sim, Session> {
+        val sim = Sim(Options(Board.of("v1"), Faults(listOf("img-source") + faults), log = { lines += it }, imgDir = tmp.newFolder(), minor = Proto.minor), lib)
+        sims += sim
+        return sim to session(sim.listen(0), config = src)
+    }
+
+    private fun crc(b: ByteArray) = CRC32().apply { update(b) }.value
+
+    @Test
+    fun aCardWrittenPhotoUnderAnotherCaseOfThePlayingArtistIsKeptUntilTheUserPicks() {
+        val (sim, s) = cardSim(Library(listOf(Library.track("REJECTION", "A", "One", 1, 200_000), Library.track("rejection", "B", "Two", 1, 200_000))), "card-art=2")
+        val photo = sim.device.stored.values.single()
+        assertEquals("rejection", photo.name)
+        assertEquals("REJECTION", device.playback.state.artists.first())
+        var picks = false
+        val f = forward(Lookups(), sweeping = { false }, mine = { _, _, _ -> false }, picked = { { n, _ -> picks && ArtKey.fold(n) == "rejection" } })
+        assertEquals(ArtPusher.Stop.DONE, f.run(s) { true }.stop)
+        assertTrue(begins(sim).toString(), begins(sim).isEmpty())
+        assertTrue(tags().isEmpty())
+        assertEquals(photo.crc, sim.device.stored.getValue("rejection").crc)
+        picks = true
+        f.run(s) { true }
+        assertEquals("REJECTION", begins(sim).first().first)
+        assertTrue(sim.device.stored.getValue("rejection").crc != photo.crc)
+    }
+
+    @Test
+    fun anEntryWithNoCrcIsKeptUnderANameThisInstallSentUntilAListingShowsItsCrc() {
+        val (sim, s) = cardSim(lib(1), "card-art=1:mismatch")
+        assertEquals(0L, sim.device.stored.getValue("artist 001").crc)
+        val bytes = jpeg(240, 320)
+        val sent = SentLog(tmp.newFile())
+        sent.add("Artist 001", "k", "test", "", "", crc(bytes), bytes.size.toLong())
+        val f = forward(Lookups(), sweeping = { false }, mine = { n, _, c -> c.any { sent.sent(n, it) } })
+        f.run(s) { true }
+        assertTrue(begins(sim).isEmpty())
+        val epoch = device.card.epoch
+        sim.insert("b")
+        waitUntil { device.card.epoch != epoch && !device.card.down }
+        seed(s, "Artist 001")
+        sim.device.begins.clear()
+        f.run(s) { true }
+        assertEquals(listOf("Artist 001"), begins(sim).map { it.first })
+    }
+
+    @Test
+    fun theRetagLeavesCardWrittenPhotosUntaggedAndTagsThisInstallsOwn() {
+        val (sim, s) = cardSim(tagLib("Gemma"), "card-art=2")
+        val own = sim.device.stored.getValue("artist 002").crc
+        forward(Lookups(), sweeping = { false }, missing = ::fill, mine = { _, _, c -> own in c }).run(s) { true }
+        assertEquals(listOf("Artist 002 origin=library"), tags())
+        assertEquals(0, sim.device.stored.getValue("artist 001").origins)
+        assertEquals(1, sim.device.stored.getValue("artist 002").origins)
+    }
+
+    @Test
+    fun thePhonePendingStageLeavesACardWrittenPhoto() {
+        val (sim, s) = cardSim(lib(1), "card-art=1")
+        val p = pending()
+        p.take(listOf("Artist 001" to null))
+        forward(Lookups(), sweeping = { false }, pending = p, phoneGate = { true }, mine = { _, _, _ -> false }).run(s) { true }
+        assertTrue(begins(sim).toString(), begins(sim).isEmpty())
+        assertTrue(p.list().isEmpty())
+    }
+
+    @Test
+    fun aDeletedEntryLeavesTheSessionListing() {
+        val (sim, s) = cardSim(lib(2), "card-art=1")
+        val photo = sim.device.stored.values.single()
+        val records = ArtBlocks(ledger = PushLedger())
+        records.add(ArtBlocks.Block("name:${Names.fold(photo.name)}", null, "test", "x", "", photo.name, 1, crc = photo.crc))
+        val f = forward(Lookups(), sweeping = { false }, missing = { true }, blocks = blocks(records, "tcp:A"))
+        assertNull(f.listed(s))
+        f.run(s) { true }
+        assertEquals(listOf("Artist 001"), deleted())
+        assertTrue(f.listed(s).toString(), f.listed(s)!!.none { it.name == "Artist 001" })
+        assertTrue(sim.device.stored.isEmpty())
+    }
+
+    @Test
+    fun aNotFoundDeleteLeavesTheSessionListing() {
+        val (sim, s) = cardSim(lib(2), "card-art=1", "fail=IMG_DEL:${Err.notFound}:1")
+        val photo = sim.device.stored.values.single()
+        val records = ArtBlocks(ledger = PushLedger())
+        records.add(ArtBlocks.Block("name:${Names.fold(photo.name)}", null, "test", "x", "", photo.name, 1, crc = photo.crc))
+        val f = forward(Lookups(), sweeping = { false }, missing = { true }, blocks = blocks(records, "tcp:A"))
+        f.run(s) { true }
+        assertTrue("premise: the unit answered 10 and kept the photo", "artist 001" in sim.device.stored.keys)
+        assertTrue(f.listed(s).toString(), f.listed(s)!!.none { it.name == "Artist 001" })
+    }
+
+    @Test
+    fun aFailedSessionListingHoldsTheRunAndTheNextRunPushesNothingOverTheCardPhoto() {
+        val (sim, s) = cardSim(lib(1), "card-art=1", "fail=IMG_LIST:${Err.badValue}:1")
+        val logs = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val f = forward(Lookups(), sweeping = { false }, mine = { _, _, _ -> false }, log = { logs += it })
+        assertEquals(ArtPusher.Stop.GATE, f.run(s) { true }.stop)
+        assertTrue(begins(sim).toString(), begins(sim).isEmpty())
+        assertTrue(logs.toString(), "art pushes held, the listing failed" in logs)
+        f.run(s) { true }
+        assertTrue(logs.toString(), logs.any { it.startsWith("art list 1 kept 1 in ") })
+        assertTrue(begins(sim).toString(), begins(sim).isEmpty())
+    }
+
+    @Test
+    fun aCardSwapMidRunEndsTheRunUntilTheNewCardIsListed() {
+        val (sim, s) = cardSim(lib(3), "card-art=1")
+        var swapped = false
+        val f = forward(Lookups(), sweeping = { false }, mine = { _, _, _ -> false }, missing = { n ->
+            if (n == "Artist 002" && !swapped) {
+                swapped = true
+                val epoch = device.card.epoch
+                sim.insert("b")
+                waitUntil { device.card.epoch != epoch && !device.card.down }
+            }
+            false
+        })
+        val walks = lists()
+        assertEquals(ArtPusher.Stop.PREEMPTED, f.run(s) { true }.stop)
+        assertTrue("premise: the card moved inside the queue stage", swapped)
+        assertTrue(begins(sim).toString(), begins(sim).isEmpty())
+        assertEquals(walks + 1, lists())
+        f.run(s) { true }
+        assertTrue("the next run lists the new card", lists() > walks + 1)
+        assertTrue(begins(sim).isNotEmpty())
+    }
+
+    @Test
+    fun theSessionListingIsReadOnlyForItsSessionAndCard() {
+        val (sim, s) = cardSim(lib(1), "card-art=1")
+        val f = forward(Lookups(), sweeping = { false }, mine = { _, _, _ -> false })
+        f.run(s) { true }
+        assertEquals(listOf("Artist 001"), f.listed(s)?.map { it.name })
+        assertNull("no session gets none", f.listed(null))
+        val epoch = device.card.epoch
+        sim.insert("b")
+        waitUntil { device.card.epoch != epoch && !device.card.down }
+        assertNull("a later card gets none", f.listed(s))
     }
 
     private val stream = listOf(

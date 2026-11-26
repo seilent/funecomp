@@ -13,6 +13,7 @@ import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funekit.artist.Art
 import net.seilent.funekit.artist.Names
 import net.seilent.funekit.artist.Sources
+import net.seilent.funekit.core.ArtKey
 import java.util.zip.CRC32
 
 class ArtPusher(
@@ -50,7 +51,7 @@ class ArtPusher(
 
     class Listing(val names: MutableSet<String>, val bytes: Long?, val cap: Long?, val entries: List<ImgEntry> = emptyList(), val srcRoom: Long? = null)
 
-    fun stored(): Set<String>? = listing()?.names
+    fun stored(): Set<String>? = listing()?.names?.mapTo(HashSet()) { ArtKey.fold(it) }
 
     var listFailed: Int? = null
         private set
@@ -137,7 +138,7 @@ class ArtPusher(
             if (name.isBlank() || !seen.add(name)) continue
             if (session.closedReason != null) return report(Stop.CLOSED)
             if (!keep()) return report(Stop.PREEMPTED)
-            if (name in have) {
+            if (ArtKey.fold(name) in have) {
                 stored += name
                 continue
             }

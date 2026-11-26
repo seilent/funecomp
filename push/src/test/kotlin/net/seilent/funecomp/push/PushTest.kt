@@ -30,6 +30,7 @@ import net.seilent.funekit.artist.ParkCond
 import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.artist.TEST_AGENT
 import net.seilent.funekit.artist.Wikimedia
+import net.seilent.funekit.core.ArtKey
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -218,7 +219,7 @@ class PushTest {
     }
 
     @Test
-    fun storedSkipIsByExactNameAndTheDeviceAnswersCaseVariants() {
+    fun storedSkipIsByFoldedNameAndTheDeviceAnswersCaseVariants() {
         val (_, port) = sim()
         val s = session(port)
         val img = noise(360, 480, 8)
@@ -229,8 +230,12 @@ class PushTest {
         }
         ArtPusher(s, lookup) { true }.run(listOf("Sigur Rós" to null))
         val have = ArtPusher(s, lookup) { true }.stored()!!
+        assertEquals(setOf(ArtKey.fold("Sigur Rós")), have)
         val r = ArtPusher(s, lookup) { true }.run(listOf("Sigur Rós" to null, "SIGUR RÓS" to null), have)
         assertEquals(listOf("Sigur Rós", "SIGUR RÓS"), r.stored)
+        assertEquals("one lookup per folded name", 1, lookups)
+        val v = ArtPusher(s, lookup) { true }.run(listOf("SIGUR RÓS" to null))
+        assertEquals("the device answers a case variant as stored", listOf("SIGUR RÓS"), v.stored)
         assertEquals(2, lookups)
     }
 

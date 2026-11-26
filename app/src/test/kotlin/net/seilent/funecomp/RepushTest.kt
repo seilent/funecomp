@@ -140,6 +140,7 @@ class RepushTest {
         holding: () -> Boolean = { false },
         retag: Boolean = false,
         evicts: (String?) -> Boolean = { false },
+        mine: (String, String?, Set<Long>) -> Boolean = { _, _, _ -> true },
     ) = Forward(
         { device },
         { n, m, w, h, _ ->
@@ -171,6 +172,7 @@ class RepushTest {
             Forward.Refetch({ data }, { rearm }, { unmetered }, { epoch.get() }, { false }, gapMs)
         },
         evicts = evicts,
+        mine = mine,
         log = { logs += it },
     )
 
@@ -191,6 +193,17 @@ class RepushTest {
         assertEquals(ArtPusher.Stop.HELD, r.stop)
         assertTrue(logs.toString(), logs.any { it.startsWith("art pushes held, the unit lists ") && it.endsWith(" and ${big.size} more at its cap") })
         assertTrue(snap().any { it.second.startsWith("tag name=") })
+    }
+
+    @Test
+    fun aCardWrittenPhotoIsLeftOutOfTheRepushQueue() {
+        val (sim, port) = sim("card-art=1")
+        full(1)
+        cached += name(1)
+        forward(mine = { _, _, _ -> false }).run(session(port)) { true }
+        assertTrue(stored().isEmpty())
+        assertTrue(logs.toString(), logs.any { it.startsWith("art repush list 0 of 1 ") })
+        assertEquals(1, sim.device.stored.size)
     }
 
     @Test
@@ -374,8 +387,11 @@ class RepushTest {
         val records = ArtBlocks(File(tmp.newFolder(), "artblock.tsv"), ledger = PushLedger()).apply {
             add(ArtBlocks.Block("other", null, "test", "id", "sha", "Other", 1L, crc = crc))
         }
-        forward(blocks = Forward.Blocks(records, { "v1" }, { n, _ -> "name:$n" })).run(session(port)) { true }
+        val s = session(port)
+        val f = forward(blocks = Forward.Blocks(records, { "v1" }, { n, _ -> "name:$n" }))
+        f.run(s) { true }
         assertTrue(snap().any { it.second == "deleted name=${name(7)}" })
+        assertTrue(f.listed(s).toString(), f.listed(s)!!.none { it.name == name(7) })
         assertEquals(setOf("artist 008"), sim.device.sources.keys)
     }
 

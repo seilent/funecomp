@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.asAndroidBitmap
 import net.seilent.funecomp.art.BitmapCodec
+import net.seilent.funecomp.art.Forward
 import net.seilent.funecomp.art.Gallery
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Proto
@@ -49,6 +50,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLog
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -138,9 +140,9 @@ class ArtPickTest {
 
     private fun track(id: Long, artist: String, mbid: String = "") = Track(id, artist, listOf(artist), "Album $id", artist, "Song $id", 200_000, "a$id", "a$id.flac", listOf(mbid))
 
-    private fun sim(vararg tracks: Track, faults: List<String> = emptyList(), board: Board = Board.of("v1"), minor: Int = Proto.minor): Sim {
+    private fun sim(vararg tracks: Track, faults: List<String> = emptyList(), board: Board = Board.of("v1"), minor: Int = Proto.minor, imgCap: Long = Options.IMG_CAP): Sim {
         Remote.artist(app, http)
-        val s = Sim(Options(board, Faults(faults), minor = minor, log = { lines += it }, imgDir = File(app.cacheDir, "img").apply { deleteRecursively() }), Library(tracks.toList()))
+        val s = Sim(Options(board, Faults(faults), minor = minor, log = { lines += it }, imgDir = File(app.cacheDir, "img").apply { deleteRecursively() }, imgCap = imgCap), Library(tracks.toList()))
         sims += s
         return s
     }
@@ -195,6 +197,17 @@ class ArtPickTest {
         waitFor { stored("TSUKI").size >= 3 }
         assertEquals(chain, stored("TSUKI").last())
         assertTrue(Remote.picks.isEmpty())
+    }
+
+    @Test
+    fun aPickByTheTagMbidReplacesACardWrittenPhotoOfThatName() {
+        val s = sim(track(1, "TSUKI", pinned), faults = listOf("img-source", "card-art=1@tool"), imgCap = Forward.CAP_BYTES / 2)
+        Remote.shown(true)
+        link(s)
+        waitFor { Remote.phase == Phase.LIVE && ShadowLog.getLogsForTag(Remote.TAG).any { it.msg.startsWith("art list 1 kept 1 in ") } && ShadowLog.getLogsForTag(Remote.TAG).any { it.msg.startsWith("art current ") } }
+        assertTrue("premise: the card photo is kept", s.device.begins.none { it.first == "TSUKI" })
+        Remote.pick(PickFor("TSUKI", pinned), offer())
+        waitFor { s.device.begins.any { it.first == "TSUKI" } }
     }
 
     @Test

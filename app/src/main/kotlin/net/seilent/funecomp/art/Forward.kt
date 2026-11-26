@@ -46,6 +46,8 @@ class Forward(
     private val refetch: Refetch? = null,
     private val sent: (ArtPusher.Took) -> Unit = {},
     private val evicts: (String?) -> Boolean = { evictsAtCap(it) },
+    private val mine: (String, String?, Set<Long>) -> Boolean,
+    private val picked: () -> (String, String?) -> Boolean = { { _, _ -> false } },
     private val log: (String) -> Unit = {},
 ) {
     interface Upgrades {
@@ -103,6 +105,10 @@ class Forward(
 
     private class Listed(val session: Session, val listing: ArtPusher.Listing, val records: Set<Pair<String, Long>>)
 
+    private class Seen(val session: Session, val epoch: Int, val entries: List<ImgEntry>, val kept: List<ImgEntry>)
+
+    @Volatile private var seen: Seen? = null
+
     private var known: Known? = null
     private var queue: Queue? = null
     private var listed: Listed? = null
@@ -111,10 +117,14 @@ class Forward(
     private var filled: Triple<Session, Int, Long?>? = null
     private val sizes = HashMap<String, Int>()
 
-    fun run(s: Session, keep: () -> Boolean): ArtPusher.Report {
+    fun listed(s: Session?): List<ImgEntry>? = current(s)?.entries
+
+    fun run(s: Session, live: () -> Boolean): ArtPusher.Report {
         libSet = null
         if (cardDown()) return ArtPusher.Report(ArtPusher.Stop.GATE)
         val atCap = capped(s)
+        look(s, live)?.let { return it }
+        val keep = { live() && (seen?.session !== s || current(s) != null) }
         val ph = if (atCap != null) null else pending?.let { p -> phone(s, keep, p) }
         if (ph != null && !ArtPusher.noRoom(ph)) return ph
         val hold = atCap != null || ph != null
@@ -128,7 +138,7 @@ class Forward(
         val curOrigin = { n: String -> if (st.source == Enums.Source.local) front(n) else ArtPusher.origin(st.source) }
         var now: ArtPusher.Report? = null
         val stop = run {
-            val cur = pusher.run(playingArtists(st).filter { real(it.first) }, originOf = curOrigin)
+            val cur = pusher.run(playingArtists(st).filter { real(it.first) }, foreign(s), originOf = curOrigin)
             claim(s, cur, curOrigin)
             note(s, "current", cur)
             now = cur
@@ -136,7 +146,7 @@ class Forward(
             if (cur.stop != ArtPusher.Stop.DONE) return@run cur
             val up = upcoming(s, st, keep).filter { real(it.first) }
             if (up.isNotEmpty()) {
-                val q = pusher.run(up, originOf = front)
+                val q = pusher.run(up, foreign(s), originOf = front)
                 claim(s, q, front)
                 note(s, "queue", q)
                 if (ArtPusher.noRoom(q)) return@run retagged(s, library, keep) ?: q
@@ -168,6 +178,33 @@ class Forward(
     }
 
     private fun fits(s: Session): (Long) -> ArtPusher.Stop? = { size -> capped(s, size) }
+
+    private fun look(s: Session, keep: () -> Boolean): ArtPusher.Report? {
+        if (s.hello?.has("imgSource") != true) return null
+        val epoch = device().card.epoch
+        if (seen?.takeIf { it.session === s && it.epoch == epoch } != null) return null
+        val pusher = ArtPusher(s, { _, _, _, _ -> null }, keep, gate)
+        val t0 = System.nanoTime()
+        val l = pusher.listing() ?: return if (s.closedReason != null || !keep()) stopped(s) else ArtPusher.Report(ArtPusher.Stop.GATE).also { if (!carded(pusher)) log("art pushes held, the listing failed") }
+        val theirs = if (l.srcRoom == null) emptyList() else l.entries.filter { e -> crcs(e).let { it.isEmpty() || !mine(e.name, e.mbid, it) } }
+        seen = Seen(s, epoch, l.entries.toList(), theirs)
+        log("art list ${l.entries.size} kept ${theirs.size} in ${(System.nanoTime() - t0) / 1_000_000} ms")
+        return null
+    }
+
+    private fun current(s: Session?): Seen? = seen?.takeIf { it.session === s && it.epoch == device().card.epoch }
+
+    private fun foreign(s: Session): Set<String> {
+        val p = picked()
+        return current(s)?.kept.orEmpty().filter { !p(it.name, it.mbid) }.mapTo(HashSet()) { ArtKey.fold(it.name) }
+    }
+
+    private fun gone(s: Session, name: String) {
+        val v = seen?.takeIf { it.session === s } ?: return
+        seen = Seen(s, v.epoch, v.entries.filter { it.name != name }, v.kept.filter { it.name != name })
+    }
+
+    private fun crcs(e: ImgEntry): Set<Long> = setOfNotNull(e.crc, e.srcCrc) - 0L
 
     private fun deletes(s: Session, pusher: ArtPusher, keep: () -> Boolean): ArtPusher.Report? {
         if (blocks?.let { blockCrcs(it) }.isNullOrEmpty()) return null
@@ -203,7 +240,7 @@ class Forward(
         val first = now.mapTo(HashSet()) { it.first }
         val list = p.list().filter { b == null || b.keyOf(it.name, it.mbid) !in held }.sortedBy { it.name !in first }
         if (list.isEmpty()) return null
-        val r = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, false) }, full, keep, { gate() || phoneGate() }, fits(s), took).run(list.map { it.name to it.mbid }, origin = Enums.ImgOrigin.phone)
+        val r = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, false) }, full, keep, { gate() || phoneGate() }, fits(s), took).run(list.map { it.name to it.mbid }, foreign(s), origin = Enums.ImgOrigin.phone)
         note(s, "phone", r)
         p.remove(r.pushed.keys + r.stored + r.missing)
         return r.takeIf { it.stop == ArtPusher.Stop.CLOSED || it.stop == ArtPusher.Stop.PREEMPTED || it.stop == ArtPusher.Stop.UNSUPPORTED || ArtPusher.noRoom(it) }
@@ -236,6 +273,7 @@ class Forward(
                     if (!b.open()) return ArtPusher.Report(ArtPusher.Stop.GATE)
                     val res = s.call(Msg.IMG_DEL, Req.imgDel(n))
                     log("art del $n -> ${if (res is Session.Result.Failed) "error ${res.error.code}" else res.javaClass.simpleName.lowercase()}")
+                    if (res is Session.Result.Ok || (res is Session.Result.Failed && res.error.code == Err.notFound)) gone(s, n)
                     if (res is Session.Result.Ok) {
                         filled = null
                         k?.names?.remove(n)
@@ -255,6 +293,7 @@ class Forward(
         val origins = s.hello?.has("imgOrigin") == true
         var lib: Set<String>? = null
         var skip = false
+        val theirs = foreign(s)
         for (p in pushes) {
             if (origins && p.origin == null && lib == null) {
                 if (skip) continue
@@ -269,7 +308,7 @@ class Forward(
                 lib = got.names()
             }
             val origin = Origins.wire(p.origin) ?: lib?.let { if (ArtKey.fold(p.name) in it) Enums.ImgOrigin.library else Enums.ImgOrigin.phone }
-            val r = pusher.run(listOf(p.name to p.mbid), origin = origin)
+            val r = pusher.run(listOf(p.name to p.mbid), theirs, origin = origin)
             note(s, "unblock", r)
             if (p.name in r.pushed || p.name in r.stored || p.name in r.missing) b.ledger.pushed(p, dev)
             if (r.stop != ArtPusher.Stop.DONE) {
@@ -290,6 +329,7 @@ class Forward(
         var n = 0
         var bytes = 0L
         var have: Set<String>? = null
+        val theirs = foreign(s)
         try {
             for ((name, mbid, origin) in todo) {
                 if (!keep()) return ArtPusher.Report(ArtPusher.Stop.PREEMPTED)
@@ -314,7 +354,7 @@ class Forward(
                     have = names
                     if (name !in names) continue
                 }
-                val p = pusher.run(listOf(name to mbid), origin = origin)
+                val p = pusher.run(listOf(name to mbid), theirs, origin = origin)
                 claim(s, p) { origin }
                 note(s, "upgrade", p)
                 if (p.stop != ArtPusher.Stop.DONE) return p
@@ -341,6 +381,7 @@ class Forward(
             Known(s, rev, l.names, budget(pusher, l, cap), untagged(l), orphans(l), libOnly(l)).also { known = it }
         }
         var dirty = false
+        val theirs = foreign(s)
         try {
             for (r in list) {
                 if (!keep()) return ArtPusher.Report(ArtPusher.Stop.PREEMPTED)
@@ -357,7 +398,7 @@ class Forward(
                 }
                 if (!k.budget.room) break
                 val origin = kept(Origins.wire(r.origin)) ?: libOrigin(s, keep, r.name)
-                val p = pusher.run(listOf(r.name to r.mbid), origin = origin)
+                val p = pusher.run(listOf(r.name to r.mbid), theirs, origin = origin)
                 claim(s, p) { origin }
                 note(s, "upgrade", p)
                 if (r.name in p.pushed || r.name in p.stored) {
@@ -393,6 +434,7 @@ class Forward(
         val failed = ArrayList<String>()
         var dirty = false
         var count = 0
+        val theirs = foreign(s)
         fun report(stop: ArtPusher.Stop) = ArtPusher.Report(stop, pushed, stored, missing, failed).also {
             if (dirty) b.records.save()
             say("held", it)
@@ -411,7 +453,7 @@ class Forward(
                 continue
             }
             val origin = libOrigin(s, keep, h.name)
-            val r = pusher.run(listOf(h.name to h.mbid), origin = origin)
+            val r = pusher.run(listOf(h.name to h.mbid), theirs, origin = origin)
             claim(s, r) { origin }
             pushed += r.pushed
             stored += r.stored
@@ -529,7 +571,8 @@ class Forward(
 
     private fun order(s: Session, l: ArtPusher.Listing, blocked: Set<Long>, keep: () -> Boolean): MutableList<Item> {
         val recorded = { e: ImgEntry -> blocks?.let { b -> b.records.records().any { r -> matches(r, e, b) } } == true }
-        val open = l.entries.filter { it.full != true && it.name in l.names && it.name.isNotBlank() && real(it.name) && !recorded(it) && it.srcCrc !in blocked }
+        val theirs = foreign(s)
+        val open = l.entries.filter { it.full != true && it.name in l.names && it.name.isNotBlank() && real(it.name) && !recorded(it) && it.srcCrc !in blocked && ArtKey.fold(it.name) !in theirs }
         val st = device().playback.state
         val first = playingArtists(st).map { it.first } + upcoming(s, st, keep).map { it.first }
         val rank = HashMap<String, Int>()
@@ -557,6 +600,7 @@ class Forward(
             val r = s.call(Msg.IMG_DEL, Req.imgDel(e.name))
             log("art repush del ${e.name} -> ${if (r is Session.Result.Failed) "error ${r.error.code}" else r.javaClass.simpleName.lowercase()}")
             if (r is Session.Result.Closed) return null
+            if (r is Session.Result.Ok || (r is Session.Result.Failed && r.error.code == Err.notFound)) gone(s, e.name)
             if (r is Session.Result.Ok) {
                 filled = null
                 l.names.remove(e.name)
@@ -591,14 +635,15 @@ class Forward(
             is Rows.Stop -> return if (s.closedReason != null || !keep()) stopped(s) else null
             is Rows.Restart -> return null
         }
-        val mine = absent?.takeIf { it.first === s }?.second.orEmpty()
-        val todo = k.untagged.mapNotNull { n ->
+        val ours = absent?.takeIf { it.first === s }?.second.orEmpty()
+        val theirs = foreign(s)
+        val todo = (k.untagged.mapNotNull { n ->
             when {
                 ArtKey.fold(n) in lib -> n to Enums.ImgOrigin.library
-                n in mine -> n to Enums.ImgOrigin.phone
+                n in ours -> n to Enums.ImgOrigin.phone
                 else -> null
             }
-        } + k.libOnly.filter { ArtKey.fold(it) !in lib }.map { it to Enums.ImgOrigin.phone }
+        } + k.libOnly.filter { ArtKey.fold(it) !in lib }.map { it to Enums.ImgOrigin.phone }).filter { ArtKey.fold(it.first) !in theirs }
         val total = todo.size
         var tagged = 0
         var gone = 0
@@ -749,6 +794,7 @@ class Forward(
         var count = 0
         val dev = blocks?.device()
         var dirty = false
+        val theirs = foreign(s)
         fun saved() {
             if (dirty) blocks?.records?.save()
             dirty = false
@@ -774,7 +820,7 @@ class Forward(
             if (row.name in k.orphans && cached(row.name, row.mbid)) k.orphans -= row.name
             val orphan = row.name in k.orphans
             if (row.name in k.names && !orphan) continue
-            val r = pusher.run(listOf(row.name to row.mbid), if (orphan) emptySet() else k.names, Enums.ImgOrigin.library)
+            val r = pusher.run(listOf(row.name to row.mbid), theirs, Enums.ImgOrigin.library)
             pushed += r.pushed
             stored += r.stored
             missing += r.missing
