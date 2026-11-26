@@ -60,6 +60,7 @@ import net.seilent.funecomp.state.LibDelete
 import net.seilent.funecomp.state.PhoneKey
 import net.seilent.funecomp.windowCarry
 import net.seilent.funekit.api.Kind
+import net.seilent.funekit.artist.ArtPicks
 import net.seilent.funekit.kept
 import net.seilent.funekit.kit.Band
 import net.seilent.funekit.kit.Covers
@@ -139,6 +140,8 @@ class FrameApp(
     private val phoneEdit: (PhoneKey) -> OffsetEdit? = { null },
     private val mode: () -> Boolean = { false },
     private val modeSaved: (Boolean) -> Unit = {},
+    private val artHold: () -> Boolean = { false },
+    private val songArt: () -> Unit = {},
 ) : MusicApp<Screen> {
     var handed: OffsetEdit? = null
         private set
@@ -170,6 +173,10 @@ class FrameApp(
     override val lyricsMode: Boolean get() = mode()
 
     override fun lyricsModeChanged(on: Boolean) = modeSaved(on)
+
+    override fun npArtHold(): Boolean = artHold()
+
+    override fun npSongArtShown() = songArt()
 
     override fun offset(track: Long): KitOffsetEdit? = edit(track)?.also { handed = it }
 
@@ -345,7 +352,7 @@ internal class OwnSides(private val measurer: TextMeasurer, private val fonts: F
 }
 
 @Composable
-internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState, volume: VolumeLevel, settings: SettingsRows, notification: SettingsRows, usbDac: SettingsRows, led: SettingsRows, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, src: MusicSource?, art: BackdropArt?, cancel: () -> Unit, over: @Composable () -> Unit, pages: @Composable () -> Unit) {
+internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState, volume: VolumeLevel, settings: SettingsRows, notification: SettingsRows, usbDac: SettingsRows, led: SettingsRows, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, src: MusicSource?, art: BackdropArt?, picks: List<ArtPicks.Pick>, cancel: () -> Unit, over: @Composable () -> Unit, pages: @Composable () -> Unit) {
     val nav = ctx.nav
     val measurer = rememberTextMeasurer()
     val fonts = LocalFontFamilyResolver.current
@@ -366,6 +373,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
     val ctxNow by rememberUpdatedState(ctx)
     val srcNow by rememberUpdatedState(src)
     val artNow by rememberUpdatedState(art)
+    val picksNow by rememberUpdatedState(picks)
     val eqOwners = remember { HashMap<String, Any>() }
     fun eqOwner(slot: String): Any = eqOwners.getOrPut(slot) { Any() }
     for (slot in ctx.device.eqSlots) key(slot) { CloseOnNewTarget(ctx, slot, eqOwner(slot)) }
@@ -395,6 +403,14 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
             phoneEdit = { phoneOffsetEdit(ctxNow, shell, it) },
             mode = { ctxNow.control.lyricsMode() },
             modeSaved = { ctxNow.control.lyricsMode(it) },
+            artHold = {
+                val arts = shell.songArts
+                backdropHold(ctxNow, artNow, picksNow) { shell.songArts == arts && !shell.nav.pages.taken && shell.nav.pages.top?.let { s -> shell.host?.isNp(s) } == true }
+            },
+            songArt = {
+                shell.songArts++
+                shell.sheet.closeIf(ArtSheet)
+            },
         )
     }
     LaunchedEffect(app) {

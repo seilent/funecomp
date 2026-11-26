@@ -218,7 +218,7 @@ class ArtPickUiTest {
     fun aBlackBackdropWithTwoArtistsChoosesTheArtistFirst() {
         val (shell, _) = start(listOf(Page.Home, Page.NowPlaying))
         hold("np.backdrop")
-        assertEquals("pick image", shell.sheet.title)
+        assertEquals("the track's artist tag", "TSUKI, Other", shell.sheet.title)
         assertEquals(listOf("TSUKI", "Other"), shell.sheet.items)
         tap("sheet.item.1")
         assertEquals("Other", shell.sheet.title)

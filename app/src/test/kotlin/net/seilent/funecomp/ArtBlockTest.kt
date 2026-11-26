@@ -27,6 +27,7 @@ import net.seilent.funecomp.sim.Options
 import net.seilent.funecomp.sim.Sim
 import net.seilent.funecomp.sim.Track
 import net.seilent.funecomp.ui.Phase
+import net.seilent.funecomp.ui.UnitPhoto
 import net.seilent.funecomp.ui.blockLines
 import net.seilent.funekit.artist.Art
 import net.seilent.funekit.artist.ArtBlocks
@@ -522,6 +523,15 @@ class ArtBlockTest {
     }
 
     @Test
+    fun aRecordOfAnotherNameHoldingTheCrcDoesNotCoverTheAsk() {
+        val (s, _) = rejection()
+        val q = s.block(block, "rejection")
+        Remote.artist(app, http).blocks.add(ArtBlocks.Block("name:stranger", null, "", "", "", "Stranger", 1, crc = q.crc, crcs = setOf(q.crc!!)))
+        assertEquals(notFound, s.askBlock(q))
+        assertEquals(setOf(q.crc!!), (blocks().single { it.key == rejectionKey } as ArtBlocks.Block).crcs)
+    }
+
+    @Test
     fun aSheetBlockThenADeviceAskBeforeTheDeleteIsOneRecord() {
         seed(mbid, utadaJa, mbid, utadaJa, utadaJa to mbid)
         val s = asking(track(utadaJa), utadaJa, faults = listOf("busy=IMG_DEL:1000"))
@@ -727,14 +737,14 @@ class ArtBlockTest {
         Library.track("rejection", "B", "Two", 1, 200_000, mbids = listOf(mbid)),
     ))
 
-    private fun rejection(lib: Library = rejectionLib()): Pair<Sim, ServiceControl> {
+    private fun rejection(lib: Library = rejectionLib(), art: String? = "card-art=2@tool", listed: Int = 1): Pair<Sim, ServiceControl> {
         Remote.artist(app, http)
-        val s = Sim(Options(Board.of("v1"), Faults(listOf("img-source", "card-art=2@tool")), log = { lines += it }, imgDir = File(app.cacheDir, "img").apply { deleteRecursively() }), lib)
+        val s = Sim(Options(Board.of("v1"), Faults(listOfNotNull("img-source", art)), log = { lines += it }, imgDir = File(app.cacheDir, "img").apply { deleteRecursively() }), lib)
         sims += s
         Remote.shown(true)
         val port = s.listen(0)
         val c = link(port)
-        waitFor(10_000) { Remote.phase == Phase.LIVE && ShadowLog.getLogsForTag(Remote.TAG).count { it.msg.startsWith("art list 1 kept 1 in ") } == 1 }
+        waitFor(10_000) { Remote.phase == Phase.LIVE && ShadowLog.getLogsForTag(Remote.TAG).count { it.msg.startsWith("art list $listed kept $listed in ") } == 1 }
         return s to ServiceControl(port, c)
     }
 
@@ -756,9 +766,11 @@ class ArtBlockTest {
         return ByteArrayOutputStream().also { javax.imageio.ImageIO.write(img, "jpg", it) }.toByteArray()
     }
 
-    private fun cardPut(port: Int, name: String, color: java.awt.Color) {
+    private fun cardPut(port: Int, name: String, color: java.awt.Color, mbid: String? = null) = cardWrite(port, name, picture(240, 320, color), 240, 320, mbid)
+
+    private fun cardWrite(port: Int, name: String, bytes: ByteArray, w: Int, h: Int, mbid: String? = null) {
         val c = otherPhone(port)
-        assertTrue(ImagePush(c, name, null, picture(240, 320, color), 240, 320).run() is ImagePush.Outcome.Done)
+        assertTrue(ImagePush(c, name, mbid, bytes, w, h).run() is ImagePush.Outcome.Done)
         c.close("card writer")
     }
 
@@ -898,6 +910,156 @@ class ArtBlockTest {
         runCatching { waitFor(10_000) { s.device.sources["rejection"]?.let { it.crc == own && !it.aside } == true } }.getOrElse { throw AssertionError("this phone's own photo is not shown; sim: $lines", it) }
     }
 
+    private fun unitPhoto(): UnitPhoto? {
+        var answered = false
+        var got: UnitPhoto? = null
+        Remote.unitPhoto {
+            got = it
+            answered = true
+        }
+        waitFor(10_000) { answered }
+        return got
+    }
+
+    @Test
+    fun aHeldUnitPhotoIsReadFromAFreshListingAndItsBlockRecordsTheFreshCrcAndTheNextRunDeletesIt() {
+        val (s, _) = rejection(art = "card-art=2@tool:mismatch")
+        assertEquals("premise: the session listing holds the photo with no crc", 0L, s.device.stored.getValue("rejection").crc)
+        s.device.cardWrite("rejection", picture(240, 320, java.awt.Color(10, 200, 90)))
+        val fresh = s.device.stored.getValue("rejection").crc
+        assertTrue("premise: the unit lists a crc for it now", fresh != 0L)
+        val p = checkNotNull(unitPhoto())
+        assertEquals("rejection", p.name)
+        assertEquals("REJECTION", p.artist.name)
+        assertTrue("the fresh listing shows the crc, so block image is offered", p.drawn)
+        Remote.blockUnit(p.name, p.mbid)
+        val r = blocks().single() as ArtBlocks.Block
+        assertEquals(rejectionKey, r.key)
+        assertEquals("", r.source)
+        assertEquals(setOf(fresh), r.crcs)
+        waitFor(10_000) { "deleted name=rejection" in lines }
+    }
+
+    @Test
+    fun anUndrawnUnitPhotoOffersNoBlockAndABlockOfItWritesNothing() {
+        rejection(art = "card-art=2@tool:mismatch")
+        val p = checkNotNull(unitPhoto())
+        assertFalse(p.drawn)
+        Remote.blockUnit(p.name, p.mbid)
+        assertTrue(blocks().isEmpty())
+        assertEquals(1, logged("art block unit photo rejection not listed"))
+    }
+
+    @Test
+    fun aBlockedPhonePhotoOfThePlayingArtistLeavesTheUnitPhotoOffered() {
+        cache().putHit(ArtCache.Entry(rejectionKey, "REJECTION", null, Wikimedia.SOURCE, null, "https://upload.wikimedia.org/r.jpg", 1, "File:R.jpg"), jpeg(java.awt.Color(30, 60, 200)))
+        val a = Remote.artist(app, http)
+        val e = a.withSha(checkNotNull(a.cache.hit(rejectionKey)))
+        a.blocks.add(ArtBlocks.Block(e.key, e.mbid, e.source, a.imageId(e), e.sha, e.name, System.currentTimeMillis()))
+        a.blocks.save()
+        assertTrue("premise: the phone photo is blocked and still a candidate", a.blocked(e) && a.candidates("REJECTION", null).isNotEmpty())
+        rejection()
+        val p = checkNotNull(unitPhoto())
+        assertEquals("rejection", p.name)
+        assertTrue("the hold offers block image", p.drawn)
+    }
+
+    @Test
+    fun aUnitPhotoBlockedAgainOnAnotherCardReArmsItsOneRecordForThisUnitAndIsDeletedThere() {
+        val (s, _) = rejection()
+        val a = Remote.artist(app, http)
+        val dev = checkNotNull(Remote.linkSpec)
+        val record = { a.blocks.records().single() as ArtBlocks.Block }
+        val first = s.device.stored.getValue("rejection")
+        val p = checkNotNull(unitPhoto())
+        Remote.blockUnit(p.name, p.mbid)
+        waitFor(10_000) { "deleted name=rejection" in lines && dev in record().applied }
+        val was = record()
+        s.insert("b")
+        waitFor(10_000) { ShadowLog.getLogsForTag(Remote.TAG).any { it.msg.startsWith("art list 0 kept 0 in ") } }
+        s.device.cardWrite("rejection", first.bytes)
+        assertEquals("premise: the second card holds the same bytes", first.crc, s.device.stored.getValue("rejection").crc)
+        val again = checkNotNull(unitPhoto())
+        assertTrue("premise: the hold offers block image on the second card", again.drawn)
+        waitFor { Remote.artIdle }
+        val held = CountDownLatch(1)
+        Remote.forgetting = { held.await(30, TimeUnit.SECONDS) }
+        Remote.blockUnit(again.name, again.mbid)
+        val armed = record()
+        assertFalse("the tap re-arms the record for this unit", dev in armed.applied)
+        assertEquals(was.applied - dev, armed.applied)
+        assertTrue(first.crc in armed.crcs)
+        assertTrue("the re-armed record carries the tap's time", armed.at > was.at)
+        assertEquals(1, logged("art block unit photo rejection again"))
+        held.countDown()
+        waitFor(10_000) { lines.count { it == "deleted name=rejection" } == 2 && dev in record().applied }
+        assertFalse(s.device.stored.containsKey("rejection"))
+        assertEquals(0, logged("art block unit photo rejection already recorded"))
+        assertEquals(1, blocks().size)
+    }
+
+    @Test
+    fun aWrongArtistPhonePhotoOfThePlayingArtistLeavesTheUnitPhotoOffered() {
+        val m = "5d2c1b0a-9f8e-4d7c-a6b5-c4d3e2f1a0b9"
+        cache().putHit(ArtCache.Entry(m, "REJECTION", m, Wikimedia.SOURCE, null, "https://upload.wikimedia.org/w.jpg", 1, "File:W.jpg", resolvedBy = "REJECTION"), jpeg(java.awt.Color(200, 60, 30)))
+        val a = Remote.artist(app, http)
+        val e = checkNotNull(a.cache.hit(m))
+        a.blocks.add(ArtBlocks.Reject(e.key, e.mbid, a.resolvedBy(e), e.name, System.currentTimeMillis()))
+        a.blocks.save()
+        assertTrue("premise: the phone photo is rejected, not blocked, and still a candidate", !a.blocked(e) && m in a.blocks.rejected(a.resolvedBy(e)) && a.candidates("REJECTION", null).isNotEmpty())
+        rejection()
+        val p = checkNotNull(unitPhoto())
+        assertEquals("rejection", p.name)
+        assertTrue("the hold offers block image", p.drawn)
+    }
+
+    @Test
+    fun aPhoneCandidateForThePlayingArtistLeavesTheUnitPhotoUnoffered() {
+        cache().putHit(ArtCache.Entry(rejectionKey, "REJECTION", null, Wikimedia.SOURCE, null, "https://upload.wikimedia.org/r.jpg", 1, "File:R.jpg"), jpeg(java.awt.Color(30, 60, 200)))
+        rejection()
+        assertNull(unitPhoto())
+    }
+
+    private fun twoArtists() = Library(listOf(Library.track("Kagura Nana, REJECTION", "A", "One", 1, 200_000, albumArtist = "Various")))
+
+    @Test
+    fun theUnitPhotoOfferedIsTheFirstTagArtistsWithNoPhoneCandidate() {
+        rejection(twoArtists(), listed = 2)
+        assertEquals("Kagura Nana", unitPhoto()?.name)
+    }
+
+    @Test
+    fun aPhoneCandidateForTheFirstTagArtistOffersTheSecondsUnitPhoto() {
+        cache().putHit(ArtCache.Entry("name:${Names.fold("Kagura Nana")}", "Kagura Nana", null, Wikimedia.SOURCE, null, "https://upload.wikimedia.org/k.jpg", 1, "File:K.jpg"), jpeg(java.awt.Color(30, 60, 200)))
+        rejection(twoArtists(), listed = 2)
+        assertEquals("REJECTION", unitPhoto()?.name)
+    }
+
+    @Test
+    fun aUnitPhotoListedUnderAnotherNameIsFoundByTheTrackMbid() {
+        val m = "0b3a2c4d-1e2f-4a5b-8c6d-7e8f9a0b1c2d"
+        val (s, _) = rejection(rejectionLib(m), art = null, listed = 0)
+        s.device.cardWrite("Rejection Official", picture(240, 320, java.awt.Color(10, 200, 90)), m)
+        val p = checkNotNull(unitPhoto())
+        assertEquals("Rejection Official", p.name)
+        assertEquals(m, p.mbid)
+        assertEquals("REJECTION", p.artist.name)
+    }
+
+    @Test
+    fun twoBlockTapsOnOneUnitPhotoWriteOneRecord() {
+        rejection()
+        val p = checkNotNull(unitPhoto())
+        val held = CountDownLatch(1)
+        Remote.forgetting = { held.await(30, TimeUnit.SECONDS) }
+        Remote.blockUnit(p.name, p.mbid)
+        Remote.blockUnit(p.name, p.mbid)
+        assertEquals(1, blocks().size)
+        assertEquals(1, logged("art block unit photo rejection already recorded"))
+        held.countDown()
+        waitFor(10_000) { "deleted name=rejection" in lines }
+        assertEquals(1, blocks().size)
+    }
 
     private val utadaKey = "name:${Names.fold(utadaEn)}"
 

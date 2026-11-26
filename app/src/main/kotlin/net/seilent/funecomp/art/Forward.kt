@@ -111,6 +111,8 @@ class Forward(
 
     private class Listed(val session: Session, val listing: ArtPusher.Listing, val records: Set<Pair<String, Long>>)
 
+    private class Ask(val done: (List<ImgEntry>?) -> Unit, val again: Boolean = false)
+
     private class Seen(
         val session: Session,
         val epoch: Int,
@@ -123,6 +125,7 @@ class Forward(
 
     @Volatile private var seen: Seen? = null
     private var runs = 0
+    private val asks = ArrayList<Ask>()
 
     private var known: Known? = null
     private var queue: Queue? = null
@@ -134,12 +137,25 @@ class Forward(
 
     fun listed(s: Session?): List<ImgEntry>? = current(s)?.entries
 
+    fun relist(done: (List<ImgEntry>?) -> Unit) {
+        synchronized(asks) { asks.add(Ask(done)) }
+    }
+
     fun run(s: Session, live: () -> Boolean): ArtPusher.Report {
         libSet = null
         runs++
-        if (cardDown()) return ArtPusher.Report(ArtPusher.Stop.GATE)
+        val asked = synchronized(asks) { asks.toList().also { asks.clear() } }
+        if (cardDown()) {
+            asked.forEach { it.done(null) }
+            return ArtPusher.Report(ArtPusher.Stop.GATE)
+        }
         val atCap = capped(s)
-        look(s, live)?.let { return it }
+        val looked = look(s, live, asked.isNotEmpty())
+        val cut = looked?.stop == ArtPusher.Stop.PREEMPTED
+        val (back, answer) = asked.partition { cut && !it.again }
+        synchronized(asks) { asks.addAll(0, back.map { Ask(it.done, true) }) }
+        answer.forEach { it.done(if (looked == null) current(s)?.entries else null) }
+        looked?.let { return it }
         val keep = { live() && (seen?.session !== s || current(s) != null) }
         val ph = if (atCap != null) null else pending?.let { p -> phone(s, keep, p) }
         if (ph != null && !ArtPusher.noRoom(ph)) return ph
@@ -195,10 +211,10 @@ class Forward(
 
     private fun fits(s: Session): (Long) -> ArtPusher.Stop? = { size -> capped(s, size) }
 
-    private fun look(s: Session, keep: () -> Boolean): ArtPusher.Report? {
+    private fun look(s: Session, keep: () -> Boolean, again: Boolean): ArtPusher.Report? {
         if (s.hello?.has("imgSource") != true) return null
         val epoch = device().card.epoch
-        if (seen?.takeIf { it.session === s && it.epoch == epoch } != null) return null
+        if (!again && seen?.takeIf { it.session === s && it.epoch == epoch } != null) return null
         val pusher = ArtPusher(s, { _, _, _, _ -> null }, keep, gate)
         val t0 = System.nanoTime()
         val l = pusher.listing() ?: return if (s.closedReason != null || !keep()) stopped(s) else ArtPusher.Report(ArtPusher.Stop.GATE).also { if (!carded(pusher)) log("art pushes held, the listing failed") }

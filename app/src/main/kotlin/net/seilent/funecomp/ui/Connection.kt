@@ -271,12 +271,36 @@ fun artSheet(ctx: Ctx, held: BackdropArt?, picks: List<ArtPicks.Pick> = emptyLis
     val pick = picks.firstOrNull { it.cacheKey == e.key }
     val items = if (pick != null) listOf(PICK_IMAGE, UNDO_PICK) else listOf(BLOCK_IMAGE) + (if (held.wrongArtist) listOf(WRONG_ARTIST) else emptyList()) + PICK_IMAGE
     val info = listOf(listOfNotNull(Sources.label(e.source), e.credit?.author?.takeIf { it.isNotBlank() }).joinToString(", "))
-    ctx.sheet.open(e.name, items, info = info, owner = ArtSheet) {
+    ctx.sheet.open(e.name, items, info = info, owner = ArtSheet, titleMixed = true) {
         when (items[it]) {
             BLOCK_IMAGE -> ctx.control.blockArt(e)
             WRONG_ARTIST -> ctx.control.wrongArtist(e)
-            PICK_IMAGE -> pickSheet(ctx, target, ArtSheet)
+            PICK_IMAGE -> pickSheet(ctx, target)
             UNDO_PICK -> pick?.let { p -> ctx.control.undoPick(p) }
+        }
+    }
+}
+
+fun backdropHold(ctx: Ctx, held: BackdropArt?, picks: List<ArtPicks.Pick>, still: () -> Boolean): Boolean {
+    val s = ctx.device.playback.state
+    if (ctx.device.settings.values[ARTIST_PHOTO] == "off" || artistTargets(s).isEmpty()) return false
+    if (held?.entry != null) {
+        artSheet(ctx, held, picks)
+        return ctx.sheet.owns(ArtSheet)
+    }
+    ctx.control.unitPhoto { p ->
+        if (!still() || ctx.live().playback.state.artists != s.artists) return@unitPhoto
+        if (p == null) artistChooser(ctx, ArtSheet) else unitSheet(ctx, p)
+    }
+    return true
+}
+
+private fun unitSheet(ctx: Ctx, p: UnitPhoto) {
+    val items = if (p.drawn) listOf(BLOCK_IMAGE, PICK_IMAGE) else listOf(PICK_IMAGE)
+    ctx.sheet.open(p.name, items, owner = ArtSheet, titleMixed = true) {
+        when (items[it]) {
+            BLOCK_IMAGE -> ctx.control.blockUnit(p.name, p.mbid)
+            PICK_IMAGE -> pickSheet(ctx, p.artist)
         }
     }
 }

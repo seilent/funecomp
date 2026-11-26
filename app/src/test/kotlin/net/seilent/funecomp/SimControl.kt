@@ -61,6 +61,7 @@ import net.seilent.funecomp.ui.LIB_PAGE
 import net.seilent.funecomp.ui.OffsetEdit
 import net.seilent.funecomp.ui.PickedFile
 import net.seilent.funecomp.ui.Previewed
+import net.seilent.funecomp.ui.UnitPhoto
 import net.seilent.funekit.artist.ArtCache
 import net.seilent.funekit.artist.AutoEqIndex
 import net.seilent.funekit.artist.AutoEqList
@@ -82,7 +83,7 @@ class SimControl(
     board: String,
     lib: Library = Library.synthetic(),
     private val now: () -> Long = { 0L },
-    artDir: File? = null,
+    private val artDir: File? = null,
     minor: Int = Proto.minor,
     faults: List<String> = emptyList(),
     cardEq: List<String> = emptyList(),
@@ -627,24 +628,29 @@ class SimControl(
             heldArt[key] = Triple(slot, track, px to album)
             return
         }
-        val out = ByteArrayOutputStream()
-        var total = Long.MAX_VALUE
-        var crc: Long? = null
-        while (out.size() < total) {
-            val a = req(Msg.ART_GET, Req.artGet(track, p, out.size().toLong())) as? Answer.Ok ?: return
-            val r = ArtGetReply.from(Node.decode("ART_GET.reply", a.payload))
-            r.total?.let { total = it }
-            r.crc?.let { crc = it }
-            val d = r.data?.takeIf { it.isNotEmpty() } ?: return
-            out.write(d)
-        }
-        BitmapFactory.decodeByteArray(out.toByteArray(), 0, out.size())?.let {
+        val (crc, bytes) = artBytes(track, p) ?: return
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let {
             crc?.let { v ->
                 crcs[key] = v
                 album?.let { a -> albumCrcs["$a:$p"] = v }
             }
             arts[key] = it.asImageBitmap()
         }
+    }
+
+    private fun artBytes(track: Long, px: Int): Pair<Long?, ByteArray>? {
+        val out = ByteArrayOutputStream()
+        var total = Long.MAX_VALUE
+        var crc: Long? = null
+        while (out.size() < total) {
+            val a = req(Msg.ART_GET, Req.artGet(track, px, out.size().toLong())) as? Answer.Ok ?: return null
+            val r = ArtGetReply.from(Node.decode("ART_GET.reply", a.payload))
+            r.total?.let { total = it }
+            r.crc?.let { crc = it }
+            val d = r.data?.takeIf { it.isNotEmpty() } ?: return null
+            out.write(d)
+        }
+        return crc to out.toByteArray()
     }
 
     fun releaseArt() {
@@ -737,6 +743,10 @@ class SimControl(
     }
 
     override fun artUsage(done: (Map<String?, ArtCache.Usage>) -> Unit) = done(usage)
+
+    var unitAnswer: UnitPhoto? = null
+
+    override fun unitPhoto(done: (UnitPhoto?) -> Unit) = done(unitAnswer)
 
     override fun clearArt(source: String?) {
         cleared += source
@@ -853,7 +863,7 @@ class SimControl(
     override fun ids(): File? = null
 
     override fun cover(track: Long, px: Int, done: (ByteArray?) -> Unit): () -> Unit {
-        done(null)
+        if (artDir == null) done(null) else Handler(Looper.getMainLooper()).post { done(artBytes(track, Thumbs.bucket(px))?.second) }
         return {}
     }
 

@@ -48,6 +48,7 @@ import net.seilent.funecomp.proto.EqPresetReply
 import net.seilent.funecomp.proto.GraphicBand
 import net.seilent.funecomp.proto.Groups
 import net.seilent.funecomp.proto.HelloReply
+import net.seilent.funecomp.proto.ImgEntry
 import net.seilent.funecomp.proto.LrcReply
 import net.seilent.funecomp.proto.LyrOffsetReply
 import net.seilent.funecomp.proto.Node
@@ -96,6 +97,8 @@ import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.PickFor
 import net.seilent.funecomp.ui.Preview
 import net.seilent.funecomp.ui.Previewed
+import net.seilent.funecomp.ui.UnitPhoto
+import net.seilent.funecomp.ui.artistTargets
 import net.seilent.funekit.artist.ArtBlocks
 import net.seilent.funekit.artist.ArtCache
 import net.seilent.funekit.artist.ArtCrops
@@ -692,6 +695,40 @@ object Remote : Control, LinkPort {
 
     override fun wrongArtist(e: ArtCache.Entry) = wrongArtist(e, shownCrc(e))
 
+    override fun unitPhoto(done: (UnitPhoto?) -> Unit) {
+        val f = forward
+        val a = artist
+        val w = art
+        if (f == null || a == null || w == null || session() == null || device.hello?.has("imgSource") != true) return done(null)
+        f.relist { entries ->
+            val p = entries?.let { photoOf(a, device.playback.state, it) }
+            main.post { done(p) }
+        }
+        trigger.incrementAndGet()
+        w.want()
+    }
+
+    private fun photoOf(a: ArtistArt, st: State, entries: List<ImgEntry>): UnitPhoto? = artistTargets(st).firstNotNullOfOrNull { t ->
+        val mbid = Names.mbid(t.mbid)
+        entries.firstOrNull { ArtKey.fold(it.name) == ArtKey.fold(t.name) || (mbid != null && it.mbid == mbid) }
+            ?.takeIf { a.candidates(t.name, mbid).all { a.blocked(it) || rejected(a, it) } }
+            ?.let { UnitPhoto(it.name, Names.mbid(it.mbid) ?: mbid, (it.crc ?: 0L) != 0L, t) }
+    }
+
+    private fun rejected(a: ArtistArt, e: ArtCache.Entry): Boolean =
+        if (e.channel.isNotEmpty()) e.channel in a.blocks.rejectedChannels(a.resolvedBy(e)) else e.mbid in a.blocks.rejected(a.resolvedBy(e))
+
+    override fun blockUnit(name: String, mbid: String?) {
+        val a = artist ?: return
+        val e = forward?.listed(session())?.firstOrNull { ArtKey.fold(it.name) == ArtKey.fold(name) }
+        val crc = e?.crc?.takeIf { it != 0L }
+        if (crc == null) {
+            Log.i(TAG, "art block unit photo $name not listed")
+            return
+        }
+        unitBlock(a, "name:${Names.fold(name)}", name, mbid, crc, e, spec)
+    }
+
     private fun shownCrc(e: ArtCache.Entry): Long? {
         val h = device.hello ?: return null
         val a = artist ?: return null
@@ -771,7 +808,7 @@ object Remote : Control, LinkPort {
                     blockPick(e, crc, origin)
                     continue
                 }
-                val done = if (!wrong) a.blocked(a.withSha(e)) else if (e.channel.isNotEmpty()) e.channel in a.blocks.rejectedChannels(a.resolvedBy(e)) else e.mbid in a.blocks.rejected(a.resolvedBy(e))
+                val done = if (!wrong) a.blocked(a.withSha(e)) else rejected(a, e)
                 if (done) Log.i(TAG, "art ask ${e.name} already recorded")
                 else if (wrong) wrongArtist(e, crc, push)
                 else blockArt(e, crc, push)
@@ -779,17 +816,48 @@ object Remote : Control, LinkPort {
             return null
         }
         val key = "name:${Names.fold(name)}"
-        if (a.blocks.records().any { it is ArtBlocks.Block && it.key == key && it.source.isEmpty() && crc in it.crcs + setOfNotNull(it.crc) }) return Err.notFound
+        if (unitRecord(a, key, crc) != null) return Err.notFound
         val keys = found.mapTo(HashSet()) { it.first.key } + a.keyOf(name, mbid)
         val r = a.blocks.covering(wrong, name, keys, mbid, crc, dev)
         if (r != null) return if (r is ArtBlocks.Reject && !a.resolves(r.resolvedBy, name)) Err.refused else null
         val c = app
         if (found.any { it.second.isNotEmpty() } && c != null && sentLog(c).sent(name, crc)) return Err.staleRev
-        val held = forward?.listed(session())?.firstOrNull { ArtKey.fold(it.name) == ArtKey.fold(name) }?.srcCrc?.takeIf { c != null && !own(c, a, name, mbid, setOf(it)) }
-        a.blocks.add(ArtBlocks.Block(key, mbid, "", "", "", name, System.currentTimeMillis(), crc = crc, crcs = setOfNotNull(crc, held)))
-        Log.i(TAG, "art block unit photo $name")
-        blockedArt(a) {}
+        if (recorded(a, name, keys, crc)) return Err.notFound
+        unitBlock(a, key, name, mbid, crc, forward?.listed(session())?.firstOrNull { ArtKey.fold(it.name) == ArtKey.fold(name) }, dev)
         return Err.notFound
+    }
+
+    private fun recorded(a: ArtistArt, name: String, keys: Set<String>, crc: Long): Boolean = a.blocks.records().any { r ->
+        (r.key in keys || Names.fold(r.name) == Names.fold(name)) && when (r) {
+            is ArtBlocks.Block -> crc in r.crcs + setOfNotNull(r.crc)
+            is ArtBlocks.Reject -> crc in r.crcs + setOfNotNull(r.crc)
+            is ArtBlocks.Drop -> false
+        }
+    }
+
+    private fun unitRecord(a: ArtistArt, key: String, crc: Long): ArtBlocks.Block? =
+        a.blocks.records().filterIsInstance<ArtBlocks.Block>().firstOrNull { it.key == key && it.source.isEmpty() && crc in it.crcs + setOfNotNull(it.crc) }
+
+    private fun unitBlock(a: ArtistArt, key: String, name: String, mbid: String?, crc: Long, e: ImgEntry?, dev: String?) {
+        val old = unitRecord(a, key, crc)
+        if (old != null && (dev == null || dev !in old.applied)) {
+            Log.i(TAG, "art block unit photo $name already recorded")
+            return
+        }
+        val c = app
+        val held = e?.srcCrc?.takeIf { c != null && !own(c, a, name, mbid, setOf(it)) }
+        val now = System.currentTimeMillis()
+        if (old != null) {
+            synchronized(a.blocks) {
+                a.blocks.remove(old)
+                a.blocks.add(old.copy(at = now, applied = old.applied - setOfNotNull(dev), crcs = old.crcs + crc + setOfNotNull(held)))
+            }
+            Log.i(TAG, "art block unit photo $name again")
+        } else {
+            a.blocks.add(ArtBlocks.Block(key, mbid, "", "", "", name, now, crc = crc, crcs = setOfNotNull(crc, held)))
+            Log.i(TAG, "art block unit photo $name")
+        }
+        blockedArt(a) {}
     }
 
     private fun blockPick(e: ArtCache.Entry, crc: Long?, origin: Int?) {

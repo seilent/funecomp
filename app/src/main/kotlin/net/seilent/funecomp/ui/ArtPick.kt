@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.roundToInt
 import net.seilent.funecomp.art.Forward
+import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.push.ArtPusher
 import net.seilent.funecomp.sources.YouTubeArt
 import net.seilent.funekit.Roles as KitRoles
@@ -96,17 +97,20 @@ internal var browseCols: (Float) -> Int = { Tok.gridCols.toInt() }
 
 internal object ArtSheet
 
+fun artistTargets(s: State): List<PickFor> =
+    s.artists.withIndex().filter { (_, n) -> n.isNotBlank() && n.trim().lowercase() !in Forward.PLACEHOLDERS }.map { (i, n) -> PickFor(n, s.mbids.getOrNull(i), origin = ArtPusher.origin(s.source)) }
+
 fun artistChooser(ctx: Ctx, owner: Any? = null) {
     val s = ctx.device.playback.state
-    val artists = s.artists.withIndex().filter { (_, n) -> n.isNotBlank() && n.trim().lowercase() !in Forward.PLACEHOLDERS }.map { (i, n) -> PickFor(n, s.mbids.getOrNull(i), origin = ArtPusher.origin(s.source)) }
+    val artists = artistTargets(s)
     when (artists.size) {
         0 -> {}
-        1 -> pickSheet(ctx, artists.single(), owner)
-        else -> ctx.sheet.open(PICK_IMAGE, artists.map { it.name }, owner = owner) { pickSheet(ctx, artists[it], owner) }
+        1 -> pickSheet(ctx, artists.single())
+        else -> ctx.sheet.open(s.artist.orEmpty(), artists.map { it.name }, owner = owner, titleMixed = true) { pickSheet(ctx, artists[it]) }
     }
 }
 
-fun pickSheet(ctx: Ctx, target: PickFor, owner: Any? = null) = ctx.sheet.open(target.name, PICKS, owner = owner) { pickAt(ctx, target, it) }
+fun pickSheet(ctx: Ctx, target: PickFor) = ctx.sheet.open(target.name, PICKS) { pickAt(ctx, target, it) }
 
 fun pickExtra(ctx: Ctx, target: PickFor) = ExtraSheet(target.name, PICKS) {
     ctx.nav.pages.cut()

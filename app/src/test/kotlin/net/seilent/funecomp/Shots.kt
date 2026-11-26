@@ -24,6 +24,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
@@ -79,6 +80,7 @@ import net.seilent.funecomp.ui.SvcAsk
 import net.seilent.funecomp.ui.SvcLine
 import net.seilent.funecomp.ui.SvcView
 import net.seilent.funecomp.ui.TextEntry
+import net.seilent.funecomp.ui.UnitPhoto
 import net.seilent.funecomp.ui.browseCols
 import net.seilent.funecomp.ui.ONLINE_LYRICS
 import net.seilent.funecomp.ui.ONLINE_SCROBBLING
@@ -99,6 +101,7 @@ import net.seilent.funekit.artist.Tile
 import net.seilent.funekit.artist.Wikimedia
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kept
+import net.seilent.funekit.kit.np.NpLayout
 import net.seilent.funekit.screens.eq.EqKind
 import net.seilent.funekit.screens.music.MusicPage
 import net.seilent.funekit.screens.music.hub.HubModel
@@ -198,6 +201,8 @@ private const val TURN_STEP = 25L
 private const val TURN_LEAD = 100L
 private const val TURN_MAX = 3000L
 private const val PLATE_AT = 600L
+private const val NP_HOLD_PAST = 100L
+private const val LONG_UNIT = "Rejection Official Channel ＲＥＪＥＣＴＩＯＮ Live Archive Collection"
 
 internal val SHOT_CLOCK: () -> Long = SystemClock::elapsedRealtime
 
@@ -270,6 +275,20 @@ private fun held(c: SimControl) {
 private fun photo(on: Boolean): (SimControl) -> Unit = { c ->
     held(c)
     c.device = c.device.copy(settings = SettingsMirror(1, "artistPhoto=${if (on) "on" else "off"}\n"))
+}
+
+private fun unitPhoto(name: String = "rejection", artist: String = "REJECTION", drawn: Boolean = true): (SimControl) -> Unit = { c ->
+    playing(c)
+    val p = c.device.playback
+    c.device = c.device.copy(playback = p.copy(state = p.state.copy(artist = artist, artists = listOf(artist), mbids = emptyList())))
+    c.push(Msg.STATE, c.device.playback.state.encode())
+    c.unitAnswer = UnitPhoto(name, null, drawn, PickFor(artist))
+}
+
+private fun bothPhotos(c: SimControl) {
+    photo(true)(c)
+    c.push(Msg.STATE, c.device.playback.state.encode())
+    c.unitAnswer = UnitPhoto(HELD.name.lowercase(), null, true, PickFor(HELD.name))
 }
 
 private fun tsuki(vararg artists: String): (SimControl) -> Unit = { c ->
@@ -880,6 +899,14 @@ val SHOTS = listOf(
         }
     },
     Shot("kitnp-artphoto", pages = KIT_NP, prep = photo(true), artEntry = HELD),
+    Shot("kitnp-unitsheet-v1", board = "v1", pages = KIT_NP, prep = unitPhoto()) { npHold() },
+    Shot("kitnp-unitsheet-r1", board = "r1", pages = KIT_NP, prep = unitPhoto()) { npHold() },
+    Shot("kitnp-unitsheet-undrawn-v1", board = "v1", pages = KIT_NP, prep = unitPhoto(drawn = false)) { npHold() },
+    Shot("kitnp-unitsheet-undrawn-r1", board = "r1", pages = KIT_NP, prep = unitPhoto(drawn = false)) { npHold() },
+    Shot("kitnp-unitsheet-long-v1", board = "v1", pages = KIT_NP, prep = unitPhoto(LONG_UNIT, LONG_UNIT)) { npHold() },
+    Shot("kitnp-unitsheet-long-r1", board = "r1", pages = KIT_NP, prep = unitPhoto(LONG_UNIT, LONG_UNIT)) { npHold() },
+    Shot("kitnp-unitsheet-both-v1", board = "v1", pages = KIT_NP, prep = ::bothPhotos, artEntry = HELD) { npHold() },
+    Shot("kitnp-unitsheet-both-r1", board = "r1", pages = KIT_NP, prep = ::bothPhotos, artEntry = HELD) { npHold() },
     Shot("settings-row-held", pages = HOME + Page.Settings, held = true, after = HELD_AT) { kit.press("volumeStep") },
     Shot("cardtoast-queue", pages = NP + Page.Queue, prep = cardBusy(), after = 300) { rule.onNodeWithTag("queue.1").performClick() },
     Shot("cardtoast-home", pages = HOME, prep = cardBusy(), after = 300) { rule.onNodeWithTag("home.ring").performClick() },
@@ -1522,6 +1549,17 @@ class Shots {
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(ms)
         rule.waitForIdle()
+    }
+
+    fun npHold() {
+        val s = checkNotNull(shell.sides?.fits).np.scale
+        val g = NpLayout(s)
+        val at = rule.frameOrigin(checkNotNull(frame).second.bars) + Offset((s.left + g.markX).toFloat(), (g.artY + g.artSide / 4).toFloat())
+        rule.onRoot().performTouchInput { down(at) }
+        settle(Tok.input_keyHoldMs.toLong() + NP_HOLD_PAST)
+        rule.onRoot().performTouchInput { up() }
+        rule.waitForIdle()
+        check(shell.sheet.shown) { "the now playing hold opens a sheet" }
     }
 
     fun browseType(text: String, search: Boolean) {

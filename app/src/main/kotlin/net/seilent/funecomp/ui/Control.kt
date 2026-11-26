@@ -54,6 +54,9 @@ data class LinkView(
 @Immutable
 data class PickFor(val name: String, val mbid: String? = null, val library: Boolean = false, val origin: Int? = null)
 
+@Immutable
+data class UnitPhoto(val name: String, val mbid: String?, val drawn: Boolean, val artist: PickFor)
+
 class BrowseTile(val tile: Tile, val image: ImageBitmap)
 
 class Preview(val offer: Offer, val image: ImageBitmap?, val source: ImageBitmap? = null, val window: IntRect? = null, val faceY: Double? = null)
@@ -167,6 +170,8 @@ interface Control {
     fun updateCancel() {}
     fun blockArt(e: ArtCache.Entry) {}
     fun wrongArtist(e: ArtCache.Entry) {}
+    fun unitPhoto(done: (UnitPhoto?) -> Unit) = done(null)
+    fun blockUnit(name: String, mbid: String?) {}
     fun unblock(r: ArtBlocks.Record) {}
     fun clearArt(source: String?) {}
     fun artUsage(done: (Map<String?, ArtCache.Usage>) -> Unit) {}

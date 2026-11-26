@@ -8,6 +8,7 @@ import net.seilent.funecomp.link.Session
 import net.seilent.funecomp.link.TcpTransport
 import net.seilent.funecomp.proto.Groups
 import net.seilent.funecomp.proto.HelloReply
+import net.seilent.funecomp.proto.ImgEntry
 import net.seilent.funecomp.proto.Node
 import net.seilent.funecomp.proto.Req
 import net.seilent.funecomp.proto.gen.Enums
@@ -1611,6 +1612,63 @@ class ForwardTest {
         assertEquals(listOf("Artist 001"), deleted())
         assertTrue(f.listed(s).toString(), f.listed(s)!!.none { it.name == "Artist 001" })
         assertTrue(sim.device.stored.isEmpty())
+    }
+
+    @Test
+    fun aRelistAskListsAgainInTheSessionAndAnswersWithTheFreshEntries() {
+        val (sim, port) = cardPort(lib(1), "card-art=1:mismatch")
+        val s = session(port, config = src)
+        val f = forward(Lookups(), sweeping = { false }, missing = { true })
+        f.run(s) { true }
+        assertEquals("premise: the session listing holds the photo with no crc", 0L, f.listed(s)!!.single().crc ?: 0L)
+        val p = jpeg(240, 320, 2100)
+        sim.device.cardWrite("Artist 001", p)
+        f.run(s) { true }
+        assertEquals("premise: a run with no ask keeps the session listing", 0L, f.listed(s)!!.single().crc ?: 0L)
+        var got: List<ImgEntry>? = null
+        f.relist { got = it }
+        f.run(s) { true }
+        assertEquals(crc(p), got?.single()?.crc)
+        assertEquals(crc(p), f.listed(s)!!.single().crc)
+    }
+
+    @Test
+    fun aRelistAskTakenByAPreemptedRunIsAnsweredByTheNextRunAndOnlyOnceRequeued() {
+        val (_, port) = cardPort(lib(1), "card-art=1")
+        val s = session(port, config = src)
+        val f = forward(Lookups(), sweeping = { false }, missing = { true })
+        var answers = 0
+        var got: List<ImgEntry>? = emptyList()
+        val ask = { e: List<ImgEntry>? ->
+            answers++
+            got = e
+        }
+        f.relist(ask)
+        assertEquals(ArtPusher.Stop.PREEMPTED, f.run(s) { false }.stop)
+        assertEquals("a preempted run keeps the ask", 0, answers)
+        assertEquals(ArtPusher.Stop.PREEMPTED, f.run(s) { false }.stop)
+        assertEquals("the requeued ask is answered by the second preempted run", 1, answers)
+        assertNull(got)
+        f.relist(ask)
+        f.run(s) { false }
+        f.run(s) { true }
+        assertEquals(2, answers)
+        assertEquals(listOf("Artist 001"), got?.map { it.name })
+    }
+
+    @Test
+    fun aRelistAskOnADownCardIsAnsweredWithNoListing() {
+        val (_, s) = cardSim(lib(1), "card-art=1")
+        val f = forward(Lookups(), sweeping = { false }, missing = { true }, cardDown = { true })
+        var answers = 0
+        var got: List<ImgEntry>? = emptyList()
+        f.relist {
+            answers++
+            got = it
+        }
+        f.run(s) { true }
+        assertEquals(1, answers)
+        assertNull(got)
     }
 
     @Test

@@ -104,6 +104,7 @@ class Shell(
     var offsetEnd: (() -> Unit)? = null
     var plateShows by mutableIntStateOf(0)
         internal set
+    internal var songArts = 0
     val shuffle = HomeShuffle()
     val music = MusicModels()
     val hostToast = KitToast()
@@ -317,7 +318,7 @@ fun App(
                     Page.Notification, Page.UsbDac, Page.Led -> null
                     Page.NowPlaying, Page.Home, Page.Music, Page.Queue, Page.Playlists, Page.Settings, is Page.Eq, is Page.Kit -> null
                 }
-            }, device.playback.state.battery ?: -1, music, art, {
+            }, device.playback.state.battery ?: -1, music, art, picks, {
                 slots.drop()
                 shell.shuffle.end()
             }, {

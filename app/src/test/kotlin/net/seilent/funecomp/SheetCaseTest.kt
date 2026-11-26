@@ -199,9 +199,10 @@ class SheetCaseTest {
     fun artistsDevicesAndLibraryTitlesFollowTheDap() {
         val (c, shell) = start(link = LinkView(Phase.DOWN, "JBL Flip 6"))
         val s = c.device.playback.state
-        c.device = c.device.withState(s.copy(artists = listOf("ryo", "Kagura Nana")), 0)
+        c.device = c.device.withState(s.copy(artist = "ryo, Kagura Nana", artists = listOf("ryo", "Kagura Nana")), 0)
         artistChooser(ctx(c, shell))
         settle()
+        assertEquals("the artists sheet titles the tag in its own case", "ryo, Kagura Nana", title())
         assertEquals(listOf("RYO", "KAGURA NANA"), listOf(item(0), item(1)))
         shell.sheet.close()
         settle()
@@ -212,7 +213,7 @@ class SheetCaseTest {
         settle()
         artSheet(ctx(c, shell), BackdropArt(ImageBitmap(1, 1), null, ArtCache.Entry("k", "Radiohead", null, "commons", null, "", 0)))
         settle()
-        assertEquals("radiohead", title())
+        assertEquals("the photo sheet titles the artist in its own case", "Radiohead", title())
         assertEquals(Sources.label("commons").uppercase(), line(0))
         shell.sheet.close()
         settle()
