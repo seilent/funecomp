@@ -119,6 +119,21 @@ class OutcomeTest {
     }
 
     @Test
+    fun aListEditsNoLibraryIsABlankRefused() = runTest {
+        val r = started()
+        for ((name, edit) in edits(r)) assertEquals(name, "", (failed(r, edit, Err.noLibrary, null) as Refused).text)
+    }
+
+    @Test
+    fun aCreateOrAnAddWithNoSongsIsABlankRefusedAndEachIsLogged() = runTest {
+        val r = started()
+        val all = edits(r)
+        for ((name, edit) in all.take(3)) assertEquals(name, "", (failed(r, edit, Err.badValue, null) as Refused).text)
+        assertEquals(listOf("pl edit create: bad value", "pl edit add: bad value", "pl edit add: bad value"), r.logs.filter { it.startsWith("pl edit ") })
+        assertTrue(failed(r, all.single { it.first == "remove" }.second, Err.badValue, null) is IllegalArgumentException)
+    }
+
+    @Test
     fun aListEditsResendAnswerIsTheOneMapped() = runTest {
         val r = started()
         for ((name, edit) in edits(r)) {
@@ -165,6 +180,72 @@ class OutcomeTest {
         assertTrue(hearted(r, Err.busy, "favorites not readable") is IllegalStateException)
         assertTrue(hearted(r, Err.busy, CardView.REFUSED) is NoCard)
         assertEquals("", (hearted(r, Err.busy, "busy") as Busy).text)
+    }
+
+    private fun TestScope.pinned(r: Rig, kind: Kind, id: Long, code: Int): Throwable? {
+        val run = async { runCatching { r.quickplay.pin(kind, id) } }
+        runCurrent()
+        r.port.one(Msg.QP_PIN).fail(code)
+        runCurrent()
+        return run.getCompleted().exceptionOrNull()
+    }
+
+    @Test
+    fun aQuickplayReadOrALiveRereadAtNoLibraryIsBusy() = runTest {
+        val r = started()
+        val pins = async { runCatching { r.library.view().page(Listing.Pins, 0, 5) } }
+        runCurrent()
+        r.port.one(Msg.QP_GET).fail(Err.noLibrary)
+        runCurrent()
+        assertTrue(pins.await().exceptionOrNull() is Busy)
+        val lists = async { runCatching { r.library.view().page(Listing.Playlists, 0, 5) } }
+        runCurrent()
+        r.lib().fail(Err.staleRev)
+        runCurrent()
+        r.lib().fail(Err.noLibrary)
+        runCurrent()
+        assertTrue(lists.await().exceptionOrNull() is Busy)
+        val listing = Listing.PlaylistTracks(r.core.ids.of(Kind.Playlist, road))
+        read(r, listing)
+        val play = async { runCatching { r.player.play(listing, r.library.generation.value, 1, 0L, false) } }
+        runCurrent()
+        r.port.one(Msg.PLAY).fail(Err.staleRev)
+        runCurrent()
+        r.lib().fail(Err.noLibrary)
+        runCurrent()
+        assertTrue(play.await().exceptionOrNull() is Busy)
+    }
+
+    @Test
+    fun aPinsNoLibraryIsBusyAndAGoneTargetReturnsUnchanged() = runTest {
+        val r = started()
+        val qp = r.quickplay.revision.value
+        assertTrue(pinned(r, Kind.Song, 10, Err.noLibrary) is Busy)
+        assertNull(pinned(r, Kind.Song, 10, Err.staleRev))
+        assertNull(pinned(r, Kind.Album, 5, Err.staleRev))
+        val sent = r.port.asks.size
+        r.quickplay.pin(Kind.Artist, MISSING)
+        r.quickplay.unpin(Kind.Artist, MISSING)
+        assertEquals("no ask for an artist with no key", sent, r.port.asks.size)
+        assertTrue(runCatching { r.quickplay.pin(Kind.Playlist, 1) }.exceptionOrNull() is IllegalArgumentException)
+        assertEquals(qp, r.quickplay.revision.value)
+    }
+
+    @Test
+    fun aLiveRereadThatMeetsADropReadsAgainOnTheNextSession() = runTest {
+        val r = started()
+        val read = async { r.library.view().page(Listing.Playlists, 0, 5) }
+        runCurrent()
+        r.lib().fail(Err.staleRev)
+        runCurrent()
+        r.lib().fail(Err.staleRev)
+        runCurrent()
+        r.port.close()
+        r.port.hello(snap = 3, lib = 8)
+        runCurrent()
+        r.answer(r.lib(), listOf(Rig.list("road", road)))
+        runCurrent()
+        assertEquals(listOf(r.core.ids.of(Kind.Playlist, road)), read.await().rows.map { it.id })
     }
 
     @Test
@@ -412,7 +493,7 @@ class OutcomeTest {
     }
 
     @Test
-    fun aSevenAtAnUnchangedGenerationForAShownListIsAnUnknownId() = runTest {
+    fun aSevenAtAnUnchangedGenerationForAShownListOrTheFavoritesIsABlankRefused() = runTest {
         val r = started()
         val id = r.core.ids.of(Kind.Playlist, road)
         val add = async { runCatching { r.playlists.add(id, TrackSet.Ids(listOf(-1))) } }
@@ -423,7 +504,14 @@ class OutcomeTest {
         runCurrent()
         r.answer(r.lib(), listOf(Rig.list("road", road)))
         runCurrent()
-        assertTrue(add.await().exceptionOrNull() is IllegalArgumentException)
+        assertEquals("", (add.await().exceptionOrNull() as Refused).text)
+        val fav = async { runCatching { r.favorites.add(TrackSet.Ids(listOf(-1))) } }
+        runCurrent()
+        r.port.one(Msg.PL_EDIT).fail(Err.staleRev)
+        runCurrent()
+        r.answer(r.lib(), emptyList(), total = 3)
+        runCurrent()
+        assertEquals("", (fav.await().exceptionOrNull() as Refused).text)
         val create = async { r.playlists.create(TrackSet.Ids(listOf(-1))) }
         runCurrent()
         r.port.one(Msg.PL_EDIT).fail(Err.staleRev)

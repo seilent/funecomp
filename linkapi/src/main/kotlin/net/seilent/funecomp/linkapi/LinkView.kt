@@ -147,6 +147,7 @@ class LinkView internal constructor(private val core: LinkCore, override val gen
             core.ask(Msg.LIB_GET, Req.libGet(V.playlists, "", 0, 0, lib, null), serial, lib = { LibWant(V.playlists, "", 0, 0) })
             return false
         } catch (e: Fail) {
+            if (e.code == Err.noLibrary) throw Busy(e.text.orEmpty())
             if (e.code != Err.staleRev) throw LinkCore.outcome(e.code, e.text)
         }
         core.revs.first { it.serial != serial || it.lib != lib }
@@ -212,7 +213,7 @@ class LinkView internal constructor(private val core: LinkCore, override val gen
         val all = try {
             quickAll(serial)
         } catch (e: Fail) {
-            throw LinkCore.outcome(e.code, e.text)
+            throw if (e.code == Err.noLibrary) Busy(e.text.orEmpty()) else LinkCore.outcome(e.code, e.text)
         }
         val start = all.counts.take(section).sum().toInt()
         val size = all.counts.getOrNull(section)?.toInt() ?: 0

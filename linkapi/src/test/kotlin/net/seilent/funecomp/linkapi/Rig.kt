@@ -6,10 +6,12 @@ import net.seilent.funecomp.proto.LibSection
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Tags
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 
 class Rig(dir: File? = null, store: String? = "dap") {
     val port = FakePort(store, dir)
-    val core = LinkCore(port, FakePort.direct)
+    val logs = CopyOnWriteArrayList<String>()
+    val core = LinkCore(port, FakePort.direct) { logs += it }
     val library = LinkLibrary(core)
     val player = LinkPlayer(core)
     val shown = MutableStateFlow(true)

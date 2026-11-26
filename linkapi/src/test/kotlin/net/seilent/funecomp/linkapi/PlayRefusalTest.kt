@@ -5,15 +5,19 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import net.seilent.funecomp.proto.Groups
 import net.seilent.funecomp.proto.gen.Err
+import net.seilent.funecomp.proto.gen.Feature
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Tags
 import net.seilent.funekit.api.Busy
 import net.seilent.funekit.api.Disconnected
 import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.Listing
+import net.seilent.funekit.api.Refused
 import net.seilent.funekit.api.Stale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -106,9 +110,48 @@ class PlayRefusalTest {
     }
 
     @Test
+    fun anAddOfAnUnknownListingAddsNothingAndItsPlayIsABlankRefused() = runTest {
+        val r = started()
+        val gone = Listing.PlaylistTracks(MISSING)
+        val g = r.library.generation.value
+        r.player.enqueue(gone, g)
+        r.player.playNext(gone, g)
+        assertEquals("", (runCatching { r.player.play(gone, g, 0, 0L, false) }.exceptionOrNull() as Refused).text)
+        assertTrue("nothing asked", r.port.asks.none { it.type == Msg.PLAY || it.type == Msg.QUEUE_OP })
+    }
+
+    @Test
+    fun aQueueAddAnsweredBadValueAddsNothingAndIsLogged() = runTest {
+        val r = started()
+        val g = r.library.generation.value
+        for (add in listOf<suspend () -> Unit>({ r.player.enqueue(Listing.Songs, g) }, { r.player.playNext(Listing.Songs, g) }, { r.player.enqueue(listOf(10L)) })) {
+            assertNull(answer(r, Msg.QUEUE_OP, Err.badValue, add))
+        }
+        assertEquals(listOf("queue add: bad value", "queue playNext: bad value", "queue add: bad value"), r.logs.filter { it.startsWith("queue ") })
+    }
+
+    @Test
+    fun anArtistsSongsOnAUnitWithoutTheBitIsABlankRefusedAndAnotherOffListingStaysUnsupported() = runTest {
+        val r = Rig()
+        r.port.hello(snap = 3, lib = 7, features = Groups.all and (1L shl Feature.artistSongs).inv())
+        runCurrent()
+        val songs = Listing.ArtistTracks(r.core.ids.of(Kind.Artist, "A"))
+        val g = r.library.generation.value
+        for (act in listOf<suspend () -> Unit>({ r.player.play(songs, g, 0, 0L, false) }, { r.player.enqueue(songs, g) }, { r.player.playNext(songs, g) })) {
+            assertEquals("", (runCatching { act() }.exceptionOrNull() as Refused).text)
+        }
+        assertTrue(runCatching { r.player.play(Listing.GenreAlbums(1), g, 0, 0L, false) }.exceptionOrNull() is UnsupportedOperationException)
+        assertTrue("nothing asked", r.port.asks.none { it.type == Msg.PLAY || it.type == Msg.QUEUE_OP })
+    }
+
+    @Test
     fun noLibraryToAPlayAtIsBusy() = runTest {
         val r = started()
         val e = answer(r, Msg.QUEUE_OP, Err.noLibrary) { r.player.playAt(1, r.core.withEpoch(1)) }
         assertTrue("$e", e is Busy)
+    }
+
+    private companion object {
+        const val MISSING = 999L
     }
 }

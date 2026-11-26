@@ -22,6 +22,7 @@ import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.Player
 import net.seilent.funekit.api.PlayerState
+import net.seilent.funekit.api.Refused
 import net.seilent.funekit.api.Repeat
 import net.seilent.funekit.api.ScanProgress
 import net.seilent.funekit.api.Stale
@@ -158,8 +159,8 @@ class LinkPlayer(private val core: LinkCore) : Player {
                 val ids = LinkView(core, generation).page(listing, 0, Proto.playMaxTracks).rows.filter { it.kind == Kind.Song }.map { it.id }
                 play(ids, index.coerceAtLeast(0), 0)
             }
-            Src.None -> throw IllegalArgumentException("nothing to play")
-            Src.Off -> throw UnsupportedOperationException(listing.toString())
+            Src.None -> throw Refused()
+            Src.Off -> throw off(listing)
         }
         origin(listing)
         if (posMs > 0) start(posMs)
@@ -185,6 +186,8 @@ class LinkPlayer(private val core: LinkCore) : Player {
     }
 
     private fun outcome(e: Fail): Exception = if (e.code == Err.noLibrary) Busy(e.text.orEmpty()) else LinkCore.outcome(e.code, e.text)
+
+    private fun off(listing: Listing): Exception = if (listing is Listing.ArtistTracks) Refused() else UnsupportedOperationException(listing.toString())
 
     private suspend fun random(view: LinkView, listing: Listing): Long? {
         val total = view.page(listing, 0, 0).total
@@ -247,7 +250,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
         require(ids.size <= Proto.playMaxTracks) { "over ${Proto.playMaxTracks} tracks" }
         if (ids.isEmpty()) return
         try {
-            queued(cmd == Enums.QueueCmd.playNext) { rev -> Req.queueOp(cmd, rev = rev, tracks = ids) }
+            adding(cmd) { queued(cmd == Enums.QueueCmd.playNext) { rev -> Req.queueOp(cmd, rev = rev, tracks = ids) } }
         } catch (e: Fail) {
             throw if (e.code == Err.staleRev) Stale(core.withEpoch(core.revs.value.lib)) else outcome(e)
         }
@@ -262,8 +265,8 @@ class LinkPlayer(private val core: LinkCore) : Player {
             is Src.At -> addListed(cmd, listing, s, generation)
             is Src.Joined -> addListed(cmd, listing, s.parts.last(), generation)
             is Src.Quick, Src.Queued -> add(cmd, LinkView(core, generation).page(listing, 0, Proto.playMaxTracks).rows.filter { it.kind == Kind.Song }.map { it.id })
-            Src.None -> throw IllegalArgumentException("nothing to add")
-            Src.Off -> throw UnsupportedOperationException(listing.toString())
+            Src.None -> return
+            Src.Off -> throw off(listing)
         }
     }
 
@@ -275,15 +278,25 @@ class LinkPlayer(private val core: LinkCore) : Player {
         val snap = if (at.live) null else generation and LinkCore.LOW
         val next = cmd == Enums.QueueCmd.playNext
         fun payload(l: Long?, rev: Long?) = Req.queueOp(cmd, rev = rev, view = at.view, parent = at.parent, libRev = l, snapRev = snap)
+        suspend fun send(l: Long?) = adding(cmd) { queued(next, serial) { rev -> payload(l, rev) } }
         try {
-            queued(next, serial) { rev -> payload(lib, rev) }
+            send(lib)
         } catch (e: Fail) {
             if (e.code != Err.staleRev) throw outcome(e)
             if (!at.live) {
                 view.probe(at.view, serial)
                 throw Stale(generation)
             }
-            again(view, listing, lib!!, null, serial) { l, _ -> queued(next, serial) { rev -> payload(l, rev) } }
+            again(view, listing, lib!!, null, serial) { l, _ -> send(l) }
+        }
+    }
+
+    private suspend fun adding(cmd: Int, send: suspend () -> Unit) {
+        try {
+            send()
+        } catch (e: Fail) {
+            if (e.code != Err.badValue) throw e
+            core.log("queue ${Enums.QueueCmd.names[cmd]}: bad value")
         }
     }
 

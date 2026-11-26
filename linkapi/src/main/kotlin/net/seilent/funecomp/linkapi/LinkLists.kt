@@ -10,6 +10,7 @@ import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
+import net.seilent.funekit.api.Busy
 import net.seilent.funekit.api.Expired
 import net.seilent.funekit.api.Favorites
 import net.seilent.funekit.api.Kind
@@ -27,6 +28,7 @@ private val UNREADABLE = setOf("playlist not readable", "favorites not readable"
 internal fun listFail(code: Int, text: String?, blank: Boolean): Exception = when {
     code == Err.busy && text in UNREADABLE -> IllegalStateException(text)
     blank && code == Err.busy && LinkCore.line(code, text) == null -> Refused()
+    blank && code == Err.noLibrary -> Refused()
     else -> LinkCore.outcome(code, text)
 }
 
@@ -63,6 +65,10 @@ internal class Edits(private val core: LinkCore) {
                 val r = core.ask(Msg.PL_EDIT, Req.plEdit(op, source, favorites, s.tracks, s.at?.view, s.at?.parent, s.lib, s.snap), serial, edit = true, failBusy = true)
                 return PlEditReply.from(r.body)
             } catch (e: Fail) {
+                if (e.code == Err.badValue) {
+                    core.log("pl edit ${Enums.PlOp.names[op]}: bad value")
+                    throw Refused()
+                }
                 if (e.code != Err.staleRev) throw listFail(e.code, e.text, true)
             }
             try {
@@ -149,7 +155,7 @@ class LinkFavorites(private val core: LinkCore, private val shown: StateFlow<Boo
     override suspend fun add(tracks: TrackSet): Int = try {
         edits.add(Enums.PlOp.add, tracks, favorites = true)?.added?.toInt() ?: 0
     } catch (_: Unknown) {
-        throw IllegalArgumentException("unknown track")
+        throw Refused()
     }
 
     override suspend fun remove(index: Int, revision: Long) {
@@ -176,7 +182,7 @@ class LinkPlaylists(private val core: LinkCore) : Playlists {
         try {
             edits.add(Enums.PlOp.add, tracks, source)
         } catch (_: Unknown) {
-            throw IllegalArgumentException("unknown track")
+            throw Refused()
         }
     }
 
@@ -210,15 +216,15 @@ class LinkPlaylists(private val core: LinkCore) : Playlists {
 class LinkQuickplay(private val core: LinkCore) : Quickplay {
     override val revision: StateFlow<Long> = core.qpRevision.asStateFlow()
 
-    private fun key(kind: Kind, id: Long): Pair<Int, String> = when (kind) {
+    private fun key(kind: Kind, id: Long): Pair<Int, String>? = when (kind) {
         Kind.Song -> Enums.QpKind.song to Rows.unsigned(id)
         Kind.Album -> Enums.QpKind.album to Rows.unsigned(id)
-        Kind.Artist -> Enums.QpKind.artist to (core.ids.key(Kind.Artist, id) ?: throw IllegalArgumentException("unknown artist"))
+        Kind.Artist -> core.ids.key(Kind.Artist, id)?.let { Enums.QpKind.artist to it }
         else -> throw IllegalArgumentException("$kind pins")
     }
 
     private suspend fun pin(kind: Kind, id: Long, on: Boolean) {
-        val (k, key) = key(kind, id)
+        val (k, key) = key(kind, id) ?: return
         val serial = core.liveNow()
         repeat(PIN_TRIES) { i ->
             val snap = core.revs.value.snap
@@ -227,8 +233,9 @@ class LinkQuickplay(private val core: LinkCore) : Quickplay {
                 QpPinReply.from(r.body).rev?.let { core.pinned(it) }
                 return
             } catch (e: Fail) {
+                if (e.code == Err.noLibrary) throw Busy(e.text.orEmpty())
                 if (e.code != Err.staleRev) throw LinkCore.outcome(e.code, e.text)
-                if (k != Enums.QpKind.album || core.revs.value.snap == snap || i == PIN_TRIES - 1) throw IllegalArgumentException("unknown $kind")
+                if (k != Enums.QpKind.album || core.revs.value.snap == snap || i == PIN_TRIES - 1) return
             }
         }
     }
