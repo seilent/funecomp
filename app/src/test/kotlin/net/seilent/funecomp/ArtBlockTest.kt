@@ -682,6 +682,26 @@ class ArtBlockTest {
 
     private fun recorded(name: String) = ShadowLog.getLogsForTag(Remote.TAG).any { it.msg == "art ask $name already recorded" }
 
+    @Test
+    fun aSheetBlockWithNoLinkStillRecordsThePushedCrc() {
+        val (_, port) = chainSim(listOf("img-source"))
+        Remote.shown(true)
+        val c = link(port)
+        val sent = File(app.filesDir, "artsent.tsv")
+        waitFor(10_000) { Remote.backdrop?.entry?.key == mbid && sent.isFile && sent.length() > 0 }
+        val e = Remote.backdrop!!.entry!!
+        built.destroy(c)
+        waitFor { Remote.phase != Phase.LIVE }
+        val push = checkNotNull(Remote.artist(app, chain).pushCrc(e))
+        Remote.blockArt(e)
+        val r = Remote.blocked.single() as ArtBlocks.Block
+        assertNull(r.crc)
+        assertTrue(r.crcs.toString(), push in r.crcs)
+        val file = File(app.filesDir, "artblock.tsv")
+        waitFor { file.isFile && ArtBlocks(file, ledger = PushLedger()).records().isNotEmpty() }
+        assertEquals(r.crcs, (ArtBlocks(file, ledger = PushLedger()).records().single() as ArtBlocks.Block).crcs)
+    }
+
     private fun logged(msg: String) = ShadowLog.getLogsForTag(Remote.TAG).count { it.msg == msg }
 
     private val utadaKey = "name:${Names.fold(utadaEn)}"

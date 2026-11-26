@@ -327,6 +327,43 @@ class ArtClearLinkTest {
         assertTrue(sims.single().device.sources.values.any { it.name == other && it.w == 900 && it.h == 1200 })
     }
 
+    @Test
+    fun clearedDropsMoveToTheirOwnFileWithTheirMarksAndARestoreWithoutItBringsNoneBack() {
+        val main = File(app.filesDir, "artblock.tsv")
+        val drops = File(app.filesDir, "artdrop.tsv")
+        ArtBlocks(main, ledger = PushLedger()).apply {
+            cleared(key, null, name, System.currentTimeMillis(), setOf(7L))
+            applied(drops().single(), "tcp:A")
+            save()
+        }
+        Remote.artist(app, http)
+        val moved = ArtBlocks(drops).drops().single()
+        assertEquals(setOf(7L), moved.crcs)
+        assertEquals(setOf("tcp:A"), moved.applied)
+        assertTrue(moved.cleared)
+        assertTrue(ArtBlocks(main, ledger = PushLedger()).drops().isEmpty())
+        Remote.resetArtist()
+        assertTrue(drops.delete())
+        File(app.filesDir, "art").deleteRecursively()
+        Remote.artist(app, http)
+        assertTrue(ArtBlocks(drops).drops().isEmpty())
+        assertTrue(ArtBlocks(main, ledger = PushLedger()).drops().isEmpty())
+    }
+
+    @Test
+    fun aDropMoveWhoseSaveFailsLeavesTheBlockFileAsItWas() {
+        val main = File(app.filesDir, "artblock.tsv")
+        ArtBlocks(main, ledger = PushLedger()).apply {
+            cleared(key, null, name, System.currentTimeMillis(), setOf(7L))
+            save()
+        }
+        val before = main.readText()
+        assertTrue("premise: a directory where artdrop.tsv goes fails its save", File(app.filesDir, "artdrop.tsv/x").apply { parentFile!!.mkdirs() }.createNewFile())
+        Remote.artist(app, http)
+        assertEquals(before, main.readText())
+        assertTrue(ShadowLog.getLogsForTag(Remote.TAG).any { it.msg == "art drops not moved" })
+    }
+
     private companion object {
         const val CLEAR = "art clear all "
         const val DEEZER_CLEAR = "art clear deezer "

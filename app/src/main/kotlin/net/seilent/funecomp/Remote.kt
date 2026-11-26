@@ -160,6 +160,7 @@ object Remote : Control, LinkPort {
     private const val OPEN_APP = "open the phone app"
     private const val IDS = "linkapi"
     private const val SENT_LOG = "artsent.tsv"
+    private const val DROPS = "artdrop.tsv"
     private val SECRET = Regex("(api_key|key|token|secret)=[^&]*")
     private val artLog: (String) -> Unit = { Log.w(TAG, it.replace(SECRET, "$1=x")) }
     private val ASK_ERRORS = mapOf(
@@ -256,6 +257,7 @@ object Remote : Control, LinkPort {
     private var artist: ArtistArt? = null
     private var pending: Pending? = null
     private var sentLog: SentLog? = null
+    private var artDrops: ArtBlocks? = null
     @Volatile private var art: ArtWorker? = null
     internal val artIdle: Boolean get() = art?.idle != false
     @Volatile private var artKey: List<Any?>? = null
@@ -597,6 +599,10 @@ object Remote : Control, LinkPort {
             val version = c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "0"
             network(c)
             val blocks = ArtBlocks(File(c.filesDir, "artblock.tsv"), ledger = PushLedger()) { Log.w(TAG, it) }
+            val dropFile = File(c.filesDir, DROPS)
+            val drops = ArtBlocks(dropFile) { Log.w(TAG, it) }
+            moveDrops(blocks, drops, dropFile)
+            artDrops = drops
             val picks = ArtPicks(File(c.filesDir, "artpick.tsv"), ArtCrops(File(c.filesDir, "artcrop.tsv")) { Log.w(TAG, it) }) { Log.w(TAG, it) }
             targets(c)
             ArtistArt(http, codec, ArtCache(File(c.filesDir, "art")), { Main.sources(c) }, Agents.of(version), online = { online }, blocks = blocks, picks = picks, gallery = GalleryStore(File(c.filesDir, "pickimg")), log = artLog, browseLog = { Log.i(TAG, it.replace(SECRET, "$1=x")) }, targets = { targets }, extensions = listOf(YouTubeArt(artLog))).also {
@@ -607,6 +613,25 @@ object Remote : Control, LinkPort {
                 Thread({ credits = it.credits() }, "art-credits").apply { isDaemon = true }.start()
             }
         }
+    }
+
+    private fun moveDrops(blocks: ArtBlocks, drops: ArtBlocks, file: File) {
+        val moved = blocks.drops().filter { it.cleared }
+        if (moved.isEmpty()) return
+        for (d in moved) {
+            if (drops.drops().any { it.key == d.key && it.at >= d.at }) continue
+            drops.cleared(d.key, d.mbid, d.name, d.at, d.crcs)
+            d.applied.forEach { drops.applied(d, it) }
+        }
+        drops.save()
+        val landed = ArtBlocks(file) { Log.w(TAG, it) }.drops().mapTo(HashSet()) { it.key }
+        if (moved.any { it.key !in landed }) {
+            Log.w(TAG, "art drops not moved")
+            return
+        }
+        moved.forEach { blocks.remove(it) }
+        blocks.save()
+        Log.i(TAG, "art drops moved ${moved.size}")
     }
 
     private fun pending(context: Context): Pending = synchronized(lock) {
@@ -624,6 +649,7 @@ object Remote : Control, LinkPort {
         breaker.network()
         pending = null
         sentLog = null
+        artDrops = null
         showBlocked { emptyList() }
         showPicks { emptyList() }
         galleryMissing = emptySet()
@@ -670,6 +696,19 @@ object Remote : Control, LinkPort {
     private fun crcs(a: ArtistArt, e: ArtCache.Entry, w: Int?, h: Int?): Set<Long> =
         setOfNotNull(if (w != null && h != null) a.renderedCrc(e, w, h) else null, a.pushCrc(e))
 
+    private fun blockSet(a: ArtistArt, e: ArtCache.Entry, crc: Long?): Set<Long> {
+        val h = device.hello
+        val s = a.withSha(e)
+        return setOfNotNull(crc) + crcs(a, e, h?.backdropW, h?.backdropH) + app?.let { sentLog(it).crcs(s.source, a.imageId(s), s.sha) }.orEmpty()
+    }
+
+    private fun lifted(context: Context, a: ArtistArt, r: ArtBlocks.Record): Set<Long> {
+        val f = Names.fold(r.name)
+        return a.picks.list().filter { it.at > r.at && (r.key in it.keys || Names.fold(it.name) == f) }.flatMapTo(HashSet()) { p ->
+            a.cache.crcs(p.cacheKey) + a.cache.hit(p.cacheKey)?.let { e -> sentLog(context).crcs(e.source, a.imageId(e), a.withSha(e).sha) }.orEmpty()
+        }
+    }
+
     private fun own(context: Context, a: ArtistArt, name: String, mbid: String?, crcs: Set<Long>): Boolean =
         crcs.any { sentLog(context).sent(name, it) } || a.candidates(name, mbid).any { e -> a.cache.crcs(e.key).any { it in crcs } }
 
@@ -678,7 +717,7 @@ object Remote : Control, LinkPort {
     private fun blockArt(e: ArtCache.Entry, crc: Long?, after: () -> Unit = {}) {
         val a = artist ?: return
         val s = a.withSha(e)
-        a.blocks.add(ArtBlocks.Block(s.key, s.mbid, s.source, a.imageId(s), s.sha, s.name, System.currentTimeMillis(), crc = crc))
+        a.blocks.add(ArtBlocks.Block(s.key, s.mbid, s.source, a.imageId(s), s.sha, s.name, System.currentTimeMillis(), crc = crc, crcs = blockSet(a, e, crc)))
         after()
         Log.i(TAG, "art block ${e.name} ${e.source} ${a.imageId(e)}")
         blockedArt(a) { a.forget(e) }
@@ -687,7 +726,7 @@ object Remote : Control, LinkPort {
     private fun wrongArtist(e: ArtCache.Entry, crc: Long?, after: () -> Unit = {}) {
         val a = artist ?: return
         val by = a.resolvedBy(e)
-        a.blocks.add(ArtBlocks.Reject(e.key, e.mbid, by, e.name, System.currentTimeMillis(), crc = crc, channel = e.channel))
+        a.blocks.add(ArtBlocks.Reject(e.key, e.mbid, by, e.name, System.currentTimeMillis(), crc = crc, channel = e.channel, crcs = blockSet(a, e, crc)))
         after()
         Log.i(TAG, "art wrong artist ${e.name} ${e.mbid} by $by")
         blockedArt(a) { a.forget(e) }
@@ -740,7 +779,8 @@ object Remote : Control, LinkPort {
         val p = a.picks.byCache(e.key) ?: return
         val s = a.withSha(e)
         val at = System.currentTimeMillis()
-        p.keys.forEach { k -> a.blocks.add(ArtBlocks.Block(k, p.mbid, s.source, a.imageId(s), s.sha, p.name, at, crc = crc)) }
+        val set = blockSet(a, e, crc)
+        p.keys.forEach { k -> a.blocks.add(ArtBlocks.Block(k, p.mbid, s.source, a.imageId(s), s.sha, p.name, at, crc = crc, crcs = set)) }
         a.picks.add(p.copy(kind = ArtPicks.NONE, was = p.kind, failedAt = null))
         a.pushes.addPush(p.name, p.mbid, Origins.of(origin))
         Log.i(TAG, "art block pick ${p.name} ${s.source} ${a.imageId(s)}")
@@ -1228,7 +1268,7 @@ object Remote : Control, LinkPort {
     }
 
     private fun worker(context: Context, l: Link): ArtWorker {
-        val a = artist(context)
+        val (a, drops) = synchronized(lock) { artist(context) to requireNotNull(artDrops) { "art drops with no artist" } }
         val forward = Forward(
             { device },
             { name, mbid, w, h, library ->
@@ -1251,7 +1291,7 @@ object Remote : Control, LinkPort {
                 override fun mark(): Any = a.mark()
                 override fun holds(mark: Any) = mark is ArtistArt.Mark && a.holds(mark, unmetered)
             },
-            Forward.Blocks(a.blocks, { spec }, a::keyOf, a::hasHit) { !bulkSending() && !PushGate.card(device) },
+            Forward.Blocks(a.blocks, { spec }, a::keyOf, a::hasHit, drops, { r -> lifted(context, a, r) }, a.cache::crcs) { !bulkSending() && !PushGate.card(device) },
             a::known,
             { !shown },
             { PushGate.card(device) },

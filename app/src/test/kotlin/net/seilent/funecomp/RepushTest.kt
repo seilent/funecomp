@@ -196,6 +196,18 @@ class RepushTest {
     }
 
     @Test
+    fun anAppliedBlockDeletesNothingInTheRepush() {
+        val (sim, port) = sim("card-art=1")
+        val photo = sim.device.stored.values.single()
+        val records = ArtBlocks(ledger = PushLedger())
+        records.add(ArtBlocks.Block("name:artist 001", null, "test", "x", "", photo.name, 1, applied = setOf("tcp:A"), crc = photo.crc))
+        forward(blocks = Forward.Blocks(records, { "tcp:A" }, { n, m -> m ?: "name:$n" })).run(session(port)) { true }
+        assertTrue(logs.any { it.startsWith("art repush list ") })
+        assertTrue(snap().none { it.second.startsWith("deleted name=") })
+        assertEquals(1, sim.device.stored.size)
+    }
+
+    @Test
     fun aCardWrittenPhotoIsLeftOutOfTheRepushQueue() {
         val (sim, port) = sim("card-art=1")
         full(1)
@@ -385,7 +397,7 @@ class RepushTest {
         listOf(7, 8).forEach { full(it); cached += name(it) }
         val crc = sim.device.stored.getValue("artist 007").crc
         val records = ArtBlocks(File(tmp.newFolder(), "artblock.tsv"), ledger = PushLedger()).apply {
-            add(ArtBlocks.Block("other", null, "test", "id", "sha", "Other", 1L, crc = crc))
+            add(ArtBlocks.Block("name:artist 007", null, "test", "id", "sha", name(7), 1L, crc = crc))
         }
         val s = session(port)
         val f = forward(blocks = Forward.Blocks(records, { "v1" }, { n, _ -> "name:$n" }))

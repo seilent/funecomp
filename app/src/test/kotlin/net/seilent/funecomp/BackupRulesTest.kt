@@ -39,7 +39,7 @@ class BackupRulesTest {
 
     @Test
     fun cloudBackupLeavesOutTheCachesAndTheQueueAndTransferCarriesAllButTheKeysAndNoBackupHoldsWebViewData() {
-        val cloud = (keys + web + listOf("file lyrics/", "file art/", "file artsent.tsv", "file thumb/", "file firmware/", "file autoeq/", "file scrobble/")).sorted()
+        val cloud = (keys + web + listOf("file lyrics/", "file art/", "file artsent.tsv", "file artdrop.tsv", "file thumb/", "file firmware/", "file autoeq/", "file scrobble/")).sorted()
         val rules = excludes(R.xml.data_extraction_rules)
         assertEquals(cloud, rules["cloud-backup"]?.sorted())
         assertEquals((keys + web).sorted(), rules["device-transfer"]?.sorted())

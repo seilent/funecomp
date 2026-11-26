@@ -1532,11 +1532,13 @@ class ForwardTest {
 
     private val src = Session.Config("test", features = Groups.mask("imgOrigin", "imgSource"))
 
-    private fun cardSim(lib: Library, vararg faults: String): Pair<Sim, Session> {
+    private fun cardPort(lib: Library, vararg faults: String): Pair<Sim, Int> {
         val sim = Sim(Options(Board.of("v1"), Faults(listOf("img-source") + faults), log = { lines += it }, imgDir = tmp.newFolder(), minor = Proto.minor), lib)
         sims += sim
-        return sim to session(sim.listen(0), config = src)
+        return sim to sim.listen(0)
     }
+
+    private fun cardSim(lib: Library, vararg faults: String): Pair<Sim, Session> = cardPort(lib, *faults).let { (sim, port) -> sim to session(port, config = src) }
 
     private fun crc(b: ByteArray) = CRC32().apply { update(b) }.value
 
@@ -1670,6 +1672,297 @@ class ForwardTest {
         sim.insert("b")
         waitUntil { device.card.epoch != epoch && !device.card.down }
         assertNull("a later card gets none", f.listed(s))
+    }
+
+    private fun blocked(name: String, vararg crcs: Long, key: String = "name:${Names.fold(name)}", mbid: String? = null, at: Long = 1) =
+        ArtBlocks.Block(key, mbid, "test", "x", "", name, at, crcs = crcs.toSet())
+
+    private fun client(port: Int): Session {
+        val ready = CountDownLatch(1)
+        val c = Session(TcpTransport("127.0.0.1", port), object : Session.Listener {
+            override fun onHello(hello: HelloReply) = ready.countDown()
+        }, src)
+        sessions += c
+        Thread { c.run() }.apply { isDaemon = true }.start()
+        assertTrue(ready.await(5, TimeUnit.SECONDS))
+        return c
+    }
+
+    private fun put(s: Session, name: String, bytes: ByteArray, mbid: String? = null) =
+        assertTrue(name, ImagePush(s, name, mbid, bytes, 240, 320).run().let { it is ImagePush.Outcome.Done || it is ImagePush.Outcome.Have })
+
+    private fun swapped(sim: Sim, card: String) {
+        val epoch = device.card.epoch
+        sim.insert(card)
+        waitUntil { device.card.epoch != epoch && !device.card.down }
+    }
+
+    @Test
+    fun aBlockDeletesItsBytesOnceOnTheCardThatHoldsThemAndAnotherPhonesLaterPushStays() {
+        val (sim, port) = cardPort(lib(3))
+        var s = session(port, config = src)
+        val p = jpeg(240, 320, 2100)
+        val records = ArtBlocks(ledger = PushLedger())
+        records.add(blocked("Artist 002", crc(p)))
+        val f = forward(Lookups(), sweeping = { false }, missing = { true }, blocks = blocks(records, "tcp:A"))
+        f.run(s) { true }
+        assertTrue(deleted().isEmpty())
+        assertEquals(1, records.pending("tcp:A").size)
+        swapped(sim, "b")
+        put(s, "Artist 002", jpeg(240, 320, 2200))
+        f.run(s) { true }
+        assertTrue(deleted().isEmpty())
+        assertEquals(1, records.pending("tcp:A").size)
+        val other = client(port)
+        put(other, "Artist 002", p)
+        s.close("next")
+        s = session(port, config = src)
+        f.run(s) { true }
+        assertEquals(listOf("Artist 002"), deleted())
+        assertTrue(records.pending("tcp:A").isEmpty())
+        put(client(port), "Artist 002", p)
+        s.close("next")
+        s = session(port, config = src)
+        f.run(s) { true }
+        assertEquals(1, deleted().size)
+        assertEquals(crc(p), sim.device.stored.getValue("artist 002").crc)
+    }
+
+    @Test
+    fun anEntryWithNoCrcIsNeverDeletedOnAUnitThatListsCrcs() {
+        val (sim, s) = cardSim(lib(1), "card-art=1:mismatch")
+        val records = ArtBlocks(ledger = PushLedger())
+        records.add(blocked("Artist 001", 7L, 0L))
+        forward(Lookups(), sweeping = { false }, missing = { true }, blocks = blocks(records, "tcp:A")).run(s) { true }
+        assertTrue(deleted().isEmpty())
+        assertTrue("artist 001" in sim.device.stored.keys)
+        assertEquals(1, records.pending("tcp:A").size)
+    }
+
+    @Test
+    fun aRejectLeavesItsBytesUnderAnotherArtistsName() {
+        val (sim, s) = cardSim(lib(1))
+        val p = jpeg(240, 320, 2100)
+        put(s, "Someone", p)
+        val records = ArtBlocks(ledger = PushLedger())
+        records.add(ArtBlocks.Reject("name:muto", null, "Muto", "Muto", 1, crcs = setOf(crc(p))))
+        forward(Lookups(), sweeping = { false }, missing = { true }, blocks = blocks(records, "tcp:A")).run(s) { true }
+        assertTrue(deleted().isEmpty())
+        assertTrue("someone" in sim.device.stored.keys)
+    }
+
+    @Test
+    fun aBlockReachesAnEntryUnderAnotherNameByItsMbidOrItsKey() {
+        val (_, s) = cardSim(lib(1))
+        val p = jpeg(240, 320, 2100)
+        val q = jpeg(240, 320, 2200)
+        put(s, "むと", p, "mb-x")
+        put(s, "Other", q)
+        val records = ArtBlocks(ledger = PushLedger())
+        records.add(blocked("Muto", crc(p), key = "mb-x", mbid = "mb-x", at = 2))
+        records.add(blocked("Someone", crc(q), key = "name:Other"))
+        forward(Lookups(), sweeping = { false }, missing = { true }, blocks = blocks(records, "tcp:A")).run(s) { true }
+        assertEquals(setOf("むと", "Other"), deleted().toSet())
+        assertTrue(records.pending("tcp:A").isEmpty())
+    }
+
+    @Test
+    fun aRepickOfBlockedBytesIsPushedAndKeptAndTheRecordIsUnchanged() {
+        val (sim, port) = cardPort(lib(1))
+        var s = session(port, config = src)
+        val p = jpeg(240, 320)
+        val block = blocked("Artist 001", crc(p))
+        val records = ArtBlocks(ledger = PushLedger())
+        records.add(block)
+        val b = Forward.Blocks(records, { "tcp:A" }, { n, m -> m ?: "name:$n" }, lift = { if (it == block) setOf(crc(p)) else emptySet() })
+        forward(Lookups(), sweeping = { false }, blocks = b).run(s) { true }
+        assertEquals(crc(p), sim.device.stored.getValue("artist 001").crc)
+        s.close("next")
+        s = session(port, config = src)
+        forward(Lookups(), sweeping = { false }, blocks = b).run(s) { true }
+        assertTrue(deleted().isEmpty())
+        assertEquals(listOf<ArtBlocks.Record>(block), records.pending("tcp:A"))
+    }
+
+    @Test
+    fun aPendingBlockWithNoMatchDoesNotHoldBackThePhoneStreamPush() {
+        val sim = Sim(Options(Board.of("v1"), Faults(listOf("img-source")), log = { lines += it }, imgDir = tmp.newFolder(), phone = stream, receiver = true), lib(10))
+        sims += sim
+        val s = session(sim.listen(0), config = src)
+        waitUntil { device.playback.state.source == Enums.Source.phone }
+        val records = ArtBlocks(ledger = PushLedger())
+        records.add(blocked("YOASOBI", 7L, key = "name:YOASOBI"))
+        val p = pending()
+        phoneForward(Lookups(), p, PushGate.PhoneArtRule.Any, blocks = blocks(records, "tcp:A")).run(s) { true }
+        assertEquals("YOASOBI", begins(sim).first().first)
+        assertEquals(1, records.pending("tcp:A").size)
+    }
+
+    @Test
+    fun aLegacyNameRecordIsAppliedWithNoDeleteOnAUnitThatListsCrcsAndDeletesByNameOnMinor5() {
+        val (sim, s) = cardSim(lib(1), "card-art=1")
+        val records = ArtBlocks(ledger = PushLedger())
+        records.add(blocked("Artist 001"))
+        forward(Lookups(), sweeping = { false }, missing = { true }, blocks = blocks(records, "tcp:A")).run(s) { true }
+        assertTrue(deleted().isEmpty())
+        assertTrue("artist 001" in sim.device.stored.keys)
+        assertTrue(records.pending("tcp:A").isEmpty())
+        val (_, port) = sim(1, 5, Options.IMG_CAP, "card-art=1")
+        val old = ArtBlocks(ledger = PushLedger())
+        old.add(blocked("Artist 001"))
+        forward(Lookups(), sweeping = { false }, missing = { true }, blocks = blocks(old, "tcp:A")).run(session(port)) { true }
+        assertEquals(listOf("Artist 001"), deleted())
+    }
+
+    @Test
+    fun onMinor5ABlockWithACrcSetAndNoMatchIsAppliedAtOnceAndALaterPhotoIsKept() {
+        val (sim, port) = sim(1, 5)
+        val s = session(port)
+        val p = jpeg(240, 320, 2100)
+        val records = ArtBlocks(ledger = PushLedger())
+        records.add(blocked("Someone", crc(p)))
+        val f = forward(Lookups(), sweeping = { false }, missing = { true }, blocks = blocks(records, "tcp:A"))
+        f.run(s) { true }
+        assertTrue(records.pending("tcp:A").isEmpty())
+        put(s, "Someone", p)
+        f.run(s) { true }
+        assertTrue(deleted().isEmpty())
+        assertTrue("someone" in sim.device.stored.keys)
+    }
+
+    @Test
+    fun aCutAfterADeleteLeavesItsMarkSavedAndTheNextSessionDeletesNothingOfIt() {
+        val (sim, port) = cardPort(lib(1))
+        var s = session(port, config = src)
+        val p = jpeg(240, 320, 2100)
+        val q = jpeg(240, 320, 2200)
+        put(s, "Ann", p)
+        put(s, "Bea", q)
+        val file = File(tmp.root, "artblock.tsv")
+        val records = ArtBlocks(file, ledger = PushLedger())
+        records.add(blocked("Ann", crc(p), at = 2))
+        records.add(blocked("Bea", crc(q), at = 1))
+        forward(Lookups(), sweeping = { false }, missing = { true }, blocks = blocks(records, "tcp:A")).run(s) { deleted().isEmpty() }
+        assertEquals(listOf("Ann"), deleted())
+        assertEquals(listOf("Bea"), ArtBlocks(file, ledger = PushLedger()).pending("tcp:A").map { it.name })
+        put(client(port), "Ann", p)
+        s.close("cut")
+        s = session(port, config = src)
+        forward(Lookups(), sweeping = { false }, missing = { true }, blocks = blocks(ArtBlocks(file, ledger = PushLedger()), "tcp:A")).run(s) { true }
+        assertEquals(listOf("Ann", "Bea"), deleted())
+        assertTrue("ann" in sim.device.stored.keys)
+    }
+
+    @Test
+    fun aClearedDropAppliesAtTheFirstListingMatchedOrNot() {
+        val (sim, s) = cardSim(lib(1), "card-art=1")
+        val records = ArtBlocks(ledger = PushLedger())
+        records.cleared("name:nobody", null, "Nobody", 1, setOf(7L))
+        records.cleared("name:artist 001", null, "Artist 001", 1, setOf(sim.device.stored.values.single().crc))
+        forward(Lookups(), sweeping = { false }, missing = { true }, blocks = blocks(records, "tcp:A")).run(s) { true }
+        assertEquals(listOf("Artist 001"), deleted())
+        assertTrue(records.pending("tcp:A").isEmpty())
+    }
+
+    @Test
+    fun anUndoDropDeletesThePickedPhotoWhereTheAutoEntryIsHeld() {
+        val (sim, s) = cardSim(lib(1))
+        val picked = jpeg(240, 320, 2100)
+        val auto = jpeg(240, 320, 2200)
+        put(s, "Artist 001", picked)
+        val drops = ArtBlocks()
+        drops.cleared("name:artist 001", null, "Artist 001", 1, setOf(crc(picked), crc(auto)))
+        val b = Forward.Blocks(ArtBlocks(ledger = PushLedger()), { "tcp:A" }, { n, m -> m ?: "name:${Names.fold(n)}" }, { it == "name:artist 001" }, drops, holds = { if (it == "name:artist 001") setOf(crc(auto)) else emptySet() })
+        forward(Lookups(), sweeping = { false }, missing = { true }, blocks = b).run(s) { true }
+        assertEquals(listOf("Artist 001"), deleted())
+        assertTrue("artist 001" !in sim.device.stored.keys)
+    }
+
+    @Test
+    fun aDropIsMarkedOnTheDropsInstanceAndRunsOnce() {
+        val (sim, port) = cardPort(lib(1), "card-art=1")
+        var s = session(port, config = src)
+        val photo = sim.device.stored.values.single()
+        val records = ArtBlocks(ledger = PushLedger())
+        val drops = ArtBlocks()
+        drops.cleared("name:artist 001", null, "Artist 001", 1, setOf(photo.crc))
+        val b = Forward.Blocks(records, { "tcp:A" }, { n, m -> m ?: "name:$n" }, drops = drops)
+        forward(Lookups(), sweeping = { false }, missing = { true }, blocks = b).run(s) { true }
+        assertEquals(listOf("Artist 001"), deleted())
+        assertTrue(drops.pending("tcp:A").isEmpty())
+        sim.device.cardWrite("Artist 001", photo.bytes)
+        s.close("next")
+        s = session(port, config = src)
+        forward(Lookups(), sweeping = { false }, missing = { true }, blocks = b).run(s) { true }
+        assertEquals(1, deleted().size)
+    }
+
+    @Test
+    fun aMatchedPassAfterAnUnseenCardSwapListsOnceMoreAndDeletesNothing() {
+        val (sim, port) = cardPort(lib(1), "card-art=1", "busy=IMG_DEL:1")
+        val s = session(port, config = src)
+        val photo = sim.device.stored.values.single()
+        val records = ArtBlocks(ledger = PushLedger())
+        records.add(blocked("Artist 001", photo.crc))
+        val f = forward(Lookups(), sweeping = { false }, missing = { true }, blocks = blocks(records, "tcp:A"))
+        f.run(s) { true }
+        assertEquals(1, records.pending("tcp:A").size)
+        sim.device.insert("b")
+        sim.device.cardWrite("Artist 001", jpeg(240, 320, 2200))
+        val n = lists()
+        f.run(s) { true }
+        assertEquals(n + 1, lists())
+        assertTrue(deleted().isEmpty())
+        assertTrue("artist 001" in sim.device.stored.keys)
+        assertEquals(1, records.pending("tcp:A").size)
+    }
+
+    @Test
+    fun fullWidthAndHalfWidthNamesAreMatchedApart() {
+        val (sim, s) = cardSim(lib(1), "card-art=3")
+        val wide = sim.device.stored.values.single { it.name != "Artist 001" && it.name != "Card 0" }
+        val half = sim.device.stored.getValue("card 0")
+        val records = ArtBlocks(ledger = PushLedger())
+        records.add(ArtBlocks.Reject("name:card 0", null, "Card 0", "Card 0", 1, crcs = setOf(wide.crc, half.crc)))
+        forward(Lookups(), sweeping = { false }, missing = { true }, blocks = blocks(records, "tcp:A")).run(s) { true }
+        assertEquals(listOf("Card 0"), deleted())
+        assertTrue(ArtKey.fold(wide.name) in sim.device.stored.keys)
+    }
+
+    @Test
+    fun aBlockMadeAfterTheSessionListingDeletesInTheSameSession() {
+        val (sim, s) = cardSim(lib(1))
+        val records = ArtBlocks(ledger = PushLedger())
+        val f = forward(Lookups(), sweeping = { false }, blocks = blocks(records, "tcp:A"))
+        f.run(s) { true }
+        val photo = sim.device.stored.getValue("artist 001")
+        records.add(blocked("Artist 001", photo.crc))
+        f.run(s) { true }
+        assertEquals(listOf("Artist 001"), deleted())
+        assertTrue(records.pending("tcp:A").isEmpty())
+    }
+
+    @Test
+    fun aBlockDeletesTheOldBytesAfterItsKeysCacheWasRefetched() {
+        val (sim, s) = cardSim(lib(1))
+        val old = jpeg(240, 320, 2100)
+        val new = jpeg(240, 320, 2200)
+        put(s, "Artist 001", old)
+        val records = ArtBlocks(ledger = PushLedger())
+        records.add(blocked("Artist 001", crc(old)))
+        val b = Forward.Blocks(records, { "tcp:A" }, { n, m -> m ?: "name:${Names.fold(n)}" }, holds = { if (it == "name:artist 001") setOf(crc(new)) else emptySet() })
+        forward(Lookups(), sweeping = { false }, missing = { true }, blocks = b).run(s) { true }
+        assertEquals(listOf("Artist 001"), deleted())
+        assertTrue("artist 001" !in sim.device.stored.keys)
+    }
+
+    @Test
+    fun aNotFoundDeleteCountsAsDoneOnAUnitThatListsCrcs() {
+        val (sim, s) = cardSim(lib(1), "card-art=1", "fail=IMG_DEL:10:1")
+        val records = ArtBlocks(ledger = PushLedger())
+        records.add(blocked("Artist 001", sim.device.stored.values.single().crc))
+        forward(Lookups(), sweeping = { false }, missing = { true }, blocks = blocks(records, "tcp:A")).run(s) { true }
+        assertTrue(records.pending("tcp:A").isEmpty())
     }
 
     private val stream = listOf(
@@ -1868,12 +2161,12 @@ class ForwardTest {
     }
 
     @Test
-    fun underTheHoldTheBlockCrcPassDeletesAndTheTotalIsListedAgain() {
+    fun underTheHoldTheDeletesStageDeletesAndTheTotalIsListedAgain() {
         val (sim, port) = sim(10, Proto.minor, Options.IMG_CAP, "img-source", "card-art=1")
         val s = session(port, config = Session.Config("test", features = Groups.mask("imgOrigin", "imgSource")))
         val photo = sim.device.stored.values.single()
         val records = ArtBlocks(ledger = PushLedger())
-        records.add(ArtBlocks.Block("x", "x", "test", "x", "", "Nobody", 1, applied = setOf("tcp:A"), crc = photo.crc))
+        records.add(blocked(photo.name, photo.crc))
         val f = forward(Lookups(), missing = { it == photo.name }, blocks = blocks(records, "tcp:A"), evicts = { true })
         assertEquals(ArtPusher.Stop.HELD, f.run(s) { true }.stop)
         assertTrue(sim.device.stored.isEmpty())

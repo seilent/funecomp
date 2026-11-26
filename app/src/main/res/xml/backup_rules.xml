@@ -7,6 +7,7 @@
     <exclude domain="file" path="lyrics/" />
     <exclude domain="file" path="art/" />
     <exclude domain="file" path="artsent.tsv" />
+    <exclude domain="file" path="artdrop.tsv" />
     <exclude domain="file" path="thumb/" />
     <exclude domain="file" path="firmware/" />
     <exclude domain="file" path="autoeq/" />
