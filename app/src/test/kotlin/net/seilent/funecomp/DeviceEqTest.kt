@@ -127,7 +127,7 @@ class DeviceEqTest {
     fun eachCodeTakesItsOutcome() {
         val c = custom()
         fun set(code: Int?) = runBlocking { rows(c, Answers(c, code)).on(HP, false) }
-        fun save(code: Int?) = runBlocking { rows(c, Answers(c, code)).save(HP) }
+        fun save(code: Int?) = runBlocking { rows(c, Answers(c, code)).save(HP) }.also { assertEquals("", it.name) }.outcome
         fun rename(code: Int?) = runBlocking { rows(c, Answers(c, code)).rename(HP, CUSTOM, NAME) }
         assertEquals(listOf(EqOutcome.Done, EqOutcome.Stale, EqOutcome.Refused, EqOutcome.Refused, EqOutcome.Refused), listOf(null, Err.staleRev, Err.noSpace, Err.badValue, -1).map(::set))
         assertEquals(listOf(EqOutcome.Done, EqOutcome.Stale, EqOutcome.NoSpace, EqOutcome.Failed, EqOutcome.Failed, EqOutcome.Failed), listOf(null, Err.staleRev, Err.noSpace, Err.exists, Err.badValue, -1).map(::save))

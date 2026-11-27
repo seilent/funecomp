@@ -27,6 +27,7 @@ import net.seilent.funekit.screens.eq.EqOutcome
 import net.seilent.funekit.screens.eq.EqPivot
 import net.seilent.funekit.screens.eq.EqRow
 import net.seilent.funekit.screens.eq.EqRows
+import net.seilent.funekit.screens.eq.EqSaved
 import net.seilent.funekit.screens.eq.eqGridOf
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
@@ -214,7 +215,7 @@ class DeviceEq(
         else -> set(slot, { it.copy(key = key) }) { done -> control.eqSet(slot, key = key, done = done) }
     }
 
-    override suspend fun save(slot: String): EqOutcome = preset(Enums.EqPresetOp.save, slot, null, null, modeOf(slot), false)
+    override suspend fun save(slot: String): EqSaved = EqSaved(preset(Enums.EqPresetOp.save, slot, null, null, modeOf(slot), false), "")
 
     override suspend fun delete(slot: String, key: String): EqOutcome = preset(Enums.EqPresetOp.remove, null, key, null, modeOf(slot), false)
 
