@@ -429,6 +429,21 @@ class EqPresetTest {
     }
 
     @Test
+    fun aNewCardKeepsTheRenameEntryOpen() {
+        val (c, shell) = start(prep = { saved(it, "HD 650") })
+        row(EqKind.RenamePreset)
+        assertEquals("rename preset", shell.sheet.title)
+        rule.runOnUiThread {
+            c.sim.restart()
+            c.unlink()
+            c.rehello()
+        }
+        settle()
+        assertTrue(shell.sheet.shown)
+        assertEquals("rename preset", shell.sheet.title)
+    }
+
+    @Test
     fun renameRefusesLocallyAndMovesBothOutputs() {
         val (c, shell) = start(prep = {
             saved(it, "HD 650")

@@ -672,6 +672,115 @@ class BehaviorTest {
         assertEquals(listOf("not readable"), shell.sheet.info)
     }
 
+    private fun newCard(c: SimControl) {
+        rule.runOnUiThread {
+            c.sim.restart()
+            c.unlink()
+            c.rehello()
+        }
+        settle(500)
+    }
+
+    @Test
+    fun autoEqImportClosesOnANewCard() {
+        val (c, shell) = start(eqPage)
+        tapImport(shell)
+        settle(500)
+        assertEquals(listOf("file", "search"), shell.sheet.items)
+        newCard(c)
+        assertFalse(shell.sheet.shown)
+    }
+
+    @Test
+    fun autoEqConfirmClosesOnANewCard() {
+        val (c, shell) = start(eqPage)
+        tapImport(shell)
+        settle(500)
+        tapSheetItem(0)
+        assertEquals(listOf("apply", "cancel"), shell.sheet.items)
+        newCard(c)
+        assertFalse(shell.sheet.shown)
+    }
+
+    @Test
+    fun autoEqHeldFileAnswerOpensTheConfirm() {
+        val (c, shell) = start(eqPage)
+        c.holdFile = true
+        tapImport(shell)
+        settle(500)
+        tapSheetItem(0)
+        assertFalse(shell.sheet.shown)
+        c.heldFile!!()
+        settle(500)
+        assertEquals(listOf("apply", "cancel"), shell.sheet.items)
+    }
+
+    @Test
+    fun autoEqFileAnswerAfterANewCardOpensNothing() {
+        val (c, shell) = start(eqPage)
+        c.holdFile = true
+        tapImport(shell)
+        settle(500)
+        tapSheetItem(0)
+        newCard(c)
+        c.heldFile!!()
+        settle(500)
+        assertFalse(shell.sheet.shown)
+    }
+
+    private fun confirmFile(shell: Shell) {
+        tapImport(shell)
+        settle(500)
+        tapSheetItem(0)
+        assertEquals(listOf("apply", "cancel"), shell.sheet.items)
+    }
+
+    @Test
+    fun autoEqHeldSaveClashOpensTheReplaceSheetAndANewCardClosesIt() {
+        val (c, shell) = start(eqPage)
+        confirmFile(shell)
+        tapSheetItem(0)
+        confirmFile(shell)
+        c.holdPreset = true
+        tapSheetItem(0)
+        assertFalse(shell.sheet.shown)
+        c.heldPreset!!()
+        settle(500)
+        assertEquals("replace preset?", shell.sheet.title)
+        newCard(c)
+        assertFalse(shell.sheet.shown)
+    }
+
+    @Test
+    fun autoEqSaveClashAfterANewCardOpensNothing() {
+        val (c, shell) = start(eqPage)
+        confirmFile(shell)
+        tapSheetItem(0)
+        confirmFile(shell)
+        c.holdPreset = true
+        tapSheetItem(0)
+        newCard(c)
+        c.heldPreset!!()
+        settle(500)
+        assertFalse(shell.sheet.shown)
+    }
+
+    @Test
+    fun autoEqImportStaysOpenOnASnapMove() {
+        val (c, shell) = start(eqPage)
+        tapImport(shell)
+        settle(500)
+        val snap = c.device.lib.snap
+        rule.runOnUiThread {
+            c.sim.rescan(null)
+            c.push(Msg.STATE, c.sim.state())
+        }
+        settle(500)
+        assertNotEquals(snap, c.device.lib.snap)
+        assertTrue(shell.sheet.shown)
+        assertEquals(listOf("file", "search"), shell.sheet.items)
+    }
+
     private val aeqRow = SemanticsMatcher("aeq row") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("aeq.row.") == true }
 
     private val aeqDiv = SemanticsMatcher("aeq divider") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("aeq.div.") == true }
@@ -1328,6 +1437,60 @@ class BehaviorTest {
         assertEquals("Sennheiser HD 650", shell.sheet.title)
         assertEquals(listOf("preamp -6.1 db", "10 bands"), shell.sheet.info)
         assertEquals(listOf("apply", "cancel"), shell.sheet.items)
+    }
+
+    @Test
+    fun autoEqHeldProfileAnswerOpensTheConfirm() {
+        val (c, shell) = openAutoEq()
+        type("oratory1990 hd 650")
+        c.holdProfile = true
+        rule.onNodeWithTag("aeq.row.Sennheiser HD 650").performClick()
+        settle(500)
+        assertFalse(shell.sheet.shown)
+        c.heldProfile!!()
+        settle(500)
+        assertEquals(listOf("apply", "cancel"), shell.sheet.items)
+    }
+
+    @Test
+    fun autoEqProfileAnswerAfterANewCardOpensNothing() {
+        val (c, shell) = openAutoEq()
+        type("oratory1990 hd 650")
+        c.holdProfile = true
+        rule.onNodeWithTag("aeq.row.Sennheiser HD 650").performClick()
+        settle(500)
+        newCard(c)
+        c.heldProfile!!()
+        settle(500)
+        assertFalse(shell.sheet.shown)
+    }
+
+    @Test
+    fun autoEqSaveAfterANewCardStillPopsTheSearchPage() {
+        val (c, shell) = openAutoEq()
+        type("oratory1990 hd 650")
+        rule.onNodeWithTag("aeq.row.Sennheiser HD 650").performClick()
+        settle(500)
+        c.holdPreset = true
+        tapSheetItem(0)
+        val toasts = shell.toast.shows
+        newCard(c)
+        c.heldPreset!!()
+        settle(1500)
+        assertEquals(Page.Eq(HEADPHONES_PIVOT), shell.nav.top)
+        assertFalse(shell.sheet.shown)
+        assertEquals(toasts, shell.toast.shows)
+    }
+
+    @Test
+    fun autoEqSearchConfirmClosesOnANewCard() {
+        val (c, shell) = openAutoEq()
+        type("oratory1990 hd 650")
+        rule.onNodeWithTag("aeq.row.Sennheiser HD 650").performClick()
+        settle(500)
+        assertEquals(listOf("apply", "cancel"), shell.sheet.items)
+        newCard(c)
+        assertFalse(shell.sheet.shown)
     }
 
     @Test

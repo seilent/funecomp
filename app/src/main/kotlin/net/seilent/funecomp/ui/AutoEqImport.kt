@@ -89,12 +89,15 @@ fun autoEqLines(r: AutoEqResult, presets: Boolean): List<String> = when (r) {
     }
 }
 
-fun autoEqImport(ctx: Ctx, slot: String, owner: Any) = ctx.sheet.open(TITLE, listOf(FILE, SEARCH), owner = owner) { i ->
-    if (i == 0) ctx.control.eqFile { name, text -> autoEqConfirm(ctx, slot, AutoEqName.name(name), text, owner) } else ctx.nav.push(Page.AutoEq(slot))
+internal data class AutoEqOwner(val slot: String)
+
+fun autoEqImport(ctx: Ctx, slot: String, newCards: () -> Int) = ctx.sheet.open(TITLE, listOf(FILE, SEARCH), owner = AutoEqOwner(slot)) { i ->
+    val seen = newCards()
+    if (i == 0) ctx.control.eqFile { name, text -> if (newCards() == seen) autoEqConfirm(ctx, slot, AutoEqName.name(name), text, AutoEqOwner(slot), newCards) } else ctx.nav.push(Page.AutoEq(slot))
 }
 
 @Composable
-fun AutoEqPage(ctx: Ctx, page: Page.AutoEq, ime: WindowInsets) {
+fun AutoEqPage(ctx: Ctx, page: Page.AutoEq, ime: WindowInsets, newCards: () -> Int) {
     val ui = LocalUi.current
     val query = rememberSaveable { mutableStateOf("") }
     var focus by rememberSaveable { mutableStateOf("") }
@@ -110,7 +113,7 @@ fun AutoEqPage(ctx: Ctx, page: Page.AutoEq, ime: WindowInsets) {
         }
     }
     var view by remember { mutableStateOf<AutoEqList.View?>(null) }
-    val token = remember { Any() }
+    val token = AutoEqOwner(page.slot)
     CloseOnNewTarget(ctx, page.slot, token)
     val state = rememberLazyListState()
     val jump = rememberScrollState()
@@ -175,7 +178,8 @@ fun AutoEqPage(ctx: Ctx, page: Page.AutoEq, ime: WindowInsets) {
                                 val e = item.row.entry
                                 ListRow(e.name, Modifier.testTag("aeq.row.${e.name}"), e.source, focused = focus == item.key, onTap = {
                                     focus = item.key
-                                    ctx.control.autoEqProfile(e) { text -> autoEqConfirm(ctx, page.slot, AutoEqName.name(e.name), text, token) }
+                                    val seen = newCards()
+                                    ctx.control.autoEqProfile(e) { text -> if (newCards() == seen) autoEqConfirm(ctx, page.slot, AutoEqName.name(e.name), text, token, newCards) }
                                 })
                             }
                         }
@@ -215,7 +219,7 @@ private fun DividerRow(letter: Int, onTap: () -> Unit) {
     }
 }
 
-fun autoEqConfirm(ctx: Ctx, slot: String, name: String, text: String?, owner: Any) {
+fun autoEqConfirm(ctx: Ctx, slot: String, name: String, text: String?, owner: Any, newCards: () -> Int) {
     val r = if (text == null) AutoEqResult.Refused("not readable") else AutoEq.parse(text, name)
     val presets = ctx.device.has("eqPresets")
     val eq = (r as? AutoEqResult.Ok)?.eq?.takeIf { presets && AutoEqName.validName(it.name) }
@@ -224,14 +228,15 @@ fun autoEqConfirm(ctx: Ctx, slot: String, name: String, text: String?, owner: An
         return
     }
     val ints = AutoEq.profile(eq)
-    ctx.sheet.open(name, listOf(APPLY, CANCEL), info = autoEqLines(r, true), owner = owner, titleMixed = true) { if (it == 0) savePreset(ctx, slot, name, ints, false, owner) }
+    ctx.sheet.open(name, listOf(APPLY, CANCEL), info = autoEqLines(r, true), owner = owner, titleMixed = true) { if (it == 0) savePreset(ctx, slot, name, ints, false, owner, newCards) }
 }
 
-private fun savePreset(ctx: Ctx, slot: String, name: String, ints: Profile, replace: Boolean, owner: Any) {
+private fun savePreset(ctx: Ctx, slot: String, name: String, ints: Profile, replace: Boolean, owner: Any, newCards: () -> Int) {
+    val seen = newCards()
     ctx.control.eqPreset(Enums.EqPresetOp.save, slot, null, name, ints, replace) { code, _ ->
         when (code) {
             null -> imported(ctx)
-            Err.exists -> clash(ctx, slot, name, ints, owner)
+            Err.exists -> if (newCards() == seen) clash(ctx, slot, name, ints, owner, newCards)
             Err.staleRev -> {}
             Err.noSpace -> ctx.toast.show(TOO_MANY, name)
             else -> ctx.toast.show(NOT_SAVED, name)
@@ -243,12 +248,12 @@ private fun imported(ctx: Ctx) {
     if (ctx.nav.top is Page.AutoEq && !ctx.nav.turning) ctx.nav.popPage()
 }
 
-private fun clash(ctx: Ctx, slot: String, name: String, ints: Profile, owner: Any) {
+private fun clash(ctx: Ctx, slot: String, name: String, ints: Profile, owner: Any, newCards: () -> Int) {
     val fold = AutoEqName.foldKey(name)
     val hit = ctx.device.eq[slot]?.names.orEmpty().firstOrNull { AutoEqName.foldKey(it.name ?: "") == fold }
     when {
         hit == null -> ctx.toast.show(NOT_SAVED, NAME_TAKEN)
-        hit.preset == true -> ctx.sheet.open(REPLACE_TITLE, listOf(REPLACE, KEEP), 1, listOf(name), owner = owner, infoMixed = { listOf(true) }) { if (it == 0) savePreset(ctx, slot, name, ints, true, owner) }
+        hit.preset == true -> ctx.sheet.open(REPLACE_TITLE, listOf(REPLACE, KEEP), 1, listOf(name), owner = owner, infoMixed = { listOf(true) }) { if (it == 0) savePreset(ctx, slot, name, ints, true, owner, newCards) }
         else -> ctx.sheet.open(name, listOf(USE, SAVE_AS), info = listOf(NAME_TAKEN), owner = owner, titleMixed = true) { i ->
             if (i == 0) {
                 ctx.control.eqSet(slot, key = hit.key)
@@ -260,7 +265,7 @@ private fun clash(ctx: Ctx, slot: String, name: String, ints: Profile, owner: An
                             ctx.toast.show(SAVE_PRESET, NAME_NOT_ALLOWED)
                         } else {
                             ctx.sheet.close()
-                            savePreset(ctx, slot, text, ints, false, owner)
+                            savePreset(ctx, slot, text, ints, false, owner, newCards)
                         }
                     }
                 }

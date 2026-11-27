@@ -312,7 +312,8 @@ class SimControl(
         val payload = EqSlots.presetRequest(device, op, slot, key, name, ints, replace.takeIf { it }, mode, gains)
         presets += Node.decode("EQ_PRESET", payload)
         val a = req(Msg.EQ_PRESET, payload)
-        if (a is Answer.Ok) done(null, EqPresetReply.from(Node.decode("EQ_PRESET.reply", a.payload)).key) else done((a as Answer.Fail).code, null)
+        val finish = { if (a is Answer.Ok) done(null, EqPresetReply.from(Node.decode("EQ_PRESET.reply", a.payload)).key) else done((a as Answer.Fail).code, null) }
+        if (holdPreset) heldPreset = finish else finish()
     }
 
     override fun action(cmd: Int, track: Long?, done: (Int?, String?) -> Unit) {
@@ -586,13 +587,21 @@ class SimControl(
 
     var eqText: String? = HD650
     var eqFileName = "Sennheiser HD 650 ParametricEQ.txt"
+    var holdFile = false
+    var heldFile: (() -> Unit)? = null
+    var holdProfile = false
+    var heldProfile: (() -> Unit)? = null
+    var holdPreset = false
+    var heldPreset: (() -> Unit)? = null
     var autoEq: AutoEqList? = FULL
     var holdList = false
     var heldList: (() -> Unit)? = null
     var lists = 0
     val profiles = ArrayList<String>()
 
-    override fun eqFile(done: (String, String?) -> Unit) = done(eqFileName, eqText)
+    override fun eqFile(done: (String, String?) -> Unit) {
+        if (holdFile) heldFile = { done(eqFileName, eqText) } else done(eqFileName, eqText)
+    }
 
     override fun autoEqList(done: (AutoEqList?) -> Unit) {
         lists++
@@ -609,7 +618,7 @@ class SimControl(
 
     override fun autoEqProfile(entry: AutoEqIndex.Entry, done: (String?) -> Unit) {
         profiles += entry.name
-        done(eqText)
+        if (holdProfile) heldProfile = { done(eqText) } else done(eqText)
     }
 
     val arts = mutableStateMapOf<String, ImageBitmap>()

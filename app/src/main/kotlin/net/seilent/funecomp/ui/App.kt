@@ -105,6 +105,7 @@ class Shell(
     var plateShows by mutableIntStateOf(0)
         internal set
     internal var songArts = 0
+    internal var newCards = 0
     val shuffle = HomeShuffle()
     val music = MusicModels()
     val hostToast = KitToast()
@@ -352,7 +353,7 @@ fun App(
                             Page.Firmware -> FirmwarePage(ctx, firmware)
                             Page.Apps -> AppsPage(ctx, apps)
                             Page.Update -> UpdatePage(ctx, update)
-                            is Page.AutoEq -> AutoEqPage(ctx, page, remember(ime, insets) { ime.exclude(insets) })
+                            is Page.AutoEq -> AutoEqPage(ctx, page, remember(ime, insets) { ime.exclude(insets) }) { shell.newCards }
                             is Page.Browse -> BrowsePage(ctx, page, remember(ime, insets) { ime.exclude(insets) })
                             is Page.PickPreview -> PickPreviewPage(ctx, page)
                         }

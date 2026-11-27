@@ -128,24 +128,24 @@ class SheetCaseTest {
     fun autoEqTitlesAndTheReplaceLineKeepTheHeadphoneName() {
         val (c, shell) = start(listOf(Page.Home, Page.Settings, Page.Eq(HEADPHONES_PIVOT)))
         val owner = Any()
-        autoEqConfirm(ctx(c, shell), EqSlots.HEADPHONES, "Sennheiser HD 650", SimControl.HD650, owner)
+        autoEqConfirm(ctx(c, shell), EqSlots.HEADPHONES, "Sennheiser HD 650", SimControl.HD650, owner) { 0 }
         settle()
         assertEquals("Sennheiser HD 650", title())
         assertEquals("APPLY", item(0))
         tap("sheet.item.0")
-        autoEqConfirm(ctx(c, shell), EqSlots.HEADPHONES, "Sennheiser HD 650", SimControl.HD650, owner)
+        autoEqConfirm(ctx(c, shell), EqSlots.HEADPHONES, "Sennheiser HD 650", SimControl.HD650, owner) { 0 }
         settle()
         tap("sheet.item.0")
         assertEquals("replace preset?", title())
         assertEquals("Sennheiser HD 650", line(0))
-        autoEqConfirm(ctx(c, shell), EqSlots.HEADPHONES, "", null, owner)
+        autoEqConfirm(ctx(c, shell), EqSlots.HEADPHONES, "", null, owner) { 0 }
         settle()
         assertEquals("import autoeq", title())
-        autoEqConfirm(ctx(c, shell), EqSlots.HEADPHONES, "Sennheiser HD 650", null, owner)
+        autoEqConfirm(ctx(c, shell), EqSlots.HEADPHONES, "Sennheiser HD 650", null, owner) { 0 }
         settle()
         assertEquals("Sennheiser HD 650", title())
         assertEquals("CANCEL", item(0))
-        autoEqConfirm(ctx(c, shell), EqSlots.HEADPHONES, "Headphone Model 001", SimControl.HD650, owner)
+        autoEqConfirm(ctx(c, shell), EqSlots.HEADPHONES, "Headphone Model 001", SimControl.HD650, owner) { 0 }
         settle()
         tap("sheet.item.0")
         assertEquals("Headphone Model 001", title())

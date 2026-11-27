@@ -376,7 +376,10 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
     val picksNow by rememberUpdatedState(picks)
     val eqOwners = remember { HashMap<String, Any>() }
     fun eqOwner(slot: String): Any = eqOwners.getOrPut(slot) { Any() }
-    for (slot in ctx.device.eqSlots) key(slot) { CloseOnNewTarget(ctx, slot, eqOwner(slot)) }
+    for (slot in ctx.device.eqSlots) key(slot) {
+        CloseOnNewTarget(ctx, slot, eqOwner(slot))
+        CloseOnNewTarget(ctx, slot, AutoEqOwner(slot))
+    }
     val eqPages = remember(ctx.control) {
         EqStage.entries.map { stage ->
             lateinit var rows: DeviceEq
@@ -386,7 +389,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
                 val name = m.names.getOrNull(m.pivot) ?: return null
                 return rows.pivots.value.firstOrNull { it.name == name }?.slot
             }
-            rows = DeviceEq({ ctxNow.live() }, ctx.control, stage, { e -> shown()?.let { s -> eqEntry(ctxNow, e, eqOwner(s)) { a -> shell.host?.fieldReturn(a) } } ?: false }) { slot -> autoEqImport(ctxNow, slot, eqOwner(slot)) }
+            rows = DeviceEq({ ctxNow.live() }, ctx.control, stage, { e -> shown()?.let { s -> eqEntry(ctxNow, e, eqOwner(s)) { a -> shell.host?.fieldReturn(a) } } ?: false }) { slot -> autoEqImport(ctxNow, slot) { shell.newCards } }
             EqPage(EqId(eqHeader(stage)), EqRowsPane(eqHeader(stage), rows))
         }
     }
@@ -450,7 +453,12 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
             hello = d.hello
             snap = d.lib.snap
             val now = d.hello?.let { ctxNow.control.deleteTarget()?.first to it.bootId }
-            host.closeLibrarySheets(newCard = now != null && card != null && now != card)
+            val newCard = now != null && card != null && now != card
+            host.closeLibrarySheets(newCard = newCard)
+            if (newCard) {
+                shell.newCards++
+                (shell.sheet.owner as? AutoEqOwner)?.let(shell.sheet::closeIf)
+            }
             if (now != null) card = now
         }
     }
