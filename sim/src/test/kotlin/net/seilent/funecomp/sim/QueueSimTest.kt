@@ -138,6 +138,38 @@ class QueueSimTest {
     }
 
     @Test
+    fun aPlayNextAfterTheQueueEndedStartsANewQueuePausedAtItsFirstRow() {
+        val d = device()
+        val out = link(d)
+        val tracks = d.lib.tracks.take(5)
+        toTheEnd(d, out, tracks.take(3))
+        val ids = tracks.drop(3).map { it.id }
+        assertTrue(req(d, out, Msg.QUEUE_OP, Req.queueOp(Enums.QueueCmd.playNext, state(d, out).queueRev, tracks = ids)) is Answer.Ok)
+        assertEquals(ids, queue(d, out))
+        val s = state(d, out)
+        assertEquals(0L, s.slot)
+        assertEquals(0L, s.positionMs)
+        assertFalse(s.playing!!)
+        transport(d, out, Enums.TransportCmd.next)
+        assertEquals(1L, state(d, out).slot)
+        assertFalse(state(d, out).playing!!)
+    }
+
+    @Test
+    fun aPlayNextIntoAClearedQueueStartsANewQueueAndNoQueueEnd() {
+        val d = device()
+        val out = link(d)
+        play(d, out, d.lib.tracks.take(3).map { it.id }, 0)
+        assertTrue(op(d, out, Enums.QueueCmd.clear) is Answer.Ok)
+        val ids = d.lib.tracks.drop(3).take(2).map { it.id }
+        assertTrue(req(d, out, Msg.QUEUE_OP, Req.queueOp(Enums.QueueCmd.playNext, state(d, out).queueRev, tracks = ids)) is Answer.Ok)
+        assertEquals(ids, queue(d, out))
+        transport(d, out, Enums.TransportCmd.next)
+        assertEquals(1L, state(d, out).slot)
+        assertFalse(state(d, out).playing!!)
+    }
+
+    @Test
     fun aNextOrAPrevOnAPausedQueueMovesAndStaysPaused() {
         val d = device()
         val out = link(d)

@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import net.seilent.funecomp.proto.Node
+import net.seilent.funecomp.proto.QueueOpReply
 import net.seilent.funecomp.proto.Req
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.gen.Enums
@@ -194,7 +196,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
         return if (total > 0) Random.nextInt(total).toLong() else null
     }
 
-    private suspend fun again(view: LinkView, listing: Listing, lib: Long, index: Int?, serial: Long, send: suspend (Long, Long?) -> Unit) {
+    private suspend fun <T> again(view: LinkView, listing: Listing, lib: Long, index: Int?, serial: Long, send: suspend (Long, Long?) -> T): T {
         val stale = Stale(core.withEpoch(lib))
         val moved = try {
             view.moved(lib, serial)
@@ -209,7 +211,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
             val tapped = core.servedRow(listing, core.withEpoch(lib), index) ?: throw stale
             found(view, listing, tapped, index) ?: throw stale
         }
-        try {
+        return try {
             send(now, at?.toLong() ?: index?.takeIf { it >= 0 }?.toLong())
         } catch (e: Fail) {
             throw if (e.code == Err.staleRev) Stale(core.withEpoch(now)) else outcome(e)
@@ -246,11 +248,11 @@ class LinkPlayer(private val core: LinkCore) : Player {
 
     override suspend fun playNext(ids: List<Long>) = add(Enums.QueueCmd.playNext, ids)
 
-    private suspend fun add(cmd: Int, ids: List<Long>) {
+    private suspend fun add(cmd: Int, ids: List<Long>): Int {
         require(ids.size <= Proto.playMaxTracks) { "over ${Proto.playMaxTracks} tracks" }
-        if (ids.isEmpty()) return
+        if (ids.isEmpty()) return 0
         try {
-            adding(cmd) { queued(cmd == Enums.QueueCmd.playNext) { rev -> Req.queueOp(cmd, rev = rev, tracks = ids) } }
+            return adding(cmd, ids.size) { queued(cmd == Enums.QueueCmd.playNext) { rev -> Req.queueOp(cmd, rev = rev, tracks = ids) } }
         } catch (e: Fail) {
             throw if (e.code == Err.staleRev) Stale(core.withEpoch(core.revs.value.lib)) else outcome(e)
         }
@@ -260,17 +262,15 @@ class LinkPlayer(private val core: LinkCore) : Player {
 
     override suspend fun playNext(listing: Listing, generation: Long) = add(Enums.QueueCmd.playNext, listing, generation)
 
-    private suspend fun add(cmd: Int, listing: Listing, generation: Long) {
-        when (val s = Rows.src(core, listing, plays = true)) {
-            is Src.At -> addListed(cmd, listing, s, generation)
-            is Src.Joined -> addListed(cmd, listing, s.parts.last(), generation)
-            is Src.Quick, Src.Queued -> add(cmd, LinkView(core, generation).page(listing, 0, Proto.playMaxTracks).rows.filter { it.kind == Kind.Song }.map { it.id })
-            Src.None -> return
-            Src.Off -> throw off(listing)
-        }
+    private suspend fun add(cmd: Int, listing: Listing, generation: Long): Int = when (val s = Rows.src(core, listing, plays = true)) {
+        is Src.At -> addListed(cmd, listing, s, generation)
+        is Src.Joined -> addListed(cmd, listing, s.parts.last(), generation)
+        is Src.Quick, Src.Queued -> add(cmd, LinkView(core, generation).page(listing, 0, Proto.playMaxTracks).rows.filter { it.kind == Kind.Song }.map { it.id })
+        Src.None -> 0
+        Src.Off -> throw off(listing)
     }
 
-    private suspend fun addListed(cmd: Int, listing: Listing, at: Src.At, generation: Long) {
+    private suspend fun addListed(cmd: Int, listing: Listing, at: Src.At, generation: Long): Int {
         val view = LinkView(core, generation)
         val serial = core.liveNow()
         if (!at.live) view.fixed()
@@ -278,8 +278,8 @@ class LinkPlayer(private val core: LinkCore) : Player {
         val snap = if (at.live) null else generation and LinkCore.LOW
         val next = cmd == Enums.QueueCmd.playNext
         fun payload(l: Long?, rev: Long?) = Req.queueOp(cmd, rev = rev, view = at.view, parent = at.parent, libRev = l, snapRev = snap)
-        suspend fun send(l: Long?) = adding(cmd) { queued(next, serial) { rev -> payload(l, rev) } }
-        try {
+        suspend fun send(l: Long?) = adding(cmd, null) { queued(next, serial) { rev -> payload(l, rev) } }
+        return try {
             send(lib)
         } catch (e: Fail) {
             if (e.code != Err.staleRev) throw outcome(e)
@@ -291,24 +291,26 @@ class LinkPlayer(private val core: LinkCore) : Player {
         }
     }
 
-    private suspend fun adding(cmd: Int, send: suspend () -> Unit) {
-        try {
+    private suspend fun adding(cmd: Int, sent: Int?, send: suspend () -> Node): Int {
+        val reply = try {
             send()
         } catch (e: Fail) {
             if (e.code != Err.badValue) throw e
             core.log("queue ${Enums.QueueCmd.names[cmd]}: bad value")
+            return 0
         }
+        return QueueOpReply.from(reply).added?.toInt() ?: sent ?: 0
     }
 
-    private suspend fun queued(revised: Boolean, at: Long? = null, payload: (Long?) -> ByteArray) {
+    private suspend fun queued(revised: Boolean, at: Long? = null, payload: (Long?) -> ByteArray): Node {
         val serial = at ?: core.liveNow()
         var sent = core.revs.value.queue
-        repeat(QUEUE_TRIES) { i ->
+        var tries = 0
+        while (true) {
             try {
-                edit(Msg.QUEUE_OP, payload(if (revised) sent else null), serial)
-                return
+                return edit(Msg.QUEUE_OP, payload(if (revised) sent else null), serial).body
             } catch (e: Fail) {
-                if (e.code != Err.staleRev || !revised || i == QUEUE_TRIES - 1) throw e
+                if (e.code != Err.staleRev || !revised || ++tries == QUEUE_TRIES) throw e
                 sent = core.revs.first { it.serial != serial || it.queue != sent }.queue
                 if (core.live.value != serial) throw Disconnected()
             }

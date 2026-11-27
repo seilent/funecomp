@@ -2503,12 +2503,16 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 } else {
                     val (ids, fail) = tracks(b, out)
                     if (fail != null) return fail
-                    rowOf?.let { o ->
-                        val row = (o.getOrNull(slot) ?: -1) + 1
-                        for (i in o.indices) if (o[i] >= row) o[i] += ids.size
-                        o.addAll(minOf(slot + 1, o.size), ids.indices.map { row + it })
+                    if (queue.isEmpty() || stopped) {
+                        newQueue(ids)
+                    } else {
+                        rowOf?.let { o ->
+                            val row = (o.getOrNull(slot) ?: -1) + 1
+                            for (i in o.indices) if (o[i] >= row) o[i] += ids.size
+                            o.addAll(minOf(slot + 1, o.size), ids.indices.map { row + it })
+                        }
+                        queue.addAll(minOf(slot + 1, queue.size), ids)
                     }
-                    queue.addAll(minOf(slot + 1, queue.size), ids)
                     positionAt = now()
                     queueRev++
                     return Answer.Ok(if (queueAdd) QueueOpReply(ids.size.toLong(), queueRev).encode() else ByteArray(0), state = true)
@@ -2556,14 +2560,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (fail != null) return fail
         mark()
         if (queue.isEmpty() || stopped) {
-            queue = ids.toMutableList()
-            rowOf = if (shuffle) ids.indices.toMutableList() else null
-            bookPlay = false
-            slot = 0
-            playing = false
-            stopped = false
-            positionMs = 0
-            playFresh = true
+            newQueue(ids)
         } else {
             rowOf?.addAll(queue.size until queue.size + ids.size)
             queue.addAll(ids)
@@ -2571,6 +2568,17 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         positionAt = now()
         queueRev++
         return Answer.Ok(QueueOpReply(ids.size.toLong(), queueRev).encode(), state = true)
+    }
+
+    private fun newQueue(ids: List<Long>) {
+        queue = ids.toMutableList()
+        rowOf = if (shuffle) ids.indices.toMutableList() else null
+        bookPlay = false
+        slot = 0
+        playing = false
+        stopped = false
+        positionMs = 0
+        playFresh = true
     }
 
     private fun libGet(b: Node, out: Out): Answer {
