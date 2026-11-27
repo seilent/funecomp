@@ -330,6 +330,24 @@ class BookSimTest {
     }
 
     @Test
+    fun aSkipPastAChapterAfterTheQueueEndedOnRepeatAllPlaysTheFirstEntry() {
+        val d = device("book")
+        val out = peer(d)
+        assertTrue(req(d, out, Msg.QUEUE_OP, Req.queueOp(Enums.QueueCmd.add, tracks = chapters(2..2))) is Answer.Ok)
+        val at = d.lib.tracks.size.toLong()
+        assertTrue(req(d, out, Msg.QUEUE_OP, Req.queueOp(Enums.QueueCmd.playAt, state(d, out).queueRev, slot = at)) is Answer.Ok)
+        t += d.lib.byId.getValue(Library.BOOK_FIRST + 2).durationMs + 1
+        d.tick(out)
+        assertEquals(at to 0L, spot(state(d, out)))
+        assertEquals(false, state(d, out).playing)
+        assertTrue(req(d, out, Msg.TRANSPORT, Req.transport(Enums.TransportCmd.repeat, repeat = Enums.Repeat.all)) is Answer.Ok)
+        assertTrue(skip(d, out, 3_600_000) is Answer.Ok)
+        val s = state(d, out)
+        assertEquals(0L to 0L, spot(s))
+        assertEquals(true, s.playing)
+    }
+
+    @Test
     fun aClearEndsTheBookQueue() {
         val d = device("bookplay")
         val out = peer(d)

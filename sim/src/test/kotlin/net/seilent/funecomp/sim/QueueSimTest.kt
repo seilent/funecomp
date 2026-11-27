@@ -45,6 +45,16 @@ class QueueSimTest {
 
     private fun shuffle(d: Device, out: Sink, on: Boolean) = assertTrue(req(d, out, Msg.TRANSPORT, Req.transport(Enums.TransportCmd.shuffle, on = on)) is Answer.Ok)
 
+    private fun transport(d: Device, out: Sink, cmd: Int) = assertTrue(req(d, out, Msg.TRANSPORT, Req.transport(cmd)) is Answer.Ok)
+
+    private fun toTheEnd(d: Device, out: Sink, tracks: List<Track>) {
+        play(d, out, tracks.map { it.id }, tracks.size - 1L)
+        t += tracks.last().durationMs + 1
+        d.tick(out)
+        assertFalse(state(d, out).playing!!)
+        assertEquals(tracks.size - 1L, state(d, out).slot)
+    }
+
     @Test
     fun aPlayNextOfAQueuedSlotMovesItRightAfterTheCurrentOne() {
         val d = device()
@@ -97,6 +107,62 @@ class QueueSimTest {
         assertTrue(req(d, out, Msg.TRANSPORT, Req.transport(Enums.TransportCmd.play)) is Answer.Ok)
         assertTrue(req(d, out, Msg.TRANSPORT, Req.transport(Enums.TransportCmd.seek, seekMs = 10_000)) is Answer.Ok)
         assertEquals(10_000L, state(d, out).positionMs)
+    }
+
+    @Test
+    fun aPrevAfterTheQueueEndedPlaysTheTrackBefore() {
+        val d = device()
+        val out = link(d)
+        toTheEnd(d, out, d.lib.tracks.take(3))
+        transport(d, out, Enums.TransportCmd.pause)
+        transport(d, out, Enums.TransportCmd.prev)
+        val s = state(d, out)
+        assertEquals(1L, s.slot)
+        assertEquals(0L, s.positionMs)
+        assertTrue(s.playing!!)
+    }
+
+    @Test
+    fun aNextAfterTheQueueEndedDoesNothingOnRepeatOffAndPlaysTheFirstTrackOnRepeatAll() {
+        val d = device()
+        val out = link(d)
+        toTheEnd(d, out, d.lib.tracks.take(3))
+        transport(d, out, Enums.TransportCmd.next)
+        assertEquals(2L, state(d, out).slot)
+        assertFalse(state(d, out).playing!!)
+        assertTrue(req(d, out, Msg.TRANSPORT, Req.transport(Enums.TransportCmd.repeat, repeat = Enums.Repeat.all)) is Answer.Ok)
+        transport(d, out, Enums.TransportCmd.next)
+        assertEquals(0L, state(d, out).slot)
+        assertEquals(0L, state(d, out).positionMs)
+        assertTrue(state(d, out).playing!!)
+    }
+
+    @Test
+    fun aNextOrAPrevOnAPausedQueueMovesAndStaysPaused() {
+        val d = device()
+        val out = link(d)
+        play(d, out, d.lib.tracks.take(3).map { it.id }, 1)
+        transport(d, out, Enums.TransportCmd.pause)
+        transport(d, out, Enums.TransportCmd.next)
+        assertEquals(2L, state(d, out).slot)
+        assertFalse(state(d, out).playing!!)
+        transport(d, out, Enums.TransportCmd.prev)
+        assertEquals(1L, state(d, out).slot)
+        assertFalse(state(d, out).playing!!)
+    }
+
+    @Test
+    fun aLibraryShuffleAfterAClearPlaysSoAPausedNextStaysPaused() {
+        val d = device()
+        val out = link(d)
+        play(d, out, d.lib.tracks.take(3).map { it.id }, 0)
+        assertTrue(op(d, out, Enums.QueueCmd.clear) is Answer.Ok)
+        assertTrue(req(d, out, Msg.ACTION, Req.action(Enums.ActionCmd.shuffleLibrary)) is Answer.Ok)
+        assertTrue(state(d, out).playing!!)
+        transport(d, out, Enums.TransportCmd.pause)
+        transport(d, out, Enums.TransportCmd.next)
+        assertEquals(1L, state(d, out).slot)
+        assertFalse(state(d, out).playing!!)
     }
 
     @Test

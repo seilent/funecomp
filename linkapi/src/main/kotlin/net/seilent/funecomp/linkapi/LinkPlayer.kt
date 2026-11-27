@@ -68,7 +68,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
         val end = was != null && still && old.playing && fresh.track != null && old.durationMs > 0 && old.anchor.ms(at) >= old.durationMs - END_MS
         ended = end || (ended && still)
         val p = when {
-            end -> fresh.copy(anchor = Anchor(fresh.durationMs, MS, at, false, fresh.durationMs))
+            end -> fresh
             ended -> fresh.copy(anchor = old.anchor)
             !fresh.anchor.running && fresh.anchor.copy(elapsedNanos = old.anchor.elapsedNanos) == old.anchor -> fresh.copy(anchor = old.anchor)
             else -> fresh

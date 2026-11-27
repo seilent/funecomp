@@ -1216,6 +1216,12 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         playFresh = true
     }
 
+    private fun step(d: Int) {
+        val plays = stopped && (slot + d in queue.indices || repeat == Enums.Repeat.all && queue.isNotEmpty())
+        advance(d, auto = false)
+        if (plays) playing = true
+    }
+
     fun subOf(key: String?): String? = subs[key]
 
     fun conditionOf(key: String?): String? = conditions[key]?.joinToString("|") { (k, v, eq) -> if (eq) "$k=$v" else "$k!=$v" }
@@ -1890,8 +1896,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             Enums.TransportCmd.toggle -> playing = !playing
             Enums.TransportCmd.play -> playing = true
             Enums.TransportCmd.pause -> playing = false
-            Enums.TransportCmd.next -> advance(1, auto = false)
-            Enums.TransportCmd.prev -> if (!stopped && position() >= PREV_RESTART_MS) positionMs = 0 else advance(-1, auto = false)
+            Enums.TransportCmd.next -> step(1)
+            Enums.TransportCmd.prev -> if (!stopped && position() >= PREV_RESTART_MS) positionMs = 0 else step(-1)
             Enums.TransportCmd.seek -> {
                 val ms = b.long(Tags.Transport.seekMs) ?: return Answer.Fail(Err.badValue, "no seekMs")
                 val t = lib.byId[queue.getOrNull(slot)] ?: return Answer.Fail(Err.busy, "nothing playing")
@@ -1961,7 +1967,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             val t = lib.byId.getValue(queue[slot])
             val at = positionMs + ms
             if (at >= t.durationMs && slot == queue.lastIndex && repeat != Enums.Repeat.all) return false
-            if (at >= t.durationMs) advance(1, auto = false) else positionMs = at.coerceAtLeast(0)
+            if (at >= t.durationMs) step(1) else positionMs = at.coerceAtLeast(0)
             return true
         }
         var at = positionMs + ms
@@ -2630,6 +2636,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 slot = 0
                 shuffle = true
                 playing = true
+                stopped = false
                 positionMs = 0
                 positionAt = now()
                 queueRev++
