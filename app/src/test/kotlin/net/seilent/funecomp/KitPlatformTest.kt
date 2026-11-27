@@ -17,8 +17,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -229,6 +232,25 @@ class KitPlatformTest {
         assertTrue("a stop clears the pin", stopped.drop(2).all { it.pin == 0 })
         owner.registry.currentState = Lifecycle.State.RESUMED
         assertTrue("a start arms it again", samples(2000).any { it.pin == TOP })
+    }
+
+    @Test
+    fun aSheetOpeningOverAFingerInTheSeekBandEndsTheSeek() {
+        start()
+        open()
+        val e = checkNotNull(np().seekBand) { "premise: the kit now playing holds a seek band" }
+        val x = with(rule.density) { SHIFT.dp.roundToPx() } + checkNotNull(shell.sides?.fits).page.scale.left
+        rule.onRoot().performTouchInput { down(Offset(x + e.x0 + (e.x1 - e.x0) * 3 / 4f, (e.y0 + e.y1) / 2f)) }
+        settle(FRAME)
+        assertTrue("premise: the finger seeks", np().seeking)
+        val sent = c.sent.count { it == "TRANSPORT" }
+        rule.runOnIdle { shell.sheet.open("confirm", listOf("apply", "cancel")) {} }
+        settle(FRAME * 2)
+        assertTrue("premise: our sheet's overlay is up", rule.runOnIdle { shell.nav.pages.overlay === shell.sheet.kit })
+        assertFalse("the open ends the seek", np().seeking)
+        rule.onRoot().performTouchInput { up() }
+        settle(1000)
+        assertEquals("the release under our sheet seeks nothing", sent, c.sent.count { it == "TRANSPORT" })
     }
 
     @Test

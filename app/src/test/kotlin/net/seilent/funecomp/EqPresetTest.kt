@@ -7,10 +7,12 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
 import net.seilent.funecomp.proto.EqName
@@ -444,6 +446,24 @@ class EqPresetTest {
     }
 
     @Test
+    fun aSheetOpeningOverAHeldKitRowCancelsItsTap() {
+        val (c, shell) = start(prep = { it.eqSet(EqSlots.HEADPHONES, key = "custom") })
+        val at = kit.at(key(EqKind.SavePreset))
+        rule.onRoot().performTouchInput { down(at) }
+        rule.waitForIdle()
+        rule.runOnIdle { shell.sheet.open("confirm", listOf("apply", "cancel")) {} }
+        settle(FRAME * 2)
+        assertTrue("premise: our sheet's overlay is up", rule.runOnIdle { shell.nav.pages.overlay === shell.sheet.kit })
+        rule.onRoot().performTouchInput { up() }
+        settle()
+        assertTrue("the held row's tap is cancelled", saves(c).isEmpty())
+        item(1)
+        kit.tap(key(EqKind.SavePreset))
+        settle()
+        assertEquals("a later tap on the row saves", 1, saves(c).size)
+    }
+
+    @Test
     fun renameRefusesLocallyAndMovesBothOutputs() {
         val (c, shell) = start(prep = {
             saved(it, "HD 650")
@@ -573,5 +593,6 @@ class EqPresetTest {
 
     private companion object {
         const val GAIN = 2
+        const val FRAME = 16L
     }
 }

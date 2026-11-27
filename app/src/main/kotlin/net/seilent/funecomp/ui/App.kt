@@ -61,6 +61,7 @@ import net.seilent.funekit.kit.motion.NpForm
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay as KitOverlay
 import net.seilent.funekit.kit.stack.Phase as StackPhase
+import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.screens.host.MenuHost
 import net.seilent.funekit.screens.host.MusicHost
 import net.seilent.funekit.screens.host.MusicModels
@@ -115,6 +116,7 @@ class Shell(
     internal var sides: OwnSides? = null
     internal var host: MusicHost<Screen>? = null
     internal var frame: FrameApp? = null
+    internal var arbiter: Arbiter? = null
 }
 
 fun homeItems(device: DeviceState, link: LinkView): List<HomeItem> {
@@ -195,7 +197,12 @@ fun App(
             val cutAsk = remember(nav) { intArrayOf(-1) }
             SideEffect {
                 shell.sheet.page = { if (nav.pages.moving && nav.pages.asked != cutAsk[0]) PENDING else nav.top }
-                shell.sheet.stacked = { nav.pages.open(KitOverlay(OverKind.Sheet).also { shell.sheet.kit = it }) }
+                shell.sheet.stacked = {
+                    nav.pages.open(KitOverlay(OverKind.Sheet).also { shell.sheet.kit = it }) {
+                        shell.arbiter?.cancel()
+                        if (nav.pages.top?.let { s -> shell.host?.isNp(s) } == true) shell.music.np.cancelTouch()
+                    }
+                }
                 shell.sheet.cut = {
                     val busy = nav.pages.moving
                     if (busy) nav.pages.close() else nav.pages.cut()

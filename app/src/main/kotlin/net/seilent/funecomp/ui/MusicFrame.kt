@@ -431,6 +431,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
         own.accentOff = accent.off
         own.fits = fits
         shell.sides = own
+        shell.arbiter = a
     }
     val ink = if (accent.off) Ink.white else accent.hue
     val env = MusicEnv(page, fits.np.scale, measurer, fonts, density, covers, bands, ink, accent.off, a, now, poke, grid)
