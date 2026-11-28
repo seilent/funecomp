@@ -41,7 +41,7 @@ class ThumbWorker(dir: File, private val link: () -> Session?, private val card:
     fun rev(key: String, libRev: Long) {
         thumbs.rev(key, libRev)
         exec.execute {
-            for (l in covers.values) l.firstOrNull()?.let { c -> thumbs.want(c.want)?.let { show(c.want, it) } }
+            for (c in covers.values.mapNotNull { it.firstOrNull() }) thumbs.want(c.want)?.let { show(c.want, it) }
             pump()
         }
     }
@@ -120,12 +120,11 @@ class ThumbWorker(dir: File, private val link: () -> Session?, private val card:
         }
         if (got != null) {
             val c = card()
-            when (val d = thumbs.done(w, got, c.down, epoch < c.epoch)) {
+            when (val d = thumbs.done(w, got, c.down, epoch < c.epoch, w.key in covers)) {
                 is Thumbs.Done.Ready -> show(w, d.file)
                 is Thumbs.Done.Retry -> exec.schedule({ if (thumbs.want(w) == null) pump() }, d.afterMs, TimeUnit.MILLISECONDS)
                 Thumbs.Done.Miss -> answer(w.key, null)
-                Thumbs.Done.Dropped -> if (s.closedReason == null) answer(w.key, null)
-                Thumbs.Done.Wait -> {}
+                Thumbs.Done.Dropped, Thumbs.Done.Wait -> {}
             }
             log("thumb ${java.lang.Long.toUnsignedString(w.track)} px=${w.px} -> ${got.javaClass.simpleName.lowercase()}")
         }

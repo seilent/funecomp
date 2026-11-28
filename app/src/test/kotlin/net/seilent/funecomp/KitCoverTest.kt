@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onRoot
 import net.seilent.funecomp.art.Thumbs
 import net.seilent.funecomp.proto.Groups
 import net.seilent.funecomp.proto.gen.Enums
+import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.sim.Board
 import net.seilent.funecomp.sim.Faults
 import net.seilent.funecomp.sim.Library
@@ -192,6 +193,23 @@ class KitCoverTest {
         assertNull(shell.music.np.art)
         assertTrue("the art square keeps color.tile", near(center(shell), (Tok.color_tile and 0xFFFFFFL).toInt(), TILE_SLACK))
         assertEquals(1, misses(13, px))
+    }
+
+    @Test
+    fun aCoverWhoseFirstFetchGetsNoAnswerShowsAtTheNextFetchWithNoTrackChange() {
+        val lib = Library(listOf(track(11, "Red"), track(12, "Blue")))
+        paint(lib, 11, RED)
+        live(lib, listOf("fail=ART_GET:${Err.noLibrary}:1"))
+        val shell = main()
+        val np = shell.music.np
+        val px = bucket(shell)
+        waitFor { misses(11, px) > 0 }
+        assertEquals("premise: the one ART_GET was the cover's", 1, artGets())
+        assertNull("premise: the first fetch brought no cover", np.art)
+        Remote.wantArt(Thumbs.MEDIA, 11, px, null)
+        waitFor { shown(np, RED) }
+        assertEquals("the same track plays", 11L, Remote.device.playback.state.track)
+        assertTrue("the art square draws the cover", near(center(shell), RED, COVER_SLACK))
     }
 
     @Test

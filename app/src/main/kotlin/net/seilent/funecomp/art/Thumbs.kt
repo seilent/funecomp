@@ -123,7 +123,7 @@ class Thumbs(private val dir: File) {
     fun albumCrc(name: String, px: Int): Long? = index[album(name, px)]
 
     @Synchronized
-    fun done(w: Want, got: Got, cardDown: Boolean = false, stale: Boolean = false): Done = when (got) {
+    fun done(w: Want, got: Got, cardDown: Boolean = false, stale: Boolean = false, waited: Boolean = false): Done = when (got) {
         is Got.Image -> {
             dir.mkdirs()
             val f = file(got.crc)
@@ -136,6 +136,9 @@ class Thumbs(private val dir: File) {
             if (f.isFile) {
                 put(w, got.crc)
                 Done.Ready(f)
+            } else if (w.album != null && index.remove(album(w.album, w.px), got.crc)) {
+                save()
+                Done.Retry(0)
             } else {
                 Done.Dropped
             }
@@ -153,7 +156,7 @@ class Thumbs(private val dir: File) {
             got.code == Err.busy -> {
                 val n = (retries[w.key] ?: 0) + 1
                 retries[w.key] = n
-                if (n > BUSY_TRIES) Done.Dropped else Done.Retry(BUSY_RETRY_MS)
+                if (n > BUSY_TRIES && (!waited || w.slot != NOW_PLAYING)) Done.Dropped else Done.Retry(BUSY_RETRY_MS)
             }
             else -> Done.Dropped
         }
@@ -162,6 +165,10 @@ class Thumbs(private val dir: File) {
     private fun put(w: Want, crc: Long) {
         index[w.key] = crc
         w.album?.let { index[album(it, w.px)] = crc }
+        save()
+    }
+
+    private fun save() {
         val r = rev ?: return
         val k = dap ?: return
         write(File(dir, indexName(k, r)), index.entries.joinToString("") { "${it.key}\t${it.value}\n" }.toByteArray())

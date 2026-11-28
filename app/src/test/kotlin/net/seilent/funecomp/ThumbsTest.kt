@@ -88,6 +88,39 @@ class ThumbsTest {
     }
 
     @Test
+    fun aHaveWhoseFileIsGoneDropsTheAlbumCrcAndItsIndexLine() {
+        val t = thumbs()
+        t.want(Want(0, 101, 512, "Bad Mode"))
+        val f = (t.done(t.next()!!, Got.Image(77, jpeg)) as Done.Ready).file
+        assertTrue(f.delete())
+        val other = Want(0, 102, 512, "Bad Mode")
+        t.want(other)
+        assertEquals("premise: the album crc is sent as have", 77L, t.have(t.next()!!))
+        assertEquals("the same want is asked again at once", 0L, (t.done(other, Got.Have(77)) as Done.Retry).afterMs)
+        assertNull("the next fetch asks without have", t.have(other))
+        assertNull("the index file drops it too", thumbs().have(other))
+        assertEquals("a second have with no line left asks nothing", Done.Dropped, t.done(other, Got.Have(77)))
+    }
+
+    @Test
+    fun busyIsRetriedPastThreeTimesWhileACoverWaitsForTheKey() {
+        val t = thumbs()
+        val w = Want(Thumbs.NOW_PLAYING, 101, 512, null)
+        repeat(6) { assertEquals("try ${it + 1}", Thumbs.BUSY_RETRY_MS, (t.done(w, Got.Failed(Err.busy), waited = true) as Done.Retry).afterMs) }
+        assertEquals("with no waiter the cap holds", Done.Dropped, t.done(w, Got.Failed(Err.busy)))
+    }
+
+    @Test
+    fun onlyTheCoverSlotRetriesAWaitedKeyPastThreeTimes() {
+        val t = thumbs()
+        val cover = Want(Thumbs.NOW_PLAYING, 101, 512, null)
+        val media = Want(Thumbs.MEDIA, 101, 512, null)
+        repeat(4) { assertEquals("cover try ${it + 1}", Thumbs.BUSY_RETRY_MS, (t.done(cover, Got.Failed(Err.busy), waited = true) as Done.Retry).afterMs) }
+        assertEquals("the media controls' chain of the key stops at the cap", Done.Dropped, t.done(media, Got.Failed(Err.busy), waited = true))
+        assertEquals("the cover's chain goes on", Thumbs.BUSY_RETRY_MS, (t.done(cover, Got.Failed(Err.busy), waited = true) as Done.Retry).afterMs)
+    }
+
+    @Test
     fun notFoundIsCachedForTheSession() {
         val t = thumbs()
         val w = Want(1, 101, 256, null)
