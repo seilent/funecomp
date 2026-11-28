@@ -1192,10 +1192,8 @@ object Remote : Control, LinkPort {
             a.picks.add(p)
             a.picks.setPoint(p, point)
             offer.src?.let {
-                saving("pick") {
-                    if (p.source == Sources.GALLERY) a.gallery?.put(it)
-                    a.store(p, it)
-                }
+                if (p.source == Sources.GALLERY) saving("gallery") { a.gallery?.put(it) }
+                saving("pick") { a.store(p, it) }
             }
             a.pushes.addPush(p.name, mbid, Origins.of(if (target.library) Enums.ImgOrigin.library else target.origin))
         }

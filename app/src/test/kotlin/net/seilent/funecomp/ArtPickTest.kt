@@ -29,6 +29,7 @@ import net.seilent.funekit.artist.ArtCache
 import net.seilent.funekit.artist.ArtPicks
 import net.seilent.funekit.artist.Backdrop
 import net.seilent.funekit.artist.Codec
+import net.seilent.funekit.artist.GalleryStore
 import net.seilent.funekit.artist.Http
 import net.seilent.funekit.artist.Offer
 import net.seilent.funekit.artist.Picture
@@ -178,6 +179,20 @@ class ArtPickTest {
         Remote.pick(PickFor("TSUKI"), offer())
         waitFor { Remote.picks.size == 1 }
         assertEquals("premise: the store failed", 1, logged("art pick not saved: write ${tmp.name}"))
+        assertEquals(listOf("TSUKI"), a.blocks.ledger!!.pushes("tcp:A").map { it.name })
+    }
+
+    @Test
+    fun aGalleryPickWhoseGalleryCopyFailsStillStoresItsCacheCopyAndQueuesItsPush() {
+        val a = Remote.artist(app, http)
+        val sha = ArtCache.sha256(picked)
+        val tmp = jam(File(app.filesDir, "pickimg/$sha.jpg")).also { assertTrue(File(it, "held").createNewFile()) }
+        Remote.pick(PickFor("TSUKI"), Offer(ArtPicks.IMAGE, Sources.GALLERY, "", GalleryStore.ID_PREFIX + sha, null, null, "IMG_1.jpg", picked))
+        waitFor { Remote.picks.size == 1 }
+        assertEquals("premise: the gallery copy failed", 1, logged("art gallery not saved: write ${tmp.name}"))
+        assertFalse(File(app.filesDir, "pickimg/$sha.jpg").exists())
+        assertNotNull("the cache copy is stored", a.cache.hit("pick:name:tsuki"))
+        assertTrue(File(app.filesDir, "artpick.tsv").readText().contains("\tgallery\t"))
         assertEquals(listOf("TSUKI"), a.blocks.ledger!!.pushes("tcp:A").map { it.name })
     }
 
