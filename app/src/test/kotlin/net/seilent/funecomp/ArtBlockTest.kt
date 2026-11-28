@@ -5,6 +5,7 @@ import android.bluetooth.BluetoothManager
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.Looper
+import androidx.compose.ui.graphics.ImageBitmap
 import net.seilent.funecomp.link.ImagePush
 import net.seilent.funecomp.link.Session
 import net.seilent.funecomp.link.TcpTransport
@@ -26,6 +27,7 @@ import net.seilent.funecomp.sim.Library
 import net.seilent.funecomp.sim.Options
 import net.seilent.funecomp.sim.Sim
 import net.seilent.funecomp.sim.Track
+import net.seilent.funecomp.ui.BackdropArt
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.UnitPhoto
 import net.seilent.funecomp.ui.blockLines
@@ -43,6 +45,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -56,10 +59,12 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLog
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.lang.management.ManagementFactory
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.CRC32
 
 @RunWith(RobolectricTestRunner::class)
@@ -167,6 +172,90 @@ class ArtBlockTest {
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue(Remote.backdrop?.entry?.key != key)
         }
+    }
+
+    @Test
+    fun aBackdropDecodeEndingAfterTheAppStopsIsNotShown() {
+        val release = CountDownLatch(1)
+        val decoder = holdDecode(release)
+        val seen = releaseWhenBlocked(decoder, release)
+        Remote.shown(false)
+        waitFor { Remote.artIdle }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("premise: the reset waited for the held decode", seen.get())
+        assertNull("a decode that ends after onStop leaves no backdrop", Remote.backdrop)
+    }
+
+    @Test
+    fun aBackdropDecodeOfThePreviousLinkEndingAfterAStartIsNotShown() {
+        val release = CountDownLatch(1)
+        val decoder = holdDecode(release)
+        val seen = releaseWhenBlocked(decoder, release)
+        val idle = java.net.ServerSocket(0).use { it.localPort }
+        assertTrue("premise: the link starts", Remote.start(app, "tcp:127.0.0.1:$idle"))
+        decoder.join(10_000)
+        assertFalse("premise: the previous link's art thread ended", decoder.isAlive)
+        assertTrue("premise: the start's reset waited for the held decode", seen.get())
+        assertNull("a decode of the previous link that ends after the start leaves no backdrop", Remote.backdrop)
+    }
+
+    @Test
+    fun aSupersededDecodeEndingAfterANewerPhotoLeavesItUp() {
+        val release = CountDownLatch(1)
+        val decoder = holdDecode(release)
+        val newer = BackdropArt(ImageBitmap(8, 8))
+        val seen = releaseWhenBlocked(decoder, release) { Remote.backdrop = newer }
+        val idle = java.net.ServerSocket(0).use { it.localPort }
+        assertTrue("premise: the link starts", Remote.start(app, "tcp:127.0.0.1:$idle"))
+        decoder.join(10_000)
+        assertFalse("premise: the previous link's art thread ended", decoder.isAlive)
+        assertTrue("premise: the start's reset waited for the held decode", seen.get())
+        assertSame("a superseded decode leaves a photo set after the start up", newer, Remote.backdrop)
+    }
+
+    private fun holdDecode(release: CountDownLatch): Thread {
+        val name = Library.synthetic().tracks.first().artists.first()
+        val key = "name:${Names.fold(name)}"
+        ArtCache(File(app.filesDir, "art")).putHit(ArtCache.Entry(key, name, null, Wikimedia.SOURCE, null, "https://upload.wikimedia.org/a.jpg", 1, "File:A.jpg"), jpeg())
+        val held = CountDownLatch(1)
+        var decoder: Thread? = null
+        Remote.faced = { src, face ->
+            if (held.count > 0) {
+                decoder = Thread.currentThread()
+                held.countDown()
+                val end = System.currentTimeMillis() + 10_000
+                while (release.count > 0 && System.currentTimeMillis() < end) {
+                    try {
+                        release.await(end - System.currentTimeMillis(), TimeUnit.MILLISECONDS)
+                    } catch (_: InterruptedException) {
+                    }
+                }
+            }
+            faced(src, face)
+        }
+        Remote.artist(app, http)
+        val s = Sim(Options(Board.of("v1")))
+        sims += s
+        Remote.shown(true)
+        built.service(Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:${s.listen(0)}"))).create().startCommand(0, 1)
+        waitFor { Remote.phase == Phase.LIVE }
+        assertTrue("premise: the backdrop decode is held", held.await(5, TimeUnit.SECONDS))
+        return checkNotNull(decoder)
+    }
+
+    private fun releaseWhenBlocked(decoder: Thread, release: CountDownLatch, then: () -> Unit = {}): AtomicBoolean {
+        val waiter = Thread.currentThread()
+        val seen = AtomicBoolean()
+        val mx = ManagementFactory.getThreadMXBean()
+        Thread {
+            val end = System.currentTimeMillis() + 10_000
+            while (!seen.get() && System.currentTimeMillis() < end) {
+                if (mx.getThreadInfo(waiter.id)?.let { it.threadState == Thread.State.BLOCKED && it.lockOwnerId == decoder.id } == true) seen.set(true) else Thread.sleep(2)
+            }
+            if (seen.get()) then()
+            release.countDown()
+        }.apply { isDaemon = true }.start()
+        return seen
     }
 
     private val mbid = "b539e453-c4fe-47e3-8a07-8517eac74429"

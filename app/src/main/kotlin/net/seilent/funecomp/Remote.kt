@@ -221,7 +221,7 @@ object Remote : Control, LinkPort {
         private set
 
     var backdrop by mutableStateOf<BackdropArt?>(null)
-        private set
+        internal set
 
     var credits by mutableStateOf<List<ArtCache.Entry>>(emptyList())
         private set
@@ -268,6 +268,7 @@ object Remote : Control, LinkPort {
     internal val artIdle: Boolean get() = art?.idle != false
     @Volatile private var artKey: List<Any?>? = null
     @Volatile private var backdropFor: List<String>? = null
+    @Volatile private var backdropOf: List<String>? = null
     @Volatile private var backdropRev = 0
     @Volatile private var shown = false
     private val trigger = AtomicInteger()
@@ -341,8 +342,7 @@ object Remote : Control, LinkPort {
             }
             this.spec = spec
             update { DeviceState() }
-            backdrop = null
-            backdropFor = null
+            resetBackdrop()
             decoded.clear()
             bye = null
             everLive = false
@@ -401,8 +401,7 @@ object Remote : Control, LinkPort {
         shown = on
         if (on) trigger.incrementAndGet()
         if (!on) {
-            backdrop = null
-            backdropFor = null
+            resetBackdrop()
             decoded.clear()
         }
         art?.want()
@@ -1323,6 +1322,7 @@ object Remote : Control, LinkPort {
         backdropRev++
         backdrop = null
         backdropFor = null
+        backdropOf = null
     }
 
     private fun blockedArt(a: ArtistArt, forget: () -> Unit) {
@@ -1506,10 +1506,11 @@ object Remote : Control, LinkPort {
         val found = s.artists.withIndex().firstNotNullOfOrNull { (i, n) -> a.cachedEntry(n, s.mbids.getOrNull(i))?.let { i to it } }
         val e = found?.second
         if (e == null) {
-            if (final) {
+            if (final || backdropOf != s.artists) {
                 synchronized(backdropLock) {
                     backdropFor = s.artists
                     backdrop = null
+                    backdropOf = null
                 }
                 decoded.clear()
             }
@@ -1522,13 +1523,21 @@ object Remote : Control, LinkPort {
             a.source(e)?.let { src -> faced(src) { detect -> faces.get(id) { Found(detect()) }?.at } }?.let { (bmp, face) ->
                 BackdropArt(bmp.asImageBitmap(), face?.let { it.first / bmp.width to it.second / bmp.height })
             }
-        } ?: return false
+        } ?: return dropOthers(s.artists, rev)
         synchronized(backdropLock) {
-            if (rev != backdropRev || a.blocked(full)) return false
+            if (rev != backdropRev || a.blocked(full)) return dropOthers(s.artists, rev)
             backdropFor = s.artists
+            backdropOf = s.artists
             backdrop = BackdropArt(art.image, art.face, full, wrong, point = if (a.picked(full)) a.picks.byCache(full.key)?.let { a.picks.point(it) } else null)
         }
         return true
+    }
+
+    private fun dropOthers(artists: List<String>, rev: Int): Boolean {
+        synchronized(backdropLock) {
+            if (rev == backdropRev && backdropOf != artists) resetBackdrop()
+        }
+        return false
     }
 
     private fun drop() {
