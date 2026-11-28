@@ -190,7 +190,7 @@ class FrameApp(
 
     override fun eq(s: Screen): EqScreen? = (s as? Screen.Eq)?.let { EqScreen(it.entry, it.id, it.pivot) }
 
-    override fun sheetDelete(t: SheetTarget): SheetDelete? = delete(t)
+    override suspend fun sheetDelete(t: SheetTarget): SheetDelete? = delete(t)
 
     override fun sheetExtras(t: SheetTarget): List<SheetExtra> = extras(t)
 
