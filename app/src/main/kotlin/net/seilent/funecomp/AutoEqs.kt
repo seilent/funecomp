@@ -26,7 +26,7 @@ object AutoEqs {
         val app = c.applicationContext
         context = app
         val version = app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "0"
-        index = AutoEqIndex(File(app.filesDir, "autoeq"), UrlHttp(), Agents.of(version))
+        index = AutoEqIndex(File(app.filesDir, "autoeq"), UrlHttp(), Agents.of(version), log = { Log.w(Remote.TAG, it) })
     }
 
     fun list(done: (AutoEqList?) -> Unit) = exec.execute {

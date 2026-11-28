@@ -161,6 +161,18 @@ class DeviceRowsTest {
     }
 
     @Test
+    fun aSleepRowThatCannotBeEditedAnswersFalseAndOpensNothing() {
+        val c = SimControl("v1")
+        val opened = ArrayList<String>()
+        val rows = DeviceRows({ c.device }, c, opens = { opened += it })
+        assertFalse("no values", rows.open(SettingRow("sleep", "SLEEP TIMER", "", SettingKind.Draft)))
+        assertFalse("read only", rows.open(SettingRow("sleep", "SLEEP TIMER", "off", SettingKind.Draft, values = listOf("off", "15"), flags = setOf(SettingFlag.ReadOnly))))
+        assertTrue(opened.isEmpty())
+        assertTrue("premise: an editable one opens its sheet", rows.open(SettingRow("sleep", "SLEEP TIMER", "off", SettingKind.Draft, values = listOf("off", "15"))))
+        assertEquals(listOf("sleep"), opened)
+    }
+
+    @Test
     fun anActionAndADraftGoThroughTheControl() {
         val c = SimControl("v1")
         val toasts = ArrayList<Pair<String, String>>()
