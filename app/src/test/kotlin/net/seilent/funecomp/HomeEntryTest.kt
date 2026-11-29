@@ -248,6 +248,20 @@ class HomeEntryTest {
     }
 
     @Test
+    fun aV1HomeWithTheAppsEntryScrollsItsSevenItemsInPortraitAndLandscape() {
+        val v1 = LinkView(Phase.LIVE, "V1", everLive = true)
+        val s = SIZES.first { it.name == "360x640" }
+        start(s.w.toInt(), s.h.toInt(), link = v1, bars = s.bars, c = SimControl("v1"))
+        assertEquals("apps", homeItems(checkNotNull(sim).device, v1)[5].name)
+        val p = ui()
+        assertEquals(s.name, (530.62f - p.h) * p.u, scrollMax(), 1f)
+        start(960, 600, link = v1, c = SimControl("v1"))
+        val l = ui()
+        assertEquals(Shape.L, l.shape)
+        assertEquals((481.62f - l.h) * l.u, scrollMax(), 1f)
+    }
+
+    @Test
     fun landscapeHomeScrollsToTheLastItem() {
         val shell = start(960, 600)
         val ui = ui()

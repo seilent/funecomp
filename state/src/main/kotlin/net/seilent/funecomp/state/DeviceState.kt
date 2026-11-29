@@ -191,6 +191,10 @@ data class DeviceState(
 
     val scrobWifi: Boolean get() = both(Feature.scrobWifi)
 
+    val about: Boolean get() = both(Feature.about)
+
+    val appsWord: String? get() = playback.state.appsWord.takeIf { about }
+
     val eqForm: EqForm get() {
         val n = hello?.eqSlots?.size ?: 0
         return when {
