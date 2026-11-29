@@ -278,20 +278,25 @@ class BoardScan(
         pairing = p
         boards.pairing(address, name, clock())
         cancel()
-        val ok = try {
-            val a = adapter()
-            a?.cancelDiscovery()
+        val a = adapter()
+        if (granted(Manifest.permission.BLUETOOTH_SCAN)) {
+            try {
+                a?.cancelDiscovery()
+            } catch (_: SecurityException) {
+            }
+        }
+        val failed = try {
             val d = a?.getRemoteDevice(address)
             when (d?.bondState) {
                 BluetoothDevice.BOND_BONDED -> return uuidCheck(p, d)
-                BluetoothDevice.BOND_BONDING -> true
-                else -> d?.createBond() == true
+                BluetoothDevice.BOND_BONDING -> null
+                else -> if (d?.createBond() == true) null else PAIR_FAILED
             }
         } catch (_: SecurityException) {
-            false
+            NO_PERMISSION
         }
-        if (!ok) {
-            toast(name, PAIR_FAILED)
+        if (failed != null) {
+            toast(name, failed)
             settled(p)
         }
     }
@@ -300,6 +305,7 @@ class BoardScan(
         const val PERIOD_MS = 30_000L
         const val SDP_MS = 10_000L
         const val PAIR_FAILED = "pair failed"
+        const val NO_PERMISSION = "no permission"
         const val TURN_ON = "turn on phone app"
         const val PAIRING = "pairing"
     }

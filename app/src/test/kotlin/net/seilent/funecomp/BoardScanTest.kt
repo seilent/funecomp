@@ -276,6 +276,18 @@ class BoardScanTest {
     }
 
     @Test
+    fun aPairWithConnectDeniedToastsNoPermission() {
+        val r = board(uuids = true)
+        shadowOf(r).setShouldThrowSecurityExceptions(true)
+        shadowOf(app).denyPermissions(Manifest.permission.BLUETOOTH_CONNECT)
+        var done = 0
+        scan.pair(r1, "fune r1") { done++ }
+        assertEquals(listOf("fune r1" to "no permission"), toasts)
+        assertNull(boards.flight)
+        assertEquals(1, done)
+    }
+
+    @Test
     fun aBulkTransferHoldsTheSdpQueueUntilIdle() {
         scan.start()
         idle()

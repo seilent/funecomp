@@ -10,6 +10,7 @@ import android.bluetooth.BluetoothManager
 import android.companion.CompanionDeviceManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Looper
 import android.os.ParcelUuid
 import android.provider.Settings
@@ -34,7 +35,26 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.AssociationInfoBuilder
+import org.robolectric.shadows.ShadowBluetoothAdapter
+
+@Implements(BluetoothAdapter::class)
+class ScanCheckedAdapter : ShadowBluetoothAdapter() {
+    var refused = 0
+        private set
+
+    @Implementation
+    override fun cancelDiscovery(): Boolean {
+        if (RuntimeEnvironment.getApplication().checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
+            refused++
+            throw SecurityException("Need android.permission.BLUETOOTH_SCAN")
+        }
+        return super.cancelDiscovery()
+    }
+}
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -209,6 +229,30 @@ class NewBoardMainTest {
         shadowOf(a.get()).callOnActivityResult(sent.requestCode, Activity.RESULT_OK, Intent().putExtra(CompanionDeviceManager.EXTRA_ASSOCIATION, info))
         idle()
         assertTrue(cdm.myAssociations.none { it.id == 7 })
+    }
+
+    @Test
+    @Config(shadows = [ScanCheckedAdapter::class])
+    fun anAllowWithScanDeniedAsksTheBond() {
+        shadowOf(app).denyPermissions(Manifest.permission.BLUETOOTH_SCAN)
+        val d = adapter.getRemoteDevice(r1)
+        shadowOf(d).setName("fune r1")
+        shadowOf(d).setBondState(BluetoothDevice.BOND_NONE)
+        shadowOf(d).setCreatedBond(true)
+        val a = main()
+        val cdm = app.getSystemService(CompanionDeviceManager::class.java)
+        val info = AssociationInfoBuilder.newBuilder().setId(7).setPackageName(app.packageName).setDisplayName("fune r1").setDeviceMacAddress(r1).build()
+        a.get().control.pairDevice()
+        idle()
+        shadowOf(cdm).lastAssociationCallback.onDeviceFound(PendingIntent.getActivity(app, 0, Intent(), PendingIntent.FLAG_IMMUTABLE).intentSender)
+        idle()
+        val sent = shadowOf(a.get()).nextStartedActivityForResult
+        shadowOf(a.get()).callOnActivityResult(sent.requestCode, Activity.RESULT_OK, Intent().putExtra(CompanionDeviceManager.EXTRA_ASSOCIATION, info))
+        idle()
+        assertEquals(BluetoothDevice.BOND_BONDED, d.bondState)
+        assertEquals(r1, Remote.boards.flight?.address)
+        assertFalse(a.get().shell.toast.title == BoardScan.PAIR_FAILED)
+        assertEquals(0, Shadow.extract<ScanCheckedAdapter>(adapter).refused)
     }
 
     @Test
