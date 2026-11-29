@@ -1603,8 +1603,8 @@ object Remote : Control, LinkPort {
         })
     }
 
-    fun lrcPut(track: Long, libRev: Long?, snapRev: Long?, text: ByteArray, crc: Long, synced: Boolean, source: String, done: (Int?) -> Unit) {
-        val s = link?.session ?: return done(-1)
+    fun lrcPut(track: Long, libRev: Long?, snapRev: Long?, text: ByteArray, crc: Long, synced: Boolean, source: String, done: (Int?, String?) -> Unit) {
+        val s = link?.session ?: return done(-1, null)
         s.request(Msg.LRC_PUT, Req.lrcPut(track, libRev, text, crc, snapRev)) { r ->
             if (r is Session.Result.Ok) {
                 dapLyrics.dropped(track)
@@ -1618,12 +1618,13 @@ object Remote : Control, LinkPort {
                     is Session.Result.Unsupported -> Err.unknown
                     else -> -1
                 },
+                (r as? Session.Result.Failed)?.error?.text,
             )
         }
     }
 
-    fun lrcDel(track: Long, reason: String, done: (Int?, LrcReply?) -> Unit) {
-        val s = link?.session ?: return done(-1, null)
+    fun lrcDel(track: Long, reason: String, done: (Int?, LrcReply?, String?) -> Unit) {
+        val s = link?.session ?: return done(-1, null, null)
         s.request(Msg.LRC_DEL, Req.lrcDel(track)) { r ->
             val flags = (r as? Session.Result.Ok)?.let { LrcReply.from(it.body) }?.takeIf { it.lyrics != null || it.lyricsPlain != null }
             if (r is Session.Result.Ok) dapLyrics.dropped(track)
@@ -1636,6 +1637,7 @@ object Remote : Control, LinkPort {
                     else -> -1
                 },
                 flags,
+                (r as? Session.Result.Failed)?.error?.text,
             )
         }
     }

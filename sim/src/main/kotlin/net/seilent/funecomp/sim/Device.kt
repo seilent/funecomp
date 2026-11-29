@@ -3527,7 +3527,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val at = faults.updAbortAt
         if (at != null && !updAbortFired && u.part.length() >= at) {
             updAbortFired = true
-            send(out, Msg.UPD_ABORT, UpdAbort(u.part.length(), Enums.AbortCode.busy).encode())
+            send(out, Msg.UPD_ABORT, UpdAbort(u.part.length(), faults.updAbortCode).encode())
             upd = null
         }
     }

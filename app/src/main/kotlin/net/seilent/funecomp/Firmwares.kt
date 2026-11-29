@@ -50,6 +50,7 @@ object Firmwares {
     private const val WAKE = "firmware"
     private const val WAKE_MS = 60_000L
     internal const val BUSY_RETRY_MS = 5_000L
+    private const val WRITE_ERROR = "write error"
     private val exec = Executors.newSingleThreadExecutor { Thread(it, "firmware").apply { isDaemon = true } }
     private val main = Handler(Looper.getMainLooper())
     private var context: Context? = null
@@ -271,7 +272,7 @@ object Firmwares {
                 upd { it.copy(send = paused(it.send), info = why) }
             } else {
                 if (pending === src) pending = null
-                upd { it.copy(send = "", info = "send aborted") }
+                upd { it.copy(send = "", info = if (r.abort.code == Enums.AbortCode.writeError) WRITE_ERROR else "send aborted") }
             }
             is UpdPush.Outcome.Failed -> if (r.error?.code == Err.busy || r.error?.code == Err.noCard) {
                 if (r.error?.code == Err.noCard) cardRefused() else busy = true
@@ -279,7 +280,7 @@ object Firmwares {
                 upd { it.copy(send = paused(it.send), info = why) }
             } else {
                 if (pending === src) pending = null
-                val why = if (r.error?.code == Err.badSignature) sigLine(r.error?.text, src) else r.error?.text?.takeIf { it.startsWith("remove ") } ?: "send failed"
+                val why = if (r.error?.code == Err.badSignature) sigLine(r.error?.text, src) else r.error?.text?.takeIf { it.startsWith("remove ") || r.error?.code == Err.readOnly } ?: "send failed"
                 upd { it.copy(send = "", info = why) }
             }
         }

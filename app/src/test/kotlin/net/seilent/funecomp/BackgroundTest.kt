@@ -691,6 +691,48 @@ class BackgroundTest {
         Lyrics.set(LyricSources.LRCLIB, false)
     }
 
+    private fun stops() = appLog("lyrics stopped")
+
+    @Test
+    fun aCardWriteErrorStopsTheLyricsPassUntilTheNextSession() {
+        lyricsFrom(syntheticPlainBody)
+        org.robolectric.shadows.ShadowLog.clear()
+        live(sim(faults = listOf("write-error=LRC_PUT:1")))
+        waitFor(15_000) { stops().isNotEmpty() }
+        settleLyrics()
+        assertEquals(1, puts())
+        assertEquals(listOf("lyrics stopped, error ${Err.readOnly} write error"), stops())
+        nextSession { sims.last().current!!.close("drop") }
+        waitFor(30_000) { puts() >= 2 + LyricsPlan.AHEAD }
+        assertEquals(1, stops().size)
+        Lyrics.set(LyricSources.LRCLIB, false)
+    }
+
+    @Test
+    fun aNewCardResumesALyricsPassACardWriteErrorStopped() {
+        lyricsFrom(syntheticPlainBody)
+        org.robolectric.shadows.ShadowLog.clear()
+        live(sim(faults = listOf("write-error=LRC_PUT:1", "card-run=1000+500@manual")))
+        waitFor(15_000) { stops().isNotEmpty() }
+        settleLyrics()
+        assertEquals(1, puts())
+        sims.last().device.startCard()
+        waitFor(30_000) { puts() >= 2 + LyricsPlan.AHEAD }
+        assertEquals(1, stops().size)
+        Lyrics.set(LyricSources.LRCLIB, false)
+    }
+
+    @Test
+    fun aWriteErrorOnA121UnitIsBusyAndThePassGoesOn() {
+        lyricsFrom(syntheticPlainBody)
+        org.robolectric.shadows.ShadowLog.clear()
+        live(sim(minor = 21, faults = listOf("write-error=LRC_PUT:1")))
+        waitFor(30_000) { puts() >= 2 + LyricsPlan.AHEAD }
+        assertTrue(logs.any { it.endsWith("write error LRC_PUT -> busy") })
+        assertEquals(emptyList<String>(), stops())
+        Lyrics.set(LyricSources.LRCLIB, false)
+    }
+
     private val synth = net.seilent.funecomp.sim.Library.synthetic().tracks
 
     private fun uid(i: Int) = java.lang.Long.toUnsignedString(synth[i].id)
@@ -939,6 +981,20 @@ class BackgroundTest {
         nextSession { sims.last().current!!.close("drop") }
         assertEquals(2, dels())
         assertTrue(marker(2).exists())
+    }
+
+    @Test
+    fun aCardWriteErrorOnADeleteStopsThePassForTheSession() {
+        heldLive(2, "", code = 404, copy = oldPlain, faults = listOf("write-error=LRC_DEL"))
+        waitFor(15_000) { stops().isNotEmpty() }
+        val asked = reads()
+        settle(5)
+        assertEquals(1, dels())
+        assertEquals(asked, reads())
+        assertEquals(listOf("lyrics stopped, error ${Err.readOnly} write error"), stops())
+        assertTrue(marker(2).exists())
+        nextSession { sims.last().current!!.close("drop") }
+        assertEquals(2, dels())
     }
 
     @Test
@@ -1555,6 +1611,44 @@ class BackgroundTest {
         }
         assertEquals(1, org.robolectric.shadows.ShadowLog.getLogsForTag(Remote.TAG).count { it.msg.startsWith("firmware send: ") })
         assertEquals("send failed", Firmwares.view.info)
+    }
+
+    @Test
+    fun aCardWriteErrorOnTheFirmwareBeginShowsTheUnitsWordsAndIsNotRetried() {
+        val (_, done) = upd(listOf("write-error=UPD_BEGIN"))
+        Firmwares.send(HeldSource(image(1000), Int.MAX_VALUE).source())
+        waitFor { Firmwares.view.info == "write error" && !Firmwares.sending }
+        repeat(4) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+            Thread.sleep(500)
+        }
+        assertEquals(1, logs.count { it.contains("rx UPD_BEGIN") })
+        assertEquals("write error" to "", Firmwares.view.info to Firmwares.view.send)
+        assertFalse(done.exists())
+    }
+
+    @Test
+    fun aCardWriteErrorOnTheFirmwareEndShowsTheUnitsWords() {
+        val (_, done) = upd(listOf("write-error=UPD_END"))
+        Firmwares.send(HeldSource(image(1000), Int.MAX_VALUE).source())
+        waitFor(10_000) { Firmwares.view.info == "write error" && !Firmwares.sending }
+        assertEquals("", Firmwares.view.send)
+        assertTrue(logs.any { it.endsWith("write error UPD_END -> readOnly") })
+        assertFalse(done.exists())
+    }
+
+    @Test
+    fun aCardWriteErrorMidFirmwareSendShowsTheUnitsWordsAndIsNotRetried() {
+        val (_, done) = upd(listOf("upd-abort-at=150000@writeError"))
+        Firmwares.send(HeldSource(image(400_000), Int.MAX_VALUE).source())
+        waitFor(10_000) { Firmwares.view.info == "write error" && !Firmwares.sending }
+        repeat(4) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+            Thread.sleep(500)
+        }
+        assertEquals(1, logs.count { it.contains("rx UPD_BEGIN") })
+        assertEquals("write error" to "", Firmwares.view.info to Firmwares.view.send)
+        assertFalse(done.exists())
     }
 
     private fun title(): String? =

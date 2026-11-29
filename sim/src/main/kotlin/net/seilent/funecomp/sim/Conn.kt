@@ -29,6 +29,9 @@ import java.io.OutputStream
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
+private const val ERR_MINOR = 22
+private const val WRITE_ERROR = "write error"
+
 class Conn(
     private val id: Int,
     private val input: InputStream,
@@ -48,6 +51,7 @@ class Conn(
     private val startAt = clock()
     private var pingSeq: Int? = null
     private var appFeatures = 0L
+    private var appMinor = 0
     private var asked = false
     private val ticker = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "sim-tick-$id").apply { isDaemon = true } }
 
@@ -181,6 +185,12 @@ class Conn(
     private fun error(f: Frame, code: Int, text: String, refused: List<String> = emptyList()) =
         write(Frame(f.type, Proto.flagReply or Proto.flagError, f.seq, ErrorReply(code, text.ifEmpty { null }, refused).encode()))
 
+    private fun writeError(f: Frame) {
+        val named = appMinor >= ERR_MINOR && opts.minor >= ERR_MINOR
+        log("write error ${name(f.type)} -> ${if (named) "readOnly" else "busy"}")
+        if (named) error(f, Err.readOnly, WRITE_ERROR) else error(f, Err.busy, "busy")
+    }
+
     fun bye(reason: Int, major: Int? = null, minor: Int? = null) {
         push(Msg.BYE, Bye(reason, major, minor).encode())
         close("bye ${Enums.ByeReason.names[reason]}")
@@ -299,6 +309,7 @@ class Conn(
         if (!fromApp(f.type)) return error(f, Err.unknown, "unknown")
         if (f.type in faults.refuse) return error(f, Err.refused, "refused")
         faults.fail[f.type]?.let { code -> if ((faults.failLeft[f.type]?.getAndDecrement() ?: 1) > 0) return error(f, code, "fault $code") }
+        if (f.type in faults.writeError && (faults.writeErrorLeft[f.type]?.getAndDecrement() ?: 1) > 0) return writeError(f)
         if ((faults.busy[f.type]?.getAndDecrement() ?: 0) > 0) return error(f, Err.busy, "busy")
         if (f.type == Msg.QUEUE_OP && body.int(Tags.QueueOp.cmd) == Enums.QueueCmd.page && (body.long(Tags.QueueOp.offset) ?: 0L) in faults.busyPages) return error(f, Err.busy, "busy")
         if (f.type == Msg.PLAYLOG_ACK && faults.dropAck.compareAndSet(true, false)) return close("drop-ack")
@@ -332,6 +343,7 @@ class Conn(
         if (helloDone || !f.wantsReply) return
         val h = Hello.from(body)
         appFeatures = h.features ?: 0
+        appMinor = h.minor
         log("hello app major=${h.major} minor=${h.minor} version=${h.appVersion} features=$appFeatures")
         val at = clock()
         if (faults.stallMs > 0) Thread.sleep(faults.stallMs)

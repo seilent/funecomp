@@ -116,6 +116,8 @@ class Faults(specs: List<String>) {
     val noState = HashSet<Int>()
     val fail = HashMap<Int, Int>()
     val failLeft = HashMap<Int, AtomicInteger>()
+    val writeError = HashSet<Int>()
+    val writeErrorLeft = HashMap<Int, AtomicInteger>()
     val busy = HashMap<Int, AtomicInteger>()
     val busyPages = HashSet<Long>()
     val mute = HashMap<Int, AtomicInteger>()
@@ -125,6 +127,7 @@ class Faults(specs: List<String>) {
     var abortAt: Long? = null
     var abortCode = Enums.AbortCode.writeError
     var updAbortAt: Long? = null
+    var updAbortCode = Enums.AbortCode.busy
     var phone = "phone"
     var appOpenMs = 0L
     var appDropMs = 0L
@@ -277,6 +280,12 @@ class Faults(specs: List<String>) {
                     fail[type] = code
                     if (':' in rest) failLeft[type] = AtomicInteger(rest.substringAfter(':').toIntOrNull() ?: throw IllegalArgumentException("fail: bad count in $v"))
                 }
+                "write-error" -> {
+                    val msg = v.substringBefore(':')
+                    val type = Msg.byName[msg] ?: throw IllegalArgumentException("write-error: unknown msg $msg")
+                    writeError += type
+                    if (':' in v) writeErrorLeft[type] = AtomicInteger(v.substringAfter(':').toIntOrNull() ?: throw IllegalArgumentException("write-error: bad count in $v"))
+                }
                 "busy" -> {
                     val msg = v.substringBefore(':')
                     val n = v.substringAfter(':', "").toIntOrNull() ?: throw IllegalArgumentException("busy: count missing in $v")
@@ -320,7 +329,12 @@ class Faults(specs: List<String>) {
                         abortCode = Enums.AbortCode.names.entries.firstOrNull { it.value == c }?.key ?: throw IllegalArgumentException("abort-at: unknown code in $v")
                     }
                 }
-                "upd-abort-at" -> updAbortAt = v.toLong()
+                "upd-abort-at" -> {
+                    updAbortAt = v.substringBefore('@').toLong()
+                    v.substringAfter('@', "").takeIf { it.isNotEmpty() }?.let { c ->
+                        updAbortCode = Enums.AbortCode.names.entries.firstOrNull { it.value == c }?.key ?: throw IllegalArgumentException("upd-abort-at: unknown code in $v")
+                    }
+                }
                 "phone" -> phone = v
                 "app-open-ms" -> appOpenMs = v.toLong()
                 "app-drop-ms" -> appDropMs = v.toLong()

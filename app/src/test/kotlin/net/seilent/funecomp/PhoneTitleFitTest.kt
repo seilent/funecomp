@@ -86,7 +86,7 @@ class PhoneTitleFitTest {
         "pair on the device", "settings > system > pair phone app", "settings > system > phone app", "update from the card",
         "settings > system > about", "ready on the dap", "unsigned release", "unsigned firmware",
         "pick one image and its signature", "no public releases", "not connected", "only prereleases", "rate limited, try later",
-        "send aborted", "send failed", "bluetooth receiver", "allow install unknown apps", "install cancelled", "install failed",
+        "send aborted", "send failed", "write error", "read only", "bluetooth receiver", "allow install unknown apps", "install cancelled", "install failed",
         "no app release", "dap busy", "sent to another dap", "dap has no app installer", "not an app package",
         "lyrics \u00a9 their owners", "queued",
     )
