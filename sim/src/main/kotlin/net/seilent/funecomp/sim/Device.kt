@@ -1,5 +1,6 @@
 package net.seilent.funecomp.sim
 
+import net.seilent.funecomp.proto.AboutLine
 import net.seilent.funecomp.proto.ArtGetReply
 import net.seilent.funecomp.proto.BindAskReply
 import net.seilent.funecomp.proto.Band
@@ -139,6 +140,8 @@ const val USB_DAC_TEXT = "usb dac"
 private const val SKIP_MAX_MS = 3_600_000
 private const val BOOK_SLOT = 2
 private const val BOOK_AT_MS = 900_000L
+private const val ABOUT_BINARY = "/usr/bin/funeos"
+private const val ABOUT_OUTPUT = "44100 S16_LE"
 private const val BOOK_SPEED = 150
 private val BOOK_SPEEDS = setOf(75, 100, 125, 150, 175, 200)
 private val DAC_TRANSPORT = setOf(Enums.TransportCmd.toggle, Enums.TransportCmd.play, Enums.TransportCmd.next, Enums.TransportCmd.prev, Enums.TransportCmd.seek, Enums.TransportCmd.skip, Enums.TransportCmd.speed)
@@ -788,7 +791,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     fun helloReply(out: Out? = null) = synchronized(lock) {
         HelloReply(
-            faults.major, opts.minor, board.name, opts.version ?: "sim.${board.name}", board.screenW, board.screenH,
+            faults.major, opts.minor, board.name, version(), board.screenW, board.screenH,
             board.backdropW, board.backdropH, Proto.maxPayload, opts.idleMs, opts.busyMs,
             if (out == null || out in bitPeers) faults.features else faults.features and Groups.mask("cardLog").inv(), lib.rev, settingsRev,
             if (v13) lib.snapRev else null,
@@ -797,8 +800,28 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             bandTypes = if (devBit(Feature.eqSlots)) DAP_BAND_TYPES else emptyList(),
             bindToken = bindIssue(out),
             bootId = bootId.takeIf { delBoth(out) },
+            aboutLines = if (both(out, Feature.about)) listOf(AboutLine("fune ${version()}", "", true), AboutLine("seilent", "", true), AboutLine(ABOUT_BINARY, "", true)) else emptyList(),
         )
     }
+
+    private fun version() = opts.version ?: "sim.${board.name}"
+
+    private fun aboutLive(): List<AboutLine> = buildList {
+        if (mounted() && opts.cardFreeMiB >= 0 && opts.cardTotalMiB > 0) add(AboutLine("card", "${sizeWord(opts.cardFreeMiB)} free of ${sizeWord(opts.cardTotalMiB)}", false))
+        if (playing) add(AboutLine("output", ABOUT_OUTPUT, false))
+        if (faults.gpuOff) add(AboutLine("gpu", "off", false))
+        if (faults.adbOff) add(AboutLine("adb", "off", false))
+    }
+
+    private fun sizeWord(mib: Long): String {
+        val b = mib * MIB
+        val mb = (b + 500_000) / 1_000_000
+        if (mb < 1000) return "$mb mb"
+        val tenths = (b + 50_000_000) / 100_000_000
+        return "${tenths / 10}.${tenths % 10} gb"
+    }
+
+    private fun appsWord() = faults.apps.joinToString(" ") { it.lowercase() }.ifEmpty { "no apps" }
 
     val bindToken: ByteArray? get() = synchronized(lock) { bindHeld?.copyOf() }
 
@@ -974,6 +997,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             scrobWord = SCROB_STOPPED.takeIf { parked != 0 && prefs["scrobble"] == "on" },
             scrobAuthRev = scrob?.first,
             scrobRefused = scrob?.second,
+            aboutLines = if (both(out, Feature.about)) aboutLive() else emptyList(),
+            appsWord = if (both(out, Feature.about) && board.wifi) appsWord() else null,
         )).encode()
     }
 

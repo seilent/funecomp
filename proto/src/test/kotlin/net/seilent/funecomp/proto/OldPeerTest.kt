@@ -1021,11 +1021,11 @@ class OldPeerTest {
     }
 
     @Test
-    fun the123AboutGroupHoldsNoMessageAndIsUnserved() {
+    fun the123AboutGroupHoldsNoMessageAndIsServed() {
         assertEquals(0x6d, Msg.info.keys.max())
         assertEquals(emptySet<Int>(), Groups.members.getValue("about"))
-        assertTrue("about" in Groups.unserved)
-        assertEquals(0L, Groups.all and (1L shl Feature.about))
+        assertFalse("about" in Groups.unserved)
+        assertEquals(1L shl Feature.about, Groups.all and (1L shl Feature.about))
     }
 
     private companion object {

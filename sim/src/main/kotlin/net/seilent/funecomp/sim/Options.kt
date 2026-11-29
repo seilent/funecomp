@@ -18,14 +18,15 @@ class Board(
     val backdropW: Int,
     val backdropH: Int,
     val schema: String,
+    val wifi: Boolean,
 ) {
-    fun withBackdrop(w: Int, h: Int) = Board(name, screenW, screenH, w, h, schema)
+    fun withBackdrop(w: Int, h: Int) = Board(name, screenW, screenH, w, h, schema, wifi)
 
     companion object {
         fun of(name: String) = when (name) {
-            "ap80" -> Board("ap80", 360, 480, 360, 480, "schema-ap80.txt")
-            "v1" -> Board("v1", 240, 320, 240, 320, "schema-v1.txt")
-            "r1" -> Board("r1", 480, 800, 480, 800, "schema-r1.txt")
+            "ap80" -> Board("ap80", 360, 480, 360, 480, "schema-ap80.txt", false)
+            "v1" -> Board("v1", 240, 320, 240, 320, "schema-v1.txt", true)
+            "r1" -> Board("r1", 480, 800, 480, 800, "schema-r1.txt", true)
             else -> throw IllegalArgumentException("board must be ap80, v1 or r1, not $name")
         }
     }
@@ -242,6 +243,9 @@ class Faults(specs: List<String>) {
     var noStretch = false
     var noBooks = false
     var bookLeak = false
+    var adbOff = false
+    var gpuOff = false
+    var apps: List<String> = emptyList()
     var scrobWindow = false
     var scrobRefused = 0
     var scrobPark = 0
@@ -484,6 +488,9 @@ class Faults(specs: List<String>) {
                 "nostretch" -> noStretch = true
                 "nobooks" -> noBooks = true
                 "bookleak" -> bookLeak = true
+                "adb-off" -> adbOff = true
+                "gpu-off" -> gpuOff = true
+                "apps" -> apps = v.split('+').filter { it.isNotEmpty() }
                 "scrob-window" -> scrobWindow = true
                 "scrob-refused" -> scrobRefused = v.toInt().also { require(it in 1..3) { "scrob-refused: service bits 1 to 3, not $v" } }
                 "scrob-park" -> scrobPark = v.toInt().also { require(it in 1..3) { "scrob-park: service bits 1 to 3, not $v" } }
@@ -591,7 +598,7 @@ class Options(
     val shuffleSeed: Int? = null,
 ) {
     init {
-        if (board.name == "ap80" && !faults.featuresGiven) faults.features = faults.features and Groups.mask("scrobWifi").inv()
+        if (!board.wifi && !faults.featuresGiven) faults.features = faults.features and Groups.mask("scrobWifi", "appPkg").inv()
         if (minor < 2) faults.features = faults.features and Groups.mask("art", "lyrics", "update", "clockAuto").inv()
         if (minor < 5) faults.features = faults.features and Groups.mask("eqPresets").inv()
         if (minor < 6) faults.features = faults.features and Groups.mask("artBlock").inv()

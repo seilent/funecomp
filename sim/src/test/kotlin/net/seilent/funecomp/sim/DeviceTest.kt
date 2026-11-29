@@ -542,7 +542,7 @@ class DeviceTest {
 
     @Test
     fun aConditionWithTwoClausesShowsWhenEitherHolds() {
-        val d = Device(Options(Board("ap80", 360, 480, 360, 480, "schema-orwhen.txt")), Library.synthetic()) { t }
+        val d = Device(Options(Board("ap80", 360, 480, 360, 480, "schema-orwhen.txt", false)), Library.synthetic()) { t }
         fun shown() = d.schemaRows().mapNotNull { it.key }
         assertEquals("quickplay=off|navBar!=off", d.conditionOf("artistPhoto"))
         assertEquals("navBar=on", d.conditionOf("statusVolume"))
@@ -557,7 +557,7 @@ class DeviceTest {
 
     @Test
     fun anEmptyClauseInAConditionIsRefusedAtLoad() {
-        val e = assertThrows(IllegalArgumentException::class.java) { Device(Options(Board("ap80", 360, 480, 360, 480, "schema-emptyclause.txt")), Library.synthetic()) { t } }
+        val e = assertThrows(IllegalArgumentException::class.java) { Device(Options(Board("ap80", 360, 480, 360, 480, "schema-emptyclause.txt", false)), Library.synthetic()) { t } }
         assertEquals("empty clause in when of artistPhoto: quickplay=off||navBar=on", e.message)
     }
 
@@ -637,7 +637,7 @@ class DeviceTest {
 
     @Test
     fun aSchemaWithNoSaverRowSendsNoSaverSeconds() {
-        val d = Device(Options(Board("ap80", 360, 480, 360, 480, "schema-sleepmin.txt")), Library.synthetic()) { t }
+        val d = Device(Options(Board("ap80", 360, 480, 360, 480, "schema-sleepmin.txt", false)), Library.synthetic()) { t }
         val out = Sink()
         d.greet(out)
         assertTrue(Settings.from(out.of(Msg.SETTINGS).single()).text.lines().none { it.startsWith("saverSeconds=") })
@@ -871,7 +871,7 @@ class DeviceTest {
     }
     @Test
     fun draftSleepTakesTheRowMin() {
-        val d = Device(Options(Board("ap80", 360, 480, 360, 480, "schema-sleepmin.txt")), Library.synthetic()) { t }
+        val d = Device(Options(Board("ap80", 360, 480, 360, 480, "schema-sleepmin.txt", false)), Library.synthetic()) { t }
         assertEquals(Err.badValue, fail(req(d, Msg.DRAFT, Req.draft(Enums.DraftKind.sleep, minutes = 4))).code)
         val out = Sink()
         ok(req(d, Msg.DRAFT, Req.draft(Enums.DraftKind.sleep, minutes = 5), out))
@@ -880,7 +880,7 @@ class DeviceTest {
 
     @Test
     fun aBoardWithoutTheVolumeRowsGreetsAndAnswersASet() {
-        val d = Device(Options(Board("ap80", 360, 480, 360, 480, "schema-novolume.txt")), Library.synthetic()) { t }
+        val d = Device(Options(Board("ap80", 360, 480, 360, 480, "schema-novolume.txt", false)), Library.synthetic()) { t }
         val greet = Sink()
         d.greet(greet)
         assertTrue(greet.of(Msg.STATE).isNotEmpty())

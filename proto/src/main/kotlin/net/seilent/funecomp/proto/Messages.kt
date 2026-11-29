@@ -74,7 +74,6 @@ object Groups {
         "libNext",
         "web",
         "cardFiles",
-        "about",
         "libPages",
         "nowState",
     )

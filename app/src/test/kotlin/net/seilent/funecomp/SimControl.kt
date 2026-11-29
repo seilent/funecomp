@@ -96,7 +96,7 @@ class SimControl(
     accounts: List<SvcAcct> = emptyList(),
 ) : Control, LinkPort {
     private val faultSet = Faults(faults)
-    val sim = Device(Options(Board.of(board).let { b -> if (schema == null) b else Board(b.name, b.screenW, b.screenH, b.backdropW, b.backdropH, schema) }, faultSet, artDir = artDir, minor = minor, cardEq = cardEq, services = services, accounts = accounts, btRole = btRole, through = through, shuffleSeed = SHUFFLE_SEED), lib, now)
+    val sim = Device(Options(Board.of(board).let { b -> if (schema == null) b else Board(b.name, b.screenW, b.screenH, b.backdropW, b.backdropH, schema, b.wifi) }, faultSet, artDir = artDir, minor = minor, cardEq = cardEq, services = services, accounts = accounts, btRole = btRole, through = through, shuffleSeed = SHUFFLE_SEED), lib, now)
     var device by mutableStateOf(DeviceState())
     val sent = ArrayList<String>()
     val pushed = ArrayList<Int>()
