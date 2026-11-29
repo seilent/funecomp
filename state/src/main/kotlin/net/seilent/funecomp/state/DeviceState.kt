@@ -1,5 +1,6 @@
 package net.seilent.funecomp.state
 
+import net.seilent.funecomp.proto.AboutLine
 import net.seilent.funecomp.proto.Eq
 import net.seilent.funecomp.proto.EqName
 import net.seilent.funecomp.proto.Graphic
@@ -194,6 +195,8 @@ data class DeviceState(
     val about: Boolean get() = both(Feature.about)
 
     val appsWord: String? get() = playback.state.appsWord.takeIf { about }
+
+    val aboutLines: List<AboutLine> get() = if (about) hello?.aboutLines.orEmpty() + playback.state.aboutLines else emptyList()
 
     val eqForm: EqForm get() {
         val n = hello?.eqSlots?.size ?: 0

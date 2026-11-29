@@ -13,6 +13,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import net.seilent.funecomp.proto.gen.Enums
+import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.FirmwareView
@@ -21,12 +23,9 @@ import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.Shell
-import net.seilent.funecomp.ui.batteryText
-import net.seilent.funecomp.ui.cardText
 import net.seilent.funecomp.ui.firmwareText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -47,8 +46,8 @@ class AboutTest {
 
     private var sim: SimControl? = null
 
-    private fun start(board: String = "ap80", edit: (DeviceState) -> DeviceState = { it }): SimControl {
-        val c = SimControl(board).also { sim = it }
+    private fun start(board: String = "ap80", faults: List<String> = emptyList(), minor: Int = Proto.minor, edit: (DeviceState) -> DeviceState = { it }): SimControl {
+        val c = SimControl(board, minor = minor, faults = faults).also { sim = it }
         c.device = edit(c.device)
         rule.mainClock.autoAdvance = false
         rule.setContent {
@@ -82,30 +81,39 @@ class AboutTest {
     fun aboutRowShowsTheVersionAndOpensTheSheet() {
         val c = start()
         val h = c.device.hello!!
-        val st = c.device.playback.state
         system()
         tapAbout()
         assertEquals(h.version!!.uppercase(), kit.value("about").uppercase())
         assertEquals("about", shell.sheet.title)
-        assertEquals(listOf("funeOS ${h.version}", "seilent", "board", "dap battery", "card"), shell.sheet.info)
-        assertEquals(listOf("", "", h.board, if (st.battery != null) batteryText(st) else "", cardText(st) ?: ""), shell.sheet.infoValues)
-        assertEquals(listOf(true, true), shell.sheet.infoMixed)
-        assertEquals(listOf("update firmware", "install app", "support me"), shell.sheet.items)
-        assertEquals(listOf(firmwareText(firmware), "", ""), shell.sheet.itemValues)
+        assertEquals(listOf("fune ${h.version}", "seilent", "/usr/bin/funeos", "card"), shell.sheet.info)
+        assertEquals(listOf("", "", "", "165.9 gb free of 244.8 gb"), shell.sheet.infoValues)
+        assertEquals(listOf(true, true, true, false), shell.sheet.infoMixed)
+        assertEquals(listOf("update firmware"), shell.sheet.items)
+        assertEquals(listOf(firmwareText(firmware)), shell.sheet.itemValues)
     }
 
     @Test
-    fun theSupportItemOpensKofi() {
-        val c = start()
+    fun theLiveLinesAreTheOnesTheUnitSends() {
+        val c = start("v1", faults = listOf("adb-off", "gpu-off"))
         system()
         tapAbout()
-        val support = "sheet.item.${shell.sheet.items.indexOf("support me")}"
-        rule.onNode(hasText("SUPPORT ME") and hasAnyAncestor(hasTestTag(support)), useUnmergedTree = true).assertExists()
-        rule.onNodeWithTag(support).performClick()
-        settle(1000)
-        assertEquals(1, c.supports)
-        assertFalse(shell.sheet.shown)
-        assertEquals(listOf(Page.Home, Page.Settings), shell.nav.stack.toList())
+        assertEquals(listOf("fune ${c.device.hello!!.version}", "seilent", "/usr/bin/funeos", "card", "gpu", "adb"), shell.sheet.info)
+        assertEquals(listOf("", "", "", "165.9 gb free of 244.8 gb", "off", "off"), shell.sheet.infoValues)
+        c.transport(Enums.TransportCmd.play)
+        settle(300)
+        assertEquals(listOf("card", "output", "gpu", "adb"), shell.sheet.info.drop(3))
+        assertEquals("44100 S16_LE", shell.sheet.infoValues[4])
+        assertTrue(shell.sheet.shown)
+    }
+
+    @Test
+    fun anOlderUnitsSheetHasTheVersionAndTheCreditOnly() {
+        val c = start(minor = 22)
+        system()
+        tapAbout()
+        assertEquals(listOf("fune ${c.device.hello!!.version}", "seilent"), shell.sheet.info)
+        assertEquals(listOf(true, true), shell.sheet.infoMixed)
+        assertEquals(listOf("update firmware"), shell.sheet.items)
     }
 
     @Test
@@ -115,7 +123,7 @@ class AboutTest {
         tapAbout()
         firmware = FirmwareView(send = "firmware 42%")
         settle(300)
-        assertEquals(listOf("42%", "", ""), shell.sheet.itemValues)
+        assertEquals(listOf("42%"), shell.sheet.itemValues)
         val update = "sheet.item.${shell.sheet.items.indexOf("update firmware")}"
         rule.onNode(hasText("42%") and hasAnyAncestor(hasTestTag(update)), useUnmergedTree = true).assertExists()
         rule.onNodeWithTag(update).performClick()
@@ -153,25 +161,6 @@ class AboutTest {
         system()
         tapAbout()
         assertEquals(listOf("seilent"), shell.sheet.info)
-        assertEquals(listOf("update firmware", "install app", "support me"), shell.sheet.items)
-    }
-
-    @Test
-    fun batteryAndCardRowsWaitForTheirValuesWithoutMovingThePanel() {
-        val c = start { d -> d.copy(playback = d.playback.copy(state = d.playback.state.copy(battery = null, charging = null, cardFreeMiB = null, cardTotalMiB = null))) }
-        system()
-        tapAbout()
-        assertEquals(5, shell.sheet.info.size)
-        assertEquals("", shell.sheet.infoValues[3])
-        assertEquals("", shell.sheet.infoValues[4])
-        val before = rule.onNodeWithTag("sheet.info").fetchSemanticsNode().boundsInRoot.top
-        val p = c.device.playback
-        c.device = c.device.copy(playback = p.copy(state = p.state.copy(battery = 80, cardFreeMiB = 2048, cardTotalMiB = 4096)))
-        settle(300)
-        assertEquals("80%", shell.sheet.infoValues[3])
-        assertNotNull(cardText(c.device.playback.state))
-        assertEquals(cardText(c.device.playback.state), shell.sheet.infoValues[4])
-        assertEquals(before, rule.onNodeWithTag("sheet.info").fetchSemanticsNode().boundsInRoot.top, 0.5f)
-        assertTrue(shell.sheet.shown)
+        assertEquals(listOf("update firmware"), shell.sheet.items)
     }
 }

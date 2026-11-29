@@ -31,7 +31,6 @@ import net.seilent.funekit.artist.ArtCache
 import net.seilent.funekit.artist.ArtPicks
 import net.seilent.funekit.artist.Names
 import net.seilent.funekit.artist.Sources
-import java.util.Locale
 import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import kotlinx.coroutines.CoroutineScope
@@ -78,14 +77,6 @@ fun statusText(link: LinkView) = when {
 }
 
 fun batteryText(s: State) = "${s.battery}%" + if (s.charging == true) " charging" else ""
-
-fun cardText(s: State): String? {
-    val free = s.cardFreeMiB ?: return null
-    val total = s.cardTotalMiB ?: return null
-    return String.format(Locale.ROOT, "%.1f of %.1f gb free", free / MIB_PER_GB, total / MIB_PER_GB)
-}
-
-private const val MIB_PER_GB = 1024.0
 
 private class Line(val title: String, val value: String, val info: Boolean = false, val tag: String, val tap: (Int) -> Unit = {})
 

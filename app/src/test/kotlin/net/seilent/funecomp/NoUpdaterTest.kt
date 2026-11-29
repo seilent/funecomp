@@ -89,11 +89,6 @@ class NoUpdaterTest {
         settle(600)
     }
 
-    private fun tapItem(name: String) {
-        rule.onNodeWithTag("sheet.item.${shell.sheet.items.indexOf(name)}").performClick()
-        settle(1000)
-    }
-
     private fun tap(tag: String) {
         rule.onNodeWithTag(tag).performClick()
         settle(1000)
@@ -111,14 +106,14 @@ class NoUpdaterTest {
     }
 
     @Test
-    fun aDeviceWithoutTheUpdaterOrInstallerListsSupportMe() {
+    fun aDeviceWithoutTheUpdaterListsNoItem() {
         start(settingsPages, NO_UPDATER_FAULTS)
         system()
         tapAbout()
-        assertEquals(listOf("support me"), shell.sheet.items)
+        assertEquals(emptyList<String>(), shell.sheet.items)
         firmware = FirmwareView(send = "firmware 42%")
         settle(300)
-        assertEquals(listOf(""), shell.sheet.itemValues)
+        assertEquals(emptyList<String>(), shell.sheet.itemValues)
     }
 
     @Test
@@ -126,18 +121,7 @@ class NoUpdaterTest {
         start(settingsPages, NO_UPDATER_FAULTS, board = "ap80")
         system()
         tapAbout()
-        assertEquals(listOf("support me"), shell.sheet.items)
-    }
-
-    @Test
-    fun supportMeKeepsItsPageWithoutTheUpdater() {
-        start(settingsPages, NO_UPDATER_FAULTS)
-        system()
-        tapAbout()
-        assertEquals(listOf("support me"), shell.sheet.items)
-        tapItem("support me")
-        assertEquals(1, c.supports)
-        assertEquals(settingsPages, shell.nav.stack.toList())
+        assertEquals(emptyList<String>(), shell.sheet.items)
     }
 
     @Test
@@ -204,7 +188,7 @@ class NoUpdaterTest {
         settle(600)
         system()
         tapAbout()
-        assertEquals(listOf("support me"), shell.sheet.items)
+        assertEquals(emptyList<String>(), shell.sheet.items)
     }
 
     @Test
@@ -212,7 +196,7 @@ class NoUpdaterTest {
         start(settingsPages)
         system()
         tapAbout()
-        assertEquals(listOf("update firmware", "install app", "support me"), shell.sheet.items)
+        assertEquals(listOf("update firmware"), shell.sheet.items)
         relinked(noUpdater())
         assertFalse(shell.sheet.shown)
     }

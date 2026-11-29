@@ -19,6 +19,7 @@ import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.Shell
+import net.seilent.funecomp.ui.homeItems
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -36,8 +37,9 @@ class NoInstallerTest {
     @get:Rule
     val rule = createComposeRule()
 
-    private val settingsPages = listOf(Page.Home, Page.Settings)
-    private val appsPages = settingsPages + Page.Apps
+    private val homePages = listOf(Page.Home)
+    private val settingsPages = homePages + Page.Settings
+    private val appsPages = homePages + Page.Apps
     private var apps by mutableStateOf(AppsView())
     private var link by mutableStateOf(LinkView(Phase.LIVE, "V1", everLive = true))
     private lateinit var c: SimControl
@@ -86,11 +88,6 @@ class NoInstallerTest {
         settle(600)
     }
 
-    private fun tapItem(name: String) {
-        rule.onNodeWithTag("sheet.item.${shell.sheet.items.indexOf(name)}").performClick()
-        settle(1000)
-    }
-
     private fun sending() {
         apps = AppsView(send = "app 42%")
         settle(300)
@@ -99,30 +96,30 @@ class NoInstallerTest {
         assertEquals("app", shell.sheet.title)
     }
 
+    private fun homeApps() = "apps" in homeItems(c.device, link).map { it.name }
+
     @Test
-    fun aV1WithoutTheInstallerListsUpdateFirmwareAndSupportMe() {
+    fun aV1WithoutTheInstallerListsNoAppsOnHome() {
         start(settingsPages, NO_INSTALLER_FAULTS)
+        assertFalse(homeApps())
         system()
         tapAbout()
-        assertEquals(listOf("update firmware", "support me"), shell.sheet.items)
+        assertEquals(listOf("update firmware"), shell.sheet.items)
     }
 
     @Test
-    fun anAp80WithoutTheInstallerListsUpdateFirmwareAndSupportMe() {
+    fun anAp80WithoutTheInstallerListsNoAppsOnHome() {
         start(settingsPages, NO_INSTALLER_FAULTS, board = "ap80")
-        system()
-        tapAbout()
-        assertEquals(listOf("update firmware", "support me"), shell.sheet.items)
+        assertFalse(homeApps())
     }
 
     @Test
-    fun aFullV1ListsTheThreeAndInstallAppOpensTheAppsPage() {
-        start(settingsPages)
-        system()
-        tapAbout()
-        assertEquals(listOf("update firmware", "install app", "support me"), shell.sheet.items)
-        tapItem("install app")
-        assertEquals(appsPages, shell.nav.stack.toList())
+    fun aFullV1ListsAppsOnHomeAndItOpensTheAppsPage() {
+        start(homePages)
+        assertTrue(homeApps())
+        rule.onNodeWithTag("home.apps").performClick()
+        settle(1500)
+        assertEquals(listOf(Page.Home, Page.Apps), shell.nav.stack.toList())
     }
 
     @Test
@@ -130,7 +127,7 @@ class NoInstallerTest {
         start(appsPages)
         sending()
         relinked(noInstaller())
-        assertEquals(settingsPages, shell.nav.stack.toList())
+        assertEquals(homePages, shell.nav.stack.toList())
         assertFalse(shell.sheet.shown)
     }
 
@@ -141,7 +138,7 @@ class NoInstallerTest {
         assertEquals("background", shell.sheet.title)
         val opened = shell.sheet.opened
         relinked(noInstaller())
-        assertEquals(settingsPages, shell.nav.stack.toList())
+        assertEquals(homePages, shell.nav.stack.toList())
         assertTrue(shell.sheet.shown)
         assertEquals("background", shell.sheet.title)
         assertEquals(opened, shell.sheet.opened)
@@ -149,13 +146,11 @@ class NoInstallerTest {
     }
 
     @Test
-    fun aDropKeepsInstallAppHiddenOnADeviceWithoutTheInstaller() {
+    fun aDropKeepsAppsOffHomeOnADeviceWithoutTheInstaller() {
         start(settingsPages, NO_INSTALLER_FAULTS)
         c.device = c.device.unlinked()
         settle(600)
-        system()
-        tapAbout()
-        assertEquals(listOf("update firmware", "support me"), shell.sheet.items)
+        assertFalse(homeApps())
     }
 
     @Test
@@ -169,17 +164,7 @@ class NoInstallerTest {
     }
 
     @Test
-    fun anOpenAboutSheetClosesAtAHelloWithoutTheInstaller() {
-        start(settingsPages)
-        system()
-        tapAbout()
-        assertEquals(listOf("update firmware", "install app", "support me"), shell.sheet.items)
-        relinked(noInstaller())
-        assertFalse(shell.sheet.shown)
-    }
-
-    @Test
-    fun aBackDuringAHelloWithoutTheInstallerEndsAtSettings() {
+    fun aBackDuringAHelloWithoutTheInstallerEndsAtHome() {
         val h = noInstaller()
         start(appsPages)
         c.device = c.device.unlinked()
@@ -188,38 +173,32 @@ class NoInstallerTest {
         rule.mainClock.advanceTimeBy(16)
         hello(h)
         settle(1000)
-        assertEquals(settingsPages, shell.nav.stack.toList())
+        assertEquals(homePages, shell.nav.stack.toList())
     }
 
     @Test
     fun theAppsPagePushedWithoutTheInstallerGoesBack() {
-        start(settingsPages, NO_INSTALLER_FAULTS)
+        start(homePages, NO_INSTALLER_FAULTS)
         rule.runOnIdle { shell.nav.push(Page.Apps) }
         settle(1000)
-        assertEquals(settingsPages, shell.nav.stack.toList())
+        assertEquals(homePages, shell.nav.stack.toList())
     }
 
     @Test
     fun aHelloWithoutTheInstallerDuringThePushTurnPopsTheAppsPageOnceItSettles() {
-        start(settingsPages)
+        start(homePages)
         val h = noInstaller()
         rule.runOnIdle {
             shell.nav.push(Page.Apps)
             hello(h)
         }
         settle(1500)
-        assertEquals(settingsPages, shell.nav.stack.toList())
+        assertEquals(homePages, shell.nav.stack.toList())
     }
 
     @Test
-    fun aLink16PeerKeepsInstallAppAndItsLine() {
-        apps = AppsView(info = Apps.NO_INSTALLER)
-        start(settingsPages, minor = 16)
-        system()
-        tapAbout()
-        assertEquals(listOf("update firmware", "install app", "support me"), shell.sheet.items)
-        tapItem("install app")
-        assertEquals(appsPages, shell.nav.stack.toList())
-        assertTrue(rule.titleText("apps.info").equals(Apps.NO_INSTALLER, ignoreCase = true))
+    fun aLink16PeerListsNoAppsOnHome() {
+        start(homePages, minor = 16)
+        assertFalse(homeApps())
     }
 }

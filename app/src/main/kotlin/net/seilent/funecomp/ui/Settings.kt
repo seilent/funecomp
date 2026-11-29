@@ -45,6 +45,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import net.seilent.funecomp.proto.AboutLine
 import net.seilent.funecomp.proto.Band
 import net.seilent.funecomp.proto.Row
 import net.seilent.funecomp.proto.gen.Enums
@@ -94,7 +95,6 @@ private const val CHECK_CARD_KEY = "checkCard"
 private const val SYSTEM = "system"
 private const val CREDIT = "seilent"
 private const val UPDATE_FIRMWARE = "update firmware"
-private const val SUPPORT_ME = "support me"
 private const val ABOUT_SHEET = "about.sheet"
 
 fun Row.word(v: String?): String {
@@ -327,29 +327,24 @@ private fun DeviceState.settingRow(r: Row, minutes: Int, off: Boolean): SettingR
 
 private class AboutItem(val title: String, val value: () -> String = { "" }, val act: () -> Unit)
 
-private fun aboutItems(ctx: Ctx, updater: Boolean?, installer: Boolean?, firmware: () -> FirmwareView) = buildList {
+private fun aboutItems(ctx: Ctx, updater: Boolean?, firmware: () -> FirmwareView) = buildList {
     if (updater != false) add(AboutItem(UPDATE_FIRMWARE, { firmwareText(firmware()) }) { ctx.nav.push(Page.Firmware) })
-    if (installer != false) add(AboutItem(INSTALL_APP) { ctx.nav.push(Page.Apps) })
-    add(AboutItem(SUPPORT_ME) { ctx.control.openSupport() })
+}
+
+private fun aboutLines(d: DeviceState): List<AboutLine> {
+    val h = d.hello ?: return listOf(AboutLine(CREDIT, "", true))
+    return if (d.about) d.aboutLines else listOf(AboutLine("fune ${h.version ?: ""}".trim(), "", true), AboutLine(CREDIT, "", true))
 }
 
 fun aboutSheet(ctx: Ctx, device: () -> DeviceState, firmware: () -> FirmwareView) {
-    val items = aboutItems(ctx, device().updater, device().installer, firmware)
+    val items = aboutItems(ctx, device().updater, firmware)
     ctx.sheet.open(
         ABOUT_KEY,
         items.map { it.title },
         owner = ABOUT_SHEET,
-        infoLines = {
-            val h = device().hello
-            if (h == null) listOf(CREDIT) else listOf("funeOS ${h.version ?: ""}".trim(), CREDIT, "board", "dap battery", "card")
-        },
-        infoValues = {
-            val d = device()
-            val h = d.hello
-            val st = d.playback.state
-            if (h == null) emptyList() else listOf("", "", h.board ?: "", if (st.battery != null) batteryText(st) else "", cardText(st) ?: "")
-        },
-        infoMixed = { if (device().hello == null) listOf(true) else listOf(true, true) },
+        infoLines = { aboutLines(device()).map { it.title.orEmpty() } },
+        infoValues = { aboutLines(device()).map { it.value.orEmpty() } },
+        infoMixed = { aboutLines(device()).map { it.mixed == true } },
         itemValues = { items.map { it.value() } },
     ) { items[it].act() }
 }
@@ -445,7 +440,7 @@ internal fun rememberSettingsRows(ctx: Ctx, firmware: FirmwareView, live: () -> 
         if (r == null || !r.same(o.row)) now.sheet.closeIf(o)
     }
     LaunchedEffect(ctx.device.playback.state.sleepEnd == true) { (now.sheet.owner as? SleepOpen)?.let { now.sheet.closeIf(it) } }
-    LaunchedEffect(ctx.device.updater, ctx.device.installer) { if (now.sheet.items != aboutItems(now, liveNow().updater, liveNow().installer, { fw }).map { it.title }) now.sheet.closeIf(ABOUT_SHEET) }
+    LaunchedEffect(ctx.device.updater) { if (now.sheet.items != aboutItems(now, liveNow().updater, { fw }).map { it.title }) now.sheet.closeIf(ABOUT_SHEET) }
     return remember(ctx.control) {
         DeviceRows({ liveNow() }, ctx.control, { minutesNow }, opens = { settingOpen(now, it) { fw } }, typed = { r, side -> balanceSheet(now, r, side) }, toast = { a, b -> now.toast.show(a, b) }, picks = { k, from, to, refused -> usbDac.picked(liveNow(), k, from, to, refused) })
     }

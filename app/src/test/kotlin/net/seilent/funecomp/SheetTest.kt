@@ -288,7 +288,7 @@ class SheetTest {
     fun landscapeCapKeepsTheAutoEqActionsReachable() = capKeepsTheLastItemReachable(eqLines, listOf("cancel", "apply"), 4)
 
     @Test
-    fun landscapeCapKeepsTheAboutItemReachable() = capKeepsTheLastItemReachable(listOf("funeOS dev", "seilent", "board", "dap battery", "card"), listOf("update firmware", "support me"), 4)
+    fun landscapeCapKeepsTheAboutItemReachable() = capKeepsTheLastItemReachable(listOf("fune dev", "seilent", "/usr/bin/funeos", "card", "output", "adb"), listOf("update firmware"), 5)
 
     @Test
     fun aLongListOpensAtItsTopWhileTheFocusFitsTheWindow() {

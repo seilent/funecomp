@@ -23,7 +23,6 @@ import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.Shell
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -42,7 +41,6 @@ class AppsUiTest {
     private var view by mutableStateOf(AppsView())
     private val calls = CopyOnWriteArrayList<String>()
     private lateinit var shell: Shell
-    private val kit = KitSettings(rule) { shell }
 
     private fun start() {
         val c = SimControl("v1")
@@ -85,26 +83,18 @@ class AppsUiTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun theAboutInstallAppItemOpensTheAppsPage() {
-        val c = SimControl("ap80")
-        shell = Shell(Nav(listOf(Page.Home, Page.Settings)))
+    fun theHomeAppsEntryOpensTheAppsPage() {
+        val c = SimControl("v1")
+        shell = Shell(Nav(listOf(Page.Home)))
         rule.mainClock.autoAdvance = false
         rule.setContent {
             Box(Modifier.requiredSize(411.dp, 960.dp)) {
-                App(c.device, LinkView(Phase.LIVE, "AP80", everLive = true), c, shell, apps = view)
+                App(c.device, LinkView(Phase.LIVE, "V1", everLive = true), c, shell, apps = view)
             }
         }
         settle()
-        rule.mainClock.autoAdvance = true
-        kit.tap("about")
-        rule.mainClock.autoAdvance = false
-        settle()
-        assertEquals("about", shell.sheet.title)
-        val install = "sheet.item.${shell.sheet.items.indexOf("install app")}"
-        rule.onNode(hasText("INSTALL APP") and hasAnyAncestor(hasTestTag(install)), useUnmergedTree = true).assertExists()
-        tap(install)
-        assertFalse(shell.sheet.shown)
-        assertEquals(listOf(Page.Home, Page.Settings, Page.Apps), shell.nav.stack.toList())
+        tap("home.apps")
+        assertEquals(listOf(Page.Home, Page.Apps), shell.nav.stack.toList())
         shows("apps.pick", "PICK FILE")
     }
 

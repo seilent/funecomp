@@ -661,7 +661,7 @@ private val SCROBBLE_OUT = ScrobbleView(Accounts(true, listenBrainz = true), app
 private val SCROBBLE_MIXED = ScrobbleView(Accounts(true, "", "", "SeiLent", "session", true, "token", "SeiLent"), queued = 3, app = ZEROS)
 
 private val FW = HOME + Page.Settings + Page.Firmware
-private val APPS = HOME + Page.Settings + Page.Apps
+private val APPS = HOME + Page.Apps
 private const val APP_FILE = "tidal tidal-3.fnapp"
 
 private val ONLINE = HOME + Page.Online()

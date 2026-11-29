@@ -247,10 +247,6 @@ class Main : ComponentActivity() {
 
         override fun openListenBrainzToken() = Scrobbles.listenBrainzOpen()
 
-        override fun openSupport() {
-            if (!browse(SUPPORT_URL)) Log.i(Remote.TAG, "support no browser")
-        }
-
         override fun listenBrainzToken(token: String) = Scrobbles.listenBrainzToken(token)
 
         override fun eqFile(done: (String, String?) -> Unit) {
@@ -703,7 +699,6 @@ class Main : ComponentActivity() {
         internal val FOREGROUND: (Context, Intent) -> Unit = { c, i -> c.startForegroundService(i) }
         internal var linkStart = FOREGROUND
         @Volatile internal var deferred = false
-        const val SUPPORT_URL = "https://ko-fi.com/seilent"
         const val EXTRA_LINK = "link"
         const val SCAN_ASKED = "scanAsked"
         const val BOARD_NAME = "^fune "

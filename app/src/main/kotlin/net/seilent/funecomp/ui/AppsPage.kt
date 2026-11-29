@@ -12,7 +12,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 
-const val INSTALL_APP = "install app"
 const val PICK_APP = "pick file"
 const val SEND_APP = "send"
 private const val CANCEL = "cancel"
