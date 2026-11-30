@@ -1,9 +1,9 @@
-source funeos b96b878ce34a81115783432096a12f47fd333c56 board v1 standard screen lyslide:12000:first:1000 patch lyrgold.patch
+source funeos 3095b175df5291c6d3d99cb1dd8a56e6af9994fa board v1 standard screen lyslide:12000:first:1000 patch lyrgold.patch
 gold meta cp 2044723 np 1179648 top 5636096 bottom 16777216 u 65536 cur 65536 next 39322 low 26214 fade 65536
-gold line 0 6000 1 1 Light on the water
-gold line 1 8000 1 2 Every road leads back home
-gold line 2 10000 1 2 Hold on until the morning
-gold line 3 12000 1 2 Under a paper moon
+gold line 0 6000 1 1 Frost on the glade
+gold line 1 8000 1 2 Every wave sings once more
+gold line 2 10000 1 2 Hang on until the evening
+gold line 3 12000 1 2 Under a broad dome
 gold slide -1 0 d 350
 gold t 0 p 0 bottom 11219763
 gold row 0 86 104 5636096 1179648 39322 0 1 1
@@ -83,10 +83,10 @@ gold row 1 118 136 7680819 1179648 0 39322 0 2
 gold row 2 136 154 8860467 1179648 0 39322 0 2
 gold row 3 154 172 10040115 1179648 0 39322 0 2
 gold meta cp 2044723 np 1179648 top 5636096 bottom 16777216 u 65536 cur 65536 next 39322 low 26214 fade 65536
-gold line 0 6000 1 1 Light on the water
-gold line 1 8000 1 2 Every road leads back home
-gold line 2 10000 1 2 Hold on until the morning
-gold line 3 12000 1 2 Under a paper moon
+gold line 0 6000 1 1 Frost on the glade
+gold line 1 8000 1 2 Every wave sings once more
+gold line 2 10000 1 2 Hang on until the evening
+gold line 3 12000 1 2 Under a broad dome
 gold slide 0 1 d 350
 gold t 0 p 0 bottom 13264486
 gold row 0 86 118 5636096 2044723 65536 0 1 1
@@ -166,10 +166,10 @@ gold row 1 104 167 6815744 4089446 0 65536 1 2
 gold row 2 167 185 10905190 1179648 0 39322 0 2
 gold row 3 185 203 12084838 1179648 0 39322 0 2
 gold meta cp 2044723 np 1179648 top 5636096 bottom 16777216 u 65536 cur 65536 next 39322 low 26214 fade 65536
-gold line 0 6000 1 1 Light on the water
-gold line 1 8000 1 2 Every road leads back home
-gold line 2 10000 1 2 Hold on until the morning
-gold line 3 12000 1 2 Under a paper moon
+gold line 0 6000 1 1 Frost on the glade
+gold line 1 8000 1 2 Every wave sings once more
+gold line 2 10000 1 2 Hang on until the evening
+gold line 3 12000 1 2 Under a broad dome
 gold slide 1 2 d 350
 gold t 0 p 0 bottom 13264486
 gold row 0 86 104 5636096 1179648 0 26214 0 0
@@ -250,10 +250,10 @@ gold row 1 86 104 5636096 1179648 0 26214 1 2
 gold row 2 104 167 6815744 4089446 0 65536 1 2
 gold row 3 167 185 10905190 1179648 0 39322 0 0
 gold meta cp 2044723 np 1179648 top 5636096 bottom 16777216 u 65536 cur 65536 next 39322 low 26214 fade 65536
-gold line 0 6000 1 1 Light on the water
-gold line 1 8000 1 2 Every road leads back home
-gold line 2 10000 1 2 Hold on until the morning
-gold line 3 12000 1 2 Under a paper moon
+gold line 0 6000 1 1 Frost on the glade
+gold line 1 8000 1 2 Every wave sings once more
+gold line 2 10000 1 2 Hang on until the evening
+gold line 3 12000 1 2 Under a broad dome
 gold slide 2 3 d 350
 gold t 0 p 0 bottom 12084838
 gold row 1 86 104 5636096 1179648 0 26214 0 0

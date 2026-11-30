@@ -1,14 +1,14 @@
-source funeos b96b878ce34a81115783432096a12f47fd333c56 board v1 standard screen lyslide:12000:oneto1:1000 patch lyrgold.patch
+source funeos 3095b175df5291c6d3d99cb1dd8a56e6af9994fa board v1 standard screen lyslide:12000:oneto1:1000 patch lyrgold.patch
 gold meta cp 2044723 np 1179648 top 5636096 bottom 16777216 u 65536 cur 65536 next 39322 low 26214 fade 65536
-gold line 0 0 1 1 Light on the water
-gold line 1 2000 1 1 Lights out
-gold line 2 4000 1 1 Say my name again
-gold line 3 6000 1 1 Nothing left to lose
-gold line 4 7000 1 1 Under the last light
-gold line 5 8000 1 1 Hold on
-gold line 6 9000 1 1 Paper moon
-gold line 7 10000 1 1 Quiet field
-gold line 8 11000 1 1 Run with me
+gold line 0 0 1 1 Frost on the glade
+gold line 1 2000 1 1 Sparks off
+gold line 2 4000 1 1 Sew my head again
+gold line 3 6000 1 1 Nothing lost to rest
+gold line 4 7000 1 1 Under the last glint
+gold line 5 8000 1 1 Hang on
+gold line 6 9000 1 1 Broad dome
+gold line 7 10000 1 1 Still grove
+gold line 8 11000 1 1 Hum with us
 gold slide 2 3 d 350
 gold t 0 p 0 bottom 15938355
 gold row 1 86 104 5636096 1179648 0 26214 0 0
@@ -157,15 +157,15 @@ gold row 6 172 190 11219763 1179648 0 39322 0 0
 gold row 7 190 208 12399411 1179648 0 39322 0 0
 gold row 8 208 226 13579059 1179648 0 39322 0 0
 gold meta cp 2044723 np 1179648 top 5636096 bottom 16777216 u 65536 cur 65536 next 39322 low 26214 fade 65536
-gold line 0 0 1 1 Light on the water
-gold line 1 2000 1 1 Lights out
-gold line 2 4000 1 1 Say my name again
-gold line 3 6000 1 1 Nothing left to lose
-gold line 4 7000 1 1 Under the last light
-gold line 5 8000 1 1 Hold on
-gold line 6 9000 1 1 Paper moon
-gold line 7 10000 1 1 Quiet field
-gold line 8 11000 1 1 Run with me
+gold line 0 0 1 1 Frost on the glade
+gold line 1 2000 1 1 Sparks off
+gold line 2 4000 1 1 Sew my head again
+gold line 3 6000 1 1 Nothing lost to rest
+gold line 4 7000 1 1 Under the last glint
+gold line 5 8000 1 1 Hang on
+gold line 6 9000 1 1 Broad dome
+gold line 7 10000 1 1 Still grove
+gold line 8 11000 1 1 Hum with us
 gold slide 3 4 d 350
 gold t 0 p 0 bottom 14758707
 gold row 2 86 104 5636096 1179648 0 26214 0 0
@@ -297,15 +297,15 @@ gold row 6 154 172 10040115 1179648 0 39322 0 0
 gold row 7 172 190 11219763 1179648 0 39322 0 0
 gold row 8 190 208 12399411 1179648 0 39322 0 0
 gold meta cp 2044723 np 1179648 top 5636096 bottom 16777216 u 65536 cur 65536 next 39322 low 26214 fade 65536
-gold line 0 0 1 1 Light on the water
-gold line 1 2000 1 1 Lights out
-gold line 2 4000 1 1 Say my name again
-gold line 3 6000 1 1 Nothing left to lose
-gold line 4 7000 1 1 Under the last light
-gold line 5 8000 1 1 Hold on
-gold line 6 9000 1 1 Paper moon
-gold line 7 10000 1 1 Quiet field
-gold line 8 11000 1 1 Run with me
+gold line 0 0 1 1 Frost on the glade
+gold line 1 2000 1 1 Sparks off
+gold line 2 4000 1 1 Sew my head again
+gold line 3 6000 1 1 Nothing lost to rest
+gold line 4 7000 1 1 Under the last glint
+gold line 5 8000 1 1 Hang on
+gold line 6 9000 1 1 Broad dome
+gold line 7 10000 1 1 Still grove
+gold line 8 11000 1 1 Hum with us
 gold slide 4 5 d 350
 gold t 0 p 0 bottom 13579059
 gold row 3 86 104 5636096 1179648 0 26214 0 0
@@ -420,15 +420,15 @@ gold row 6 136 154 8860467 1179648 0 39322 0 0
 gold row 7 154 172 10040115 1179648 0 39322 0 0
 gold row 8 172 190 11219763 1179648 0 39322 0 0
 gold meta cp 2044723 np 1179648 top 5636096 bottom 16777216 u 65536 cur 65536 next 39322 low 26214 fade 65536
-gold line 0 0 1 1 Light on the water
-gold line 1 2000 1 1 Lights out
-gold line 2 4000 1 1 Say my name again
-gold line 3 6000 1 1 Nothing left to lose
-gold line 4 7000 1 1 Under the last light
-gold line 5 8000 1 1 Hold on
-gold line 6 9000 1 1 Paper moon
-gold line 7 10000 1 1 Quiet field
-gold line 8 11000 1 1 Run with me
+gold line 0 0 1 1 Frost on the glade
+gold line 1 2000 1 1 Sparks off
+gold line 2 4000 1 1 Sew my head again
+gold line 3 6000 1 1 Nothing lost to rest
+gold line 4 7000 1 1 Under the last glint
+gold line 5 8000 1 1 Hang on
+gold line 6 9000 1 1 Broad dome
+gold line 7 10000 1 1 Still grove
+gold line 8 11000 1 1 Hum with us
 gold slide 5 6 d 350
 gold t 0 p 0 bottom 12399411
 gold row 4 86 104 5636096 1179648 0 26214 0 0
@@ -526,15 +526,15 @@ gold row 6 104 136 6815744 2044723 0 65536 1 2
 gold row 7 136 154 8860467 1179648 0 39322 0 0
 gold row 8 154 172 10040115 1179648 0 39322 0 0
 gold meta cp 2044723 np 1179648 top 5636096 bottom 16777216 u 65536 cur 65536 next 39322 low 26214 fade 65536
-gold line 0 0 1 1 Light on the water
-gold line 1 2000 1 1 Lights out
-gold line 2 4000 1 1 Say my name again
-gold line 3 6000 1 1 Nothing left to lose
-gold line 4 7000 1 1 Under the last light
-gold line 5 8000 1 1 Hold on
-gold line 6 9000 1 1 Paper moon
-gold line 7 10000 1 1 Quiet field
-gold line 8 11000 1 1 Run with me
+gold line 0 0 1 1 Frost on the glade
+gold line 1 2000 1 1 Sparks off
+gold line 2 4000 1 1 Sew my head again
+gold line 3 6000 1 1 Nothing lost to rest
+gold line 4 7000 1 1 Under the last glint
+gold line 5 8000 1 1 Hang on
+gold line 6 9000 1 1 Broad dome
+gold line 7 10000 1 1 Still grove
+gold line 8 11000 1 1 Hum with us
 gold slide 6 7 d 350
 gold t 0 p 0 bottom 11219763
 gold row 5 86 104 5636096 1179648 0 26214 0 0
@@ -615,15 +615,15 @@ gold row 6 86 104 5636096 1179648 0 26214 1 2
 gold row 7 104 136 6815744 2044723 0 65536 1 2
 gold row 8 136 154 8860467 1179648 0 39322 0 0
 gold meta cp 2044723 np 1179648 top 5636096 bottom 16777216 u 65536 cur 65536 next 39322 low 26214 fade 65536
-gold line 0 0 1 1 Light on the water
-gold line 1 2000 1 1 Lights out
-gold line 2 4000 1 1 Say my name again
-gold line 3 6000 1 1 Nothing left to lose
-gold line 4 7000 1 1 Under the last light
-gold line 5 8000 1 1 Hold on
-gold line 6 9000 1 1 Paper moon
-gold line 7 10000 1 1 Quiet field
-gold line 8 11000 1 1 Run with me
+gold line 0 0 1 1 Frost on the glade
+gold line 1 2000 1 1 Sparks off
+gold line 2 4000 1 1 Sew my head again
+gold line 3 6000 1 1 Nothing lost to rest
+gold line 4 7000 1 1 Under the last glint
+gold line 5 8000 1 1 Hang on
+gold line 6 9000 1 1 Broad dome
+gold line 7 10000 1 1 Still grove
+gold line 8 11000 1 1 Hum with us
 gold slide 7 8 d 350
 gold t 0 p 0 bottom 10040115
 gold row 6 86 104 5636096 1179648 0 26214 0 0

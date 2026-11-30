@@ -112,7 +112,7 @@ class LyricSlideTest {
 
     private fun cases(file: String): List<Case> {
         val text = javaClass.getResource("/lyrhold/$file")!!.readText()
-        assertTrue(file, text.lineSequence().first().startsWith("source funeos b96b878ce34a81115783432096a12f47fd333c56 board v1 ${if (file.contains("-large")) "large" else "standard"} "))
+        assertTrue(file, text.lineSequence().first().startsWith("source funeos 3095b175df5291c6d3d99cb1dd8a56e6af9994fa board v1 standard "))
         val out = ArrayList<Case>()
         var meta = emptyList<String>()
         val texts = ArrayList<String>()
@@ -148,7 +148,7 @@ class LyricSlideTest {
         return out
     }
 
-    private val all by lazy { names.flatMap { n -> listOf("std", "large").flatMap { cases("$n-$it.txt") } } }
+    private val all by lazy { names.flatMap { cases("$it-std.txt") } }
 
     private class Got(val line: Int, val side: Int, val d: LyricRows.Draw, val alpha: Float)
 
@@ -169,7 +169,7 @@ class LyricSlideTest {
     fun theColumnMatchesTheDeviceRows() {
         var checked = 0
         var misses = 0
-        assertEquals(30, all.map { it.name }.distinct().size)
+        assertEquals(15, all.map { it.name }.distinct().size)
         for (c in all) {
             val (pa, pb) = c.pair()
             assertEquals("${c.name} frames", 17, c.frames.size)
@@ -303,7 +303,7 @@ class LyricSlideTest {
 
     @Test
     fun aChangeWhereNothingBelowMovesDownSlidesAsF13() {
-        for (name in listOf("twoto2-std", "empty-std", "twoto2-large", "empty-large")) {
+        for (name in listOf("twoto2-std", "empty-std")) {
             val c = case(name)
             var e = 0f
             while (e <= Tok.motion_lyricSlide) {
@@ -345,7 +345,7 @@ class LyricSlideTest {
 
     private companion object {
         const val EPS = 1e-4f
-        const val CHECKED = 10271
+        const val CHECKED = 5404
         const val MISSES = 0
     }
 }

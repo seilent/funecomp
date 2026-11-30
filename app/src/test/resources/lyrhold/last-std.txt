@@ -1,9 +1,9 @@
-source funeos b96b878ce34a81115783432096a12f47fd333c56 board v1 standard screen lyslide:12000:last:1000 patch lyrgold.patch
+source funeos 3095b175df5291c6d3d99cb1dd8a56e6af9994fa board v1 standard screen lyslide:12000:last:1000 patch lyrgold.patch
 gold meta cp 2044723 np 1179648 top 5636096 bottom 16777216 u 65536 cur 65536 next 39322 low 26214 fade 65536
-gold line 0 0 1 1 Light on the water
-gold line 1 2000 1 2 Every road leads back home
-gold line 2 4000 1 2 Under a paper moon
-gold line 3 6000 1 1 Nothing left to lose
+gold line 0 0 1 1 Frost on the glade
+gold line 1 2000 1 2 Every wave sings once more
+gold line 2 4000 1 2 Under a broad dome
+gold line 3 6000 1 1 Nothing lost to rest
 gold slide 2 3 d 350
 gold t 0 p 0 bottom 12084838
 gold row 1 86 104 5636096 1179648 0 26214 0 0

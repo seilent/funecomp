@@ -1,11 +1,11 @@
-source funeos b96b878ce34a81115783432096a12f47fd333c56 board v1 standard screen lyslide:12000:cjk:1000 patch lyrgold.patch
+source funeos 3095b175df5291c6d3d99cb1dd8a56e6af9994fa board v1 standard screen lyslide:12000:cjk:1000 patch lyrgold.patch
 gold meta cp 2044723 np 1179648 top 5636096 bottom 16777216 u 65536 cur 65536 next 39322 low 26214 fade 65536
 gold line 0 0 1 1 夜明けの空
 gold line 1 2000 1 1 君の声が聞こえる
-gold line 2 4000 1 1 紙の月の下で
-gold line 3 6000 2 4 遠くの街の灯りが消えるまで、僕らは雨の中を走り続けた
-gold line 4 9000 1 2 もう一度名前を呼んで
-gold line 5 12000 1 1 静かな野原
+gold line 2 4000 1 1 丸屋根の下で
+gold line 3 6000 2 4 水車小屋の炎が低くなるまで、僕らは雨の方へ踊り続けた
+gold line 4 9000 1 2 もう一度頭を縫い直す
+gold line 5 12000 1 1 静かな木立
 gold slide 2 3 d 350
 gold t 0 p 0 bottom 16174284
 gold row 1 86 104 5636096 1179648 0 26214 0 0
@@ -88,10 +88,10 @@ gold row 4 229 247 14994636 1179648 0 39322 0 2
 gold meta cp 2044723 np 1179648 top 5636096 bottom 16777216 u 65536 cur 65536 next 39322 low 26214 fade 65536
 gold line 0 0 1 1 夜明けの空
 gold line 1 2000 1 1 君の声が聞こえる
-gold line 2 4000 1 1 紙の月の下で
-gold line 3 6000 2 4 遠くの街の灯りが消えるまで、僕らは雨の中を走り続けた
-gold line 4 9000 1 2 もう一度名前を呼んで
-gold line 5 12000 1 1 静かな野原
+gold line 2 4000 1 1 丸屋根の下で
+gold line 3 6000 2 4 水車小屋の炎が低くなるまで、僕らは雨の方へ踊り続けた
+gold line 4 9000 1 2 もう一度頭を縫い直す
+gold line 5 12000 1 1 静かな木立
 gold slide 3 4 d 350
 gold t 0 p 0 bottom 16174284
 gold row 2 86 104 5636096 1179648 0 26214 0 0
@@ -173,10 +173,10 @@ gold row 5 185 203 12084838 1179648 0 39322 0 0
 gold meta cp 2044723 np 1179648 top 5636096 bottom 16777216 u 65536 cur 65536 next 39322 low 26214 fade 65536
 gold line 0 0 1 1 夜明けの空
 gold line 1 2000 1 1 君の声が聞こえる
-gold line 2 4000 1 1 紙の月の下で
-gold line 3 6000 2 4 遠くの街の灯りが消えるまで、僕らは雨の中を走り続けた
-gold line 4 9000 1 2 もう一度名前を呼んで
-gold line 5 12000 1 1 静かな野原
+gold line 2 4000 1 1 丸屋根の下で
+gold line 3 6000 2 4 水車小屋の炎が低くなるまで、僕らは雨の方へ踊り続けた
+gold line 4 9000 1 2 もう一度頭を縫い直す
+gold line 5 12000 1 1 静かな木立
 gold slide 4 5 d 350
 gold t 0 p 0 bottom 13264486
 gold row 3 86 122 5636096 2359296 0 26214 0 0
