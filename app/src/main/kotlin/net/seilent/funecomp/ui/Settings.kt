@@ -499,16 +499,19 @@ internal fun eqPivots(device: DeviceState, slots: List<String>): List<String> {
 }
 
 @Composable
-fun CloseOnNewTarget(ctx: Ctx, slot: String, token: Any) {
+fun OnNewTarget(ctx: Ctx, slot: String, act: () -> Unit) {
     val target = ctx.device.eq[slot]?.target
     var seen by remember(slot) { mutableStateOf(target) }
     LaunchedEffect(target) {
         if (target != seen) {
-            ctx.sheet.closeIf(token)
+            act()
             seen = target
         }
     }
 }
+
+@Composable
+fun CloseOnNewTarget(ctx: Ctx, slot: String, token: Any) = OnNewTarget(ctx, slot) { ctx.sheet.closeIf(token) }
 
 @Composable
 fun TextEntry(start: String, secret: Boolean = false, done: (String) -> Unit) = if (secret) SecretEntry(start, done) else Entry(start, done = done)
