@@ -134,6 +134,8 @@ class Forward(
     private var libSet: Triple<Session, Long?, Set<String>?>? = null
     private var absent: Pair<Session, MutableSet<String>>? = null
     private var filled: Triple<Session, Int, Long?>? = null
+    private var ladder: Pair<Session, Int>? = null
+    private var busyLogged: Session? = null
     private val sizes = HashMap<String, Int>()
 
     fun listed(s: Session?): List<ImgEntry>? = current(s)?.entries
@@ -143,6 +145,11 @@ class Forward(
     }
 
     fun run(s: Session, live: () -> Boolean): ArtPusher.Report {
+        val r = stages(s, live)
+        return if (r.stop == ArtPusher.Stop.BUSY) busy(s, r) else r
+    }
+
+    private fun stages(s: Session, live: () -> Boolean): ArtPusher.Report {
         libSet = null
         runs++
         val asked = synchronized(asks) { asks.toList().also { asks.clear() } }
@@ -151,6 +158,10 @@ class Forward(
             return ArtPusher.Report(ArtPusher.Stop.GATE)
         }
         val atCap = capped(s)
+        if (atCap == ArtPusher.Stop.BUSY) {
+            asked.forEach { it.done(null) }
+            return ArtPusher.Report(ArtPusher.Stop.BUSY)
+        }
         val looked = look(s, live, asked.isNotEmpty())
         val cut = looked?.stop == ArtPusher.Stop.PREEMPTED
         val (back, answer) = asked.partition { cut && !it.again }
@@ -205,6 +216,27 @@ class Forward(
         return sweep(s, library, keep)
     }
 
+    private fun busy(s: Session, r: ArtPusher.Report): ArtPusher.Report {
+        seen = null
+        known = null
+        listed = null
+        queue = null
+        filled = null
+        synchronized(asks) { asks.toList().also { asks.clear() } }.forEach { it.done(null) }
+        if (cardDown()) return ArtPusher.Report(ArtPusher.Stop.GATE, r.pushed, r.stored, r.missing, r.failed)
+        val n = ladder?.takeIf { it.first === s }?.second ?: 0
+        ladder = s to n + 1
+        if (busyLogged !== s) {
+            busyLogged = s
+            log("art list busy")
+        }
+        return ArtPusher.Report(ArtPusher.Stop.BUSY, r.pushed, r.stored, r.missing, r.failed, retry = Proto.backoffMs[minOf(n, Proto.backoffMs.size - 1)])
+    }
+
+    private fun read(pusher: ArtPusher): ArtPusher.Listing? = pusher.listing()?.also { ladder = null }
+
+    private fun busyList(pusher: ArtPusher): ArtPusher.Report? = if (pusher.listFailed == Err.busy) ArtPusher.Report(ArtPusher.Stop.BUSY) else null
+
     private val took: (ArtPusher.Took) -> Unit = { t ->
         if (!t.have) filled = filled?.let { Triple(it.first, it.second, it.third?.plus(t.size)) }
         sent(t)
@@ -218,7 +250,7 @@ class Forward(
         if (!again && seen?.takeIf { it.session === s && it.epoch == epoch } != null) return null
         val pusher = ArtPusher(s, { _, _, _, _ -> null }, keep, gate)
         val t0 = System.nanoTime()
-        val l = pusher.listing() ?: return if (s.closedReason != null || !keep()) stopped(s) else ArtPusher.Report(ArtPusher.Stop.GATE).also { if (!carded(pusher)) log("art pushes held, the listing failed") }
+        val l = read(pusher) ?: return busyList(pusher) ?: if (s.closedReason != null || !keep()) stopped(s) else ArtPusher.Report(ArtPusher.Stop.GATE).also { if (!carded(pusher)) log("art pushes held, the listing failed") }
         val v = seen(s, epoch, l, blocks?.let { b -> b.device()?.let { idsOf(b.pending(it)) } }.orEmpty())
         seen = v
         log("art list ${v.entries.size} kept ${v.kept.size} in ${(System.nanoTime() - t0) / 1_000_000} ms")
@@ -255,8 +287,12 @@ class Forward(
         val epoch = device().card.epoch
         val kept = filled?.takeIf { it.first === s && it.second == epoch }
         val bytes = (if (kept != null) kept.third else when (val r = s.call(Msg.IMG_LIST, Req.imgList(0, 1))) {
-            is Session.Result.Ok -> ImgListReply.from(r.body).bytes.also { filled = Triple(s, epoch, it) }
+            is Session.Result.Ok -> ImgListReply.from(r.body).bytes.also {
+                filled = Triple(s, epoch, it)
+                ladder = null
+            }
             else -> {
+                if (r is Session.Result.Failed && r.error.code == Err.busy) return ArtPusher.Stop.BUSY
                 log("art pushes held, IMG_LIST ${if (r is Session.Result.Failed) "error ${r.error.code}" else r.javaClass.simpleName.lowercase()}")
                 return ArtPusher.Stop.GATE
             }
@@ -279,7 +315,7 @@ class Forward(
         val r = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, false) }, full, keep, { gate() || phoneGate() }, fits(s), took).run(list.map { it.name to it.mbid }, foreign(s), origin = Enums.ImgOrigin.phone)
         note(s, "phone", r)
         p.remove(r.pushed.keys + r.stored + r.missing)
-        return r.takeIf { it.stop == ArtPusher.Stop.CLOSED || it.stop == ArtPusher.Stop.PREEMPTED || it.stop == ArtPusher.Stop.UNSUPPORTED || ArtPusher.noRoom(it) }
+        return r.takeIf { it.stop == ArtPusher.Stop.CLOSED || it.stop == ArtPusher.Stop.PREEMPTED || it.stop == ArtPusher.Stop.UNSUPPORTED || it.stop == ArtPusher.Stop.BUSY || ArtPusher.noRoom(it) }
     }
 
     private fun unblocked(s: Session, pusher: ArtPusher, keep: () -> Boolean, b: Blocks, dev: String, hold: Boolean): ArtPusher.Report? {
@@ -291,7 +327,7 @@ class Forward(
             todo.isEmpty() -> null
             v != null -> relisted(s, pusher, v, todo.map { it.second }, ids, b)
             else -> {
-                listed?.takeIf { it.session === s && it.records.containsAll(ids) }?.listing ?: pusher.listing()?.also { l ->
+                listed?.takeIf { it.session === s && it.records.containsAll(ids) }?.listing ?: read(pusher)?.also { l ->
                     listed = Listed(s, l, ids)
                     know(s, pusher, l)
                 }
@@ -299,6 +335,7 @@ class Forward(
         }
         if (todo.isNotEmpty() && l == null) {
             if (s.closedReason != null) return ArtPusher.Report(ArtPusher.Stop.CLOSED)
+            busyList(pusher)?.let { return it }
             if (carded(pusher)) return ArtPusher.Report(ArtPusher.Stop.GATE)
             log("art del list failed")
         }
@@ -371,7 +408,7 @@ class Forward(
     private fun relisted(s: Session, pusher: ArtPusher, v: Seen, todo: List<ArtBlocks.Record>, ids: Set<Pair<String, Long>>, b: Blocks): ArtPusher.Listing? {
         val stale = v.run != runs && (!v.ids.containsAll(ids) || todo.any { r -> v.entries.any { matches(r, it, b, true) } })
         if (!stale) return ArtPusher.Listing(v.entries.mapTo(HashSet()) { it.name }, null, null, v.entries)
-        return pusher.listing()?.also { l ->
+        return read(pusher)?.also { l ->
             seen = seen(s, device().card.epoch, l, ids)
             know(s, pusher, l)
         }
@@ -421,7 +458,7 @@ class Forward(
                     b.records.save()
                 }
                 if (gate != null) {
-                    val names = have ?: known?.takeIf { it.session === s }?.names ?: pusher.listing()?.names ?: return stopped(s)
+                    val names = have ?: known?.takeIf { it.session === s }?.names ?: read(pusher)?.names ?: return busyList(pusher) ?: stopped(s)
                     have = names
                     if (name !in names) continue
                 }
@@ -447,7 +484,7 @@ class Forward(
         if (list.isEmpty()) return null
         val rev = device().lib.dataRev
         val k = known?.takeIf { it.session === s && it.rev == rev } ?: run {
-            val l = pusher.listing() ?: return stopped(s)
+            val l = read(pusher) ?: return busyList(pusher) ?: stopped(s)
             val cap = l.cap ?: return null
             Known(s, rev, l.names, budget(pusher, l, cap), untagged(l), orphans(l), libOnly(l)).also { known = it }
         }
@@ -494,7 +531,7 @@ class Forward(
         if (list.isEmpty()) return null
         val rev = device().lib.dataRev
         val k = known?.takeIf { it.session === s && it.rev == rev } ?: run {
-            val l = pusher.listing() ?: return if (s.closedReason != null || !keep()) stopped(s) else if (carded(pusher)) ArtPusher.Report(ArtPusher.Stop.GATE) else null
+            val l = read(pusher) ?: return busyList(pusher) ?: if (s.closedReason != null || !keep()) stopped(s) else if (carded(pusher)) ArtPusher.Report(ArtPusher.Stop.GATE) else null
             log("art list names=${l.names.size} bytes=${l.bytes} cap=${l.cap}")
             val cap = l.cap ?: return null
             Known(s, rev, l.names, budget(pusher, l, cap), untagged(l), orphans(l), libOnly(l)).also { known = it }
@@ -550,7 +587,7 @@ class Forward(
         if (!pusher.sources) return null
         val epoch = rf.epoch()
         val q = queue?.takeIf { it.session === s && it.epoch == epoch } ?: run {
-            val l = pusher.listing() ?: return if (s.closedReason != null || !keep()) stopped(s) else if (carded(pusher)) ArtPusher.Report(ArtPusher.Stop.GATE) else null
+            val l = read(pusher) ?: return busyList(pusher) ?: if (s.closedReason != null || !keep()) stopped(s) else if (carded(pusher)) ArtPusher.Report(ArtPusher.Stop.GATE) else null
             val blocked = blocks?.let { blockCrcs(it) }.orEmpty()
             failed(fp, l)
             Queue(s, epoch, order(s, l, blocked, keep), l.srcRoom).also {
@@ -675,7 +712,7 @@ class Forward(
     private fun retag(s: Session, pusher: ArtPusher, keep: () -> Boolean): ArtPusher.Report? {
         val rev = device().lib.dataRev
         val k = known?.takeIf { it.session === s && it.rev == rev } ?: run {
-            val l = pusher.listing() ?: return if (s.closedReason != null || !keep()) stopped(s) else if (carded(pusher)) ArtPusher.Report(ArtPusher.Stop.GATE) else null
+            val l = read(pusher) ?: return busyList(pusher) ?: if (s.closedReason != null || !keep()) stopped(s) else if (carded(pusher)) ArtPusher.Report(ArtPusher.Stop.GATE) else null
             log("art list names=${l.names.size} bytes=${l.bytes} cap=${l.cap}")
             val cap = l.cap ?: return null
             Known(s, rev, l.names, budget(pusher, l, cap), untagged(l), orphans(l), libOnly(l)).also { known = it }
@@ -834,7 +871,7 @@ class Forward(
         while (true) {
             val rev = device().lib.dataRev
             val k = known?.takeIf { it.session === s && it.rev == rev } ?: run {
-                val l = pusher.listing() ?: return if (s.closedReason == null && keep() && carded(pusher)) ArtPusher.Report(ArtPusher.Stop.GATE) else ArtPusher.Report(if (s.closedReason != null) ArtPusher.Stop.CLOSED else ArtPusher.Stop.PREEMPTED)
+                val l = read(pusher) ?: return busyList(pusher) ?: if (s.closedReason == null && keep() && carded(pusher)) ArtPusher.Report(ArtPusher.Stop.GATE) else ArtPusher.Report(if (s.closedReason != null) ArtPusher.Stop.CLOSED else ArtPusher.Stop.PREEMPTED)
                 log("art list names=${l.names.size} bytes=${l.bytes} cap=${l.cap}")
                 val cap = l.cap ?: return ArtPusher.Report(ArtPusher.Stop.DONE)
                 Known(s, rev, l.names, budget(pusher, l, cap), untagged(l), orphans(l), libOnly(l)).also { known = it }

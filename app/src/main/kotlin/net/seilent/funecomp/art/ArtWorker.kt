@@ -14,6 +14,7 @@ class ArtWorker(
     private val trigger: () -> Any? = { null },
     private val onHttp: (String) -> Unit = {},
     private val ended: () -> Unit = {},
+    private val later: (Long, () -> Unit) -> Unit,
     private val done: (ArtPusher.Report?, Throwable?) -> Unit,
 ) {
     inner class Run internal constructor(private val id: Int, private val key: Any?, val http: HttpRun) {
@@ -100,7 +101,10 @@ class ArtWorker(
                 } finally {
                     ended()
                 }
-                if (run.current) done(report, error)
+                if (run.current) {
+                    report?.retry?.let { later(it, ::want) }
+                    done(report, error)
+                }
             }
         } catch (_: InterruptedException) {
         } finally {

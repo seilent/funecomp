@@ -32,7 +32,7 @@ class ArtPusher(
 
     class Took(val name: String, val key: String?, val crc: Long, val size: Long, val have: Boolean)
 
-    enum class Stop { DONE, UNSUPPORTED, GATE, CLOSED, ABORTED, PREEMPTED, HELD }
+    enum class Stop { DONE, UNSUPPORTED, GATE, CLOSED, ABORTED, PREEMPTED, HELD, BUSY }
 
     class Report(
         val stop: Stop,
@@ -43,6 +43,7 @@ class ArtPusher(
         val complete: Boolean = false,
         val code: Int? = null,
         val aborted: Boolean = false,
+        val retry: Long? = null,
     ) {
         fun counts(): String {
             val names = (pushed.keys + failed + missing).take(NAMES)
@@ -96,6 +97,7 @@ class ArtPusher(
         object Have : Form()
         object Missing : Form()
         object Failed : Form()
+        object Busy : Form()
     }
 
     private fun entry(name: String): ImgEntry? {
@@ -120,6 +122,7 @@ class ArtPusher(
         val f = fp.of(key) ?: return crop(name, mbid, w, h, a)
         if (!fp.low(session) && !fp.bluetooth()) return Form.Source(f, key, false)
         val e = entry(name)
+        if (e == null && listed == null && listFailed == Err.busy) return Form.Busy
         if (e?.full == true && e.crc == f.crc) return Form.Have
         if (e?.srcCrc != null && e.srcCrc == f.crc) return Form.Source(f, key, true)
         return crop(name, mbid, w, h, a)
@@ -186,6 +189,7 @@ class ArtPusher(
                         failed += name
                         break
                     }
+                    is Form.Busy -> return report(Stop.BUSY)
                     is Form.Source -> ImagePush(session, name, a.mbid, f.f.bytes, f.f.w, f.f.h, meta, originOf(name).takeIf { tags }, true, f.f.focus, f.rearm) { gate() && (f.rearm || fp?.bluetooth() != true) }
                     is Form.Crop -> ImagePush(session, name, f.a.mbid, f.a.jpeg, w, h, meta, originOf(name).takeIf { tags }, gate = gate)
                 }

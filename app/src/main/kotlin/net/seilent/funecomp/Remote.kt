@@ -1460,6 +1460,7 @@ object Remote : Control, LinkPort {
                 if (PushGate.open(device, SystemClock.elapsedRealtime()) || PushGate.phoneArt(device)) wake?.hold(ART, ART_WAKE_MS)
             },
             ended = { wake?.drop(ART) },
+            later = { ms, go -> main.postDelayed({ go() }, ms) },
         ) { r, e ->
             try {
                 if (r != null) Log.i(TAG, "art ${r.stop} ${r.counts()}")
