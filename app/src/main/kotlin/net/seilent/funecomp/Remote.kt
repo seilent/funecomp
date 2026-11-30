@@ -1991,12 +1991,14 @@ object Remote : Control, LinkPort {
             var old = device.playback.state
             var epoch = device.card.epoch
             var logins = device.logins
+            var mode = device.albumArtists
             val pushed = if (type == Msg.STATE) State.from(body) else null
             if (pushed?.source == Enums.Source.phone && old.source != Enums.Source.phone) phoneLyrics.mode = lyricsMode()
             update {
                 old = it.playback.state
                 epoch = it.card.epoch
                 logins = it.logins
+                mode = it.albumArtists
                 it.reduce(type, body, now)
             }
             synchronized(portLock) {
@@ -2006,6 +2008,7 @@ object Remote : Control, LinkPort {
             if (type == Msg.SVC_LOGIN || type == Msg.SVC_LOGIN_END) svcPush(type, body, logins)
             if (type == Msg.SVC_STATE) Svc.state(device.accounts)
             if (type == Msg.APP_STATE) apps.state(AppState.from(body))
+            if (mode == null && device.albumArtists != null) art?.want()
             if (type == Msg.STATE || type == Msg.QUEUE) Lyrics.poke()
             if (type != Msg.STATE) return
             phoneKit.poke()

@@ -72,7 +72,7 @@ data class QueueMirror(val rev: Long? = null, val total: Long = 0, val items: Ma
 
 data class LibKey(val view: Int, val parent: String)
 
-data class LibMirror(val rev: Long? = null, val pages: Map<LibKey, LibList> = emptyMap(), val snap: Long? = null) {
+data class LibMirror(val rev: Long? = null, val pages: Map<LibKey, LibList> = emptyMap(), val snap: Long? = null, val byAlbum: Boolean? = null) {
     val dataRev: Long? get() = snap ?: rev
 
     fun keyed(view: Int?) = snap != null && !listView(view)
@@ -200,6 +200,10 @@ data class DeviceState(
 
     val aboutLines: List<AboutLine> get() = if (about) hello?.aboutLines.orEmpty() + playback.state.aboutLines else emptyList()
 
+    val albumArtists: Boolean? get() = lib.byAlbum
+
+    private val artistsSet: Boolean? get() = if (settings.rev < 0) null else settings.values[ARTISTS] == BY_ALBUM
+
     val eqForm: EqForm get() {
         val n = hello?.eqSlots?.size ?: 0
         return when {
@@ -236,10 +240,10 @@ data class DeviceState(
         val q = if (s.queueRev != null && s.queueRev != queue.rev) QueueMirror(s.queueRev) else queue
         val rev = s.libRev
         val l = when {
-            s.snapRev != null && s.snapRev != lib.snap -> LibMirror(rev ?: lib.rev, snap = s.snapRev)
+            s.snapRev != null && s.snapRev != lib.snap -> LibMirror(rev ?: lib.rev, snap = s.snapRev, byAlbum = artistsSet)
             rev == null || rev == lib.rev -> lib
             lib.snap != null -> lib.lists(rev)
-            else -> LibMirror(rev)
+            else -> LibMirror(rev, byAlbum = artistsSet)
         }
         val sent = s.sentMs?.takeIf { s.sampleMs != null && has("stateClock") }
         val c = sent?.let { clock.add(now, now - it) } ?: clock
@@ -261,7 +265,8 @@ data class DeviceState(
 
     fun withSettings(s: Settings): DeviceState {
         if (s.rev < settings.floor || s.rev < settings.rev) return this
-        return copy(settings = settings.copy(rev = s.rev, text = s.text))
+        val next = copy(settings = settings.copy(rev = s.rev, text = s.text))
+        return if (lib.byAlbum == null) next.copy(lib = lib.copy(byAlbum = next.artistsSet)) else next
     }
 
     fun withLive(l: Live) = if (l.rev <= liveRows.rev) this else copy(liveRows = LiveMirror(l.rev, l.text))
@@ -307,9 +312,9 @@ data class DeviceState(
 
     fun withLib(l: Lib): DeviceState {
         val base = when {
-            l.snapRev != lib.snap -> LibMirror(l.libRev, snap = l.snapRev)
+            l.snapRev != lib.snap -> LibMirror(l.libRev, snap = l.snapRev, byAlbum = artistsSet)
             l.libRev == lib.rev -> lib
-            lib.snap == null -> LibMirror(l.libRev)
+            lib.snap == null -> LibMirror(l.libRev, byAlbum = artistsSet)
             listView(l.view) -> lib.lists(l.libRev)
             else -> lib
         }
@@ -327,6 +332,8 @@ data class DeviceState(
         const val ACCOUNT = "svcAccount"
         const val APP = "appPkg"
         const val APP_MINOR = 17
+        const val ARTISTS = "artists"
+        const val BY_ALBUM = "album"
     }
 }
 

@@ -747,7 +747,9 @@ class Forward(
     private fun stopped(s: Session) = ArtPusher.Report(if (s.closedReason != null) ArtPusher.Stop.CLOSED else ArtPusher.Stop.PREEMPTED)
 
     private fun retag(s: Session, pusher: ArtPusher, keep: () -> Boolean): ArtPusher.Report? {
-        val rev = device().lib.dataRev
+        val d = device()
+        val album = d.albumArtists ?: return null
+        val rev = d.lib.dataRev
         val k = known?.takeIf { it.session === s && it.rev == rev } ?: run {
             val l = read(pusher) ?: return busyList(pusher) ?: if (s.closedReason != null || !keep()) stopped(s) else if (carded(pusher)) ArtPusher.Report(ArtPusher.Stop.GATE) else null
             log("art list names=${l.names.size} bytes=${l.bytes} cap=${l.cap}")
@@ -765,10 +767,10 @@ class Forward(
         val todo = (k.untagged.mapNotNull { n ->
             when {
                 ArtKey.fold(n) in lib -> n to Enums.ImgOrigin.library
-                n in ours -> n to Enums.ImgOrigin.phone
+                n in ours && !album -> n to Enums.ImgOrigin.phone
                 else -> null
             }
-        } + k.libOnly.filter { ArtKey.fold(it) !in lib }.map { it to Enums.ImgOrigin.phone }).filter { ArtKey.fold(it.first) !in theirs }
+        } + (if (album) emptyList() else k.libOnly.filter { ArtKey.fold(it) !in lib }.map { it to Enums.ImgOrigin.phone })).filter { ArtKey.fold(it.first) !in theirs }
         val total = todo.size
         var tagged = 0
         var gone = 0
