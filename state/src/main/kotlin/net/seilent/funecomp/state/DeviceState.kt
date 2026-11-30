@@ -184,6 +184,8 @@ data class DeviceState(
 
     val books: Boolean get() = both(Feature.books)
 
+    val quickplay: Boolean get() = both(Feature.quickplay)
+
     val rowPages: Boolean get() = both(Feature.rowPages)
 
     val scrobParked: Int get() = if (both(Feature.about)) playback.state.scrobParked ?: 0 else 0

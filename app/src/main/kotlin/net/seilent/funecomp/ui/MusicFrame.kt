@@ -104,6 +104,7 @@ import net.seilent.funekit.screens.eq.EqPage
 import net.seilent.funekit.screens.eq.EqRowsPane
 import net.seilent.funekit.screens.eq.EqScreen
 import net.seilent.funekit.screens.eq.ask
+import net.seilent.funekit.screens.host.ApiQuickplay
 import net.seilent.funekit.screens.host.HomeLayer
 import net.seilent.funekit.screens.host.HomeState
 import net.seilent.funekit.screens.host.MusicApp
@@ -219,6 +220,7 @@ private fun Modifier.placedAt(shown: () -> Boolean) = layout { m, c ->
 }
 
 internal const val ARTIST_PHOTO = "artistPhoto"
+private const val QUICKPLAY = "quickplay"
 private const val PER_MILLE = 1000f
 private const val HALF = 0.5f
 private const val THIRD = 1f / 3
@@ -380,7 +382,9 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
     val homeWake = remember { Channel<Unit>(Channel.CONFLATED) }
     val homePoke: () -> Unit = remember(homeWake) { { homeWake.trySend(Unit) } }
     val entries = remember(homeItems) { homeItems() }
-    val home = rememberHomeState(entries, HOME_SUB, fits.home.scale, null, false, now, homePoke, toast, covers, measurer, fonts, density, ::homeLog)
+    val qp = remember(src) { src?.let { ApiQuickplay(it.library, it.player, it.quickplay) } }
+    val qpOn = ctx.device.quickplay
+    val home = rememberHomeState(entries, HOME_SUB, fits.home.scale, qp.takeIf { qpOn }, qpOn && ctx.device.settings.values[QUICKPLAY] != "off", now, homePoke, toast, covers, measurer, fonts, density, ::homeLog)
     LaunchedEffect(home) {
         var at = 0L
         while (true) {
@@ -498,6 +502,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
             while (nav.pages.moving) withFrameMillis {}
             snapshotFlow { (nav.pages.top != null) || ((nav.pages.overlay == null) && ctxNow.live().playback.let { it.seen && ((npHasTrack(shell.music.np) && (shell.music.np.variant || (shell.music.np.shown.track == it.state.library))) || ((it.state.slots ?: 0L) == 0L)) }) }.first { it }
         } while (nav.pages.moving)
+        while (nav.pages.top == null && home.panning(now())) withFrameMillis {}
         if (nav.pages.top == null) host.goNp()
         shell.npDone = t
     }

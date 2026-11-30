@@ -70,6 +70,8 @@ class ThumbWorker(
         @Volatile var cut = false
     }
 
+    private class Landed(val crc: Long, val bytes: ByteArray, val gen: Int, val epoch: Int, val scope: String?)
+
     private val thumbs = Thumbs(dir, log)
     private val exec = Executors.newSingleThreadScheduledExecutor { Thread(it, "thumbs").apply { isDaemon = true } }
     private val gets = Executors.newSingleThreadExecutor { Thread(it, "thumbs-get").apply { isDaemon = true } }
@@ -92,6 +94,10 @@ class ThumbWorker(
 
     private val media = object : LinkedHashMap<String, Bitmap>(MEDIA_KEEP, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?) = size > MEDIA_KEEP
+    }
+
+    private val recent = object : LinkedHashMap<String, Landed>(RECENT, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Landed>?) = size > RECENT
     }
 
     val images = mutableStateMapOf<String, ImageBitmap>()
@@ -120,6 +126,7 @@ class ThumbWorker(
     fun rev(key: String, libRev: Long) {
         exec.execute {
             thumbs.rev(key, libRev)
+            recent.clear()
             for (w in wants.values) if (w.hold == Hold.REV) w.hold = null
             pump()
         }
@@ -365,6 +372,7 @@ class ThumbWorker(
         val bytes = thumbs.readNamed(key)
         val w = wants[key]
         foreAt = now()
+        val l = if (bytes == null && w == null) twinOf(track, Proto.artMaxPx) else null
         when {
             bytes != null -> {
                 log("thumb $key hit ${foreAt - asked} ms")
@@ -377,6 +385,11 @@ class ThumbWorker(
                     pump()
                 }
                 waiter.done(LinkPort.Cover.Again)
+            }
+            l != null -> {
+                log("thumb $key from its twin ${foreAt - asked} ms")
+                waiter.done(LinkPort.Cover.Bytes(l.bytes))
+                stash(key, true, null, Proto.artMaxPx, l)
             }
             thumbs.missed(key) -> waiter.done(LinkPort.Cover.None)
             w == null -> {
@@ -401,10 +414,13 @@ class ThumbWorker(
             return
         }
         val w = wants[key] ?: run {
-            val bytes = thumbs.read(key)
+            val hit = thumbs.read(key)
+            val l = if (hit == null) twinOf(track, px) else null
+            val bytes = hit ?: l?.bytes
             if (bytes != null) {
                 waiter?.done?.invoke(LinkPort.Cover.Bytes(bytes))
                 show(key, bytes, slot == Thumbs.NOW_PLAYING, slot == Thumbs.MEDIA)
+                l?.let { stash(key, false, album, px, it) }
                 return
             }
             if (!thumbs.known) {
@@ -489,6 +505,7 @@ class ThumbWorker(
         gen++
         val all = wants.values.toList()
         wants.clear()
+        recent.clear()
         nowWant = null
         mediaWant = null
         lates.clear()
@@ -645,6 +662,7 @@ class ThumbWorker(
                 if (w.check != null && file != null) stale(w)
                 served(w, r.jpeg)
                 settle(w, if (file != null) Fill.Got else Fill.Unsaved)
+                land(f, w, r.crc, r.jpeg)
             }
             r is ArtGet.Outcome.Have -> {
                 pace.reset()
@@ -654,6 +672,7 @@ class ThumbWorker(
                     if (w.check != null) log("check ${w.key} have")
                     served(w, bytes)
                     settle(w, Fill.Got)
+                    land(f, w, r.crc, bytes)
                 } else {
                     if (w.named == null) thumbs.gone(w.album, w.px, r.crc)
                     w.fresh = true
@@ -749,6 +768,32 @@ class ThumbWorker(
         }
     }
 
+    private fun land(f: Flight, w: Want, crc: Long, bytes: ByteArray) {
+        val l = Landed(crc, bytes, f.gen, f.epoch, f.scope)
+        recent[Thumbs.key(w.track, w.px)] = l
+        for (t in wants.values.filter { it !== w && it.track == w.track && it.px == w.px && it.check == null }) {
+            log("thumb ${t.key} from its twin")
+            unlate(t.key)
+            served(t, bytes)
+            settle(t, if (stash(t.key, t.named != null, t.album, t.px, l)) Fill.Got else Fill.Unsaved)
+        }
+    }
+
+    private fun twinOf(track: Long, px: Int): Landed? = recent[Thumbs.key(track, px)]?.takeIf { it.gen == gen && it.epoch == card().epoch && it.scope == scope() }
+
+    private fun stash(key: String, named: Boolean, album: String?, px: Int, l: Landed): Boolean {
+        val len = l.bytes.size.toLong()
+        return try {
+            thumbs.stored(thumbs.store(if (named) thumbs.namedFile(l.crc, len) else thumbs.file(l.crc), l.bytes))
+            if (named) thumbs.putNamed(key, l.crc, len, l.scope) else thumbs.put(key, album, px, l.crc)
+            trim()
+            true
+        } catch (e: IOException) {
+            log("thumb $key not saved: ${e.message}")
+            false
+        }
+    }
+
     private fun served(w: Want, bytes: ByteArray) {
         val np = w.np
         val media = w.media
@@ -786,6 +831,7 @@ class ThumbWorker(
     companion object {
         private const val KEEP = 24
         private const val MEDIA_KEEP = 4
+        private const val RECENT = 4
         private const val BUSY_TRIES = 3
     }
 }
