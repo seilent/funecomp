@@ -1805,6 +1805,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private fun viewServed(view: Int) = when (view) {
         Enums.View.genres -> genres
         in SEARCH -> devBit(Feature.search)
+        Enums.View.through -> false
         else -> true
     }
 
