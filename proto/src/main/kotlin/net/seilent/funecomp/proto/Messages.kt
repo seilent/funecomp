@@ -640,14 +640,15 @@ data class Band(val type: Int, val grid: Int, val milliHz: Int, val gain10: Int,
     }
 }
 
-data class Profile(val preamp10: Int, val bands: List<Band>) {
+data class Profile(val preamp10: Int, val bands: List<Band>, val autoPreamp: Boolean = false) {
     fun write(o: TlvWriter) = o.apply {
         i32(Tags.Profile.preamp10, preamp10)
+        bool(Tags.Profile.autoPreamp, true.takeIf { autoPreamp })
         bands.forEach { b -> rec(Tags.Profile.band) { b.write(this) } }
     }
 
     companion object {
-        fun from(n: Node) = Profile(n.int(Tags.Profile.preamp10) ?: 0, n.nodes(Tags.Profile.band).map { Band.from(it) })
+        fun from(n: Node) = Profile(n.int(Tags.Profile.preamp10) ?: 0, n.nodes(Tags.Profile.band).map { Band.from(it) }, n.bool(Tags.Profile.autoPreamp) == true)
     }
 }
 
