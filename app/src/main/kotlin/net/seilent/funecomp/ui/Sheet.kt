@@ -352,15 +352,8 @@ private suspend fun SheetState.keepRow(k: Keep, panelTop: Float, gutter: Float) 
     val row = info.visibleItemsInfo.firstOrNull { it.index == k.index } ?: return
     val top = k.top.roundToInt().toFloat()
     val rowTop = top + row.offset
-    val d = ceil(rowTop + row.size - (panelTop.roundToInt() - gutter))
-    if (d < 0f && lifted > 0f) {
-        val back = max(d, -lifted)
-        k.list.animateScrollBy(back, tween(Tok.motion_scroll.toInt(), easing = EaseIn))
-        past = lifted + back
-        if (past == 0f) pastList = null
-        return
-    }
-    if (d <= 0f || rowTop - d < top) return
+    val by = ceil(rowTop + row.size - (panelTop.roundToInt() - gutter))
+    val d = keepLift(info.visibleItemsInfo.map { it.offset }, row.offset, by, gutter) ?: return
     val last = info.visibleItemsInfo.last()
     val left = if (last.index == info.totalItemsCount - 1) (last.offset + last.size - info.viewportEndOffset).toFloat() else 0f
     if (d > left) {
@@ -369,6 +362,13 @@ private suspend fun SheetState.keepRow(k: Keep, panelTop: Float, gutter: Float) 
         withTimeoutOrNull(Tok.motion_sheet.toLong()) { snapshotFlow { k.list.layoutInfo.afterContentPadding }.first { it >= past - 1f } }
     }
     k.list.animateScrollBy(d, tween(Tok.motion_scroll.toInt(), easing = EaseIn))
+}
+
+internal fun keepLift(tops: List<Int>, row: Int, by: Float, gutter: Float): Float? {
+    if (by - row > gutter) return null
+    val cap = min(by, row.toFloat())
+    if (cap <= 0f) return null
+    return tops.firstOrNull { it >= cap }?.toFloat()
 }
 
 private fun LazyListState.pastEnd(): Float {

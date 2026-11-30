@@ -21,6 +21,7 @@ import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
+import net.seilent.funecomp.ui.keepLift
 import net.seilent.funekit.artist.ArtCache
 import net.seilent.funekit.gen.Tok
 import org.junit.Assert.assertEquals
@@ -133,6 +134,45 @@ class KeepSheetTest {
     }
 
     @Test
+    fun aLiftThatIsNotAWholeRowRoundsUpToARowTop() {
+        val tops = listOf(-20, 60, 140, 220, 300)
+        assertEquals(140f, keepLift(tops, 300, 75f, 32f))
+        assertEquals(140f, keepLift(tops, 300, 140f, 32f))
+        assertEquals(60f, keepLift(tops, 300, 1f, 32f))
+    }
+
+    @Test
+    fun aLiftStopsAtTheRowsOwnTopAndARowStillPastThePanelFromThereStays() {
+        val tops = listOf(0, 80, 160)
+        assertEquals(160f, keepLift(tops, 160, 180f, 32f))
+        assertEquals(160f, keepLift(tops, 160, 192f, 32f))
+        assertNull(keepLift(tops, 160, 193f, 32f))
+    }
+
+    @Test
+    fun aRowClearOfTheLineIsNotLifted() {
+        assertNull(keepLift(listOf(0, 80), 80, 0f, 32f))
+        assertNull(keepLift(listOf(0, 80), 80, -5f, 32f))
+    }
+
+    @Test
+    fun aRowAtOrAboveContentTopIsNotLifted() {
+        assertNull(keepLift(listOf(-10, 50), -10, 20f, 32f))
+        assertNull(keepLift(listOf(0, 60), 0, 10f, 32f))
+    }
+
+    @Test
+    fun aLiftPastTheEndRestsARowTopOnContentTop() {
+        pastTheEnd()
+        val row = rule.onNodeWithTag("art.clear").fetchSemanticsNode().boundsInRoot
+        val panel = rule.onNodeWithTag("sheet.panel").fetchSemanticsNode().boundsInRoot
+        clearsThePanel("art.clear")
+        val offsets = checkNotNull(shell.sheet.keep).list.layoutInfo.visibleItemsInfo.map { it.offset }
+        assertTrue("$offsets", 0 in offsets)
+        assertTrue("premise: the lift is not a whole row, ${row.bottom} ${panel.top} ${gutter()}", row.bottom < panel.top - gutter() - 1.5f)
+    }
+
+    @Test
     fun aSheetReplacedByAnotherWithAKeepKeepsItsRowAbovePanel() {
         val before = pastTheEnd()
         val keep = shell.sheet.keep
@@ -144,17 +184,20 @@ class KeepSheetTest {
     }
 
     @Test
-    fun aSheetReplacedByAShorterOneOnTheSameListLandsTheRowJustAboveIt() {
+    fun aSheetReplacedByAShorterOneOnTheSameListKeepsTheListWhereItIs() {
         val before = pastTheEnd()
         val keep = shell.sheet.keep
         val first = rule.onNodeWithTag("sheet.panel").fetchSemanticsNode().boundsInRoot.top
+        val lifted = top("art.clear")
+        val past = shell.sheet.past
         rule.runOnIdle { shell.sheet.open("again", listOf("a"), keep = keep) {} }
         settle(600)
         val panel = rule.onNodeWithTag("sheet.panel").fetchSemanticsNode().boundsInRoot
         assertTrue("${panel.top} $first", panel.top > first)
-        val row = rule.onNodeWithTag("art.clear").fetchSemanticsNode().boundsInRoot
-        assertTrue("${row.top} $before", row.top < before)
-        assertEquals(panel.top - gutter(), row.bottom, 1.5f)
+        assertTrue("$lifted $before", lifted < before)
+        assertEquals(lifted, top("art.clear"), 1.5f)
+        assertEquals(past, shell.sheet.past)
+        clearsThePanel("art.clear")
     }
 
     @Test
