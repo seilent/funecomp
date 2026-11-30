@@ -24,6 +24,7 @@ class ArtPusher(
     private val keep: () -> Boolean,
     private val gate: () -> Boolean,
     private val fits: (Long) -> Stop? = { null },
+    private val cropOnly: (String) -> Boolean = { false },
     private val took: (Took) -> Unit,
 ) {
     constructor(session: Session, art: (String, String?, Int, Int) -> Art?, full: FullPush?, keep: () -> Boolean, gate: () -> Boolean) : this(session, art, full, keep, gate, took = {})
@@ -117,6 +118,7 @@ class ArtPusher(
     }
 
     private fun form(fp: FullPush, name: String, mbid: String?, w: Int, h: Int, a: Art, rearm: Boolean = false): Form {
+        if (cropOnly(name)) return crop(name, mbid, w, h, a)
         val key = a.key ?: return crop(name, mbid, w, h, a)
         if (rearm) return fp.of(key)?.let { Form.Source(it, key, true) } ?: Form.Missing
         val f = fp.of(key) ?: return crop(name, mbid, w, h, a)
