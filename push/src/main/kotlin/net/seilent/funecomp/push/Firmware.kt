@@ -1,7 +1,9 @@
 package net.seilent.funecomp.push
 
 import net.seilent.funecomp.proto.FwStatement
+import net.seilent.funekit.artist.Fetch
 import net.seilent.funekit.artist.Http
+import net.seilent.funekit.artist.HttpTooBig
 import net.seilent.funekit.artist.J
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -21,13 +23,14 @@ class Asset(
     val sigUrl: String? = null,
     val sigSize: Long? = null,
     val sigDigest: String? = null,
+    val listed: Boolean = false,
 )
 
 class Sums(val md5: String, val sha256: String)
 
 class Release(val tag: String, val prerelease: Boolean, val publishedAt: String, val asset: Asset)
 
-class FirmwareRefused(message: String) : IOException(message)
+class FirmwareRefused(message: String, val step: String? = null) : IOException(message)
 
 object Releases {
     private val VERSION = Regex("^v?([0-9]+)\\.([0-9]+)\\.([0-9]+)(?:\\.([1-9][0-9]{0,2}))?(?:-([0-9]+)-g[0-9a-f]+)?$")
@@ -109,6 +112,12 @@ class Firmware(
     }
 
     private val ua = "funecomp/$version (https://github.com/seilent/funecomp)"
+    private val site = "funecomp/$version"
+    private val pair = Any()
+
+    private fun headers(a: Asset) = mapOf("User-Agent" to if (a.listed) site else ua)
+
+    private fun fetch(a: Asset) = Fetch(redirects = !a.listed)
 
     private inline fun releases(refused: (Check) -> Nothing): J {
         val body = File(dir, RELEASES)
@@ -119,8 +128,8 @@ class Firmware(
         if (r.body.size > MAX_LIST) throw IOException("release list over $MAX_LIST bytes: $url")
         val text = when {
             r.code == 200 -> r.text.also {
-                save(body, it)
-                r.headers["etag"]?.let { e -> save(etag, e) } ?: etag.delete()
+                save(body, r.body)
+                r.headers["etag"]?.let { e -> save(etag, e.toByteArray()) } ?: etag.delete()
             }
             r.code == 304 && body.isFile -> body.readText()
             r.code == 404 -> refused(Check.NoPublic)
@@ -162,11 +171,63 @@ class Firmware(
         return Check.Found(rel, Releases.newer(rel.tag, Releases.appVersion(installed)))
     }
 
+    private fun fetchList(u: String, max: Int, step: String): ByteArray {
+        val r = try {
+            http.get(u, mapOf("User-Agent" to site), Fetch(max, redirects = false))
+        } catch (e: HttpTooBig) {
+            throw FirmwareRefused(BAD_LIST, step)
+        }
+        return when (r.code) {
+            200 -> r.body
+            404 -> throw FirmwareRefused(MISSING, "http 404")
+            429, 503 -> throw FirmwareRefused(LATER, "http ${r.code}")
+            else -> throw IOException("http ${r.code}: $u")
+        }
+    }
+
+    @Synchronized
+    fun <T> list(parse: (ByteArray) -> T, verify: (ByteArray, ByteArray) -> FirmwareRefused?): T {
+        val body = fetchList(url, MAX_INDEX, "list size")
+        val sig = fetchList(url + SIG, MAX_INDEX, "feed sig")
+        verify(body, sig)?.let { throw it }
+        val listed = parse(body)
+        synchronized(pair) {
+            save(File(dir, INDEX + SIG), sig)
+            save(File(dir, INDEX), body)
+        }
+        return listed
+    }
+
+    fun <T> stored(parse: (ByteArray) -> T, verify: (ByteArray, ByteArray) -> FirmwareRefused?): T? {
+        synchronized(pair) {
+            val f = File(dir, INDEX)
+            val s = File(dir, INDEX + SIG)
+            if (!f.isFile || !s.isFile) {
+                f.delete()
+                s.delete()
+                return null
+            }
+            return try {
+                val body = f.readBytes()
+                verify(body, s.readBytes())?.let { throw it }
+                parse(body)
+            } catch (e: FirmwareRefused) {
+                f.delete()
+                s.delete()
+                throw e
+            }
+        }
+    }
+
+    fun sweep(listed: Set<String>, keep: (File) -> Boolean) {
+        dir.listFiles()?.forEach { if (it.isDirectory && it.name !in listed && !keep(it)) it.deleteRecursively() }
+    }
+
     fun file(rel: Release) = File(dir, "${rel.tag}/${rel.asset.name}")
 
-    fun sigFile(rel: Release) = File(dir, "${rel.tag}/${rel.asset.name}.sig")
+    fun sigFile(rel: Release) = File(file(rel).path + SIG)
 
-    private fun sumsFile(rel: Release) = File(dir, "${rel.tag}/${rel.asset.name}.sums")
+    private fun sumsFile(rel: Release) = File(file(rel).path + SUMS)
 
     fun complete(rel: Release) = file(rel).let { it.isFile && it.length() == rel.asset.size }
 
@@ -198,49 +259,68 @@ class Firmware(
         return listed ?: a.digest ?: throw FirmwareRefused("no checksum in release")
     }
 
-    fun download(rel: Release, progress: (Long, Long) -> Unit = { _, _ -> }): File {
+    fun download(rel: Release, accept: ((File) -> FirmwareRefused?)? = null, progress: (Long, Long) -> Unit = { _, _ -> }): File {
+        val a = rel.asset
         val f = file(rel)
-        val size = rel.asset.size
-        if (f.isFile && f.length() == size) {
-            if (sums(rel) == null) writeSums(rel, sums(f))
-            return f
+        val size = a.size
+        val want = if (a.listed) {
+            val d = a.digest ?: throw FirmwareRefused(BAD_ENTRY, "entry")
+            if (sums(rel)?.sha256 == d) return f
+            f.delete()
+            sumsFile(rel).delete()
+            d
+        } else {
+            if (f.isFile && f.length() == size) {
+                if (sums(rel) == null) writeSums(rel, sums(f))
+                return f
+            }
+            sha256(a)
         }
-        val want = sha256(rel.asset)
         f.parentFile.mkdirs()
         val part = File(f.path + PART)
+        if (part.length() > size) part.delete()
         val from = part.length()
+        var over = false
         if (from < size) {
-            val headers = HashMap(mapOf("User-Agent" to ua))
+            val headers = HashMap(headers(a))
             if (from > 0) headers["Range"] = "bytes=$from-"
             var out: FileOutputStream? = null
             var have = from
             try {
-                val r = http.download(rel.asset.url, headers) { code, buf, n ->
+                val r = http.download(a.url, headers, fetch(a)) { code, buf, n ->
                     val o = out ?: FileOutputStream(part, code == 206).also {
                         out = it
                         if (code != 206) have = 0
                     }
-                    o.write(buf, 0, n)
-                    have += n
-                    progress(have, size)
-                    have <= size
+                    over = n > size - have
+                    if (!over) {
+                        o.write(buf, 0, n)
+                        have += n
+                        progress(have, size)
+                    }
+                    !over
                 }
                 if (r.code == 416) part.delete()
-                if (r.code != 200 && r.code != 206) throw IOException("http ${r.code}: ${rel.asset.url}")
+                if (a.listed && (r.code == 404 || r.code == 410)) throw FirmwareRefused(BAD_ENTRY, "http ${r.code}")
+                if (r.code != 200 && r.code != 206) throw IOException("http ${r.code}: ${a.url}")
             } finally {
                 out?.close()
             }
         }
-        val n = part.length()
-        if (n > size) {
+        if (over) {
             part.delete()
-            throw IOException("download over size $n of $size")
+            throw IOException("download over size $size: ${a.url}")
         }
+        val n = part.length()
         if (n != size) throw IOException("short download $n of $size")
         val got = sums(part)
         if (got.sha256 != want) {
             part.delete()
-            throw FirmwareRefused("checksum mismatch")
+            throw if (a.listed) FirmwareRefused(BAD_ENTRY, "whole sha") else FirmwareRefused("checksum mismatch")
+        }
+        accept?.invoke(part)?.let {
+            part.delete()
+            throw it
         }
         if (!part.renameTo(f)) throw IOException("rename ${f.name}")
         writeSums(rel, got)
@@ -248,36 +328,46 @@ class Firmware(
     }
 
     fun downloadSigned(rel: Release, progress: (Long, Long) -> Unit = { _, _ -> }): File {
-        val f = download(rel, progress)
+        val f = download(rel, progress = progress)
         val a = rel.asset
         if (a.sigUrl != null) {
             val have = sigFile(rel).takeIf { it.isFile }?.readBytes()
-            if (have == null || (a.sigDigest != null && sha256(have) != a.sigDigest)) fetchSig(rel, sums(rel)?.sha256 ?: throw IOException("no sums ${f.name}"))
+            if (have == null || (a.sigDigest != null && sha256(have) != a.sigDigest)) {
+                val sha = sums(rel)?.sha256 ?: throw IOException("no sums ${f.name}")
+                fetchSig(rel) { b ->
+                    val st = FwStatement.parse(b)
+                    if (st == null || st.board != Releases.boardOf(a.name) || st.size != a.size || a.size > 0xFFFFFFFFL || st.sha256 != sha) FirmwareRefused(BAD_SIG) else null
+                }
+            }
         }
         return f
     }
 
-    private fun badSig(rel: Release): Nothing {
+    private fun badSig(rel: Release, step: String): Nothing = refuseSig(rel, if (rel.asset.listed) FirmwareRefused(BAD_ENTRY, step) else FirmwareRefused(BAD_SIG))
+
+    private fun refuseSig(rel: Release, e: FirmwareRefused): Nothing {
         sigFile(rel).delete()
-        throw FirmwareRefused(BAD_SIG)
+        throw e
     }
 
-    private fun fetchSig(rel: Release, sha: String) {
+    fun fetchSig(rel: Release, check: (ByteArray) -> FirmwareRefused?) {
         val a = rel.asset
-        val url = a.sigUrl ?: return
-        if ((a.sigSize ?: 0) > FwStatement.MAX) badSig(rel)
+        val url = a.sigUrl ?: if (a.listed) badSig(rel, "sig size") else return
+        if (a.listed && (a.sigSize == null || a.sigDigest == null)) badSig(rel, "sig size")
+        if ((a.sigSize ?: 0) > FwStatement.MAX) badSig(rel, "sig size")
         val got = ByteArrayOutputStream()
-        val r = http.download(url, mapOf("User-Agent" to ua)) { _, buf, n ->
+        val r = http.download(url, headers(a), fetch(a)) { _, buf, n ->
             got.write(buf, 0, minOf(n, FwStatement.MAX + 1 - got.size()))
             got.size() <= FwStatement.MAX
         }
+        if (a.listed && (r.code == 404 || r.code == 410)) badSig(rel, "http ${r.code}")
         if (r.code != 200) throw IOException("http ${r.code}: $url")
         val b = got.toByteArray()
-        if (b.size > FwStatement.MAX) badSig(rel)
-        if (a.sigDigest != null && sha256(b) != a.sigDigest) badSig(rel)
-        val st = FwStatement.parse(b) ?: badSig(rel)
-        if (st.board != Releases.boardOf(a.name) || st.size != a.size || a.size > 0xFFFFFFFFL || st.sha256 != sha) badSig(rel)
+        if (b.size > FwStatement.MAX || (a.listed && b.size.toLong() != a.sigSize)) badSig(rel, "sig size")
+        if (a.sigDigest != null && sha256(b) != a.sigDigest) badSig(rel, "sig sha")
+        check(b)?.let { refuseSig(rel, it) }
         val f = sigFile(rel)
+        f.parentFile.mkdirs()
         val tmp = File(f.path + ".tmp")
         tmp.writeBytes(b)
         if (!tmp.renameTo(f)) throw IOException("rename ${f.name}")
@@ -291,13 +381,15 @@ class Firmware(
     }
 
     fun clear(rel: Release) {
-        file(rel).parentFile?.deleteRecursively()
+        val f = file(rel)
+        for (s in listOf("", PART, SIG, SUMS, "$SIG.tmp", "$SUMS.tmp")) File(f.path + s).delete()
+        f.parentFile?.delete()
     }
 
-    private fun save(f: File, text: String) {
+    private fun save(f: File, b: ByteArray) {
         dir.mkdirs()
         val tmp = File(f.path + ".tmp")
-        tmp.writeText(text)
+        tmp.writeBytes(b)
         if (!tmp.renameTo(f)) {
             f.delete()
             tmp.renameTo(f)
@@ -309,10 +401,19 @@ class Firmware(
         const val APP_URL = "https://api.github.com/repos/seilent/funecomp/releases?per_page=10"
         const val RELEASES = "releases.json"
         const val ETAG = "releases.etag"
+        const val INDEX = "index.json"
         const val PART = ".part"
+        const val SIG = ".sig"
+        const val SUMS = ".sums"
         const val MAX_LIST = 2 shl 20
+        const val MAX_INDEX = 64 shl 10
         const val BAD_SIG = "bad signature file"
         const val HOUR_MS = 60L * 60 * 1000
+        const val BAD_LIST = "bad release list"
+        const val BAD_ENTRY = "bad release entry"
+        const val MISSING = "release list missing"
+        const val LATER = "try later"
+        const val OFFLINE = "offline"
 
         private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
 
