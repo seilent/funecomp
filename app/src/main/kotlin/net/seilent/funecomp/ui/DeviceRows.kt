@@ -41,7 +41,7 @@ internal fun balanceTyped(text: String, side: Int, level: Int, lim: Int): Int? {
     if (t.isEmpty() || t.any { it !in "0123456789.-" }) return null
     val v = t.toDoubleOrNull() ?: return null
     if (v > 0 || v < -lim / 2.0) return null
-    val h = Math.round(v * 2).toInt()
+    val h = -Math.round(-v * 2).toInt()
     return if (side == 0) (if (h < 0) -h else if (level > 0) 0 else level) else (if (h < 0) h else if (level < 0) 0 else level)
 }
 
