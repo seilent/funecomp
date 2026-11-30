@@ -59,6 +59,7 @@ import net.seilent.funecomp.state.Playing
 import net.seilent.funecomp.state.Rows as RowRules
 import net.seilent.funekit.core.SleepLeft
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.screens.host.TypedAsk
 import net.seilent.funekit.screens.settings.SETTINGS
 import net.seilent.funekit.screens.settings.SettingFlag
 import net.seilent.funekit.screens.settings.SettingKind
@@ -418,20 +419,11 @@ private fun sleepSheet(ctx: Ctx, r: Row) {
     }
 }
 
-private fun balanceSheet(ctx: Ctx, row: SettingRow, side: Int) {
-    val title = balanceTitle(side)
+private fun balanceAsk(ctx: Ctx, row: SettingRow, side: Int): TypedAsk {
     fun level() = ctx.live().settings.values[row.key]?.toIntOrNull() ?: 0
-    ctx.sheet.openEntry(title) {
-        Entry(balanceStart(level(), side), unit = BALANCE_UNIT, keyboard = KeyboardType.Decimal) { text ->
-            val b = balanceTyped(text, side, level(), row.max)
-            if (b == null) {
-                ctx.toast.show(title, balanceRange(row.max))
-                return@Entry
-            }
-            ctx.sheet.close()
-            ctx.control.set(row.key, b.toString()) { code -> ctx.live().schema.rows.firstOrNull { it.key == row.key }?.refused(code)?.let { ctx.toast.show(it.field, it.range) } }
-        }
-    }
+    return TypedAsk(balanceTitle(side), balanceStart(level(), side), false, "-.", BALANCE_UNIT, 2, 1, BALANCE_ENTRY_MAX, { if (balanceTyped(it, side, level(), row.max) == null) balanceRange(row.max) else null }, { text ->
+        balanceTyped(text, side, level(), row.max)?.let { b -> ctx.control.set(row.key, b.toString()) { code -> ctx.live().schema.rows.firstOrNull { it.key == row.key }?.refused(code)?.let { ctx.toast.show(it.field, it.range) } } }
+    })
 }
 
 private fun settingOpen(ctx: Ctx, key: String, firmware: () -> FirmwareView) {
@@ -453,8 +445,9 @@ private fun settingOpen(ctx: Ctx, key: String, firmware: () -> FirmwareView) {
 }
 
 @Composable
-internal fun rememberSettingsRows(ctx: Ctx, firmware: FirmwareView, live: () -> DeviceState, usbDac: UsbDacOpen): DeviceRows {
+internal fun rememberSettingsRows(ctx: Ctx, firmware: FirmwareView, live: () -> DeviceState, usbDac: UsbDacOpen, typed: (TypedAsk) -> Unit): DeviceRows {
     val now by rememberUpdatedState(ctx)
+    val typedNow by rememberUpdatedState(typed)
     val fw by rememberUpdatedState(firmware)
     val liveNow by rememberUpdatedState(live)
     val minutes = sleepMinutes(ctx.device)
@@ -467,7 +460,7 @@ internal fun rememberSettingsRows(ctx: Ctx, firmware: FirmwareView, live: () -> 
     LaunchedEffect(ctx.device.playback.state.sleepEnd == true) { (now.sheet.owner as? SleepOpen)?.let { now.sheet.closeIf(it) } }
     LaunchedEffect(ctx.device.updater) { if (now.sheet.items != aboutItems(now, liveNow().updater, { fw }).map { it.title }) now.sheet.closeIf(ABOUT_SHEET) }
     return remember(ctx.control) {
-        DeviceRows({ liveNow() }, ctx.control, { minutesNow }, opens = { settingOpen(now, it) { fw } }, typed = { r, side -> balanceSheet(now, r, side) }, toast = { a, b -> now.toast.show(a, b) }, picks = { k, from, to, refused -> usbDac.picked(liveNow(), k, from, to, refused) })
+        DeviceRows({ liveNow() }, ctx.control, { minutesNow }, opens = { settingOpen(now, it) { fw } }, typed = { r, side -> typedNow(balanceAsk(now, r, side)) }, toast = { a, b -> now.toast.show(a, b) }, picks = { k, from, to, refused -> usbDac.picked(liveNow(), k, from, to, refused) })
     }
 }
 

@@ -305,7 +305,7 @@ fun App(
             SvcSheets(ctx, shell, svc, ime.getBottom(density) > 0)
             if (link.phase == Phase.LIVE) libList(device, control, Enums.View.playlists, "")
             val usbDac = remember { UsbDacOpen() }
-            val settingRows = rememberSettingsRows(ctx, firmware, liveDevice, usbDac)
+            val settingRows = rememberSettingsRows(ctx, firmware, liveDevice, usbDac) { shell.host?.typed(it) }
             val notificationRows = remember(control) { NotificationRows(control) }
             val usbDacRows = remember(settingRows) { UsbDacRows(settingRows, liveDevice) }
             UsbDacEffects(ctx, usbDac, settingRows)

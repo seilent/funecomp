@@ -28,6 +28,8 @@ private fun halfDb(h: Int): String {
 
 internal const val BALANCE_UNIT = "db"
 
+internal const val BALANCE_ENTRY_MAX = 6
+
 internal fun balanceTitle(side: Int) = if (side == 0) LEFT_DB else RIGHT_DB
 
 internal fun balanceStart(level: Int, side: Int) = halfDb(if (side == 0) (if (level > 0) -level else 0) else (if (level < 0) level else 0))
