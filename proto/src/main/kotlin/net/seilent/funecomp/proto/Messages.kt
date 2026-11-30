@@ -63,6 +63,7 @@ object Groups {
         "nowState" to emptySet(),
         "rowPages" to emptySet(),
         "about" to emptySet(),
+        "playerPkg" to setOf(Msg.PKG_BEGIN, Msg.PKG_DATA, Msg.PKG_END, Msg.PKG_ABORT),
     )
     val unserved: Set<String> = setOf(
         "eqPass",
@@ -76,6 +77,7 @@ object Groups {
         "cardFiles",
         "libPages",
         "nowState",
+        "playerPkg",
     )
     private val bits: Map<String, Int> = Feature.names.entries.associate { it.value to it.key }
 

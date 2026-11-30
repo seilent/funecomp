@@ -1,7 +1,7 @@
 const uuid 6238ed73-a581-4335-9d8a-df1ecf688118
 const magic 0x50434446
 const major 1
-const minor 23
+const minor 26
 const headerBytes 6
 const tlvHeaderBytes 3
 const maxPayload 16384
@@ -74,6 +74,8 @@ const webStreamsMax 2
 const webPairEndMs 10000
 const webAccountMs 300000
 const webSampleMs 5000
+const playOriginsMax 16
+const pkgChunk 16320
 err unknown 1
 err badValue 2
 err busy 3
@@ -142,6 +144,7 @@ feature libPages 51
 feature nowState 52
 feature rowPages 53
 feature about 54
+feature playerPkg 56
 enum SOURCE 0 local
 enum SOURCE 1 phone
 enum SOURCE 2 phoneFile
@@ -203,6 +206,7 @@ enum VIEW 13 genreAlbums
 enum VIEW 14 folderTracks
 enum VIEW 15 books
 enum VIEW 16 albumsAdded
+enum VIEW 17 through
 enum TRANSPORT_CMD 0 toggle
 enum TRANSPORT_CMD 1 play
 enum TRANSPORT_CMD 2 pause
@@ -336,6 +340,10 @@ tag HELLO.reply 25 webNonce bytes one
 tag HELLO.reply 26 webId bytes one
 tag HELLO.reply 27 webAccount bool one
 tag HELLO.reply 28 aboutLine AboutLine list
+tag HELLO.reply 29 imageBuild str one
+tag HELLO.reply 30 imageVersion str one
+tag HELLO.reply 31 pkgMinSeq u32 one
+tag HELLO.reply 32 pkgArmed str one
 msg PING 0x02 both req
 msg BYE 0x03 dev push
 tag BYE 1 reason BYE_REASON one
@@ -509,6 +517,13 @@ tag PLAY 7 snapRev u32 one
 tag PLAY 8 phoneList u32 one
 tag PLAY 9 service str one
 tag PLAY 10 serviceKey u64 one
+tag PLAY 11 startMs u32 one
+tag PLAY 12 paused bool one
+tag PLAY 13 order u16 list
+tag PLAY 14 fromPlay u32 one
+tag PLAY 15 origins str list
+tag PLAY 16 entryOrigin u16 list
+tag PLAY 17 dropMissing bool one
 msg QUEUE_OP 0x26 app req
 tag QUEUE_OP 1 cmd QUEUE_CMD one
 tag QUEUE_OP 2 rev u32 one
@@ -522,6 +537,9 @@ tag QUEUE_OP 9 parent str one
 tag QUEUE_OP 10 libRev u32 one
 tag QUEUE_OP 11 snapRev u32 one
 tag QUEUE_OP 12 phoneList u32 one
+tag QUEUE_OP 13 startMs u32 one
+tag QUEUE_OP 14 paused bool one
+tag QUEUE_OP 15 fromPlay u32 one
 tag QUEUE_OP.reply 1 added u32 one
 tag QUEUE_OP.reply 2 rev u32 one
 msg LIB_GET 0x27 app req
@@ -919,6 +937,7 @@ tag WEB_LOGIN_END.reply 2 tokenId u32 one
 msg WEB_PLAY 0x69 app req
 tag WEB_PLAY 1 track u64 one
 tag WEB_PLAY 2 snapRev u32 one
+tag WEB_PLAY 3 handoff bool one
 tag WEB_PLAY.reply 1 stream bytes one
 tag WEB_PLAY.reply 2 mime str one
 tag WEB_PLAY.reply 3 size u64 one
@@ -926,6 +945,9 @@ tag WEB_PLAY.reply 4 playId u32 one
 tag WEB_PLAY.reply 5 durationMs u32 one
 tag WEB_PLAY.reply 6 beginMs u32 one
 tag WEB_PLAY.reply 7 endMs u32 one
+tag WEB_PLAY.reply 8 gainTrack i32 one
+tag WEB_PLAY.reply 9 gainAlbum i32 one
+tag WEB_PLAY.reply 10 handoffMs u32 one
 msg WEB_PLAYED 0x6a app push
 tag WEB_PLAYED 1 playId u32 one
 tag WEB_PLAYED 2 positionMs u32 one
@@ -952,6 +974,20 @@ tag LIB_INDEX.reply 1 offset u32 one
 tag LIB_INDEX.reply 2 total u32 one
 tag LIB_INDEX.reply 3 libRev u32 one
 tag LIB_INDEX.reply 4 snapRev u32 one
+msg PKG_BEGIN 0x7b app req
+tag PKG_BEGIN 1 board str one
+tag PKG_BEGIN 2 size u32 one
+tag PKG_BEGIN 3 sha bytes one
+tag PKG_BEGIN 4 sig bytes one
+tag PKG_BEGIN.reply 1 offset u32 one
+msg PKG_DATA 0x7c app push
+tag PKG_DATA 1 offset u32 one
+tag PKG_DATA 2 data bytes one
+msg PKG_END 0x7d app req
+tag PKG_END 1 sha bytes one
+msg PKG_ABORT 0x7e dev push
+tag PKG_ABORT 1 offset u32 one
+tag PKG_ABORT 2 code ABORT_CODE one
 tag error 1 code u8 one
 tag error 2 text str one
 tag error 3 refused str list
@@ -972,6 +1008,7 @@ tag EqName 2 name str one
 tag EqName 3 preset bool one
 tag Profile 1 preamp10 i32 one
 tag Profile 2 band Band list
+tag Profile 3 autoPreamp bool one
 tag Band 1 type BAND_TYPE one
 tag Band 2 grid i32 one
 tag Band 3 milliHz i32 one
@@ -989,6 +1026,8 @@ tag QueueItem 9 phoneFile u64 one
 tag QueueItem 10 service str one
 tag QueueItem 11 serviceKey u64 one
 tag QueueItem 12 book bool one
+tag QueueItem 13 row u32 one
+tag QueueItem 14 origin str one
 tag LibRow 1 name str one
 tag LibRow 2 count u32 one
 tag LibRow 3 first u64 one

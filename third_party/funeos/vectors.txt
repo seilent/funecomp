@@ -10,7 +10,7 @@ dec hello 0.body.minor 0
 dec hello 0.body.appVersion 0.1.0
 act hello accept
 vec hello_reply dev
-hex hello_reply bc000101010001040046444350020200010003020017000404006170383005100032303236313031362e396431323564320602006801070200e0010802008001
+hex hello_reply bc00010101000104004644435002020001000302001a000404006170383005100032303236313031362e396431323564320602006801070200e0010802008001
 hex hello_reply 090200e0010a0400004000000b0400307500000c0400881300000d0800ffff0000000000000e0400070000000f04000300000010040004000000111a00010a00
 hex hello_reply 6865616470686f6e6573020a004845414450484f4e4553111800010900626c7565746f6f7468020900424c5545544f4f54481201000012010001120100021201
 hex hello_reply 0003
@@ -21,7 +21,7 @@ dec hello_reply 0.flags 0x01
 dec hello_reply 0.seq 1
 dec hello_reply 0.body.magic 1346585670
 dec hello_reply 0.body.major 1
-dec hello_reply 0.body.minor 23
+dec hello_reply 0.body.minor 26
 dec hello_reply 0.body.board ap80
 dec hello_reply 0.body.version 20261016.9d125d2
 dec hello_reply 0.body.screenW 360
@@ -766,17 +766,17 @@ dec unknown_type_push 0.flags 0x00
 dec unknown_type_push 0.seq 12
 act unknown_type_push skip
 vec unknown_type_request app
-hex unknown_type_request 00007e041900
+hex unknown_type_request 0000ff041900
 dec unknown_type_request 0.len 0
-dec unknown_type_request 0.type 0x7e
+dec unknown_type_request 0.type 0xff
 dec unknown_type_request 0.flags 0x04
 dec unknown_type_request 0.seq 25
 act unknown_type_request reply
 vec unknown_type_error dev
-hex unknown_type_error 0e007e03190001010001020700756e6b6e6f776e
+hex unknown_type_error 0e00ff03190001010001020700756e6b6e6f776e
 re unknown_type_error unknown_type_request
 dec unknown_type_error 0.len 14
-dec unknown_type_error 0.type 0x7e
+dec unknown_type_error 0.type 0xff
 dec unknown_type_error 0.flags 0x03
 dec unknown_type_error 0.seq 25
 dec unknown_type_error 0.body.code 1
@@ -8730,3 +8730,62 @@ dec playlog_get_reply_zone_negative 0.body.entry[0].artist Tomes
 dec playlog_get_reply_zone_negative 0.body.entry[0].artists[0] Tomes
 dec playlog_get_reply_zone_negative 0.body.more false
 act playlog_get_reply_zone_negative accept
+vec eq_auto_preamp dev
+hex eq_auto_preamp c90013000700080d006561726865616470686f6e657302160065712f5465737420436f7272656374696f6e2e7478740f01000110040000000000030c00010300
+hex eq_auto_preamp 6f66660203004f4646031200010600637573746f6d020600435553544f4d032b0001160065712f5465737420436f7272656374696f6e2e747874020f00546573
+hex eq_auto_preamp 7420436f7272656374696f6e042e00010400c2ffffff0301000102200001010001020400ffffffff030400289a01000404003e00000005040046000000050400
+hex eq_auto_preamp 000000000604000300000007010000
+dec eq_auto_preamp 0.len 201
+dec eq_auto_preamp 0.type EQ
+dec eq_auto_preamp 0.flags 0x00
+dec eq_auto_preamp 0.seq 7
+dec eq_auto_preamp 0.body.slot earheadphones
+dec eq_auto_preamp 0.body.key eq/Test Correction.txt
+dec eq_auto_preamp 0.body.on true
+dec eq_auto_preamp 0.body.target 0
+dec eq_auto_preamp 0.body.profile[0].key off
+dec eq_auto_preamp 0.body.profile[0].name OFF
+dec eq_auto_preamp 0.body.profile[1].key custom
+dec eq_auto_preamp 0.body.profile[1].name CUSTOM
+dec eq_auto_preamp 0.body.profile[2].key eq/Test Correction.txt
+dec eq_auto_preamp 0.body.profile[2].name Test Correction
+dec eq_auto_preamp 0.body.ints.preamp10 -62
+dec eq_auto_preamp 0.body.ints.autoPreamp true
+dec eq_auto_preamp 0.body.ints.band[0].type peak
+dec eq_auto_preamp 0.body.ints.band[0].grid -1
+dec eq_auto_preamp 0.body.ints.band[0].milliHz 105000
+dec eq_auto_preamp 0.body.ints.band[0].gain10 62
+dec eq_auto_preamp 0.body.ints.band[0].q100 70
+dec eq_auto_preamp 0.body.offset 0
+dec eq_auto_preamp 0.body.total 3
+dec eq_auto_preamp 0.body.more false
+act eq_auto_preamp accept
+vec web_play_reply_gain dev
+hex web_play_reply_gain 470069019e0001100000112233445566778899aabbccddeeff020a00617564696f2f666c6163030800c0a5cb010000000004040009000000050400f812040008
+hex web_play_reply_gain 040076fdffff09040030fdffff
+re web_play_reply_gain web_play
+dec web_play_reply_gain 0.len 71
+dec web_play_reply_gain 0.type WEB_PLAY
+dec web_play_reply_gain 0.flags 0x01
+dec web_play_reply_gain 0.seq 158
+dec web_play_reply_gain 0.body.stream 00112233445566778899aabbccddeeff
+dec web_play_reply_gain 0.body.mime audio/flac
+dec web_play_reply_gain 0.body.size 30123456
+dec web_play_reply_gain 0.body.playId 9
+dec web_play_reply_gain 0.body.durationMs 267000
+dec web_play_reply_gain 0.body.gainTrack -650
+dec web_play_reply_gain 0.body.gainAlbum -720
+act web_play_reply_gain accept
+vec lib_get_through app
+hex lib_get_through 390027040d00010100110216003230310a506c61796c697374732f4d69782e6d33753803040000000000040400640000000504000700000006040004000000
+dec lib_get_through 0.len 57
+dec lib_get_through 0.type LIB_GET
+dec lib_get_through 0.flags 0x04
+dec lib_get_through 0.seq 13
+dec lib_get_through 0.body.view through
+dec lib_get_through 0.body.parent 201\nPlaylists/Mix.m3u8
+dec lib_get_through 0.body.offset 0
+dec lib_get_through 0.body.count 100
+dec lib_get_through 0.body.libRev 7
+dec lib_get_through 0.body.snapRev 4
+act lib_get_through accept

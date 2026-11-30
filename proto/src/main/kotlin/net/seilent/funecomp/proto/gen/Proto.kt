@@ -7,16 +7,16 @@ class Field(val tag: Int, val name: String, val base: Base, val ref: String?, va
 class MsgInfo(val id: Int, val name: String, val dir: String, val push: Boolean)
 
 object Pin {
-    const val COMMIT = "3095b175df5291c6d3d99cb1dd8a56e6af9994fa"
-    const val PROTO_SHA256 = "3d0a2b9b28827091b28e3b9cb9e836fd93ca61fefac5935dbb401743ee109d59"
-    const val VECTORS_SHA256 = "fa9e9b8d9dd368da1209a18088a098a2bca34fe2a9035766bb57cdeb94a8a141"
+    const val COMMIT = "defde0dba1d8eec69122fd8b211834f80552e5d3"
+    const val PROTO_SHA256 = "0680a97f0b57d25189a4d69b8acccaad0189762d275ce2c87d34a921ebcddc0e"
+    const val VECTORS_SHA256 = "4ef1c333333ace4b2f6ad0be574b6255bc345e470e7bbed27abe63373f9c4184"
 }
 
 object Proto {
     const val uuid = "6238ed73-a581-4335-9d8a-df1ecf688118"
     const val magic = 0x50434446
     const val major = 1
-    const val minor = 23
+    const val minor = 26
     const val headerBytes = 6
     const val tlvHeaderBytes = 3
     const val maxPayload = 16384
@@ -89,6 +89,8 @@ object Proto {
     const val webPairEndMs = 10000
     const val webAccountMs = 300000
     const val webSampleMs = 5000
+    const val playOriginsMax = 16
+    const val pkgChunk = 16320
 }
 
 object Msg {
@@ -178,6 +180,10 @@ object Msg {
     const val WEB_PLAY_END = 0x6b
     const val CARD_PLAN = 0x6c
     const val LIB_INDEX = 0x6d
+    const val PKG_BEGIN = 0x7b
+    const val PKG_DATA = 0x7c
+    const val PKG_END = 0x7d
+    const val PKG_ABORT = 0x7e
     val info: Map<Int, MsgInfo> = mapOf(
         HELLO to MsgInfo(HELLO, "HELLO", "app", false),
         PING to MsgInfo(PING, "PING", "both", false),
@@ -265,6 +271,10 @@ object Msg {
         WEB_PLAY_END to MsgInfo(WEB_PLAY_END, "WEB_PLAY_END", "app", true),
         CARD_PLAN to MsgInfo(CARD_PLAN, "CARD_PLAN", "app", false),
         LIB_INDEX to MsgInfo(LIB_INDEX, "LIB_INDEX", "app", false),
+        PKG_BEGIN to MsgInfo(PKG_BEGIN, "PKG_BEGIN", "app", false),
+        PKG_DATA to MsgInfo(PKG_DATA, "PKG_DATA", "app", true),
+        PKG_END to MsgInfo(PKG_END, "PKG_END", "app", false),
+        PKG_ABORT to MsgInfo(PKG_ABORT, "PKG_ABORT", "dev", true),
     )
     val byName: Map<String, Int> = info.values.associate { it.name to it.id }
 }
@@ -342,7 +352,8 @@ object Feature {
     const val nowState = 52
     const val rowPages = 53
     const val about = 54
-    val names: Map<Int, String> = mapOf(0 to "settings", 1 to "eq", 2 to "library", 3 to "queue", 4 to "image", 5 to "art", 6 to "lyrics", 7 to "update", 8 to "clockAuto", 9 to "eqPresets", 10 to "artBlock", 11 to "lyricsGet", 12 to "artPick", 13 to "imgOrigin", 14 to "stateClock", 15 to "eqSlots", 16 to "eqGraphic", 17 to "eqPass", 18 to "outputKinds", 19 to "rowConfirm", 20 to "search", 21 to "lyricsOffset", 22 to "receiver", 23 to "playLog", 24 to "genres", 25 to "queueAdd", 26 to "phoneFiles", 27 to "updSig", 28 to "imgSource", 29 to "eqStages", 30 to "liveRows", 32 to "svcLogin", 34 to "libSections", 35 to "svcAccount", 36 to "imgFocusX", 37 to "appPkg", 39 to "trackArtist", 40 to "libNext", 41 to "libDelete", 42 to "cardLog", 43 to "scrobWifi", 44 to "quickplay", 45 to "playlistEdit", 46 to "trackInfo", 47 to "artistSongs", 48 to "books", 49 to "web", 50 to "cardFiles", 51 to "libPages", 52 to "nowState", 53 to "rowPages", 54 to "about")
+    const val playerPkg = 56
+    val names: Map<Int, String> = mapOf(0 to "settings", 1 to "eq", 2 to "library", 3 to "queue", 4 to "image", 5 to "art", 6 to "lyrics", 7 to "update", 8 to "clockAuto", 9 to "eqPresets", 10 to "artBlock", 11 to "lyricsGet", 12 to "artPick", 13 to "imgOrigin", 14 to "stateClock", 15 to "eqSlots", 16 to "eqGraphic", 17 to "eqPass", 18 to "outputKinds", 19 to "rowConfirm", 20 to "search", 21 to "lyricsOffset", 22 to "receiver", 23 to "playLog", 24 to "genres", 25 to "queueAdd", 26 to "phoneFiles", 27 to "updSig", 28 to "imgSource", 29 to "eqStages", 30 to "liveRows", 32 to "svcLogin", 34 to "libSections", 35 to "svcAccount", 36 to "imgFocusX", 37 to "appPkg", 39 to "trackArtist", 40 to "libNext", 41 to "libDelete", 42 to "cardLog", 43 to "scrobWifi", 44 to "quickplay", 45 to "playlistEdit", 46 to "trackInfo", 47 to "artistSongs", 48 to "books", 49 to "web", 50 to "cardFiles", 51 to "libPages", 52 to "nowState", 53 to "rowPages", 54 to "about", 56 to "playerPkg")
 }
 
 object Enums {
@@ -438,7 +449,8 @@ object Enums {
         const val folderTracks = 14
         const val books = 15
         const val albumsAdded = 16
-        val names: Map<Int, String> = mapOf(0 to "artists", 1 to "albums", 2 to "songs", 3 to "artistAlbums", 4 to "albumTracks", 5 to "playlists", 6 to "folders", 7 to "favorites", 8 to "searchArtists", 9 to "searchAlbums", 10 to "searchSongs", 11 to "genres", 12 to "artistSongs", 13 to "genreAlbums", 14 to "folderTracks", 15 to "books", 16 to "albumsAdded")
+        const val through = 17
+        val names: Map<Int, String> = mapOf(0 to "artists", 1 to "albums", 2 to "songs", 3 to "artistAlbums", 4 to "albumTracks", 5 to "playlists", 6 to "folders", 7 to "favorites", 8 to "searchArtists", 9 to "searchAlbums", 10 to "searchSongs", 11 to "genres", 12 to "artistSongs", 13 to "genreAlbums", 14 to "folderTracks", 15 to "books", 16 to "albumsAdded", 17 to "through")
     }
     object TransportCmd {
         const val toggle = 0
@@ -679,6 +691,10 @@ object Tags {
         const val webId = 26
         const val webAccount = 27
         const val aboutLine = 28
+        const val imageBuild = 29
+        const val imageVersion = 30
+        const val pkgMinSeq = 31
+        const val pkgArmed = 32
     }
     object Bye {
         const val reason = 1
@@ -869,6 +885,13 @@ object Tags {
         const val phoneList = 8
         const val service = 9
         const val serviceKey = 10
+        const val startMs = 11
+        const val paused = 12
+        const val order = 13
+        const val fromPlay = 14
+        const val origins = 15
+        const val entryOrigin = 16
+        const val dropMissing = 17
     }
     object QueueOp {
         const val cmd = 1
@@ -883,6 +906,9 @@ object Tags {
         const val libRev = 10
         const val snapRev = 11
         const val phoneList = 12
+        const val startMs = 13
+        const val paused = 14
+        const val fromPlay = 15
     }
     object QueueOpReply {
         const val added = 1
@@ -1419,6 +1445,7 @@ object Tags {
     object WebPlay {
         const val track = 1
         const val snapRev = 2
+        const val handoff = 3
     }
     object WebPlayReply {
         const val stream = 1
@@ -1428,6 +1455,9 @@ object Tags {
         const val durationMs = 5
         const val beginMs = 6
         const val endMs = 7
+        const val gainTrack = 8
+        const val gainAlbum = 9
+        const val handoffMs = 10
     }
     object WebPlayed {
         const val playId = 1
@@ -1463,6 +1493,26 @@ object Tags {
         const val libRev = 3
         const val snapRev = 4
     }
+    object PkgBegin {
+        const val board = 1
+        const val size = 2
+        const val sha = 3
+        const val sig = 4
+    }
+    object PkgBeginReply {
+        const val offset = 1
+    }
+    object PkgData {
+        const val offset = 1
+        const val `data` = 2
+    }
+    object PkgEnd {
+        const val sha = 1
+    }
+    object PkgAbort {
+        const val offset = 1
+        const val code = 2
+    }
     object Error {
         const val code = 1
         const val text = 2
@@ -1490,6 +1540,7 @@ object Tags {
     object Profile {
         const val preamp10 = 1
         const val band = 2
+        const val autoPreamp = 3
     }
     object Band {
         const val type = 1
@@ -1511,6 +1562,8 @@ object Tags {
         const val service = 10
         const val serviceKey = 11
         const val book = 12
+        const val row = 13
+        const val origin = 14
     }
     object LibRow {
         const val name = 1
@@ -1699,6 +1752,10 @@ object Tags {
             26 to Field(26, "webId", Base.BYTES, null, false),
             27 to Field(27, "webAccount", Base.BOOL, null, false),
             28 to Field(28, "aboutLine", Base.RECORD, "AboutLine", true),
+            29 to Field(29, "imageBuild", Base.STR, null, false),
+            30 to Field(30, "imageVersion", Base.STR, null, false),
+            31 to Field(31, "pkgMinSeq", Base.U32, null, false),
+            32 to Field(32, "pkgArmed", Base.STR, null, false),
         ),
         "BYE" to mapOf(
             1 to Field(1, "reason", Base.ENUM, "BYE_REASON", false),
@@ -1889,6 +1946,13 @@ object Tags {
             8 to Field(8, "phoneList", Base.U32, null, false),
             9 to Field(9, "service", Base.STR, null, false),
             10 to Field(10, "serviceKey", Base.U64, null, false),
+            11 to Field(11, "startMs", Base.U32, null, false),
+            12 to Field(12, "paused", Base.BOOL, null, false),
+            13 to Field(13, "order", Base.U16, null, true),
+            14 to Field(14, "fromPlay", Base.U32, null, false),
+            15 to Field(15, "origins", Base.STR, null, true),
+            16 to Field(16, "entryOrigin", Base.U16, null, true),
+            17 to Field(17, "dropMissing", Base.BOOL, null, false),
         ),
         "QUEUE_OP" to mapOf(
             1 to Field(1, "cmd", Base.ENUM, "QUEUE_CMD", false),
@@ -1903,6 +1967,9 @@ object Tags {
             10 to Field(10, "libRev", Base.U32, null, false),
             11 to Field(11, "snapRev", Base.U32, null, false),
             12 to Field(12, "phoneList", Base.U32, null, false),
+            13 to Field(13, "startMs", Base.U32, null, false),
+            14 to Field(14, "paused", Base.BOOL, null, false),
+            15 to Field(15, "fromPlay", Base.U32, null, false),
         ),
         "QUEUE_OP.reply" to mapOf(
             1 to Field(1, "added", Base.U32, null, false),
@@ -2439,6 +2506,7 @@ object Tags {
         "WEB_PLAY" to mapOf(
             1 to Field(1, "track", Base.U64, null, false),
             2 to Field(2, "snapRev", Base.U32, null, false),
+            3 to Field(3, "handoff", Base.BOOL, null, false),
         ),
         "WEB_PLAY.reply" to mapOf(
             1 to Field(1, "stream", Base.BYTES, null, false),
@@ -2448,6 +2516,9 @@ object Tags {
             5 to Field(5, "durationMs", Base.U32, null, false),
             6 to Field(6, "beginMs", Base.U32, null, false),
             7 to Field(7, "endMs", Base.U32, null, false),
+            8 to Field(8, "gainTrack", Base.I32, null, false),
+            9 to Field(9, "gainAlbum", Base.I32, null, false),
+            10 to Field(10, "handoffMs", Base.U32, null, false),
         ),
         "WEB_PLAYED" to mapOf(
             1 to Field(1, "playId", Base.U32, null, false),
@@ -2483,6 +2554,26 @@ object Tags {
             3 to Field(3, "libRev", Base.U32, null, false),
             4 to Field(4, "snapRev", Base.U32, null, false),
         ),
+        "PKG_BEGIN" to mapOf(
+            1 to Field(1, "board", Base.STR, null, false),
+            2 to Field(2, "size", Base.U32, null, false),
+            3 to Field(3, "sha", Base.BYTES, null, false),
+            4 to Field(4, "sig", Base.BYTES, null, false),
+        ),
+        "PKG_BEGIN.reply" to mapOf(
+            1 to Field(1, "offset", Base.U32, null, false),
+        ),
+        "PKG_DATA" to mapOf(
+            1 to Field(1, "offset", Base.U32, null, false),
+            2 to Field(2, "data", Base.BYTES, null, false),
+        ),
+        "PKG_END" to mapOf(
+            1 to Field(1, "sha", Base.BYTES, null, false),
+        ),
+        "PKG_ABORT" to mapOf(
+            1 to Field(1, "offset", Base.U32, null, false),
+            2 to Field(2, "code", Base.ENUM, "ABORT_CODE", false),
+        ),
         "error" to mapOf(
             1 to Field(1, "code", Base.U8, null, false),
             2 to Field(2, "text", Base.STR, null, false),
@@ -2510,6 +2601,7 @@ object Tags {
         "Profile" to mapOf(
             1 to Field(1, "preamp10", Base.I32, null, false),
             2 to Field(2, "band", Base.RECORD, "Band", true),
+            3 to Field(3, "autoPreamp", Base.BOOL, null, false),
         ),
         "Band" to mapOf(
             1 to Field(1, "type", Base.ENUM, "BAND_TYPE", false),
@@ -2531,6 +2623,8 @@ object Tags {
             10 to Field(10, "service", Base.STR, null, false),
             11 to Field(11, "serviceKey", Base.U64, null, false),
             12 to Field(12, "book", Base.BOOL, null, false),
+            13 to Field(13, "row", Base.U32, null, false),
+            14 to Field(14, "origin", Base.STR, null, false),
         ),
         "LibRow" to mapOf(
             1 to Field(1, "name", Base.STR, null, false),
