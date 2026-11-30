@@ -202,7 +202,7 @@ class LinkView internal constructor(private val core: LinkCore, override val gen
                     rev = next.rev
                 }
             } catch (e: Fail) {
-                if (e.code == Err.staleRev) continue
+                if (e.code == Err.staleRev || e.code == Err.badValue) continue
                 throw e
             }
             return first.copy(rev = rev, items = items)
