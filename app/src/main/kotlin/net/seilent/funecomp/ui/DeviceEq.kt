@@ -219,7 +219,17 @@ class DeviceEq(
 
     override suspend fun delete(slot: String, key: String): EqOutcome = preset(Enums.EqPresetOp.remove, null, key, null, modeOf(slot), false)
 
-    override fun renameRefusal(slot: String, key: String, name: String): String? = if (AutoEq.validName(name)) null else NAME_NOT_ALLOWED
+    override fun renameRefusal(slot: String, key: String, name: String): String? {
+        val eq = view(slot)
+        val names = listOfNotNull(eq?.graphicNames, eq?.names).firstOrNull { l -> l.any { it.key == key } }.orEmpty().filter { '/' in it.key }
+        val fold = AutoEq.foldKey(name)
+        return when {
+            names.any { it.key == key && (it.name ?: it.key) == name } -> null
+            !AutoEq.validName(name) -> NAME_NOT_ALLOWED
+            names.any { it.key != key && AutoEq.foldKey(it.name ?: it.key) == fold } -> NAME_TAKEN
+            else -> null
+        }
+    }
 
     override suspend fun rename(slot: String, key: String, name: String): EqOutcome = preset(Enums.EqPresetOp.rename, null, key, name, modeOf(slot), true)
 
@@ -245,12 +255,12 @@ class DeviceEq(
 
 internal fun eqEntry(ctx: Ctx, e: EqEntry, owner: Any?, fieldReturn: (Boolean) -> Unit): Boolean {
     val keyboard = when {
-        e.text || '-' in e.extras -> KeyboardType.Ascii
+        '-' in e.extras -> KeyboardType.Ascii
         '.' in e.extras -> KeyboardType.Decimal
         else -> KeyboardType.Number
     }
     return ctx.sheet.openEntry(e.title, owner, closed = { if (e.reopen) fieldReturn(e.adjust) }) {
-        Entry(e.start, unit = e.unit, keyboard = keyboard, max = e.max, extras = e.extras.takeIf { !e.text }, decimals = e.decimals) { text ->
+        Entry(e.start, unit = e.unit, keyboard = keyboard, max = e.max, extras = e.extras, decimals = e.decimals) { text ->
             if (text.length < e.min) return@Entry
             val why = e.refusal(text)
             if (why != null) {

@@ -93,11 +93,13 @@ import net.seilent.funekit.kit.touch.Gesture
 import net.seilent.funekit.kit.touch.Swipe
 import net.seilent.funekit.kit.touch.Swipes
 import net.seilent.funekit.kit.touch.arbiter
+import net.seilent.funekit.screens.eq.EqEntry
 import net.seilent.funekit.screens.eq.EqId
 import net.seilent.funekit.screens.eq.EqModel
 import net.seilent.funekit.screens.eq.EqPage
 import net.seilent.funekit.screens.eq.EqRowsPane
 import net.seilent.funekit.screens.eq.EqScreen
+import net.seilent.funekit.screens.eq.ask
 import net.seilent.funekit.screens.host.MusicApp
 import net.seilent.funekit.screens.host.MusicEntry
 import net.seilent.funekit.screens.host.MusicEnv
@@ -373,6 +375,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
     val picksNow by rememberUpdatedState(picks)
     val eqOwners = remember { HashMap<String, Any>() }
     fun eqOwner(slot: String): Any = eqOwners.getOrPut(slot) { Any() }
+    fun entry(slot: String, e: EqEntry): Boolean = if (e.text) shell.host?.typed(e.ask()) == true else eqEntry(ctxNow, e, eqOwner(slot)) { a -> shell.host?.fieldReturn(a) }
     for (slot in ctx.device.eqSlots) key(slot) {
         CloseOnNewTarget(ctx, slot, eqOwner(slot))
         CloseOnNewTarget(ctx, slot, AutoEqOwner(slot))
@@ -386,7 +389,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
                 val name = m.names.getOrNull(m.pivot) ?: return null
                 return rows.pivots.value.firstOrNull { it.name == name }?.slot
             }
-            rows = DeviceEq({ ctxNow.live() }, ctx.control, stage, { e -> shown()?.let { s -> eqEntry(ctxNow, e, eqOwner(s)) { a -> shell.host?.fieldReturn(a) } } ?: false }) { slot -> autoEqImport(ctxNow, slot) { shell.newCards } }
+            rows = DeviceEq({ ctxNow.live() }, ctx.control, stage, { e -> shown()?.let { s -> entry(s, e) } ?: false }) { slot -> autoEqImport(ctxNow, slot) { shell.newCards } }
             EqPage(EqId(eqHeader(stage)), EqRowsPane(eqHeader(stage), rows))
         }
     }
@@ -589,7 +592,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
         PageLayer(visible = rest, frozen = !rest) { pages() }
         Box(Modifier.offset { IntOffset(page.left, 0) }.then(if (nav.pages.top.let { it is Screen.Settings || it is Screen.Eq || it is Screen.Music }) Modifier.arbiter(a, swipes) else Modifier)) {
             val kit = nav.pages.pages
-            val modal = nav.pages.overlay?.let { it.kind == OverKind.Sheet || it.kind == OverKind.Dlg } == true
+            val modal = nav.pages.overlay?.let { it.kind == OverKind.Sheet || it.kind == OverKind.Dlg || it.kind == OverKind.Keyboard } == true
             val turn = nav.pages.turn
             val shown = listOfNotNull(kit.lastOrNull(), turn?.from, turn?.to).distinct().filter { it !is Screen.Own }.associateWith { s -> (rest && s === kit.lastOrNull() && !nav.pages.jumpSettled).let { Shown(it, !it || modal) } }
             Box(Modifier.graphicsLayer { alpha = if (nav.pages.overlay === jump && !nav.pages.jumpSettled) jump.jumpLook(nav.pages.clock).page else 1f }) {
@@ -601,6 +604,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
             host.MoveCanvas(painter = !rest && nav.pages.turn != null, status = MoveStatus(homeInk, pageInk, ink, accent.off))
             host.JumpHost({ null }, { _, _ -> })
             host.MenuOverlayHost()
+            host.EntryHost()
             host.VolumeHost()
         }
         over()
