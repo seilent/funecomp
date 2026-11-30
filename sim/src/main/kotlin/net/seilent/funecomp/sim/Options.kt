@@ -611,6 +611,7 @@ class Options(
     val accounts: List<SvcAcct> = emptyList(),
     val eqHeadset: String? = null,
     val through: String? = null,
+    val cardEqAuto: List<String> = emptyList(),
     val appReplyMs: Long = Proto.svcReplyMs.toLong(),
     val cardLog: List<PlayEntry> = emptyList(),
     val cardKey: String = CardLog.KEY,
@@ -640,6 +641,7 @@ class Options(
         if (minor < 23) faults.features = faults.features and Groups.mask("about").inv()
         require(minor < 23 || !faults.oldBind) { "bind, bind-window and bind-ms model a unit below minor 23" }
         require(minor >= 23 || faults.bindPendingMs == 0L) { "bind-pending needs minor 23" }
+        require(cardEqAuto.none { it in cardEq }) { "card-eq and card-eq-auto name one file" }
         if (receiver && minor >= 15) faults.features = faults.features or Groups.mask("receiver")
         if (faults.imgSource && minor >= 15) faults.features = faults.features or Groups.mask("imgSource")
     }

@@ -144,6 +144,7 @@ private val DAC_TRANSPORT = setOf(Enums.TransportCmd.toggle, Enums.TransportCmd.
 private const val BIND_COOL_MS = 60_000L
 private const val BIND_COOL_MAX_MS = 3_600_000L
 private const val BOND_MINOR = 23
+private const val AUTO_PREAMP_MINOR = 24
 private const val QP_PIN_MAX = 4096
 private const val SCROB_SERVICES = 2
 private const val SCROB_STOPPED = "on (stopped)"
@@ -216,6 +217,7 @@ private const val GRAPHIC_GRID_STEP = 6
 private val DAP_BAND_TYPES = listOf(Enums.BandType.off, Enums.BandType.peak, Enums.BandType.lowShelf, Enums.BandType.highShelf)
 private val EAR_LABELS = mapOf(EqSlots.HEADPHONES to "HEADPHONES", EqSlots.BLUETOOTH to "BLUETOOTH", EqSlots.EAR_HEADPHONES to "CORRECTION HEADPHONES", EqSlots.EAR_BLUETOOTH to "CORRECTION BLUETOOTH")
 private val CARD_PROFILE = Profile(-30, listOf(Band(Enums.BandType.peak, -1, 1_000_000, -20, 141)))
+private val AUTO_CARD_PROFILE = Profile(-62, listOf(Band(Enums.BandType.peak, -1, 105_000, 62, 70)), autoPreamp = true)
 
 private fun eqNameOrder(x: String, y: String): Int {
     val a = x.toByteArray(Charsets.UTF_8)
@@ -349,8 +351,9 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     }
 
     private val presets = HashMap<String, Preset>()
+    private val autoCards = opts.cardEqAuto.map { "autoeq/$it.txt" }.toSet()
     private val cards: List<EqName> = ((1..198).map { EqName("autoeq/oratory1990/Headphone Model %03d.txt".format(it), "Headphone Model %03d".format(it)) } +
-        opts.cardEq.map { EqName("autoeq/$it.txt", it) }).sortedWith { a, b -> eqNameOrder(a.key.substringAfterLast('/'), b.key.substringAfterLast('/')) }
+        (opts.cardEq + opts.cardEqAuto).map { EqName("autoeq/$it.txt", it) }).sortedWith { a, b -> eqNameOrder(a.key.substringAfterLast('/'), b.key.substringAfterLast('/')) }
     private var eqNames: List<EqName> = listEq()
     private val eqUnits = linkedMapOf(EqSlots.HEADPHONES to EqUnit(true), EqSlots.BLUETOOTH to EqUnit(true), EqSlots.EAR_HEADPHONES to EqUnit(true), EqSlots.EAR_BLUETOOTH to EqUnit(true))
     private val eqTargets = HashMap<String, Long>().apply { eqUnits.keys.forEach { put(it, 1L) } }
@@ -459,6 +462,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private val stream = Phone(opts, clock)
     private var bootId = opts.bootId
     private val bonds: Boolean get() = opts.minor >= BOND_MINOR
+    private val autoPreamps: Boolean get() = opts.minor >= AUTO_PREAMP_MINOR
     private var bindHeld: ByteArray? = faults.bindToken?.copyOf() ?: if (bonds) bindBytes() else null
     private var bindPendingUntil = Long.MIN_VALUE
     private var bindWindow = faults.bindWindow
@@ -556,6 +560,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     val pushing: String? get() = synchronized(lock) { push?.name }
 
     private fun flat() = Profile(0, emptyList())
+
+    private fun sentProfile(n: Node) = Profile.from(n).copy(autoPreamp = false)
 
     private fun n(v: Long?, default: Long): Int = (v ?: default).coerceIn(0L, 1_000_000L).toInt()
 
@@ -1352,6 +1358,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun profileOf(u: EqUnit): Profile = when {
         u.key == "custom" -> u.custom
+        u.key in autoCards -> AUTO_CARD_PROFILE
         else -> presets[u.key]?.profile ?: if (cards.any { it.key == u.key }) CARD_PROFILE else flat()
     }
 
@@ -1383,7 +1390,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             follow -> EqSlots.DEFAULT
             else -> u.key
         }
-        val ints = if (follow) u.custom else profileOf(u)
+        val ints = (if (follow) u.custom else profileOf(u)).let { if (autoPreamps) it else it.copy(autoPreamp = false) }
         val graphics = devBit(Feature.eqGraphic)
         val gnames = if (graphics) defaultItem + graphicList() else emptyList()
         val gkey = when {
@@ -2161,7 +2168,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val stages = stagesFor(out)
         val on = b.bool(Tags.EqSet.on)
         val key = b.str(Tags.EqSet.key)
-        val ints = b.node(Tags.EqSet.ints)?.let { Profile.from(it) }
+        val ints = b.node(Tags.EqSet.ints)?.let { sentProfile(it) }
         val mode = b.int(Tags.EqSet.mode)
         val gkey = b.str(Tags.EqSet.graphicKey)
         val gains = b.node(Tags.EqSet.gains)?.let { Graphic.from(it) }
@@ -2240,7 +2247,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             if (slot == null) return fail!!
             val unit = editUnit(slot)
             if (b.int(Tags.EqPreset.mode) == Enums.EqMode.graphic) return graphicSave(b, out, unit, name, replace)
-            val sent = b.node(Tags.EqPreset.ints)?.let { Profile.from(it) }
+            val sent = b.node(Tags.EqPreset.ints)?.let { sentProfile(it) }
             if (sent != null && (sent.bands.isEmpty() || !valid(sent))) return Answer.Fail(Err.badValue, "profile out of range")
             val n = name ?: eqNext()
             if (!AutoEq.validName(n)) return Answer.Fail(Err.badValue, "invalid name")

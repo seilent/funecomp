@@ -9,7 +9,7 @@ import kotlin.system.exitProcess
 private const val USAGE = "usage: sim --board ap80|v1|r1 (--listen <port> | --connect <host:port>) [--lib <file>] " +
     "[--fault <spec>]... [--idle-ms <n>] [--busy-ms <n>] [--img-dir <dir>] [--minor <n>] [--img-cap <bytes>] " +
     "[--art-dir <dir>] [--lrc-dir <dir>] [--upd-dir <dir>] [--upd-keys <hex>,...] [--upd-seq <n>] [--battery <from>:<to>@<ms>] [--card <freeMiB>:<totalMiB>] " +
-    "[--curve v1|linear] [--max-pct <n>] [--card-eq <name>,...] [--through <name>] [--source local|phone] [--eq-headset <name>] [--rescan-lib <file>] [--rescan-art-dir <dir>] [--version <s>] [--backdrop <w>x<h>] [--lyr-offset <id>:<ms>]... " +
+    "[--curve v1|linear] [--max-pct <n>] [--card-eq <name>,...] [--card-eq-auto <name>,...] [--through <name>] [--source local|phone] [--eq-headset <name>] [--rescan-lib <file>] [--rescan-art-dir <dir>] [--version <s>] [--backdrop <w>x<h>] [--lyr-offset <id>:<ms>]... " +
     "[--playlog <file>] [--playlog-id <hex>] [--playlog-cap <n>] [--cardlog <file>] [--card-key <key>] [--boot-id <n>] [--no-bind] [--receiver] [--phone <file>] [--headset] [--bt-role receiver|headphones] [--companion] [--svc <id>:<name>:<secret>+...[:pkce]]... [--svc-state <id>:<in|out|unknown>[:<account>[:<downloads>]]]... [--quiet]"
 
 fun main(args: Array<String>) {
@@ -35,6 +35,7 @@ fun main(args: Array<String>) {
     var curve: String? = null
     var maxPct: String? = null
     val cardEq = ArrayList<String>()
+    val cardEqAuto = ArrayList<String>()
     var through: String? = null
     var source: String? = null
     var rescanLib: String? = null
@@ -84,6 +85,7 @@ fun main(args: Array<String>) {
             "--max-pct" -> maxPct = value()
             "--backdrop" -> backdrop = value()
             "--card-eq" -> cardEq += value().split(',').filter { it.isNotEmpty() }
+            "--card-eq-auto" -> cardEqAuto += value().split(',').filter { it.isNotEmpty() }
             "--through" -> through = value()
             "--source" -> source = value()
             "--eq-headset" -> eqHeadset = value()
@@ -169,6 +171,7 @@ fun main(args: Array<String>) {
         accounts = accounts,
         eqHeadset = eqHeadset,
         through = through,
+        cardEqAuto = cardEqAuto,
     )
     val sim = Sim(opts, lib?.let { Library.load(File(it)) } ?: Library.synthetic())
     listen?.let {
