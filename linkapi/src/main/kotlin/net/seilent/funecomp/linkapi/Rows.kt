@@ -84,17 +84,18 @@ internal object Rows {
         return when (at.view) {
             V.artists, V.searchArtists -> Row(ids.of(Kind.Artist, r.key ?: name), Kind.Artist, name, "", null, count2 = count)
             V.albums, V.artistAlbums, V.searchAlbums -> r.first?.let { Row(it, Kind.Album, name, r.artist.orEmpty(), art(core, it, ALBUM, name, r.artist), count = count) }
-            V.playlists -> if (at.key.isEmpty()) Row(ids.of(Kind.Playlist, r.key ?: name), Kind.Playlist, name, "", null, count = count, writable = r.writable == true) else song(core, at, r)
-            V.genres -> if (at.key.isEmpty()) Row(ids.of(Kind.Genre, r.key ?: name), Kind.Genre, name, "", null, count = count) else song(core, at, r)
-            V.folders -> if (r.first?.let { r.key == unsigned(it) } == true) song(core, at, r) else Row(ids.of(Kind.Folder, r.key.orEmpty()), Kind.Folder, name, "", null, count = count)
-            else -> song(core, at, r)
+            V.playlists -> if (at.key.isEmpty()) Row(ids.of(Kind.Playlist, r.key ?: name), Kind.Playlist, name, "", null, count = count, writable = r.writable == true) else song(core, at, r, generation)
+            V.genres -> if (at.key.isEmpty()) Row(ids.of(Kind.Genre, r.key ?: name), Kind.Genre, name, "", null, count = count) else song(core, at, r, generation)
+            V.folders -> if (r.first?.let { r.key == unsigned(it) } == true) song(core, at, r, generation) else Row(ids.of(Kind.Folder, r.key.orEmpty()), Kind.Folder, name, "", null, count = count)
+            else -> song(core, at, r, generation)
         }?.also { if (it.kind == Kind.Artist || it.kind == Kind.Album) core.listed(generation, it.kind, it.id, r) }
     }
 
-    private fun song(core: LinkCore, at: Src.At, r: LibRow): Row? {
+    private fun song(core: LinkCore, at: Src.At, r: LibRow, generation: Long): Row? {
         val id = r.first ?: return null
         val album = if (at.view == V.albumTracks) at.parent?.toULongOrNull()?.toLong() else r.albumKey?.toULongOrNull()?.toLong()
-        core.know(id, album, r.artist)
+        val albumArtist = if (at.view == V.albumTracks) album?.let { core.listedRow(generation, Kind.Album, it)?.artist } else r.albumArtist
+        core.know(id, album, r.artist, albumArtist)
         return Row(id, Kind.Song, r.name.orEmpty(), r.artist.orEmpty(), null, album = r.album)
     }
 

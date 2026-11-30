@@ -10,6 +10,7 @@ interface LinkPort {
     val store: String?
     val up: StateFlow<Long>
     val clock: () -> Long
+    val albumArtists: Boolean
 
     fun request(type: Int, payload: ByteArray, done: (Session.Result) -> Unit)
     suspend fun bound(allowed: suspend (ByteArray) -> Boolean): String?

@@ -150,7 +150,7 @@ class LinkCore(
     @Volatile internal var playing: Playing? = null
         private set
 
-    private class Known(val album: Long?, val artists: String?)
+    private class Known(val album: Long?, val artists: String?, val albumArtist: String?)
 
     private class Served(val revision: Long, val rows: HashMap<Int, Long>)
 
@@ -324,14 +324,16 @@ class LinkCore(
         f.waiters.forEach { it(got) }
     }
 
-    internal fun know(track: Long, album: Long?, artists: String?) = synchronized(known) {
+    internal fun know(track: Long, album: Long?, artists: String?, albumArtist: String?) = synchronized(known) {
         val old = known[track]
-        known[track] = Known(album ?: old?.album, artists ?: old?.artists)
+        known[track] = Known(album ?: old?.album, artists ?: old?.artists, albumArtist ?: old?.albumArtist)
     }
 
     internal fun albumOf(track: Long): Long? = synchronized(known) { known[track]?.album }
 
     internal fun artistsOf(track: Long): String? = synchronized(known) { known[track]?.artists }
+
+    internal fun albumArtistOf(track: Long): String? = synchronized(known) { known[track]?.albumArtist }
 
     internal fun listed(generation: Long, kind: Kind, id: Long, r: LibRow) = synchronized(listed) { listed[Triple(generation, kind, id)] = r }
 

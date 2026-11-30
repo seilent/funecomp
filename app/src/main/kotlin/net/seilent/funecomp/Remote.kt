@@ -1797,6 +1797,8 @@ object Remote : Control, LinkPort {
 
     override val clock: () -> Long = SystemClock::elapsedRealtime
 
+    override val albumArtists: Boolean get() = device.albumArtists == true
+
     override fun request(type: Int, payload: ByteArray, done: (Session.Result) -> Unit) {
         val s = link?.session
         if (s == null || _up.value == 0L) return done(Session.Result.Closed)
