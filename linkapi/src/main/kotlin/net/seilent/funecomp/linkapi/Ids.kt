@@ -1,7 +1,7 @@
 package net.seilent.funecomp.linkapi
 
 import net.seilent.funekit.api.Kind
-import net.seilent.funekit.artist.Tsv
+import net.seilent.funekit.core.Tsv
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption

@@ -375,7 +375,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
     val picksNow by rememberUpdatedState(picks)
     val eqOwners = remember { HashMap<String, Any>() }
     fun eqOwner(slot: String): Any = eqOwners.getOrPut(slot) { Any() }
-    fun entry(slot: String, e: EqEntry): Boolean = if (e.text) shell.host?.typed(e.ask()) == true else eqEntry(ctxNow, e, eqOwner(slot)) { a -> shell.host?.fieldReturn(a) }
+    fun entry(slot: String, e: EqEntry): Boolean = if (e.text) shell.host?.typed(e.ask()) != null else eqEntry(ctxNow, e, eqOwner(slot)) { a -> shell.host?.fieldReturn(a) }
     for (slot in ctx.device.eqSlots) key(slot) {
         CloseOnNewTarget(ctx, slot, eqOwner(slot))
         CloseOnNewTarget(ctx, slot, AutoEqOwner(slot))

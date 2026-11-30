@@ -16,7 +16,6 @@ kotlin {
 dependencies {
     api(project(":link"))
     api("net.seilent.funekit:api")
-    implementation("net.seilent.funekit:artist")
     implementation("net.seilent.funekit:core")
     implementation("net.seilent.funekit:tokens")
 }
