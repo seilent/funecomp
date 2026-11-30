@@ -585,9 +585,8 @@ private object Dots : PasswordTransformationMethod() {
     override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
 }
 
-internal fun entryText(text: String, extras: String, decimals: Int, max: Int): String? {
+internal fun entryText(text: String, extras: String, decimals: Int): String? {
     val t = text.replace(',', '.')
-    if (t.length > max) return null
     if (t.any { it !in '0'..'9' && it !in extras }) return null
     if (t.indexOf('-', 1) >= 0) return null
     if (t.count { it == '.' } > 1) return null
@@ -596,7 +595,7 @@ internal fun entryText(text: String, extras: String, decimals: Int, max: Int): S
 }
 
 @Composable
-fun Entry(start: String, unit: String = "", keyboard: KeyboardType = KeyboardType.Ascii, hint: String = "", max: Int = Int.MAX_VALUE, extras: String? = null, decimals: Int = Int.MAX_VALUE, done: (String) -> Unit) {
+fun Entry(start: String, unit: String = "", keyboard: KeyboardType = KeyboardType.Ascii, hint: String = "", extras: String? = null, decimals: Int = Int.MAX_VALUE, done: (String) -> Unit) {
     var value by remember { mutableStateOf(TextFieldValue(start)) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -605,7 +604,7 @@ fun Entry(start: String, unit: String = "", keyboard: KeyboardType = KeyboardTyp
         BasicTextField(
             value,
             { v ->
-                val t = if (v.text == value.text) v.text else if (extras == null) v.text.takeIf { it.length <= max } else entryText(v.text, extras, decimals, max)
+                val t = if (v.text == value.text || extras == null) v.text else entryText(v.text, extras, decimals)
                 if (t != null) value = v.copy(text = t)
             },
             Modifier.focusRequester(focus).width(IntrinsicSize.Min).testTag("entry"),
