@@ -128,6 +128,7 @@ import net.seilent.funekit.screens.music.overlay.DeleteDone
 import java.io.File
 import java.io.IOException
 import java.time.ZoneId
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -293,6 +294,7 @@ object Remote : Control, LinkPort {
     @Volatile private var heartToast: ((String, String) -> Unit)? = null
     private val refusalToast = AtomicReference<((String, String) -> Unit)?>()
     private val main = Handler(Looper.getMainLooper())
+    private val stuckPlaceholders: MutableSet<String> = ConcurrentHashMap.newKeySet()
     @Volatile internal var helloHook: (() -> Unit)? = null
     @Volatile internal var features = LINK_FEATURES
     private val sessionRequest = BindAsk.Request { s, type, payload, timeoutMs, done -> (s as? Session)?.request(type, payload, timeoutMs, done) ?: done(Session.Result.Closed) }
@@ -879,7 +881,7 @@ object Remote : Control, LinkPort {
         Log.i(TAG, "art block pick ${p.name} ${s.source} ${a.imageId(s)}")
         showPicks { a.picks.list() }
         blockedArt(a) {
-            a.forget(e.key)
+            saving("forget") { a.forget(e.key) }
             a.picks.save()
         }
     }
@@ -1165,7 +1167,7 @@ object Remote : Control, LinkPort {
         Log.i(TAG, "art pick ${p.name} ${p.kind} ${p.source} ${p.keys}${point?.let { " point ${it.first},${it.second}" } ?: ""}")
         pickHandled(p.name)
         picked(a) {
-            a.picks.list().filter { o -> o.keys.any { it in p.keys } }.forEach { a.forget(it.cacheKey) }
+            a.picks.list().filter { o -> o.keys.any { it in p.keys } }.forEach { saving("forget") { a.forget(it.cacheKey) } }
             a.picks.add(p)
             a.picks.setPoint(p, point)
             offer.src?.let {
@@ -1187,7 +1189,7 @@ object Remote : Control, LinkPort {
             p.keys.forEach { k -> dropped(d, k, p.mbid, p.name, set) }
             saving("drops") { d.save() }
             dropsSaved()
-            a.forget(p.cacheKey)
+            saving("forget") { a.forget(p.cacheKey) }
             a.pushes.addPush(p.name, Names.mbid(p.key))
         }
     }
@@ -1237,10 +1239,10 @@ object Remote : Control, LinkPort {
             }
             if (r is ArtBlocks.Reject) {
                 saving("names") { a.forgetName(r.resolvedBy) }
-                a.forget("name:${Names.fold(r.name)}")
-                a.forget("name:${Names.fold(r.resolvedBy)}")
+                saving("forget") { a.forget("name:${Names.fold(r.name)}") }
+                saving("forget") { a.forget("name:${Names.fold(r.resolvedBy)}") }
             }
-            a.forget(r.key)
+            saving("forget") { a.forget(r.key) }
             a.blocks.remove(r)
             saving("blocks") { a.blocks.save() }
             showBlocked { a.blocks.records() }
@@ -1266,12 +1268,20 @@ object Remote : Control, LinkPort {
             forgetting()
             val crcs = HashMap<String, Set<Long>>()
             val sent = app?.let { sentLog(it) }
-            val seen = { e: ArtCache.Entry, c: Set<Long> -> crcs[e.key] = c + sent?.crcs(e.source, a.imageId(e), e.sha.ifEmpty { a.source(e)?.let { ArtCache.sha256(it) }.orEmpty() }).orEmpty() }
+            val met = ArrayList<ArtCache.Entry>()
+            val seen = { e: ArtCache.Entry, c: Set<Long> ->
+                met += e
+                crcs[e.key] = c + sent?.crcs(e.source, a.imageId(e), e.sha.ifEmpty { a.source(e)?.let { ArtCache.sha256(it) }.orEmpty() }).orEmpty()
+            }
             val gone = try {
                 if (source == null) a.clearAll(seen) else a.clearSource(source, seen)
-            } catch (e: StoreException) {
+            } catch (e: IOException) {
                 Log.w(TAG, "art clear ${source ?: "all"} not saved: ${e.message}", e)
-                emptyList()
+                try {
+                    met.filter { a.hitAt(it.key) != it.at }
+                } catch (_: IOException) {
+                    emptyList()
+                }
             }
             for (e in gone) dropped(d, e.key, e.mbid, e.name, crcs[e.key].orEmpty())
             saving("drops") { d.save() }
@@ -1434,7 +1444,11 @@ object Remote : Control, LinkPort {
         return ArtWorker(
             { l.session },
             { s, run ->
-                a.scanPlaceholders().takeIf { it > 0 }?.let { Log.i(TAG, "art placeholders dropped $it") }
+                try {
+                    a.scanPlaceholders().takeIf { it > 0 }?.let { Log.i(TAG, "art placeholders dropped $it") }
+                } catch (e: StoreException) {
+                    if (stuckPlaceholders.add(e.message.orEmpty())) Log.w(TAG, "art placeholders not saved: ${e.message}", e)
+                }
                 scanBare(context, a)
                 forward.run(s, run::live)
             },

@@ -30,8 +30,11 @@ class SentLog(
     }
 
     @Synchronized
-    fun crcs(source: String, id: String, sha: String): Set<Long> =
-        rows.values.filter { (it.photo.source == source && it.photo.id == id && id.isNotEmpty()) || (sha.isNotEmpty() && it.photo.sha == sha) }.mapTo(LinkedHashSet()) { it.crc }
+    fun crcs(source: String, id: String, sha: String): Set<Long> {
+        val s = clean(source)
+        val i = clean(id)
+        return rows.values.filter { (it.photo.source == s && it.photo.id == i && i.isNotEmpty()) || (sha.isNotEmpty() && it.photo.sha == sha) }.mapTo(LinkedHashSet()) { it.crc }
+    }
 
     @Synchronized
     fun sent(name: String, crc: Long): Boolean {
@@ -118,6 +121,6 @@ class SentLog(
         private const val COMPACT = 2 * MAX_ROWS
         private const val FIELDS = 8
 
-        private fun clean(s: String) = s.replace('\t', ' ').replace('\n', ' ')
+        private fun clean(s: String) = s.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
     }
 }

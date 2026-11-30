@@ -1,6 +1,7 @@
 package net.seilent.funecomp.linkapi
 
 import net.seilent.funekit.api.Kind
+import net.seilent.funekit.artist.Tsv
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -56,7 +57,7 @@ class Ids(private val dir: File?, private val later: (Long, () -> Unit) -> Unit,
             if (p.size < 3) return@forEachLine
             val kind = KINDS[p[0]] ?: return@forEachLine
             val id = p[1].toULongOrNull()?.toLong() ?: return@forEachLine
-            t.map[Key(kind, id)] = unescape(p[2])
+            t.map[Key(kind, id)] = Tsv.unescape(p[2])
         }
         return t
     }
@@ -73,7 +74,7 @@ class Ids(private val dir: File?, private val later: (Long, () -> Unit) -> Unit,
                 w.write("\t")
                 w.write(java.lang.Long.toUnsignedString(k.id))
                 w.write("\t")
-                w.write(escape(v))
+                w.write(Tsv.escape(v))
                 w.write("\n")
             }
         }
@@ -100,31 +101,5 @@ class Ids(private val dir: File?, private val later: (Long, () -> Unit) -> Unit,
         }
 
         fun crc(store: String): String = CRC32().apply { update(store.toByteArray(Charsets.UTF_8)) }.value.toString(16)
-
-        private fun escape(s: String) = s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "\\r")
-
-        private fun unescape(s: String): String {
-            if ('\\' !in s) return s
-            val out = StringBuilder(s.length)
-            var i = 0
-            while (i < s.length) {
-                val c = s[i]
-                if (c == '\\' && i + 1 < s.length) {
-                    out.append(
-                        when (s[i + 1]) {
-                            't' -> '\t'
-                            'n' -> '\n'
-                            'r' -> '\r'
-                            else -> s[i + 1]
-                        },
-                    )
-                    i += 2
-                } else {
-                    out.append(c)
-                    i++
-                }
-            }
-            return out.toString()
-        }
     }
 }

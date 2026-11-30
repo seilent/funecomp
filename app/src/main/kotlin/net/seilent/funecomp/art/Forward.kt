@@ -572,7 +572,11 @@ class Forward(
             val a = try {
                 lookup(it.name, it.mbid, ArtPusher.FIT_W, ArtPusher.FIT_H, true)
             } catch (e: StoreException) {
-                throw e
+                log("art repush ${it.name} not saved: ${e.message}")
+                val n = (q.tries[it.name] ?: 0) + 1
+                q.tries[it.name] = n
+                if (n >= Proto.imgRefetchTries) q.items.removeAt(i) else i++
+                continue
             } catch (e: IOException) {
                 null
             }

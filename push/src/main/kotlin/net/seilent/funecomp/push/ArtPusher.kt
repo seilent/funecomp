@@ -14,6 +14,7 @@ import net.seilent.funekit.artist.Art
 import net.seilent.funekit.artist.Names
 import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.core.ArtKey
+import java.io.IOException
 import java.util.zip.CRC32
 
 class ArtPusher(
@@ -94,6 +95,7 @@ class ArtPusher(
         class Crop(val a: Art) : Form()
         object Have : Form()
         object Missing : Form()
+        object Failed : Form()
     }
 
     private fun entry(name: String): ImgEntry? {
@@ -104,7 +106,12 @@ class ArtPusher(
 
     private fun crop(name: String, mbid: String?, w: Int, h: Int, a: Art): Form {
         if (a.w == w && a.h == h) return Form.Crop(a)
-        return art(name, mbid, w, h)?.let { Form.Crop(it) } ?: Form.Missing
+        return try {
+            art(name, mbid, w, h)?.let { Form.Crop(it) } ?: Form.Missing
+        } catch (_: IOException) {
+            if (Thread.interrupted()) throw InterruptedException(name)
+            Form.Failed
+        }
     }
 
     private fun form(fp: FullPush, name: String, mbid: String?, w: Int, h: Int, a: Art, rearm: Boolean = false): Form {
@@ -173,6 +180,10 @@ class ArtPusher(
                     }
                     is Form.Missing -> {
                         missing += name
+                        break
+                    }
+                    is Form.Failed -> {
+                        failed += name
                         break
                     }
                     is Form.Source -> ImagePush(session, name, a.mbid, f.f.bytes, f.f.w, f.f.h, meta, originOf(name).takeIf { tags }, true, f.f.focus, f.rearm) { gate() && (f.rearm || fp?.bluetooth() != true) }

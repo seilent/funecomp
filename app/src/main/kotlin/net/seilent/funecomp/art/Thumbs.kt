@@ -201,7 +201,7 @@ class Thumbs(private val dir: File) {
 
         fun key(track: Long, px: Int) = "track:${java.lang.Long.toUnsignedString(track)}:$px"
 
-        private fun album(name: String, px: Int) = "album:${name.replace('\t', ' ').replace('\n', ' ')}:$px"
+        private fun album(name: String, px: Int) = "album:${name.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')}:$px"
 
         private fun prefix(key: String) = "$INDEX%08x-".format(CRC32().apply { update(key.toByteArray(Charsets.UTF_8)) }.value)
 
