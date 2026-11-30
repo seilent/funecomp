@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
@@ -42,10 +43,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import net.seilent.funecomp.KitPhoneLyrics
 import net.seilent.funecomp.Links
 import net.seilent.funecomp.Remote
@@ -70,6 +73,7 @@ import net.seilent.funekit.kit.StatusState
 import net.seilent.funekit.kit.Toast as KitToast
 import net.seilent.funekit.kit.chromeOf
 import net.seilent.funekit.kit.groundBands
+import net.seilent.funekit.kit.home.HomeEntry
 import net.seilent.funekit.kit.motion.MoveEnds
 import net.seilent.funekit.kit.motion.MoveForms
 import net.seilent.funekit.kit.motion.MoveKind
@@ -100,6 +104,8 @@ import net.seilent.funekit.screens.eq.EqPage
 import net.seilent.funekit.screens.eq.EqRowsPane
 import net.seilent.funekit.screens.eq.EqScreen
 import net.seilent.funekit.screens.eq.ask
+import net.seilent.funekit.screens.host.HomeLayer
+import net.seilent.funekit.screens.host.HomeState
 import net.seilent.funekit.screens.host.MusicApp
 import net.seilent.funekit.screens.host.MusicEntry
 import net.seilent.funekit.screens.host.MusicEnv
@@ -108,6 +114,7 @@ import net.seilent.funekit.screens.host.PhoneSession
 import net.seilent.funekit.screens.host.Shown
 import net.seilent.funekit.screens.host.VolumeLevel
 import net.seilent.funekit.screens.host.npHasTrack
+import net.seilent.funekit.screens.host.rememberHomeState
 import net.seilent.funekit.screens.host.rememberMusicHost
 import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.nowplaying.NpFocus
@@ -131,7 +138,7 @@ import net.seilent.funekit.screens.settings.SettingsRows
 import net.seilent.funekit.screens.settings.SettingsScreen
 
 class FrameApp(
-    private val homeItem: () -> List<String>,
+    private val home: HomeState,
     private val cancelled: () -> Unit,
     override val settingsPages: List<SettingsPage> = emptyList(),
     override val eqPages: List<EqPage> = emptyList(),
@@ -152,17 +159,20 @@ class FrameApp(
 
     override fun screen(e: MusicEntry): Screen = Screen.Music(e)
 
-    override fun homeHas(word: String): Boolean = word == MUSIC || word == PLAYLISTS || word == SETTINGS
+    override fun homeHas(word: String): Boolean = home.has(word)
 
-    override fun homeItem(word: String): Int = homeItem().indexOf(word)
+    override fun homeItem(word: String): Int = home.item(word)
 
-    override fun homeBusy(now: Long): Boolean = false
+    override fun homeBusy(now: Long): Boolean = home.panning(now)
 
-    override fun homeLand() {}
+    override fun homeLand() = home.land()
 
-    override fun homeFront(): Boolean = false
+    override fun homeFront(): Boolean = home.front
 
-    override fun cancel(top: Screen?) = cancelled()
+    override fun cancel(top: Screen?) {
+        if (top == null) home.cancel()
+        cancelled()
+    }
 
     override val phone = MutableStateFlow<PhoneSession?>(null)
 
@@ -194,14 +204,18 @@ class FrameApp(
 
     override fun sheetExtras(t: SheetTarget): List<SheetExtra> = extras(t)
 
-    override fun log(line: String) {
-        Log.i(Remote.TAG, line)
-    }
+    override fun log(line: String) = homeLog(line)
+}
 
-    private companion object {
-        const val MUSIC = "music"
-        const val PLAYLISTS = "playlists"
-    }
+private val HOME_SUB: (HomeEntry) -> String = { it.sub }
+
+private fun homeLog(line: String) {
+    Log.i(Remote.TAG, line)
+}
+
+private fun Modifier.placedAt(shown: () -> Boolean) = layout { m, c ->
+    val p = m.measure(c)
+    layout(p.width, p.height) { if (shown()) p.place(0, 0) }
 }
 
 internal const val ARTIST_PHOTO = "artistPhoto"
@@ -276,7 +290,7 @@ private fun sheetExtras(ctx: Ctx, src: MusicSource?, t: SheetTarget): List<Sheet
     return listOf(SheetExtra(PICK_IMAGE) { pickExtra(ctx, target) })
 }
 
-private class HostHooks(private val host: MusicHost<Screen>, private val paint: MovePaint, private val nav: Nav, private val own: OwnSides, private val sheet: SheetState, private val fits: () -> Fits) : NavHooks {
+private class HostHooks(private val host: MusicHost<Screen>, private val paint: MovePaint, private val nav: Nav, private val own: OwnSides, private val sheet: SheetState, private val home: HomeState, private val fits: () -> Fits) : NavHooks {
     override fun kind(s: Screen): PageKind = host.kind(s) ?: (s as? Screen.Own)?.let { own.kind(it.page) } ?: PageKind.Plain
 
     override fun pageBack(s: Screen, at: Long): Boolean = (s as? Screen.Own)?.root == true || host.pageBack(s)
@@ -292,7 +306,10 @@ private class HostHooks(private val host: MusicHost<Screen>, private val paint: 
 
     override fun started(t: Turn<Screen>) = host.started(t)
 
-    override fun starting(t: Turn<Screen>) = host.starting(t)
+    override fun starting(t: Turn<Screen>) {
+        home.starting(t)
+        host.starting(t)
+    }
 
     override fun swapped(s: Screen, at: Long) = host.swapped(s, at)
 
@@ -316,7 +333,7 @@ private class HostHooks(private val host: MusicHost<Screen>, private val paint: 
             is Screen.Music, is Screen.Settings, is Screen.Eq -> host.side(s)?.let { PageSide(if (host.isNp(s)) f.np.scale else f.page.scale, it) }
             is Screen.Own -> f.of(s.page).let { fit -> own.paint(s, fit, leaving && !t.popping)?.let { PageSide(fit.scale, it) } }
         }
-        return paint.ends(t, own.home(f.home), side(t.from, true), side(t.to, false), nav.pages.forms)
+        return paint.ends(t, HomeSide(f.home.scale, home.paint(host.feed != null), home.off()), side(t.from, true), side(t.to, false), nav.pages.forms)
     }
 
     override fun popKind(t: Turn<Screen>): MoveKind = host.popKind(t)
@@ -324,7 +341,7 @@ private class HostHooks(private val host: MusicHost<Screen>, private val paint: 
 
 internal class OwnSides(private val measurer: TextMeasurer, private val fonts: FontFamily.Resolver, private val density: Density, private val covers: Covers?, val states: OwnStates) {
     var model: (Page, OwnState) -> OwnModel? = { _, _ -> null }
-    var homeItems: () -> List<HomeItem> = { emptyList() }
+    var homeItem: (Page) -> Int = { -1 }
     var bands: List<Band> = emptyList()
     var accent: Color = Ink.white
     var accentOff = false
@@ -339,17 +356,14 @@ internal class OwnSides(private val measurer: TextMeasurer, private val fonts: F
             it.headerAlpha = m.headerAlpha
             if (m.pivots.isNotEmpty()) it.select(m.pivot)
         }
-        val item = homeItems().indexOfFirst { it.page == s.page }
-        return OwnPaint(fit.ui, m, ink(fit), chrome, ownKind(s.page), item, bands, accent, st.index, st.offset, if (lit) st.focus else -1)
+        return OwnPaint(fit.ui, m, ink(fit), chrome, ownKind(s.page), homeItem(s.page), bands, accent, st.index, st.offset, if (lit) st.focus else -1)
     }
-
-    fun home(fit: Fit): HomeSide? = states.home?.let { HomeSide(fit.scale, OwnHome(fit.ui, it, ink(fit)), it.column.value / fit.scale.stdPpu) }
 
     private fun ink(fit: Fit) = OwnInk(fit.ui, measurer, fonts, density, covers, accentOff)
 }
 
 @Composable
-internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState, volume: VolumeLevel, settings: SettingsRows, notification: SettingsRows, usbDac: SettingsRows, led: SettingsRows, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, src: MusicSource?, art: BackdropArt?, picks: List<ArtPicks.Pick>, cancel: () -> Unit, over: @Composable () -> Unit, pages: @Composable () -> Unit) {
+internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState, volume: VolumeLevel, settings: SettingsRows, notification: SettingsRows, usbDac: SettingsRows, led: SettingsRows, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, src: MusicSource?, art: BackdropArt?, picks: List<ArtPicks.Pick>, cancel: () -> Unit, onRing: () -> Unit, over: @Composable () -> Unit, pages: @Composable () -> Unit) {
     val nav = ctx.nav
     val measurer = rememberTextMeasurer()
     val fonts = LocalFontFamilyResolver.current
@@ -363,10 +377,25 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
     val now = LocalUptime.current
     val poke = remember(scope) { { scope.invalidate() } }
     val toast = shell.hostToast
+    val homeWake = remember { Channel<Unit>(Channel.CONFLATED) }
+    val homePoke: () -> Unit = remember(homeWake) { { homeWake.trySend(Unit) } }
+    val entries = remember(homeItems) { homeItems() }
+    val home = rememberHomeState(entries, HOME_SUB, fits.home.scale, null, false, now, homePoke, toast, covers, measurer, fonts, density, ::homeLog)
+    LaunchedEffect(home) {
+        var at = 0L
+        while (true) {
+            withFrameMillis { t ->
+                home.tick(t)
+                at = t
+            }
+            if (home.animating(at)) continue
+            val due = home.wakeAt(at)
+            if (due == null) homeWake.receive() else withTimeoutOrNull(due - at) { homeWake.receive() }
+        }
+    }
     val jump = remember { Overlay(OverKind.Jump) }
     val menuHost = shell.menuHost
     val paint = remember(nav) { MovePaint(nav.move) }
-    val homeNow by rememberUpdatedState(homeItems)
     val ctxNow by rememberUpdatedState(ctx)
     val srcNow by rememberUpdatedState(src)
     val artNow by rememberUpdatedState(art)
@@ -388,9 +417,9 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
             EqPage(EqId(eqHeader(stage)), EqRowsPane(eqHeader(stage), rows))
         }
     }
-    val app = remember(settings, notification, usbDac, led, eqPages) {
+    val app = remember(settings, notification, usbDac, led, eqPages, home) {
         FrameApp(
-            { homeNow().map { it.name } },
+            home,
             cancel,
             listOf(SettingsPage(SettingsId(SETTINGS), settings, HeaderLook.Settings), SettingsPage(SettingsId(NOTIFICATION), notification, HeaderLook.Page), SettingsPage(SettingsId(USB_DAC_HEADER), usbDac, HeaderLook.Default), SettingsPage(SettingsId(LED), led, HeaderLook.Page)),
             eqPages,
@@ -420,7 +449,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
     val own = remember(measurer, fonts, density, covers) { OwnSides(measurer, fonts, density, covers, shell.own) }
     SideEffect {
         own.model = model
-        own.homeItems = homeItems
+        own.homeItem = { p -> entries.firstOrNull { it.page == p }?.let { home.item(it.word) } ?: -1 }
         own.bands = bands
         own.accent = accent.hue
         own.accentOff = accent.off
@@ -432,7 +461,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
     val fitsNow by rememberUpdatedState(fits)
     remember(nav, host, own) {
         host.stack = nav.pages
-        HostHooks(host, paint, nav, own, shell.sheet) { fitsNow }.also {
+        HostHooks(host, paint, nav, own, shell.sheet, home) { fitsNow }.also {
             nav.hooks = it
             shell.host = host
             shell.frame = app
@@ -552,25 +581,33 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
     }
     val config = LocalConfiguration.current
     if (pinned) LaunchedEffect(view, config) { RefreshPin.of(view).repick() }
-    val swipes = Swipes(
-        edges = false,
-        bottom = false,
-        turn = pivotTop != null || npOn,
-        acts = { s -> (s == Swipe.Left || s == Swipe.Right) && (pivotTop == null || pivotTop.first.canSwitch(pivotBy(s))) },
-        pan = if (npOn) host.npPan else pivotTop?.let { (pm, c) -> pivotPan(pm, c, { page.ppu }, now) { nav.pages.phase == Phase.Rest && nav.pages.overlay == null } },
-        onSwipe = { s, _ ->
-            if (pivotTop != null && nav.pages.phase == Phase.Rest && pivotBy(s) != 0 && pivotTop.first.canSwitch(pivotBy(s))) {
-                pivotSwitch(pivotTop.first, pivotTop.second, pivotTop.first.pivot + pivotBy(s), now())
-            } else if (npOn && nav.pages.phase == Phase.Rest) {
-                host.skip(s)
-            }
-        },
-    )
+    val atHome = nav.pages.top == null
+    val homePan = remember(nav.pages, home) { home.homePan(nav.pages) }
+    val swipes = if (atHome) {
+        Swipes(edges = false, bottom = false, turn = true, acts = home::acts, onSwipe = { _, _ -> }, pan = homePan)
+    } else {
+        Swipes(
+            edges = false,
+            bottom = false,
+            turn = pivotTop != null || npOn,
+            acts = { s -> (s == Swipe.Left || s == Swipe.Right) && (pivotTop == null || pivotTop.first.canSwitch(pivotBy(s))) },
+            pan = if (npOn) host.npPan else pivotTop?.let { (pm, c) -> pivotPan(pm, c, { page.ppu }, now) { nav.pages.phase == Phase.Rest && nav.pages.overlay == null } },
+            onSwipe = { s, _ ->
+                if (pivotTop != null && nav.pages.phase == Phase.Rest && pivotBy(s) != 0 && pivotTop.first.canSwitch(pivotBy(s))) {
+                    pivotSwitch(pivotTop.first, pivotTop.second, pivotTop.first.pivot + pivotBy(s), now())
+                } else if (npOn && nav.pages.phase == Phase.Rest) {
+                    host.skip(s)
+                }
+            },
+        )
+    }
     Box(
-        Modifier.fillMaxSize().pointerInput(nav.pages, page.left) {
+        Modifier.fillMaxSize().pointerInput(nav.pages, page.left, home) {
             awaitEachGesture {
                 val d = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                home.downBefore()
                 host.down()
+                home.downAfter(Offset(d.position.x - page.left, d.position.y))
                 var up: Long? = null
                 var upX: Float? = null
                 try {
@@ -586,7 +623,13 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
         },
     ) {
         PageLayer(visible = rest, frozen = !rest) { pages() }
-        Box(Modifier.offset { IntOffset(page.left, 0) }.then(if (nav.pages.top.let { it is Screen.Settings || it is Screen.Eq || it is Screen.Music }) Modifier.arbiter(a, swipes) else Modifier)) {
+        Box(Modifier.offset { IntOffset(page.left, 0) }.then(if (nav.pages.top.let { it == null || it is Screen.Settings || it is Screen.Eq || it is Screen.Music }) Modifier.arbiter(a, swipes) else Modifier)) {
+            Box(Modifier.placedAt { nav.pages.top !is Screen.Own }) {
+                HomeLayer(home, host, shell.music, src, page, a, onEntry = { e ->
+                    home.land()
+                    nav.push((e as HomeItem).page)
+                }, onRing = onRing)
+            }
             val kit = nav.pages.pages
             val modal = nav.pages.overlay?.let { it.kind == OverKind.Sheet || it.kind == OverKind.Dlg || it.kind == OverKind.Keyboard } == true
             val turn = nav.pages.turn

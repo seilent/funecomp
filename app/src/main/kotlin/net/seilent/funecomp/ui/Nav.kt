@@ -67,8 +67,6 @@ val LocalEntry = staticCompositionLocalOf { "" }
 
 internal val LocalOwn = staticCompositionLocalOf { OwnState() }
 
-internal val LocalOwnStates = staticCompositionLocalOf<OwnStates?> { null }
-
 sealed interface Screen {
     data class Own(val page: Page, val root: Boolean = false) : Screen
 
@@ -266,5 +264,5 @@ internal fun Pages(nav: Nav, sessions: BrowseSessions, own: OwnStates, content: 
     DisposableEffect(nav, sessions) { onDispose { sessions.stopAll() } }
     LaunchedEffect(top) { slots?.reset() }
     val state = (nav.pages.pages.lastOrNull() as? Screen.Own)?.let { own.of(it) } ?: OwnState()
-    key(shownKey) { holder.SaveableStateProvider(shownKey) { CompositionLocalProvider(LocalEntry provides shownKey, LocalOwn provides state, LocalOwnStates provides own) { content(top) } } }
+    key(shownKey) { holder.SaveableStateProvider(shownKey) { CompositionLocalProvider(LocalEntry provides shownKey, LocalOwn provides state) { content(top) } } }
 }

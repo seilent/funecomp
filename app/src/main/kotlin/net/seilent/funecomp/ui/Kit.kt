@@ -299,17 +299,6 @@ fun ink(text: String, role: Role, ui: Ui, resolver: FontFamily.Resolver): RectF 
     }
 }
 
-fun glyphInks(text: String, role: Role, ui: Ui, resolver: FontFamily.Resolver): List<RectF> {
-    val paint = inkPaint(role, ui, resolver)
-    val half = paint.letterSpacing * paint.textSize / 2
-    val path = Path()
-    return text.indices.mapNotNull { i ->
-        path.reset()
-        paint.getTextPath(text, i, i + 1, paint.measureText(text, 0, i) - half, 0f, path)
-        RectF().also { path.computeBounds(it, true) }.takeUnless { it.isEmpty }
-    }
-}
-
 class MicroFling(private val k: Float, private val threshold: Float) : FloatDecayAnimationSpec {
     override val absVelocityThreshold: Float get() = threshold
 

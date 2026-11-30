@@ -27,8 +27,6 @@ private const val NP_PROGRESS_GAP_LANDSCAPE = 8f
 private const val DETAIL_RING_TOP = 150f
 private const val ALBUM_ARTIST_BASELINE = 117f
 private const val DETAIL_LABEL_BASELINE = 200f
-private const val HOME_PITCH_LANDSCAPE = 48f
-private const val HOME_MENU_X_LANDSCAPE = 240f
 private val NP_RING_X = listOf(Tok.npRingCx0, Tok.npRingCx1, Tok.npRingCx2).map { it / Tok.canvasW }
 private val NP_NEXT_COUNT = TokBoard.r1.npNextCount.toInt()
 private val NP_RING_MARGIN = TokBoard.r1.canvasH - TokBoard.r1.npRingY - Tok.npRing / 2
@@ -212,21 +210,3 @@ val Ui.albumTextX: Float get() = when (shape) {
     Shape.P, Shape.SN, Shape.SW -> Tok.edge
     Shape.L -> NP_COLUMN_RIGHT
 }
-
-val Ui.homePitch: Float get() = when (shape) {
-    Shape.P, Shape.SN, Shape.SW -> Tok.homePitch
-    Shape.L -> HOME_PITCH_LANDSCAPE
-}
-val Ui.homeMenuX: Float get() = when (shape) {
-    Shape.P, Shape.SN, Shape.SW -> 0f
-    Shape.L -> HOME_MENU_X_LANDSCAPE
-}
-val Ui.homeTextX get() = homeMenuX + Tok.homeTextX
-
-fun Ui.homeSlotTop(index: Int) = Tok.homeFirstBaseline + index * homePitch - Tok.homeBarTop
-val Ui.homeRingX get() = homeMenuX + Tok.homeRingX
-fun Ui.homeRingY(music: Int) = Tok.homeRingY + music * homePitch
-val Ui.homeRingHitRight get() = homeMenuX + Tok.homeBarX
-fun Ui.homeRingHitBottom(music: Int) = music * homePitch + Tok.homeRingHitBottom
-
-fun homeRingEnter(ms: Float) = Decel.transform((ms / Tok.motion_homeEnterPeek).coerceIn(0f, 1f))

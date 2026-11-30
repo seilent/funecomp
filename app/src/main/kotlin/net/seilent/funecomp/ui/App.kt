@@ -56,6 +56,7 @@ import net.seilent.funekit.artist.ArtPicks
 import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Toast as KitToast
+import net.seilent.funekit.kit.home.HomeEntry
 import net.seilent.funekit.kit.hostGround
 import net.seilent.funekit.kit.motion.NpForm
 import net.seilent.funekit.kit.motion.OverKind
@@ -70,6 +71,7 @@ import net.seilent.funekit.screens.host.pageModels
 import net.seilent.funekit.screens.music.MusicPage
 import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.hub.musicModel
+import net.seilent.funekit.screens.music.lists.playlistsCount
 
 private const val ACCENT_KEY = "accentHue"
 private val PENDING = Any()
@@ -80,6 +82,9 @@ private const val DETECTED = "detected"
 const val PROMPT_GUARD_MS = 1000L
 private const val PAIR = "pair"
 private const val CANCEL = "cancel"
+private const val MUSIC_SUB = "albums artists playlists songs genres"
+private const val NO_LISTS = "now playing saved"
+private const val HISTORY_SUB = "recent new"
 
 private class Touch(base: ViewConfiguration, private val slop: Float) : ViewConfiguration by base {
     override val longPressTimeoutMillis: Long get() = Tok.input_keyHoldMs.toLong()
@@ -118,19 +123,18 @@ class Shell(
     internal var arbiter: Arbiter? = null
 }
 
-fun homeItems(device: DeviceState, link: LinkView): List<HomeItem> {
+data class HomeItem(override val word: String, override val sub: String, val page: Page) : HomeEntry
+
+fun homeItems(device: DeviceState, link: LinkView, fit: (List<String>) -> String): List<HomeItem> {
     val playlists = device.lib.pages[LibKey(Enums.View.playlists, "")]?.total
-    val pivots = settingsPivots(device.schema.rows)
-    val s = device.playback.state
-    val playing = s.title ?: if (link.phase == Phase.LIVE) songs(s.slots ?: 0L) else statusText(link)
     return listOfNotNull(
-        HomeItem("now playing", playing, Page.NowPlaying),
-        HomeItem("music", "artists albums songs", Page.Music),
+        HomeItem("music", MUSIC_SUB, Page.Music),
+        HomeItem("online", fit(onlinePivots(device)), Page.Online()),
         HomeItem("connection", if (link.phase == Phase.LIVE) link.device ?: device.hello?.board ?: "" else statusText(link), Page.Connection),
-        HomeItem("playlists", if (playlists != null && playlists > 0) (if (playlists == 1L) "1 playlist" else "$playlists playlists") else if (playlists == 0L) "0 playlists" else "", Page.Playlists),
-        HomeItem("online", Page.Online(), onlinePivots(device)),
+        HomeItem("playlists", playlists?.takeIf { it > 0 }?.let { playlistsCount(it.toInt()) } ?: NO_LISTS, Page.Playlists),
+        HomeItem("history", HISTORY_SUB, Page.Kit(MusicPage.History)),
         HomeItem("apps", device.appsWord.orEmpty(), Page.Apps).takeIf { device.installer == true },
-        HomeItem("settings", Page.Settings, pivots),
+        HomeItem("settings", fit(settingsPivots(device.schema.rows)), Page.Settings),
     )
 }
 
@@ -312,7 +316,8 @@ fun App(
             UsbDacEffects(ctx, usbDac, settingRows)
             RowEdits(shell)
             val ledRows = rememberLedRows(ctx, settingRows, liveDevice)
-            MusicFrame(ctx, shell, fits, accent, volume, settingRows, notificationRows, usbDacRows, ledRows, { homeItems(device, link) }, { p, st ->
+            val fit = rememberSubFit(fits.home.scale)
+            MusicFrame(ctx, shell, fits, accent, volume, settingRows, notificationRows, usbDacRows, ledRows, { homeItems(device, link, fit) }, { p, st ->
                 when (p) {
                     Page.Connection -> connectionModel(connectionLines(link, control.bonded(), shell.gated, PHONE_APP_PATH, update), st, device)
                     Page.Firmware -> firmwareModel(firmwareItems(ctx, firmware) { null }, st)
@@ -332,6 +337,11 @@ fun App(
                 slots.drop()
                 shell.shuffle.end()
             }, {
+                if (!playRefused(device, shell.toast)) {
+                    val host = shell.host
+                    if (host?.playOpen(NpForm.Ring) { s -> ringPlay(s) } != true) control.action(Enums.ActionCmd.shuffleLibrary)
+                }
+            }, {
                 InFit(fits.page, bleed) {
                     val sending = sendProgress(firmware)
                     SendOverlay(shell, sending ?: updateProgress(update)) { if (sending != null) control.firmwareStopSend() else control.updateCancel() }
@@ -347,13 +357,7 @@ fun App(
                     InFit(fits.of(page), bleed) {
                         when (page) {
                             Page.NowPlaying -> NowPlaying(device, control, shell.toast, { nav.pop() }, { nav.push(Page.Queue) }, nav.top == Page.NowPlaying, art, lyrics, liveDevice, shell) { held -> artSheet(ctx, held, picks, { artNow }) { nav.top == Page.NowPlaying } }
-                            Page.Home -> Home(homeItems(device, link), device.loaded, {
-                                if (!playRefused(device, shell.toast)) {
-                                    val host = shell.host
-                                    if ((nav.top != Page.Home) || (host?.playOpen(NpForm.Ring) { s -> ringPlay(s) } != true)) control.action(Enums.ActionCmd.shuffleLibrary)
-                                }
-                            }) { if (it == Page.NowPlaying) shell.npOpens++ else nav.push(it) }
-                            Page.Music, Page.Playlists, is Page.Kit -> {}
+                            Page.Home, Page.Music, Page.Playlists, is Page.Kit -> {}
                             Page.Queue -> Queue(ctx)
                             Page.Settings, Page.Notification, Page.UsbDac, Page.Led, is Page.Eq -> {}
                             Page.Connection -> ConnectionPage(ctx, link, gated = shell.gated, phoneAppPath = PHONE_APP_PATH, update = update)

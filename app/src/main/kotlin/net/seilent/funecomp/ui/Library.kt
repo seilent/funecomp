@@ -18,8 +18,6 @@ import net.seilent.funecomp.state.LibKey
 import net.seilent.funecomp.state.LibList
 import net.seilent.funecomp.state.ListLine
 
-fun songs(n: Long) = "$n " + if (n == 1L) "song" else "songs"
-
 @Composable
 fun libList(device: DeviceState, control: Control, view: Int, parent: String): LibList? {
     val list = device.lib.pages[LibKey(view, parent)]

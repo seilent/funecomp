@@ -1,6 +1,5 @@
 package net.seilent.funecomp.ui
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,7 +18,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Density
-import net.seilent.funekit.gen.Glyphs
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Band
 import net.seilent.funekit.kit.Chrome
@@ -28,17 +26,13 @@ import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.SettingInk
 import net.seilent.funekit.kit.SettingMeasure
 import net.seilent.funekit.kit.Word
-import net.seilent.funekit.kit.glyph
 import net.seilent.funekit.kit.pageGround
-import net.seilent.funekit.kit.ring
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.settingInk
 import net.seilent.funekit.kit.settingMeasure
 import net.seilent.funekit.kit.settingTitle
 import net.seilent.funekit.kit.settingValue
 import net.seilent.funekit.kit.stack.DrawRecord
-import net.seilent.funekit.kit.stack.HomeMove
-import net.seilent.funekit.kit.stack.HomePaint
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PagePaint
 import net.seilent.funekit.kit.stack.shifted
@@ -48,7 +42,6 @@ import net.seilent.funekit.Role as KitRole
 import net.seilent.funekit.Roles as KitRoles
 
 private const val HALF = 2
-private const val WATERMARK = "funecomp"
 
 internal sealed interface OwnRow {
     data class Setting(
@@ -93,7 +86,6 @@ internal class OwnState {
 
 internal class OwnStates {
     private val states = HashMap<Screen, OwnState>()
-    var home: HomeShown? = null
 
     fun of(s: Screen): OwnState = states.getOrPut(s) { OwnState() }
 
@@ -247,45 +239,6 @@ internal class OwnPaint(
         val valueA = if (r.focused) Tok.settingsValueFocused else Tok.settingsValueDim
         settingValue(k, valueA)
         settingTitle(k, titleA)
-    }
-}
-
-internal class HomeShown(val items: List<Pair<String, String>>, val focus: Int, val music: Int, val ringOn: Boolean, val fit: Float, val column: ScrollState, val markBase: Float, val drops: List<Float>)
-
-internal class OwnHome(private val ui: Ui, private val shown: HomeShown, ink: OwnInk) : HomePaint {
-    private val names = shown.items.map { ink.word(it.first, KitRoles.homeItem) }
-    private val subs = shown.items.map { ink.word(it.second, KitRoles.homeSubtitle) }
-    private val mark = ink.word(WATERMARK, KitRoles.watermark)
-    override val quickplay: Boolean = false
-
-    override fun peekAlpha(at: Long): Float = 0f
-
-    override fun baseline(item: Int): Float = Tok.homeFirstBaseline + item * ui.homePitch
-
-    fun subtitleBaseline(item: Int): Float = ui.px(baseline(item) + shown.drops[item] + Tok.capHeight * Roles.homeSubtitle.size)
-
-    override fun DrawScope.peek(alpha: Float, now: Long, rec: DrawRecord?) {}
-
-    override fun DrawScope.home(look: HomeMove, now: Long, rec: DrawRecord?) {
-        val off = look.off * ui.scale.stdPpu
-        val x = ui.px(ui.homeTextX + shown.fit)
-        clipRect(0f, 0f, ui.scale.widthPx.toFloat(), size.height) {
-            if (shown.music >= 0) {
-                val c = Offset(ui.px(ui.homeRingX + shown.fit), ui.px(ui.homeRingY(shown.music)) - off)
-                val a = (if (shown.ringOn) Tok.alpha_full else Tok.alpha_mid) * look.items
-                ring(c, ui.px(Tok.homeRingSize), ui.px(Tok.homeRingStroke), Ink.white, a)
-                glyph(Glyphs.play, c, ui.px(Tok.homeRingSize / HALF), Ink.white, a)
-            }
-            word(mark, x, shown.markBase - off, Ink.white, if (look.watermark) Roles.watermark.alpha * look.items else 0f)
-            for (i in names.indices) {
-                val focus = if (i == shown.focus) Roles.homeItem.alpha else Roles.homeItem.dim
-                val a = focus * if (i == look.sel) look.selAlpha else look.items
-                val sa = if (look.sel < 0 || i == look.sel) look.sub else Roles.homeSubtitle.alpha * look.items
-                val base = ui.px(baseline(i)) - off
-                word(names[i], x, base, Ink.white, a)
-                clipRect(right = ui.px(ui.w - Tok.edge)) { word(subs[i], x + ui.px(Tok.homeSubtitleX), subtitleBaseline(i) - off, Ink.white, sa) }
-            }
-        }
     }
 }
 

@@ -1,6 +1,5 @@
 package net.seilent.funecomp.ui
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -9,8 +8,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -32,9 +29,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import kotlinx.coroutines.CancellationException
@@ -42,9 +39,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import net.seilent.funekit.Scale
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.Ink
+import net.seilent.funekit.kit.roleStyle
+import net.seilent.funekit.kit.textWidth
+import net.seilent.funekit.px
 import kotlin.math.abs
-import kotlin.math.roundToInt
+import net.seilent.funekit.Roles as KitRoles
 
 private const val MS_PER_S = 1000f
 private const val SWIPE_DX = 10
@@ -244,126 +246,15 @@ fun HubPage(
 }
 
 @Composable
-fun Home(items: List<HomeItem>, loaded: Boolean, onShuffle: () -> Unit, onOpen: (Page) -> Unit) {
-    val ui = LocalUi.current
-    var focus by rememberSaveable { mutableIntStateOf(0) }
-    val own = LocalOwnStates.current
-    val returned = remember { own?.home != null }
-    val enter = remember { Animatable(0f) }
-    val ringEnter = remember { Animatable(0f) }
-    val stagger = if (returned) 0f else Tok.motion_homeEnterStagger
-    fun enterMs() = if (returned) Float.MAX_VALUE else enter.value
-    fun ringMs() = if (returned) Float.MAX_VALUE else ringEnter.value
-    LaunchedEffect(Unit) {
-        if (returned) return@LaunchedEffect
-        launch { ringEnter.animateTo(Tok.motion_homeEnterPeek, tween(Tok.motion_homeEnterPeek.toInt(), easing = LinearEasing)) }
-        val total = Tok.motion_homeEnter + Tok.motion_homeEnterStagger * items.size
-        enter.animateTo(total, tween(total.toInt(), easing = LinearEasing))
+internal fun rememberSubFit(s: Scale): (List<String>) -> String {
+    val fonts = LocalFontFamilyResolver.current
+    val density = LocalDensity.current
+    return remember(s, fonts, density) {
+        val width = textWidth(KitRoles.homeSubtitle, roleStyle(KitRoles.homeSubtitle, s, density, Ink.white, ppu = s.stdPpu), fonts, density, null, s.board.fontHanMinPx)
+        val room = s.widthPx - px(Tok.homeTextX + Tok.homeSubtitleX + Tok.edge, s.stdPpu)
+        val fit: (List<String>) -> String = { names -> wholeNames(names) { width(it) <= room } }
+        fit
     }
-    val music = items.indexOfFirst { it.page == Page.Music }
-    val measurer = rememberTextMeasurer()
-    val wordStyle = textStyle(Roles.homeItem, white(Roles.homeItem.alpha))
-    val ink = remember(items, wordStyle, ui) { items.maxOfOrNull { val t = shown(it.name, Roles.homeItem.case); measurer.measure(t, wordStyle, softWrap = false, maxLines = 1).getPathForRange(0, t.length).getBounds().right } ?: 0f }
-    val fit = if (ui.shape == Shape.L) minOf(0f, ui.w - Tok.edge - ui.homeTextX - ink / ui.u) else 0f
-    val pitch = ui.homePitch
-    val x = ui.px(ui.homeTextX + fit)
-    val margin = Tok.homeFirstBaseline - Tok.homeBarTop
-    val column = rememberScrollState()
-    val scrolling = remember(column) { { column.isScrollInProgress } }
-    val subs = arrayOfNulls<String>(items.size)
-    val drops = FloatArray(items.size) { Tok.homeSubtitleDrop }
-    val resolver = LocalFontFamilyResolver.current
-    var ringOn = loaded
-    Box(Modifier.fillMaxSize().clipToBounds().testTag("home")) {
-        Box(Modifier.fillMaxSize().verticalScroll(column, flingBehavior = rememberFling(Tok.motion_listFlingRetention)).testTag("home.column")) {
-            val height = maxOf(ui.h, 2 * margin + items.size * pitch)
-            CompositionLocalProvider(LocalScrolling provides scrolling) {
-                Box(Modifier.size(ui.px(ui.w).dp(), ui.px(height).dp())) {
-                    val barX = ui.homeMenuX + Tok.homeBarX + fit
-                    val ring = rememberPress()
-                    if (music >= 0) {
-                        val left = ui.px(ui.homeMenuX + fit)
-                        val top = ui.px(ui.homeSlotTop(music))
-                        Box(
-                            Modifier.at(left, top)
-                                .size((ui.px(ui.homeRingHitRight + fit).roundToInt() - left.roundToInt()).toFloat().dp(), (ui.px(ui.homeRingHitBottom(music)) - top).dp())
-                                .graphicsLayer { alpha = homeRingEnter(ringMs()) }
-                                .press({ onShuffle() }, press = ring)
-                                .testTag("home.ring"),
-                        ) {
-                            ringOn = ring.held || loaded
-                            Box(Modifier.at(ui.px(ui.homeRingX + fit) - left, ui.px(ui.homeRingY(music)) - top, 0.5f, 0.5f)) { Ring(Tok.homeRingSize, GlyphName.PLAY, Look.Toggle(ring.held || loaded), press = ring, tag = "home.ring", stroke = Tok.homeRingStroke) }
-                        }
-                    }
-                    items.forEachIndexed { i, item ->
-                        val baseline = ui.px(Tok.homeFirstBaseline + i * pitch)
-                        val on = focus == i
-                        val c by animateColorAsState(white(if (on) Roles.homeItem.alpha else Roles.homeItem.dim), tween(Tok.motion_focusAlpha.toInt(), easing = LinearEasing), label = "home")
-                        val top = baseline - ui.px(Tok.homeBarTop)
-                        val shiftPx = ui.px(Tok.motion_homeEnterShift)
-                        Box(
-                            Modifier.fillMaxSize().graphicsLayer {
-                                val p = Decel.transform(((enterMs() - stagger * i) / Tok.motion_homeEnter).coerceIn(0f, 1f))
-                                translationX = shiftPx * (1f - p)
-                                alpha = p
-                            },
-                        ) {
-                            val subW = ui.px(ui.w - Tok.edge) - x - ui.px(Tok.homeSubtitleX)
-                            val subStyle = textStyle(Roles.homeSubtitle, white(Roles.homeSubtitle.alpha))
-                            val sub = if (item.names.isEmpty()) item.subtitle else remember(item.names, subW, subStyle) { wholeNames(item.names) { measurer.measure(shown(it, Roles.homeSubtitle.case), subStyle, softWrap = false, maxLines = 1).size.width <= subW.roundToInt() } }
-                            subs[i] = sub
-                            val drop = remember(item.name, sub, ui, resolver) { homeSubDrop(shown(item.name, Roles.homeItem.case), shown(sub, Roles.homeSubtitle.case), ui, resolver) }
-                            drops[i] = drop
-                            val subBaseline = baseline + ui.px(drop + Tok.capHeight * Roles.homeSubtitle.size)
-                            val press = rememberPress()
-                            val step = rememberStep()
-                            Pressable(
-                                {
-                                    step.hold(Tok.motion_leave.toLong())
-                                    onOpen(item.page)
-                                },
-                                Modifier.at(ui.px(barX), top).size((ui.px(ui.w) - ui.px(barX)).dp(), ui.px(pitch).dp()).testTag("home.${item.name}"),
-                                onDown = {
-                                    if (focus != i) step.fade(Tok.motion_focusAlpha.toLong())
-                                    focus = i
-                                },
-                                press = press,
-                                step = step,
-                            ) {
-                                val word = if (step.on) white(Tok.alpha_full) else c
-                                RoleText(item.name, Roles.homeItem, Modifier.atBaseline(x - ui.px(barX), baseline - top), color = word, glow = press.word)
-                                RoleText(sub, Roles.homeSubtitle, Modifier.atBaseline(x - ui.px(barX) + ui.px(Tok.homeSubtitleX), subBaseline - top, subW))
-                            }
-                        }
-                    }
-                    RoleText("funecomp", Roles.watermark, Modifier.atBaseline(x, ui.px(height - Tok.edge)).testTag("home.watermark"))
-                    SideEffect { own?.home = HomeShown(items.mapIndexed { i, it -> it.name to (subs[i] ?: it.subtitle) }, focus, music, ringOn, fit, column, ui.px(height - Tok.edge), drops.toList()) }
-                }
-            }
-        }
-    }
-}
-
-internal class InkBox(val left: Float, val right: Float, val top: Float, val bottom: Float)
-
-internal fun tailUnder(glyphs: List<InkBox>, sub: InkBox, subX: Float, subDrop: Float): Boolean {
-    val x0 = subX + sub.left
-    val x1 = subX + sub.right
-    val y0 = subDrop + sub.top
-    return glyphs.any { it.bottom > y0 && it.right > x0 && it.left < x1 }
-}
-
-internal fun homeSubDrop(name: String, sub: String, ui: Ui, resolver: FontFamily.Resolver): Float {
-    if (sub.isEmpty() || ui.shape == Shape.L) return Tok.homeSubtitleDrop
-    val line = ink(sub, Roles.homeSubtitle, ui, resolver)
-    if (line.isEmpty) return Tok.homeSubtitleDrop
-    val glyphs = glyphInks(name, Roles.homeItem, ui, resolver).map { InkBox(it.left, it.right, it.top, it.bottom) }
-    val under = tailUnder(glyphs, InkBox(line.left, line.right, line.top, line.bottom), ui.px(Tok.homeSubtitleX), ui.px(Tok.homeSubtitleDrop + Tok.capHeight * Roles.homeSubtitle.size))
-    return if (under) Tok.homeSubtitleTailDrop else Tok.homeSubtitleDrop
-}
-
-data class HomeItem(val name: String, val subtitle: String, val page: Page, val names: List<String> = emptyList()) {
-    constructor(name: String, page: Page, names: List<String>) : this(name, names.joinToString(" "), page, names)
 }
 
 fun wholeNames(names: List<String>, fits: (String) -> Boolean): String {
