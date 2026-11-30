@@ -113,7 +113,6 @@ class Shell(
     val menuHost = MenuHost()
     val models = pageModels { e, p -> musicModel(e, p as MusicPage, music.hub) }
     internal val own = OwnStates()
-    internal var sides: OwnSides? = null
     internal var host: MusicHost<Screen>? = null
     internal var frame: FrameApp? = null
     internal var arbiter: Arbiter? = null

@@ -22,8 +22,6 @@ class Node(val scope: String, val entries: List<Entry>) {
     fun strs(tag: Int): List<String> = all(tag).map { it as String }
     fun nodes(tag: Int): List<Node> = all(tag).map { it as Node }
 
-    val unknownTags: List<Int> get() = entries.filter { it.field == null }.map { it.tag }
-
     fun hasUnknownEnum(): Boolean = entries.any { e ->
         val f = e.field ?: return@any false
         when (f.base) {

@@ -16,8 +16,6 @@ class PlayLog(id: Long, private val cap: Int, seed: List<PlayEntry> = emptyList(
         seed.forEach { append(it) }
     }
 
-    val held: List<PlayEntry> get() = entries.toList()
-
     val newest: Long? get() = entries.lastOrNull()?.seq
 
     fun append(e: PlayEntry): PlayEntry {

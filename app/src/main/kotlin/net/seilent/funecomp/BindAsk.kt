@@ -20,8 +20,6 @@ class BindAsk(private val request: Request, val requestTimeoutMs: Long = Proto.r
     private val lock = Any()
     private var waiters: MutableList<(Session.Result) -> Unit>? = null
 
-    val asking: Boolean get() = synchronized(lock) { waiters != null }
-
     fun ask(key: String, tap: Tap?, session: Any?, done: (Session.Result) -> Unit) {
         if (tap?.take() != true) {
             log("bind ask: no tap")

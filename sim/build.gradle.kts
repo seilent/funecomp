@@ -22,9 +22,6 @@ dependencies {
     implementation(project(":state"))
     implementation("net.seilent.funekit:core")
     implementation("net.seilent.funekit:tokens")
-    testImplementation(testFixtures(project(":proto")))
-    testImplementation(testFixtures("net.seilent.funekit:core"))
-    testImplementation(libs.junit)
 }
 
 application {

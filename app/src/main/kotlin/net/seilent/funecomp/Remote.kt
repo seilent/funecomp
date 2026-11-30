@@ -257,15 +257,12 @@ object Remote : Control, LinkPort {
     internal val linkSpec: String? get() = spec
     private val asked = HashSet<String>()
     private val blocks = HashSet<String>()
-    @Volatile internal var libRetryAt = 0L
-        private set
     private var artist: ArtistArt? = null
     private var pending: Pending? = null
     private var sentLog: SentLog? = null
     private var artDrops: ArtBlocks? = null
     @Volatile private var art: ArtWorker? = null
     @Volatile private var forward: Forward? = null
-    internal val artIdle: Boolean get() = art?.idle != false
     @Volatile private var artKey: List<Any?>? = null
     @Volatile private var backdropFor: List<String>? = null
     @Volatile private var backdropOf: List<String>? = null
@@ -300,7 +297,6 @@ object Remote : Control, LinkPort {
     @Volatile internal var features = LINK_FEATURES
     private val sessionRequest = BindAsk.Request { s, type, payload, timeoutMs, done -> (s as? Session)?.request(type, payload, timeoutMs, done) ?: done(Session.Result.Closed) }
     private val binder: BindAsk = BindAsk(sessionRequest, onStored = { auths.changed() }) { Log.i(TAG, it) }
-    internal val bindAsking: Boolean get() = binder.asking
     internal val session: Session? get() = link?.session
     internal val deletes = LibDeletes(
         Executors.newSingleThreadExecutor { Thread(it, "deletes").apply { isDaemon = true } },
@@ -529,11 +525,6 @@ object Remote : Control, LinkPort {
         thumbs ?: ThumbWorker(File(context.applicationContext.filesDir, "thumb"), { link?.session }, { device.card }) { Log.i(TAG, it) }.also { thumbs = it }
     }
 
-    internal fun resetThumbs() = synchronized(lock) {
-        thumbs?.stop()
-        thumbs = null
-    }
-
     override fun wantArt(slot: Int, track: Long, px: Int, album: String?) {
         if (device.has("art")) thumbs?.want(slot, track, px, album)
     }
@@ -652,21 +643,7 @@ object Remote : Control, LinkPort {
         return synchronized(lock) { sentLog ?: l.also { sentLog = it } }
     }
 
-    internal fun resetArtist() = synchronized(lock) {
-        artist = null
-        breaker.network()
-        pending = null
-        sentLog = null
-        artDrops = null
-        showBlocked { emptyList() }
-        showPicks { emptyList() }
-        galleryMissing = emptySet()
-    }
-
-    internal val artWants = AtomicInteger()
-
     fun sourcesChanged() {
-        artWants.incrementAndGet()
         resetBackdrop()
         art?.want()
     }
@@ -1348,11 +1325,8 @@ object Remote : Control, LinkPort {
 
     fun dropWake(tag: String) = wake?.drop(tag)
 
-    internal val bulkGates = AtomicInteger()
-
     private fun gate(): Boolean {
         val bulk = bulkSending()
-        if (bulk) bulkGates.incrementAndGet()
         val open = PushGate.open(device, SystemClock.elapsedRealtime()) && !bulk
         if (open) scanCancel?.invoke()
         if (open) wake?.hold(ART, ART_WAKE_MS) else wake?.drop(ART)
@@ -1561,7 +1535,6 @@ object Remote : Control, LinkPort {
             asked.clear()
             blocks.clear()
         }
-        libRetryAt = 0L
         art?.stop()
         art = null
         artKey = null
@@ -1678,7 +1651,6 @@ object Remote : Control, LinkPort {
                 }
                 code == Err.busy && retry -> link?.session?.let { session ->
                     val at = SystemClock.uptimeMillis() + Proto.backoffMs.first()
-                    libRetryAt = at
                     main.postAtTime({
                         when {
                             link?.session !== session -> Unit
@@ -1956,7 +1928,6 @@ object Remote : Control, LinkPort {
                 asked.clear()
                 blocks.clear()
             }
-            libRetryAt = 0L
             bye = null
             everLive = true
             board = hello.board

@@ -10,8 +10,6 @@ private const val EXP_SIX = 6f
 
 val Decel = CubicBezierEasing(Tok.motion_decel_x1, Tok.motion_decel_y1, Tok.motion_decel_x2, Tok.motion_decel_y2)
 
-val Strip = CubicBezierEasing(Tok.motion_strip_x1, Tok.motion_strip_y1, Tok.motion_strip_x2, Tok.motion_strip_y2)
-
 val ExpOut6 = Easing { t -> 1f - (exp(EXP_SIX * (1f - t)) - 1f) / (exp(EXP_SIX) - 1f) }
 
 val ExpIn6 = Easing { t -> (exp(EXP_SIX * t) - 1f) / (exp(EXP_SIX) - 1f) }

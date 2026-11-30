@@ -73,12 +73,6 @@ class Apps(
 
     var onToast: (String, String) -> Unit = { _, _ -> }
 
-    @Volatile internal var lives = 0
-        private set
-
-    @Volatile internal var states = 0
-        private set
-
     private fun set(f: (AppsView) -> AppsView) = synchronized(this) { view = f(view) }
 
     private fun schedule(ms: Long, f: () -> Unit) {
@@ -166,7 +160,6 @@ class Apps(
         val d = "$spec|$board"
         dap = d
         linked = true
-        lives++
         val p = push
         if (p != null && p.dap != d) {
             drop()
@@ -224,7 +217,6 @@ class Apps(
     }
 
     fun state(s: AppState) = exec.execute {
-        states++
         val d = dap ?: return@execute
         val stage = s.stage ?: return@execute
         if (isTaken(d, stage)) return@execute

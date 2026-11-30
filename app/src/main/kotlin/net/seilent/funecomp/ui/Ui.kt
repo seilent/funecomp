@@ -277,13 +277,6 @@ fun Modifier.atBaseline(x: Float, baseline: Float, maxWidth: Float? = null, ax: 
     }
 }
 
-fun Modifier.atBottom(x: Float, bottom: Float, maxWidth: Float) = layout { m, c ->
-    val p = m.measure(Constraints(maxWidth = maxWidth.roundToInt().coerceAtLeast(0)))
-    layout(c.maxWidth, c.maxHeight) {
-        p.place(x.roundToInt(), (bottom - p.height).roundToInt())
-    }
-}
-
 @Composable
 fun textStyle(role: Role, color: Color, tracking: Float = Tok.tracking): TextStyle {
     val ui = LocalUi.current

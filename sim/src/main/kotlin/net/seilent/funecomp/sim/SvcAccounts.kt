@@ -83,12 +83,6 @@ class SvcAccounts(private val opts: Options, private val lock: Any, private val 
         due.remove(out)
     }
 
-    fun boot() {
-        boot++
-        seqs.clear()
-        logins.clear()
-    }
-
     fun seen(l: SvcLogin) {
         val id = l.service ?: return
         val seq = l.seq ?: return

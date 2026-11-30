@@ -328,7 +328,6 @@ internal class OwnSides(private val measurer: TextMeasurer, private val fonts: F
     var bands: List<Band> = emptyList()
     var accent: Color = Ink.white
     var accentOff = false
-    var fits: Fits? = null
 
     fun kind(p: Page): PageKind = ownKind(p)
 
@@ -343,8 +342,6 @@ internal class OwnSides(private val measurer: TextMeasurer, private val fonts: F
         val item = homeItems().indexOfFirst { it.page == s.page }
         return OwnPaint(fit.ui, m, ink(fit), chrome, ownKind(s.page), item, bands, accent, st.index, st.offset, if (lit) st.focus else -1)
     }
-
-    fun paintOf(s: Screen.Own): OwnPaint? = fits?.let { paint(s, it.of(s.page), false) }
 
     fun home(fit: Fit): HomeSide? = states.home?.let { HomeSide(fit.scale, OwnHome(fit.ui, it, ink(fit)), it.column.value / fit.scale.stdPpu) }
 
@@ -429,8 +426,6 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
         own.bands = bands
         own.accent = accent.hue
         own.accentOff = accent.off
-        own.fits = fits
-        shell.sides = own
         shell.arbiter = a
     }
     val ink = if (accent.off) Ink.white else accent.hue

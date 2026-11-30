@@ -46,7 +46,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import net.seilent.funecomp.proto.AboutLine
-import net.seilent.funecomp.proto.Band
 import net.seilent.funecomp.proto.Row
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
@@ -65,7 +64,6 @@ import net.seilent.funekit.screens.settings.SettingPivot
 import net.seilent.funekit.screens.settings.SettingRow
 import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.pow
 import kotlin.math.roundToInt
 
 private const val BALANCE_KEY = "balance"
@@ -80,9 +78,6 @@ private const val BT_CODEC_HEADPHONES_KEY = "btCodecHeadphones"
 internal const val REFUSED_ON_DAP = "refused on the dap"
 internal const val BT_PIVOT = "bluetooth"
 private const val HALF_DB = 0.5f
-private const val GRID_CENTER = 34
-private const val GRID_STEPS_PER_OCTAVE = 6f
-private const val GRID_REF_HZ = 1000f
 private const val MILLI = 1000
 private const val TYPE_VALUE = "type value"
 private const val END_OF_TRACK = "END OF TRACK"
@@ -446,10 +441,6 @@ internal fun rememberSettingsRows(ctx: Ctx, firmware: FirmwareView, live: () -> 
     }
 }
 
-fun gridHz(grid: Int): Float = (GRID_REF_HZ * 2f.pow((grid - GRID_CENTER) / GRID_STEPS_PER_OCTAVE)).coerceIn(Tok.eq_freqMin, Tok.eq_freqMax)
-
-fun Band.hz(): Float = if (grid >= 0) gridHz(grid) else milliHz / MILLI.toFloat()
-
 fun signed(v: Float, plus: Boolean): String {
     val r = (v * 10f).roundToInt() / 10f
     val s = String.format(Locale.ROOT, "%.1f", abs(r))
@@ -464,13 +455,6 @@ fun freqText(f: Float): String {
 }
 
 fun qText(q100: Int) = String.format(Locale.ROOT, "%.2f", q100 / 100f)
-
-private val TYPE_SHORT = mapOf(Enums.BandType.peak to "pk", Enums.BandType.lowShelf to "ls", Enums.BandType.highShelf to "hs")
-
-fun bandText(b: Band?): String {
-    if (b == null || b.type == Enums.BandType.off) return "off"
-    return "${TYPE_SHORT[b.type] ?: "pk"} ${freqText(b.hz())} ${signed(b.gain10 / 10f, true)} db q ${qText(b.q100)}"
-}
 
 internal fun eqPivots(device: DeviceState, slots: List<String>): List<String> {
     val labels = device.hello?.eqSlots.orEmpty().associate { it.key to it.label }

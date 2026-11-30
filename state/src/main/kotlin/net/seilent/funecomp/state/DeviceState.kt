@@ -268,8 +268,6 @@ data class DeviceState(
 
     fun withSetReply(rev: Long) = copy(settings = settings.copy(floor = maxOf(settings.floor, rev)))
 
-    fun withQueueRev(rev: Long) = if (rev <= (queue.rev ?: -1)) this else copy(queue = QueueMirror(rev))
-
     fun withEq(e: Eq): DeviceState {
         val slot = e.slot ?: EqSlots.ofOutput(e.output) ?: return this
         val first = e.page.offset == 0L

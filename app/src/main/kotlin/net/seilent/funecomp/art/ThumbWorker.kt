@@ -57,10 +57,6 @@ class ThumbWorker(dir: File, private val link: () -> Session?, private val card:
 
     fun session() = thumbs.session()
 
-    fun stop() {
-        exec.shutdownNow()
-    }
-
     fun cardReady() {
         thumbs.cardReady()
         exec.execute { pump() }

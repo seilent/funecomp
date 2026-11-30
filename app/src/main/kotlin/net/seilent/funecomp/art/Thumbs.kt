@@ -187,7 +187,6 @@ class Thumbs(private val dir: File) {
 
     companion object {
         const val NOW_PLAYING = 0
-        const val TILE = 1
         const val MEDIA = 2
         private const val SLOTS = 3
         private const val INDEX = "index-"

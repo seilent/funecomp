@@ -8,7 +8,6 @@ object ArtSources {
     private val OLD_ORDER = listOf(Wikimedia.SOURCE, "theaudiodb", "fanarttv", "discogs", "youtube", "deezer")
     val DEFAULT = Sources(theAudioDb = true, discogs = true, fanartTv = true, deezer = true, order = ORDER, commons = true, plugins = mapOf(YouTubeArt.SOURCE to true))
     val NONE = Sources(theAudioDb = false, discogs = false, fanartTv = false, deezer = false, order = OLD_ORDER, commons = false, plugins = mapOf(YouTubeArt.SOURCE to false))
-    val COMMONS = NONE.copy(commons = true)
     const val DEFAULTS = "defaults"
     const val DEFAULTS_REV = 2
 

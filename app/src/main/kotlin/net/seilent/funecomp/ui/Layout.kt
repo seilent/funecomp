@@ -26,10 +26,7 @@ private const val NP_NEXT_LANDSCAPE = 140f
 private const val NP_PROGRESS_GAP_LANDSCAPE = 8f
 private const val DETAIL_RING_TOP = 150f
 private const val ALBUM_ARTIST_BASELINE = 117f
-private const val ALBUM_TITLE_BASELINE = 141f
 private const val DETAIL_LABEL_BASELINE = 200f
-private const val DETAIL_COLUMN = 200f
-private const val DETAIL_COLUMN_RIGHT = 216f
 private const val HOME_PITCH_LANDSCAPE = 48f
 private const val HOME_MENU_X_LANDSCAPE = 240f
 private val NP_RING_X = listOf(Tok.npRingCx0, Tok.npRingCx1, Tok.npRingCx2).map { it / Tok.canvasW }
@@ -182,7 +179,6 @@ val Ui.npMarkCorner: Boolean get() = when (shape) {
 
 fun npMarkFits(art: Float, corner: Boolean) = art >= if (corner) 2 * Tok.detailRingInset + 2 * Tok.npRing + Tok.detailRingGap / 2 else Tok.npRing
 
-val Ui.detailNameBaseline get() = pivotBaseline + Tok.detailNameDrop
 val Ui.detailRingTop: Float get() = when (shape) {
     Shape.P, Shape.SN, Shape.SW -> DETAIL_RING_TOP - (PIVOT_TOP - pivotTop)
     Shape.L -> DETAIL_RING_TOP
@@ -191,35 +187,16 @@ val Ui.detailLabelBaseline: Float get() = when (shape) {
     Shape.P, Shape.SN, Shape.SW -> DETAIL_LABEL_BASELINE - (PIVOT_TOP - pivotTop)
     Shape.L -> contentTop + Tok.capHeight * Roles.sectionLabel.size
 }
-val Ui.detailRowsTop get() = detailLabelBaseline + Tok.detailLabelDrop
-
-val Ui.detailNameRight: Float get() = when (shape) {
-    Shape.P, Shape.SN, Shape.SW -> w
-    Shape.L -> DETAIL_COLUMN
-}
-val Ui.detailListX: Float get() = when (shape) {
-    Shape.P, Shape.SN, Shape.SW -> 0f
-    Shape.L -> DETAIL_COLUMN_RIGHT - Tok.hubEdge
-}
-
 fun detailRingX(index: Int) = Tok.hubEdge + index * (Tok.detailRing + Tok.detailRingGap)
 
 val Ui.albumArtistBaseline: Float get() = when (shape) {
     Shape.P -> ALBUM_ARTIST_BASELINE
     Shape.SN, Shape.SW, Shape.L -> ALBUM_ARTIST_BASELINE - (NP_ART_TOP - albumArtTop)
 }
-val Ui.albumTitleBaseline: Float get() = when (shape) {
-    Shape.P -> ALBUM_TITLE_BASELINE
-    Shape.SN, Shape.SW, Shape.L -> ALBUM_TITLE_BASELINE - (NP_ART_TOP - albumArtTop)
-}
 val Ui.albumArtTop: Float get() = when (shape) {
     Shape.P -> NP_ART_TOP
     Shape.SN -> byK(NP_ART_TOP, Tok.albumArtTop, Tok.albumArtTop)
     Shape.SW, Shape.L -> Tok.albumArtTop
-}
-val Ui.albumRowsTop: Float get() = when (shape) {
-    Shape.P, Shape.SN, Shape.SW -> albumArtTop + Tok.tileL + Tok.albumRowsGap
-    Shape.L -> albumArtTop
 }
 val Ui.albumLead: Float get() = when (shape) {
     Shape.P, Shape.L -> 0f
@@ -230,10 +207,6 @@ fun albumDock(y: Float) = max(0f, y - (Tok.tileL - Tok.tileS))
 fun Ui.albumLineX(dock: Float, rise: Float): Float = when (shape) {
     Shape.P, Shape.L -> albumTextX
     Shape.SN, Shape.SW -> albumTextX + (Tok.albumArtX + Tok.tileS + Tok.tileLGutter - albumTextX) * min(dock, rise) / rise
-}
-val Ui.albumRowsX: Float get() = when (shape) {
-    Shape.P, Shape.SN, Shape.SW -> 0f
-    Shape.L -> NP_COLUMN_RIGHT - Tok.hubEdge
 }
 val Ui.albumTextX: Float get() = when (shape) {
     Shape.P, Shape.SN, Shape.SW -> Tok.edge

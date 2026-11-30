@@ -47,11 +47,6 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
         rev++
     }
 
-    fun hide(source: String, on: Boolean = true) {
-        if (on) hidden += source else hidden -= source
-        rev++
-    }
-
     fun delete(source: String) {
         lists.removeAll { it.source == source }
         rev++
@@ -128,12 +123,6 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
     fun artistTracks(name: String): List<Track>? = byArtist[name]
 
     fun without(gone: Set<Long>): Library = Library(tracks.filter { it.id !in gone }, services, lists.toList(), books).also { it.hidden += hidden }
-
-    fun retagged(): Library {
-        val t = tracks.first()
-        val retag = Track(t.id, t.artist, t.artists, t.album, t.albumArtist, "${t.title} (retag)", t.durationMs, t.folder, t.file, t.mbids, t.genre, t.no, t.service, t.serviceKey, t.book)
-        return Library(listOf(retag) + tracks.drop(1), services, lists.toList(), books).also { it.hidden += hidden }
-    }
 
     private fun albumRow(a: List<Track>) = LibRow(a[0].album, a.size.toLong(), a[0].id, java.lang.Long.toUnsignedString(a[0].id), artist = a[0].albumArtist.ifEmpty { null })
 
@@ -392,68 +381,5 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
             out += track("Kendrick Lamar; SZA", "Black Panther", "All The Stars", 1, 232_000, "Various Artists", genre = "Hip-Hop")
             return Library(out)
         }
-
-        fun main(): Library {
-            val letters = listOf(
-                Album("808 Club", "1999", "Rock", listOf("2 Steps", "3 Am")),
-                Album("Ash Lane", "Amber Field", "Jazz", listOf("Amber", "Anchor Field", "Arbor Rain", "Autumn Wind")),
-                Album("Bea", "Blue Hours", "Rock", listOf("Bells", "Blue")),
-                Album("Cora", "Coastline", "Jazz", listOf("Cinder", "Clear")),
-                Album("Dune", "Daylight", "Rock", listOf("Drift", "Dusk")),
-                Album("Ember", "Echoes", "Jazz", listOf("Easy", "Edge")),
-                Album("Fern", "Fieldnotes", "Rock", listOf("Flame", "Float")),
-                Album("Grey", "Glasshouse", "Jazz", listOf("Glow", "Gold")),
-                Album("Harbor", "Highlands", "Rock", listOf("Haze", "Hollow")),
-                Album("Iris", "Islands", "Jazz", listOf("Ice", "Ink")),
-                Album("Juno", "Jetstream", "Rock", listOf("Jade", "Jump")),
-                Album("Kite", "Kingfisher", "Jazz", listOf("Kiln", "Knot")),
-                Album("Lumen", "Late Night Radio", "Rock", listOf("Lantern", "Lull")),
-                Album("Mara", "Moonrise", "Jazz", listOf("Midnight", "Mist")),
-                Album("Nightjar", "Neon Coast", "Rock", listOf("Night Bus", "North")),
-                Album("Opal", "Orchard", "Jazz", listOf("Ocean", "Orbit")),
-                Album("Pike", "Plum Marsh", "Rock", listOf("Pine", "Pulse")),
-                Album("Quill", "Quiet Rooms", "Jazz", listOf("Quartz", "Quest")),
-                Album("Rook", "Riverside", "Rock", listOf("Rain", "Reed")),
-                Album("Sable", "Saltwater", "Jazz", listOf("Sand", "Silk")),
-                Album("Tide", "Tinder", "Rock", listOf("Thaw", "Tin")),
-                Album("Umber", "Undertow", "Jazz", listOf("Unison", "Up")),
-                Album("Vale", "Velvet", "Rock", listOf("Vapor", "Vine")),
-                Album("Wren", "Wildwood", "Jazz", listOf("Wave", "Wire")),
-                Album("Xeno", "Xylem", "Rock", listOf("Xray", "Xylo")),
-                Album("Yarrow", "Yellowstone", "Jazz", listOf("Yew", "Yonder")),
-                Album("Zephyr", "Zenith", "Rock", listOf("Zero", "Zinc")),
-                Album("あおい", "あさひ", "Jazz", listOf("あめ", "いろ")),
-                Album("かえで", "かぜ", "Rock", listOf("かわ", "きみ")),
-                Album("さくら", "しずく", "Jazz", listOf("すな", "せかい")),
-                Album("たいよう", "ちず", "Rock", listOf("つき", "てがみ")),
-                Album("なぎさ", "にじ", "Jazz", listOf("ぬくもり", "ねこ")),
-                Album("はる", "ひかり", "Rock", listOf("ふゆ", "ほし")),
-                Album("まち", "みらい", "Jazz", listOf("むかし", "めぐり")),
-                Album("やま", "ゆき", "Rock", listOf("やみ", "よる")),
-                Album("らいむ", "りんご", "Jazz", listOf("るす", "れきし")),
-                Album("わかば", "わたし", "Rock", listOf("わすれもの", "わた")),
-                Album("山田", "海辺", "Jazz", listOf("星空", "空")),
-            )
-            val out = ArrayList<Track>()
-            for (a in letters) {
-                a.titles.forEachIndexed { k, t ->
-                    val made = track(a.artist, a.album, t, k + 1, 180_000L + 10_000L * k, genre = a.genre)
-                    val folder = if (a.album == "Blue Hours") "${made.folder}/Disc ${k + 1}" else made.folder
-                    out += Track(hash64("$folder/${made.file}"), made.artist, made.artists, made.album, made.albumArtist, made.title, made.durationMs, folder, made.file, made.mbids, made.genre, made.no)
-                }
-            }
-            fun ids(vararg titles: String) = titles.map { t -> out.first { it.title == t }.id }
-            val lists = listOf(
-                Playlist("Commute", "Playlists/Commute.m3u8", ids("Amber", "Drift", "Glow", "Rain")),
-                Playlist("Late Night", "Playlists/Late Night.m3u8", ids("Lantern", "Midnight", "Night Bus")),
-                Playlist("お気に入り", "Playlists/お気に入り.m3u8", ids("あめ", "かわ", "空")),
-            )
-            return Library(out, playlists = lists)
-        }
-
-        fun huge(n: Int = 50_000): Library = Library((0 until n).map { i ->
-            val lead = Section.letter(i * Section.count / n).let { if (it == "#") "0" else it }
-            track("Artist %04d".format(i / 50), "Album %05d".format(i / 10), "$lead Song %05d".format(i), i % 10 + 1, 200_000, genre = if (i / 10 % 2 == 0) "Rock" else "Jazz")
-        })
     }
 }

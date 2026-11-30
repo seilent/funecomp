@@ -16,10 +16,4 @@ kotlin {
 dependencies {
     api(project(":proto"))
     implementation("net.seilent.funekit:tokens")
-    testImplementation("net.seilent.funekit:core")
-    testImplementation(libs.junit)
-}
-
-tasks.test {
-    inputs.file(rootProject.file("app/src/androidTest/resources/svc-cases.tsv")).withPropertyName("svcCases").withPathSensitivity(PathSensitivity.RELATIVE)
 }

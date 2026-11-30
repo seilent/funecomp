@@ -74,7 +74,6 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.zip.CRC32
 import javax.imageio.IIOImage
 import javax.imageio.ImageIO
@@ -90,8 +89,6 @@ interface Out {
 
     val phone: String get() = "phone"
 }
-
-data class LibAsk(val view: Int?, val offset: Long, val count: Long, val result: Int?)
 
 private class Forms(val rows: List<Row>, val legacy: List<Row>, val live: String, val rich: List<Row>)
 
@@ -127,7 +124,6 @@ private const val MIB = 1L shl 20
 private const val UPDATE_RESERVE = 64L shl 20
 private const val LIBRARY = 1
 private const val PHONE = 2
-const val FIRST_CARD = "a"
 private const val CARD_ART_W = 720
 private const val CARD_ART_H = 1280
 private const val CARD_ART_RGB = 0x203040
@@ -326,7 +322,6 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     }
     var settingsRev = 1L
         private set
-    private var usbAsked: String? = null
     private var sleepLeftS = 0L
     private var sleepSetAt = 0L
     private var sleepEnd = false
@@ -413,8 +408,6 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var images = LinkedHashMap<String, Stored>()
     private val partials = HashMap<String, Partial>()
     private var srcs = LinkedHashMap<String, Src>()
-    private val cardStores = HashMap<String, Pair<LinkedHashMap<String, Stored>, LinkedHashMap<String, Src>>>()
-    private var cardName = FIRST_CARD
     private var srcRefused = 0
     private var push: Partial? = null
     private var pushMbid: String? = null
@@ -434,9 +427,6 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var source = opts.source
     private var output = Enums.Output.wired
     private var rescanLib = opts.rescanLib
-    val begins: MutableList<Pair<String, Int?>> = java.util.Collections.synchronizedList(ArrayList())
-    val updSigs = java.util.concurrent.CopyOnWriteArrayList<ByteArray>()
-    val fulls: MutableList<Triple<String, Long, Pair<Int, Int>?>> = java.util.concurrent.CopyOnWriteArrayList()
     private val started = clock()
     private var lastBattery = -1
     private val lyrs = HashMap<Long, Lyr>()
@@ -445,7 +435,6 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private val arts = HashMap<Pair<Long, Int>, Art>()
     private var upd: Upd? = null
     private var favsBusy = faults.favsBusy
-    val libAsks = CopyOnWriteArrayList<LibAsk>()
     private var libAnswers = 0
     private var libBusied = 0
     private var libCuts = 0
@@ -481,10 +470,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var scrobWin: ScrobWin? = null
     private var scrobArmed = faults.scrobWindow
     private var scrobCut = faults.scrobCut
-    private var scrobEnd: String? = null
     private var stateHeld = faults.stateHold
     private val greeted = HashSet<Out>()
-    private val stateOwed = HashSet<Out>()
     private val scrobLogs = HashMap<Long, ScrobLog>()
     private val scrobShown = HashMap<Out, Pair<Long, Int>>()
     private var delWait = false
@@ -525,29 +512,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     class Art(val crc: Long, val w: Int, val h: Int, val bytes: ByteArray, val source: Pair<Long, Long>)
     class Upd(val board: String, val size: Long, val md5: String, val part: File, val sha256: String?, val sig: String?)
-    @Volatile var droppedData = 0
-        private set
     @Volatile var btRole = opts.btRole
-    private val streamFrames = java.util.concurrent.atomic.AtomicInteger()
-    val imgDuringStream: Int get() = streamFrames.get()
-
-    val stored: Map<String, Stored> get() = synchronized(lock) { images.toMap() }
-
-    fun insert(card: String) = synchronized(lock) {
-        cardStores[cardName] = images to srcs
-        val (i, s) = cardStores.remove(card) ?: (LinkedHashMap<String, Stored>() to LinkedHashMap<String, Src>())
-        images = i
-        srcs = s
-        cardName = card
-        shown = null
-        prune()
-        opts.log("card $card inserted, ${images.size} photos")
-    }
-
-    fun cardWrite(name: String, bytes: ByteArray, mbid: String? = null) = synchronized(lock) {
-        images[fold(name)] = Stored(name, mbid, crc(bytes), bytes, ++storeClock, Meta(false, null, null))
-        opts.log("card write name=$name")
-    }
 
     private fun cardArt(a: CardArt) {
         val named = lib.rows(Enums.View.artists, "").orEmpty().mapNotNull { it.name }
@@ -572,7 +537,6 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         }
         opts.log("card art $n ${a.form.name.lowercase()} photos")
     }
-    val sources: Map<String, Src> get() = synchronized(lock) { srcs.toMap() }
 
     fun drawn(name: String): Triple<String, String?, Long>? = synchronized(lock) {
         val k = fold(name)
@@ -606,8 +570,6 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             )
         }
     }
-
-    fun startCard() = synchronized(lock) { cardStart(now()) }
 
     private fun cardStart(at: Long) {
         if (!cardArmed) return
@@ -827,8 +789,6 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun appsWord() = faults.apps.joinToString(" ") { it.lowercase() }.ifEmpty { "no apps" }
 
-    val bindToken: ByteArray? get() = synchronized(lock) { bindHeld?.copyOf() }
-
     private fun delBoth(out: Out?) = devBit(Feature.libDelete) && appBit(out, Feature.libDelete)
 
     private fun bindPeer(out: Out?) = out != null && firstPeer != null && peerApp[out] == firstPeer
@@ -1020,7 +980,6 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         cardEdge()
         cardPush(out)
         scrobPoll()
-        if (stateOwed.remove(out)) send(out, Msg.STATE, state(out = out))
         scrobTry()
         if (faults.scrobExpire && scrobHeld() != null) scrobWipe("not confirmed in 30 days")
         if (svcBoth(linked[out] ?: 0L)) svc.retry(out)
@@ -1149,7 +1108,6 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         helloAt.remove(out)
         scrobShown.remove(out)
         greeted.remove(out)
-        stateOwed.remove(out)
         peerApp.remove(out)
         if (pushOut === out) pushOut = null
         if (updOut === out) updOut = null
@@ -1157,10 +1115,6 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (cardRead.remove(out) && cardRead.isEmpty()) scrobLogs.values.filter { it.served > 0 }.forEach { it.until = now() + SCROB_LEASE_MS }
         scrobTry()
     }
-
-    val plays: List<PlayEntry> get() = synchronized(lock) { playLog.held }
-
-    fun logPlay(e: PlayEntry): PlayEntry = synchronized(lock) { playLog.append(e) }
 
     private fun follow() {
         if (chapter() && !stopped) lib.byId[queue[slot]]?.let { t -> spots[t.album to t.albumArtist] = bookOf(t).indexOfFirst { it.id == t.id } to position() }
@@ -1256,12 +1210,6 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         advance(d, auto = false)
         if (plays) playing = true
     }
-
-    fun subOf(key: String?): String? = subs[key]
-
-    fun conditionOf(key: String?): String? = conditions[key]?.joinToString("|") { (k, v, eq) -> if (eq) "$k=$v" else "$k!=$v" }
-
-    fun schemaRows(): List<Row> = synchronized(lock) { legacy(structureRows()) }
 
     private fun structureRows(): List<Row> =
         rows.filter { r -> r.key !in faults.rowsOff && conditions[r.key]?.any { (k, v, eq) -> (prefs[k] == v) == eq } != false && (r.key != "streaming" || opts.services.isNotEmpty()) }
@@ -1462,24 +1410,6 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         } while (at < gnames.size)
     }
 
-    fun usbConfirm(accept: Boolean, out: Out?) = synchronized(lock) {
-        val v = usbAsked ?: return@synchronized
-        usbAsked = null
-        opts.log("usb mode confirm ${if (accept) "taken" else "declined"}, $v")
-        usbMode(if (accept) v else null, out)
-    }
-
-    fun usbEnter(v: String, out: Out?) = synchronized(lock) {
-        opts.log("usb mode $v on the unit")
-        usbMode(v, out)
-    }
-
-    private fun usbMode(v: String?, out: Out?) {
-        if (v != null) prefs["usbMode"] = v
-        settingsRev++
-        if (out != null) pushSettings(out)
-    }
-
     fun eqHeadset(name: String?, out: Out?) = synchronized(lock) {
         if (name == eqHeadset) return@synchronized
         eqHeadset = name
@@ -1535,7 +1465,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             }
             Msg.PLAY -> play(body, out)
             Msg.QUEUE_OP -> queueOp(body, out)
-            Msg.LIB_GET -> libGet(body, out).also { libAsks += LibAsk(body.int(Tags.LibGet.view), body.long(Tags.LibGet.offset) ?: 0L, body.long(Tags.LibGet.count) ?: 100L, (it as? Answer.Fail)?.code) }
+            Msg.LIB_GET -> libGet(body, out)
             Msg.ACTION -> action(body, out)
             Msg.IMG_BEGIN -> imgBegin(body, out).also { duringStream() }
             Msg.IMG_END -> imgEnd(body).also { duringStream() }
@@ -1602,8 +1532,6 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (out != null && svcAccountPeer(out)) svc.push(out, cardOk())
     }
 
-    fun svcBoot() = synchronized(lock) { svc.boot() }
-
     fun svcSeen(l: SvcLogin) = synchronized(lock) { svc.seen(l) }
 
     fun svcAsk(out: Out, q: SvcPkce) = synchronized(lock) { svc.asked(q)?.let { svc.ask(out, it) } }
@@ -1669,39 +1597,6 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         }
         opts.log("cardlog ack up to $upTo${done?.let { ", done $it" }.orEmpty()}, ${code?.let { Err.names[it] } ?: "ok"}")
         return if (code == null) Answer.Ok(state = true) else Answer.Fail(code, Err.names.getValue(code))
-    }
-
-    val cardPlays: List<PlayEntry> get() = synchronized(lock) { cardLog.held }
-
-    val scrobLogins: List<Pair<Int?, String>> get() = synchronized(lock) { scrobHeld()?.auth.orEmpty() }
-
-    fun stateHold() = synchronized(lock) {
-        stateHeld = true
-    }
-
-    fun stateRelease() = synchronized(lock) {
-        stateHeld = false
-        stateOwed.addAll(greeted)
-    }
-
-    fun scrobLoad() = synchronized(lock) {
-        scrobLoadAt = now()
-    }
-
-    fun scrobArm(): String? = synchronized(lock) {
-        scrobArmed = true
-        scrobEnd = null
-        scrobTry()
-        if (scrobWin != null) scrobTry()
-        if (scrobWin == null) scrobArmed = false
-        scrobEnd
-    }
-
-    fun rebind(app: String?) = synchronized(lock) {
-        firstPeer = app.orEmpty()
-        if (!bonds) bindHeld = null
-        if (scrobSet?.let { it.phone != firstPeer } == true) scrobWipe("companion phone changed")
-        opts.log("cardlog bound ${app.orEmpty()}")
     }
 
     private fun cardPeer(out: Out) = out in cardPeers && peerApp[out] == firstPeer
@@ -1853,7 +1748,6 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun scrobClose(why: String) {
         scrobWin = null
-        scrobEnd = why
         cardLog.hold(null, 0)
         opts.log("scrob window $why")
     }
@@ -2199,10 +2093,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 val r = rows.first { it.key == "usbMode" }
                 if (Enums.RowFlag.readOnly in r.flags) return Answer.Fail(Err.refused, "refused")
                 val v = b.str(Tags.Draft.`value`)?.takeIf { it in r.values } ?: return Answer.Fail(Err.badValue, "bad usb mode")
-                if (faults.draftPending) {
-                    usbAsked = v
-                    return Answer.Ok(DraftReply(Enums.DraftStatus.pending).encode())
-                }
+                if (faults.draftPending) return Answer.Ok(DraftReply(Enums.DraftStatus.pending).encode())
                 prefs["usbMode"] = v
             }
             Enums.DraftKind.btCodec -> {
@@ -2999,13 +2890,6 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     internal fun fold(name: String) = ArtKey.fold(name)
 
-    fun source(v: Int) = synchronized(lock) { source = v }
-
-    fun output(v: Int) = synchronized(lock) {
-        output = v
-        btEdge()
-    }
-
     private fun appSource(out: Out?) = allowed(Msg.IMG_BEGIN) && (faults.features ushr Groups.bit("imgSource")!!) and 1L == 1L &&
         out != null && ((linked[out] ?: 0L) ushr Groups.bit("imgSource")!!) and 1L == 1L
 
@@ -3018,11 +2902,6 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             opts.log("source abort bluetooth name=${p.name} at=${p.data.size()}")
             abort(o, p, Enums.AbortCode.busy)
         }
-    }
-
-    fun lists(out: Out, change: Library.() -> Unit) = synchronized(lock) {
-        lib.change()
-        send(out, Msg.STATE, state(out = out))
     }
 
     fun rescan(next: Library?) = synchronized(lock) { replace(next, requeue = true) }
@@ -3063,29 +2942,6 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         } else {
             replace(next, requeue = queue.any { it !in next.byId })
         }
-    }
-
-    fun change() = synchronized(lock) {
-        val base = rescanLib ?: lib
-        if (base.tracks.isNotEmpty()) rescanLib = base.retagged()
-    }
-
-    fun dropSome() {
-        synchronized(lock) { lib.tracks.lastOrNull()?.folder?.let { dropSome(it) } }
-    }
-
-    fun dropSome(folder: String) {
-        synchronized(lock) {
-            val gone = lib.tracks.filter { it.folder == folder || it.folder.startsWith("$folder/") }.mapTo(HashSet()) { it.id }
-            if (gone.isEmpty()) return
-            dropQueued(gone)
-            replace(lib.without(gone), requeue = false)
-        }
-    }
-
-    fun card(value: Int) = synchronized(lock) {
-        cardEdges = listOf(CardEdge(now(), value, value == Enums.Card.ready, false))
-        cardEdge()
     }
 
     private fun prune() {
@@ -3134,7 +2990,6 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             if (w == null || h == null || w !in 1..Proto.imgSrcMaxSide || h !in 1..Proto.imgSrcMaxSide) return Answer.Fail(Err.badValue, "bad value")
             if ((fx == null) != (fy == null)) return Answer.Fail(Err.badValue, "bad value")
             val focus = if (fx != null && fy != null) fx to fy else null
-            fulls += Triple(name, total, focus)
             srcs[key]?.takeIf { it.crc == sum && it.bytes.size.toLong() == total }?.let {
                 it.aside = false
                 it.demoted = false
@@ -3154,7 +3009,6 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         push?.let { if (!pushDropped) abort(out, it, Enums.AbortCode.superseded) }
         val bit = if (v19) originBit(b, Tags.ImgBegin.origin) else 0
         val origin = b.int(Tags.ImgBegin.origin)
-        begins += name to origin
         opts.log("begin name=$name origin=${origin?.let { Enums.ImgOrigin.names[it] } ?: ""}")
         images[key]?.let { it.origins = it.origins or bit }
         images[key]?.takeIf { !full }?.let { if (it.crc == sum && it.size == total) {
@@ -3190,7 +3044,6 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun duringStream() {
         if (!stream.streaming()) return
-        streamFrames.incrementAndGet()
         opts.log("img during stream")
     }
 
@@ -3198,10 +3051,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         cardEdge()
         duringStream()
         val p = push ?: return@synchronized
-        if (pushDropped) {
-            droppedData++
-            return@synchronized
-        }
+        if (pushDropped) return@synchronized
         val off = b.long(Tags.ImgData.offset) ?: return@synchronized abort(out, p, Enums.AbortCode.badValue)
         val data = b.bytes(Tags.ImgData.`data`) ?: return@synchronized abort(out, p, Enums.AbortCode.badValue)
         if (off == 0L && p.data.size() > 0) p.data.reset()
@@ -3510,7 +3360,6 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val size = b.long(Tags.UpdBegin.size) ?: return Answer.Fail(Err.badValue, "no size")
         val md5 = b.str(Tags.UpdBegin.md5)?.lowercase()?.takeIf { MD5.matches(it) } ?: return Answer.Fail(Err.badValue, "bad md5")
         if (name != board.name) return Answer.Fail(Err.badValue, "wrong board")
-        updSigs += b.bytes(Tags.UpdBegin.sig) ?: ByteArray(0)
         val signed = (faults.features ushr Groups.bit("updSig")!!) and 1L == 1L
         val sig = b.bytes(Tags.UpdBegin.sig)?.takeIf { signed }
         val st = sig?.let { FwStatement.parse(it) }

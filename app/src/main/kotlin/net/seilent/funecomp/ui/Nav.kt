@@ -180,16 +180,6 @@ class Nav(start: List<Page> = listOf(Page.Home, Page.NowPlaying), val gate: Inpu
         reset(listOf(p) + stack.drop(1))
     }
 
-    fun popTo(p: Page) {
-        val i = stack.lastIndexOf(p)
-        if (i < 0) {
-            push(p)
-            return
-        }
-        if (i == stack.size - 1) return
-        reset(stack.take(i + 1))
-    }
-
     private fun screens(list: List<Page>, kept: List<Screen> = emptyList()): List<Screen> {
         val left = kept.toMutableList()
         fun at(p: Page): Screen = left.firstOrNull { pageOf(it) == p }?.also { left.remove(it) } ?: screen(p)

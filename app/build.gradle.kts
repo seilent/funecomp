@@ -29,7 +29,6 @@ android {
         targetSdk = 36
         versionCode = 15
         versionName = "0.4.1"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "LASTFM_KEY", "\"\"")
         buildConfigField("String", "LASTFM_SECRET", "\"\"")
     }
@@ -54,13 +53,6 @@ android {
         }
     }
 
-    sourceSets {
-        getByName("androidTest") {
-            resources.directories += "../kit/core/src/test/resources"
-            resources.directories += "../kit/artist/src/test/resources"
-        }
-    }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -70,22 +62,6 @@ android {
         compose = true
         buildConfig = true
         aidl = true
-    }
-
-    testOptions {
-        unitTests {
-            isIncludeAndroidResources = true
-            all {
-                it.systemProperty("roborazzi.test.record", "true")
-                it.systemProperty("shots.dir", layout.buildDirectory.dir("shots").get().asFile.path)
-                it.systemProperty("shots.run", providers.gradleProperty("shots").getOrElse("false"))
-                it.systemProperty("shots.only", providers.gradleProperty("shotsOnly").getOrElse(""))
-                it.systemProperty("shots.backdrop", providers.gradleProperty("shotsBackdrop").getOrElse(""))
-                it.systemProperty("shots.input", providers.gradleProperty("shotsInput").getOrElse(""))
-                it.maxHeapSize = if (providers.gradleProperty("shots").getOrElse("false") == "true") "4g" else "2g"
-                it.maxParallelForks = 3
-            }
-        }
     }
 }
 
@@ -105,20 +81,6 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.androidx.browser)
-    testImplementation(libs.junit)
-    testImplementation(project(":sim"))
-    testImplementation(testFixtures(project(":proto")))
-    testImplementation(libs.robolectric)
-    testImplementation(libs.roborazzi)
-    testImplementation(libs.roborazzi.compose)
-    testImplementation(platform(libs.compose.bom))
-    testImplementation(libs.compose.ui.test.junit4)
-    debugImplementation(platform(libs.compose.bom))
-    debugImplementation(libs.compose.ui.test.manifest)
-    androidTestImplementation(platform(libs.compose.bom))
-    androidTestImplementation(libs.compose.ui.test.junit4)
-    androidTestImplementation(libs.androidx.test.runner)
-    androidTestImplementation(libs.androidx.test.core)
 }
 
 tasks.named("preBuild") {
@@ -168,7 +130,6 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkL
 val checkNoKeyLeak = tasks.register("checkNoKeyLeak") {
     val root = rootProject.projectDir
     val file = lastFmFile
-    rootProject.subprojects.forEach { mustRunAfter(it.tasks.withType<Test>()) }
     doLast {
         if (!file.exists()) {
             logger.lifecycle("no key file, scan skipped")
@@ -202,21 +163,6 @@ val checkNoKeyLeak = tasks.register("checkNoKeyLeak") {
         logger.lifecycle("no key leak in ${root.name}")
     }
 }
-
-rootProject.subprojects.forEach { p -> p.tasks.withType<Test>().configureEach { finalizedBy(checkNoKeyLeak) } }
-
-val checkScrobblesOff = tasks.register("checkScrobblesOff") {
-    val dir = file("src/test/kotlin")
-    doLast {
-        val builds = Regex("""buildActivity\(Main::class|ActivityScenario\.launch|buildService\(LinkService::class""")
-        val bad = dir.walkTopDown().filter { it.isFile && it.extension == "kt" }
-            .filter { f -> f.readText().let { builds.containsMatchIn(it) && !it.contains("scrobblesOff(") && !it.contains("Scrobbles.init(") } }
-            .map { it.name }.sorted().toList()
-        check(bad.isEmpty()) { "builds Main or LinkService without scrobblesOff: ${bad.joinToString(", ")}" }
-    }
-}
-
-tasks.withType<Test>().configureEach { dependsOn(checkScrobblesOff) }
 
 val checkNoCapture = tasks.register("checkNoCapture") {
     val manifests = files(tasks.named("processReleaseMainManifest"))

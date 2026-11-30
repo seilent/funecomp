@@ -22,8 +22,6 @@ class CardLog(private val store: Long, var key: String, seed: List<PlayEntry> = 
         seed.forEach { add(it, queued = false, old = true) }
     }
 
-    val held: List<PlayEntry> get() = items.map { it.entry }
-
     fun append(e: PlayEntry, queued: Boolean): PlayEntry = add(e, queued, old = false)
 
     private fun add(e: PlayEntry, queued: Boolean, old: Boolean): PlayEntry {

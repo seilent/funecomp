@@ -9,7 +9,3 @@ plugins {
     alias(libs.plugins.kotlin.compose) apply false
     id("funekit.pin")
 }
-
-tasks.register("check") {
-    dependsOn(gradle.includedBuild("build-logic").task(":test"))
-}

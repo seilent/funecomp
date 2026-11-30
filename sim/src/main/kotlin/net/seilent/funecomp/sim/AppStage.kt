@@ -62,12 +62,7 @@ class AppStage(
     private val kept = CopyOnWriteArrayList<Kept>()
     private val delivered = CopyOnWriteArrayList<Kept>()
 
-    @Volatile var linkedRuns = 0
-        private set
-
     val partSize: Long get() = part.size().toLong()
-
-    fun kept(phone: String) = kept.count { it.phone == phone }
 
     private fun appBit(features: Long) = features and Groups.mask("appPkg") != 0L
 
@@ -285,7 +280,6 @@ class AppStage(
         if (!appBit(features)) return
         val who = phone(out)
         later(0) {
-            linkedRuns++
             if (sessions()[out] == null) return@later
             if (faults.appRedeliver) for (k in delivered.filter { it.phone == who }) send(out, Msg.APP_STATE, k.state.encode())
             flush(who)

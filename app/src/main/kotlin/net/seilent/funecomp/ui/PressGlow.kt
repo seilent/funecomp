@@ -21,12 +21,6 @@ import androidx.compose.ui.unit.round
 import net.seilent.funekit.gen.Tok
 import kotlin.math.roundToInt
 
-internal var glowMasksBuilt = 0
-    private set
-
-internal var glowMasksLive = 0
-    private set
-
 class GlowWord {
     internal var layout: TextLayoutResult? = null
     internal var at: LayoutCoordinates? = null
@@ -43,7 +37,6 @@ internal class GlowMask(val key: GlowKey, val image: ImageBitmap, val pad: Int, 
 internal fun releaseGlow(p: PressState) {
     if (p.mask == null) return
     p.mask = null
-    glowMasksLive--
 }
 
 private fun keyOf(layout: TextLayoutResult, d: Int, g: Int, next: GlowKey? = null, nextAt: IntOffset = IntOffset.Zero): GlowKey {
@@ -58,8 +51,6 @@ private fun maskOf(p: PressState, layout: TextLayoutResult, d: Int, g: Int, next
     val lines = listOfNotNull(layout to IntOffset.Zero, next?.let { it to nextAt })
     val m = GlowMask(key, textGlow(lines, d, g), 1 + d + g, IntOffset(lines.minOf { it.second.x }, lines.minOf { it.second.y }))
     p.mask = m
-    glowMasksBuilt++
-    glowMasksLive++
     return m
 }
 

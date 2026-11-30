@@ -31,7 +31,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.CRC32
 
@@ -59,8 +58,6 @@ object Lyrics {
     private var stopped: Pair<Int, Int>? = null
     private val queued = AtomicBoolean(false)
     @Volatile private var generation = 0
-
-    internal val bulkHolds = AtomicInteger()
 
     val DEFAULT = LyricSources(lrclib = true, netease = true)
 
@@ -191,7 +188,6 @@ object Lyrics {
     private fun blocked(gen: Int): Boolean {
         if (gen != generation || !on || Remote.phase != Phase.LIVE) return true
         val bulk = Remote.bulkSending()
-        if (bulk) bulkHolds.incrementAndGet()
         if (bulk || !PushGate.open(Remote.device, SystemClock.elapsedRealtime()) || PushGate.card(Remote.device)) {
             exec.schedule({ poke() }, Proto.pushGateMs.toLong(), TimeUnit.MILLISECONDS)
             return true
