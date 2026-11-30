@@ -391,9 +391,9 @@ private fun TextMeasurer.wrapped(text: String, style: TextStyle, width: Int): St
 }
 
 @Composable
-private fun SheetLine(text: String, value: String, layout: TextLayoutResult, h: Float, tag: String) {
+private fun SheetLine(text: String, value: String, layout: TextLayoutResult, pitch: Float, h: Float, tag: String) {
     val ui = LocalUi.current
-    val top = (ui.px(Tok.settingsPitch) - layout.getLineBottom(0)) / 2
+    val top = (pitch - layout.getLineBottom(0)) / 2
     Box(Modifier.size(ui.px(ui.w).dp(), h.dp()).testTag(tag)) {
         BasicText(
             text,
@@ -463,7 +463,7 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
     if (progress.value <= 0f && !state.shown) return
     val measurer = rememberTextMeasurer()
     val edge = ui.px(Tok.edge)
-    val pitch = ui.px(Tok.settingsPitch)
+    val pitch = ui.px(Tok.settingsPitch).roundToInt().toFloat()
     val gutter = ui.px(Tok.gutter)
     val w = ui.px(ui.w)
     val titleRole = if (state.titleMixed) Roles.dialogTitle.copy(case = Case.MIXED) else Roles.dialogTitle
@@ -490,7 +490,7 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
         if (state.oneLine) t else measurer.wrapped(t, itemStyle, widths[i])
     }
     val layouts = texts.mapIndexed { i, t -> measurer.measure(t, itemStyle, overflow = TextOverflow.Clip, softWrap = !state.oneLine, maxLines = if (state.oneLine) 1 else LINE_MAX, constraints = Constraints(maxWidth = widths[i])) }
-    val heights = layouts.map { pitch + it.getLineBottom(it.lineCount - 1) - it.getLineBottom(0) }
+    val heights = layouts.map { pitch + (it.getLineBottom(it.lineCount - 1) - it.getLineBottom(0)).roundToInt() }
     val wanted = edge + titleH + heights.sum() + state.items.size * pitch + edge
     val panelH = minOf(wanted, screenH)
     val full = if (state.entry != null) wanted else panelH
@@ -508,7 +508,7 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
         fixedH += heights[fixed]
         fixed++
     }
-    val listH = (if (full == wanted) room - fixedH - edge else floor((room - fixedH) / pitch) * pitch).coerceAtLeast(0f)
+    val listH = (if (full == wanted) heights.sum() - fixedH + state.items.size * pitch else floor((room - fixedH) / pitch) * pitch).coerceAtLeast(0f)
     val listRows = floor(listH / pitch).toInt()
     val scrolled = lines.size - fixed
     val list = remember(state.title, state.items, state.shown) { LazyListState(firstRow(state.focus + scrolled, scrolled + state.items.size, state.items.size, listRows)) }
@@ -528,7 +528,7 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
             for (i in 0 until fixed) {
                 val at = y
                 Box(Modifier.offset { IntOffset(0, at.roundToInt()) }) {
-                    SheetLine(texts[i], lineValues.getOrElse(i) { "" }, layouts[i], heights[i], if (i == 0) "sheet.info" else "sheet.info.$i")
+                    SheetLine(texts[i], lineValues.getOrElse(i) { "" }, layouts[i], pitch, heights[i], if (i == 0) "sheet.info" else "sheet.info.$i")
                 }
                 y += heights[i]
             }
@@ -542,7 +542,7 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
                     ) {
                         items(scrolled, key = { "info${fixed + it}" }) { j ->
                             val i = fixed + j
-                            SheetLine(texts[i], lineValues.getOrElse(i) { "" }, layouts[i], heights[i], if (i == 0) "sheet.info" else "sheet.info.$i")
+                            SheetLine(texts[i], lineValues.getOrElse(i) { "" }, layouts[i], pitch, heights[i], if (i == 0) "sheet.info" else "sheet.info.$i")
                         }
                         itemsIndexed(state.items, key = { i, _ -> "item${state.opened}.$i" }) { i, item ->
                             val on = i == state.focus
