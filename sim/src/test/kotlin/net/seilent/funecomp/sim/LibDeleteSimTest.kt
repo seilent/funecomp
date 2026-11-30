@@ -37,8 +37,8 @@ class LibDeleteSimTest {
     private val song = lib.tracks.last().id
     private val noBit = Groups.all and Groups.mask("libDelete").inv()
 
-    private fun device(vararg faults: String, minor: Int? = null, bootId: Long = Options.BOOT_ID) =
-        Device(if (minor == null) Options(Board.of("v1"), Faults(faults.toList()), bootId = bootId) else Options(Board.of("v1"), Faults(faults.toList()), minor = minor, bootId = bootId), Library.synthetic()) { t }
+    private fun device(vararg faults: String, minor: Int = 22, bootId: Long = Options.BOOT_ID) =
+        Device(Options(Board.of("v1"), Faults(faults.toList()), minor = minor, bootId = bootId), Library.synthetic()) { t }
 
     private fun link(d: Device, features: Long = Groups.all, app: String = "phone") = Sink().also { d.linked(it, features, app) }
 
@@ -293,7 +293,7 @@ class LibDeleteSimTest {
             val d = device("bind=$fault")
             assertEquals(fault, answer, fail(req(d, Msg.BIND_ASK, Req.bindAsk(), link(d))))
         }
-        val none = Device(Options(Board.of("v1"), bind = false), Library.synthetic()) { t }
+        val none = Device(Options(Board.of("v1"), bind = false, minor = 22), Library.synthetic()) { t }
         assertEquals(Err.refused to "refused", fail(req(none, Msg.BIND_ASK, Req.bindAsk(), link(none))))
     }
 
@@ -314,7 +314,7 @@ class LibDeleteSimTest {
     @Test
     fun anOpenAskAnswersBusyBeforeTheScreenCheck() {
         val f = Faults(emptyList())
-        val d = Device(Options(Board.of("v1"), f), Library.synthetic()) { t }
+        val d = Device(Options(Board.of("v1"), f, minor = 22), Library.synthetic()) { t }
         val out = link(d)
         assertTrue(req(d, Msg.BIND_ASK, Req.bindAsk(), out) is Answer.Later)
         f.bindAnswer = "screen"
@@ -324,7 +324,7 @@ class LibDeleteSimTest {
     @Test
     fun anAllowResetsTheCoolDown() {
         val f = Faults(listOf("bind=keep"))
-        val d = Device(Options(Board.of("v1"), f), Library.synthetic()) { t }
+        val d = Device(Options(Board.of("v1"), f, minor = 22), Library.synthetic()) { t }
         val out = link(d)
         assertEquals(Err.refused to "declined", fail(d.resolve(later(req(d, Msg.BIND_ASK, Req.bindAsk(), out)))))
         t += 60_000
@@ -360,7 +360,7 @@ class LibDeleteSimTest {
 
     @Test
     fun anEmptyLibraryAnswersNotFound() {
-        val d = Device(Options(Board.of("v1"), Faults(listOf("bind-window"))), Library(emptyList())) { t }
+        val d = Device(Options(Board.of("v1"), Faults(listOf("bind-window")), minor = 22), Library(emptyList())) { t }
         val out = link(d)
         assertEquals(Err.notFound to "not found", fail(req(d, Msg.LIB_DELETE, songAsk(d, window(d, out)), out)))
     }

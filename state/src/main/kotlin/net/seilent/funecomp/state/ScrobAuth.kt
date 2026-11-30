@@ -51,6 +51,8 @@ object ScrobAuth {
 
     enum class Answer { OK, STALE, NOT_ALLOWED, REFUSED, BUSY, NOT_SENT }
 
+    enum class Bond { ASKING, PENDING, REFUSED, UNANSWERED }
+
     class Run {
         var confirmed = false
         var stopped = false
@@ -62,6 +64,8 @@ object ScrobAuth {
     }
 
     fun gate(d: DeviceState) = (d.hello?.minor ?: 0) >= MINOR && d.scrobWifi
+
+    fun bondable(d: DeviceState) = LibDelete.bonds(d) && (d.libDelete || d.scrobWifi)
 
     fun held(d: DeviceState) = d.playback.state.scrobAuthRev ?: 0L
 
@@ -121,10 +125,13 @@ object ScrobAuth {
         }
     }
 
-    fun row(w: ScrobWanted, held: Long, refused: Int, parked: Int, rev: Long, r: Run, flying: Form?): String = when {
+    fun row(w: ScrobWanted, held: Long, refused: Int, parked: Int, rev: Long, r: Run, flying: Form?, bonds: Boolean = false, bond: Bond? = null): String = when {
         w.heldBack -> NOT_IN_THIS_BUILD
         w.empty && held == 0L -> OFF
         r.last == Answer.REFUSED -> NOT_PAIRED
+        bonds && bond == Bond.REFUSED -> NOT_PAIRED
+        bonds && (bond == Bond.ASKING || bond == Bond.PENDING) -> WAITING
+        bonds && (bond == Bond.UNANSWERED || r.noToken || r.last == Answer.NOT_ALLOWED) -> NOT_SENT
         r.noToken || r.last == Answer.NOT_ALLOWED -> ALLOW
         w.empty && r.last == Answer.NOT_SENT -> NOT_SENT
         w.empty -> CLEARING

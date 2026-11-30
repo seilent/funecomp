@@ -197,7 +197,7 @@ object Scrobbles {
         }
     }
 
-    fun linked(s: Session, playLog: Boolean, board: String? = null, cardLog: Boolean = false) = post {
+    fun linked(s: Session, playLog: Boolean, board: String? = null, cardLog: Boolean = false, untokened: Boolean = false) = post {
         link = s
         card = CardView()
         hosted = board == POCKET_BLOCK
@@ -206,7 +206,7 @@ object Scrobbles {
         perform(sync, sync.hello(playLog, accounts(c).enabled.isNotEmpty()))
         ready = canSend(c)
         perform(cardSync, cardSync.hello(cardLog, ready))
-        auths?.hello()
+        auths?.hello(untokened)
     }
 
     fun unlinked() = exec.execute {

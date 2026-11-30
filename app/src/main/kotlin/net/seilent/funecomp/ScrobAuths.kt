@@ -30,21 +30,28 @@ class ScrobAuths(
     private var known: Long? = null
     private var unstored: String? = null
     private var word: String? = null
+    private var bond: ScrobAuth.Bond? = null
 
-    fun hello() = post {
+    fun hello(untokened: Boolean = false) = post {
         run = ScrobAuth.Run()
+        bond = null
+        if (untokened && ScrobAuth.bondable(live())) bondAsk()
         step(false)
     }
 
     fun state() = post {
+        if (bond == ScrobAuth.Bond.PENDING) bondAsk()
         val d = live()
         step(ScrobAuth.gate(d) && ScrobAuth.stated(run, ScrobAuth.held(d)))
     }
 
     fun changed() = post { step(true) }
 
+    fun pageShown() = post { if (bond == ScrobAuth.Bond.PENDING) bondAsk() }
+
     fun closed() = post {
         run = ScrobAuth.Run()
+        bond = null
         shown(null, 0)
     }
 
@@ -60,6 +67,7 @@ class ScrobAuths(
         known = null
         unstored = null
         word = null
+        bond = null
     }
 
     private fun shown(w: String?, refused: Int) {
@@ -76,7 +84,7 @@ class ScrobAuths(
         if (due && rev != null) send(d, w, rev)
         val held = ScrobAuth.held(d)
         val refused = ScrobAuth.refused(d)
-        shown(ScrobAuth.row(w, held, refused, ScrobAuth.parked(d), rev ?: 0L, run, flying), ScrobAuth.shownRefused(held, refused, rev ?: 0L))
+        shown(ScrobAuth.row(w, held, refused, ScrobAuth.parked(d), rev ?: 0L, run, flying, LibDelete.bonds(d), bond), ScrobAuth.shownRefused(held, refused, rev ?: 0L))
     }
 
     private fun stored(p: SharedPreferences, w: ScrobWanted): Long? {
@@ -96,6 +104,7 @@ class ScrobAuths(
     }
 
     private fun send(d: DeviceState, w: ScrobWanted, rev: Long) {
+        if (bond != null) return
         if (flying != null) {
             again = true
             return
@@ -160,12 +169,33 @@ class ScrobAuths(
         step(next)
     }
 
-    private fun bound(r: Session.Result, done: (String?) -> Unit) {
-        val o = when (r) {
-            is Session.Result.Ok -> BindAskReply.from(r.body).bindToken.let { t -> LibDelete.bindOutcome(WHAT, t, null, null).also { t?.fill(0) } }
-            is Session.Result.Failed -> LibDelete.bindOutcome(WHAT, null, r.error.code, r.error.text)
-            else -> LibDelete.bindOutcome(WHAT, null, null, null, LibDeletes.unanswered(r))
+    private fun bondAsk() {
+        val t = target() ?: return
+        bond = ScrobAuth.Bond.ASKING
+        bind.untapped(t.first, t.second) { r -> post { bonded(t, r) } }
+    }
+
+    private fun bonded(t: Pair<String, Any?>, r: Session.Result) {
+        val o = outcome(r)
+        log(o.log)
+        if (bond != ScrobAuth.Bond.ASKING || target() != t) return
+        bond = when {
+            o is LibDelete.Outcome.Send -> null
+            o is LibDelete.Outcome.Wait && o.why == LibDelete.Why.BUSY -> ScrobAuth.Bond.PENDING
+            o is LibDelete.Outcome.Wait && o.why == LibDelete.Why.NO_ANSWER -> ScrobAuth.Bond.UNANSWERED
+            else -> ScrobAuth.Bond.REFUSED
         }
+        step(false)
+    }
+
+    private fun outcome(r: Session.Result): LibDelete.Outcome = when (r) {
+        is Session.Result.Ok -> BindAskReply.from(r.body).bindToken.let { t -> LibDelete.bindOutcome(WHAT, t, null, null).also { t?.fill(0) } }
+        is Session.Result.Failed -> LibDelete.bindOutcome(WHAT, null, r.error.code, r.error.text)
+        else -> LibDelete.bindOutcome(WHAT, null, null, null, LibDeletes.unanswered(r))
+    }
+
+    private fun bound(r: Session.Result, done: (String?) -> Unit) {
+        val o = outcome(r)
         log(o.log)
         done((o as? LibDelete.Outcome.Wait)?.let { LibDeletes.line(it.why) })
     }

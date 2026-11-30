@@ -54,6 +54,19 @@ class BindAskTest {
     }
 
     @Test
+    fun anUntappedAskSendsWithNoTap() {
+        val bind = BindAsk(request)
+        val results = ArrayList<Session.Result>()
+        bind.untapped(key, session) { results += it }
+        assertEquals(1, sent.size)
+        sent.single()(Session.Result.Ok(Node.decode("BIND_ASK.reply", BindAskReply(token).encode())))
+        assertArrayEquals(token, BindTokens.get(key))
+        bind.ask(key, null, session) { results += it }
+        assertEquals(1, sent.size)
+        assertEquals(BindAsk.NO_TAP, (results.last() as Session.Result.Failed).error.text)
+    }
+
+    @Test
     fun aRequestTimeoutUnder3SecondsIsRefused() {
         assertTrue(runCatching { BindAsk(request, 2_999) }.isFailure)
         assertEquals(3_000L, BindAsk(request, 3_000).requestTimeoutMs)

@@ -45,7 +45,7 @@ class LibDeletesTest {
     private val request = BindAsk.Request { s, type, payload, timeoutMs, done -> sent += Sent(s, type, payload, timeoutMs, done) }
     private val deletes = LibDeletes(Executor { it.run() }, request, BindAsk(request), { device }, { it() })
 
-    private fun hello(snap: Long = 4) = HelloReply(1, 18, "v1", "t", 240, 320, 240, 320, 16384, 30_000, 5_000, Groups.all, 1, 1, snap, bootId = 77)
+    private fun hello(snap: Long = 4, minor: Int = 18) = HelloReply(1, minor, "v1", "t", 240, 320, 240, 320, 16384, 30_000, 5_000, Groups.all, 1, 1, snap, bootId = 77)
 
     private fun song() = LibDelete.ask(device, LibRow("Raspberry Beret", 1, 201, "201"), false, key, session)!!
 
@@ -86,6 +86,19 @@ class LibDeletesTest {
         assertFalse(d.isCompleted)
         sent[1].done(ok("LIB_DELETE", LibDeleteReply(1, 0).encode()))
         assertEquals(DeleteDone.Done, d.ended())
+    }
+
+    @Test
+    fun aBindAskShowsTheConfirmToastBelowMinor23AndNoneFromIt() {
+        for ((minor, toasts) in listOf(22 to 1, 23 to 0)) {
+            device = DeviceState().withHello(hello(minor = minor), Groups.all)
+            asked = 0
+            val d = deletes.act(song())
+            assertEquals("BIND_ASK", sent.last().name)
+            assertEquals("$minor", toasts, asked)
+            sent.last().done(fail(Err.busy, "busy"))
+            assertEquals(DeleteDone.Words(SONG_NOT_DELETED, Apps.BUSY_STOP), d.ended())
+        }
     }
 
     @Test

@@ -167,7 +167,7 @@ class LinkTest {
                 got.countDown()
             }
         }
-        val s = Session(TcpTransport("127.0.0.1", sim("bind-window")), l, Session.Config("test", features = Groups.mask("libDelete")))
+        val s = Session(TcpTransport("127.0.0.1", sim()), l, Session.Config("test", features = Groups.mask("libDelete")))
         Thread { s.run() }.apply { isDaemon = true }.start()
         assertTrue(got.await(5, TimeUnit.SECONDS))
         assertEquals(16, token?.size)

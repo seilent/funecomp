@@ -27,6 +27,10 @@ class BindAsk(private val request: Request, val requestTimeoutMs: Long = Proto.r
             log("bind ask: no tap")
             return done(Session.Result.Failed(ErrorReply(Err.refused, NO_TAP)))
         }
+        untapped(key, session, done)
+    }
+
+    fun untapped(key: String, session: Any?, done: (Session.Result) -> Unit) {
         if (session == null) return done(Session.Result.Closed)
         synchronized(lock) {
             waiters?.let {

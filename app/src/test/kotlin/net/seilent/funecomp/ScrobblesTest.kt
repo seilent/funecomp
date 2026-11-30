@@ -315,7 +315,7 @@ class ScrobblesTest {
         assertTrue(entered.await(5, TimeUnit.SECONDS))
         val asks = CopyOnWriteArrayList<String>()
         val request = BindAsk.Request { _, type, _, _, _ -> asks += Msg.info.getValue(type).name }
-        val hello = HelloReply(1, Proto.minor, "v1", "t", 240, 320, 240, 320, 16384, 30_000, 5_000, Groups.all, 1, 1, 4)
+        val hello = HelloReply(1, 22, "v1", "t", 240, 320, 240, 320, 16384, 30_000, 5_000, Groups.all, 1, 1, 4)
         val device = DeviceState().withHello(hello, LINK_FEATURES).withState(State(scrobAuthRev = 0), 0)
         val auths = ScrobAuths(request, BindAsk(request), { "rfcomm:AA:BB:CC:00:00:01" to Any() }, { device }, Scrobbles::wanted, Scrobbles::authPrefs, Scrobbles::later)
         auths.hello()

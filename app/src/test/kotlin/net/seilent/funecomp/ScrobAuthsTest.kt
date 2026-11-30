@@ -116,11 +116,15 @@ class ScrobAuthsTest {
         auths.state()
     }
 
-    private fun link(d: DeviceState = device()) {
+    private fun link(d: DeviceState = device(), untokened: Boolean = false) {
         device = d
         session = Any()
-        auths.hello()
+        auths.hello(untokened)
     }
+
+    private fun binds() = sent.count { it.type == Msg.BIND_ASK }
+
+    private fun bindOk() = sent.last { it.type == Msg.BIND_ASK }.done(Session.Result.Ok(Node.decode("BIND_ASK.reply", BindAskReply(token.copyOf()).encode())))
 
     private fun ok(i: Int = sent.lastIndex) = sent[i].done(Session.Result.Ok(Node.decode("SCROB_AUTH.reply", ByteArray(0))))
 
@@ -162,7 +166,7 @@ class ScrobAuthsTest {
 
     @Test
     fun noFrameAndNoBindAskWithoutATokenAndATap() {
-        link()
+        link(device(minor = 22))
         state(0)
         assertTrue(sent.isEmpty())
         assertEquals(ScrobAuth.ALLOW, row)
@@ -187,8 +191,101 @@ class ScrobAuthsTest {
     }
 
     @Test
-    fun theBindAsksEndsReadLibDeletesWords() {
+    fun aHelloWithNoTokenAsksTheBindWithNoTapAtMinor23AndTheTokenSendsTheSet() {
+        link(device(minor = 22), untokened = true)
+        state(0)
+        assertEquals(0, binds())
+        link(untokened = true)
+        assertEquals(listOf("BIND_ASK"), sent.map { it.name })
+        assertEquals(ScrobAuth.WAITING, row)
+        bindOk()
+        assertArrayEquals(token, BindTokens.get(key))
+        assertEquals(listOf("BIND_ASK", "SCROB_AUTH"), sent.map { it.name })
+        assertArrayEquals(token, scrobs().single().body.bytes(Tags.ScrobAuthMsg.bindToken))
         link()
+        state(0)
+        assertEquals(1, binds())
+    }
+
+    @Test
+    fun aBusyBondIsAskedAgainAtTheNextStateUntilItsToken() {
+        link(untokened = true)
+        fail(Err.busy, "busy")
+        assertEquals(ScrobAuth.WAITING, row)
+        assertEquals(1, binds())
+        state(0)
+        assertEquals(2, binds())
+        fail(Err.busy, "busy")
+        state(0)
+        assertEquals(3, binds())
+        assertTrue(scrobs().isEmpty())
+        bindOk()
+        assertEquals(1, scrobs().size)
+        state(0)
+        assertEquals(3, binds())
+    }
+
+    @Test
+    fun aRefusedBondReadsTheUnitsWordForAnUnpairedPhoneAndAsksNoMore() {
+        link(untokened = true)
+        fail(Err.refused, "refused")
+        state(0)
+        state(0)
+        assertEquals(1, binds())
+        assertTrue(scrobs().isEmpty())
+        assertEquals(ScrobAuth.NOT_PAIRED, row)
+        link()
+        state(0)
+        assertEquals(1, binds())
+    }
+
+    @Test
+    fun aTokenKeptFromAnEarlierBootSendsNoSetWhileTheBondIsAskedPendingOrRefused() {
+        BindTokens.put(key, ByteArray(16) { 9 })
+        link(untokened = true)
+        state(0x10)
+        assertTrue(scrobs().isEmpty())
+        fail(Err.busy, "busy", sent.indexOfLast { it.type == Msg.BIND_ASK })
+        state(0x11)
+        assertEquals(2, binds())
+        assertTrue(scrobs().isEmpty())
+        fail(Err.refused, "refused", sent.indexOfLast { it.type == Msg.BIND_ASK })
+        state(0x12)
+        assertTrue(scrobs().isEmpty())
+        assertEquals(ScrobAuth.NOT_PAIRED, row)
+    }
+
+    @Test
+    fun aTimedOutBondReadsNotSentAndAsksNoMore() {
+        link(untokened = true)
+        sent.last().done(Session.Result.Timeout)
+        assertEquals(ScrobAuth.NOT_SENT, row)
+        state(0)
+        auths.pageShown()
+        assertEquals(1, binds())
+        assertTrue(scrobs().isEmpty())
+    }
+
+    @Test
+    fun theScrobblingPageAsksABusyBondAgainAndNoOther() {
+        link(untokened = true)
+        auths.pageShown()
+        assertEquals(1, binds())
+        fail(Err.busy, "busy")
+        auths.pageShown()
+        assertEquals(2, binds())
+        bindOk()
+        assertEquals(1, scrobs().size)
+        auths.pageShown()
+        link(untokened = true)
+        fail(Err.refused, "refused")
+        auths.pageShown()
+        assertEquals(3, binds())
+    }
+
+    @Test
+    fun theBindAsksEndsReadLibDeletesWords() {
+        link(device(minor = 22))
         state(0)
         val lines = ArrayList<String?>()
         for ((code, text) in listOf(Err.busy to "screen off", Err.refused to "declined", Err.busy to "busy")) {
@@ -393,7 +490,7 @@ class ScrobAuthsTest {
     fun theStaleAnswerToAConfirmGivesOneFullPushAndNotAllowedDropsTheToken() {
         BindTokens.put(key, token)
         prefs.edit().putLong(ScrobAuths.AUTH_REV, 0x77).putString(ScrobAuths.AUTH_SUM, both.sum).commit()
-        link()
+        link(device(minor = 22))
         state(0x77)
         assertEquals(ScrobAuth.Form.CONFIRM, scrobs().single().form)
         fail(Err.staleRev, "stale rev")

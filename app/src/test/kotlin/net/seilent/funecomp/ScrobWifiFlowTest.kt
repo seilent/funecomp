@@ -52,6 +52,7 @@ import org.robolectric.shadows.ShadowLog
 import java.net.URLDecoder
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicLong
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -144,6 +145,8 @@ class ScrobWifiFlowTest {
         return s to s.listen(0)
     }
 
+    private fun window(minor: Int) = if (minor < 23) arrayOf("bind-window") else emptyArray()
+
     private fun link(port: Int) =
         built.service(Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java).putExtra(Main.EXTRA_LINK, "tcp:127.0.0.1:$port"))).create().startCommand(0, 1)
 
@@ -184,7 +187,7 @@ class ScrobWifiFlowTest {
 
     private fun pushed(vararg faults: String, minor: Int = Proto.minor, card: List<PlayEntry> = seed(2), row: String = ScrobAuth.ON_THE_DAP, features: Long = noCard, linked: () -> Unit = {}): Pair<Sim, Int> {
         Remote.features = features
-        val (s, port) = sim("bind-window", *faults, minor = minor, card = card)
+        val (s, port) = sim(*window(minor), *faults, minor = minor, card = card)
         val c = link(port)
         waitFor(20_000) { wifi() == row }
         linked()
@@ -193,13 +196,14 @@ class ScrobWifiFlowTest {
         return s to port
     }
 
-    private fun main(port: Int): ActivityController<Main> {
+    private fun main(port: Int): ActivityController<Main> = page(port).also { link(port) }
+
+    private fun page(port: Int): ActivityController<Main> {
         app.getSharedPreferences(Main.PREFS, Context.MODE_PRIVATE).edit().putString(Main.EXTRA_LINK, "tcp:127.0.0.1:$port").commit()
         val a = built.main(Robolectric.buildActivity(Main::class.java, Intent(app, Main::class.java).setAction(Intent.ACTION_MAIN).putExtra(Main.EXTRA_PAGE, "scrobbling")).create().start().resume().visible())
         shadowOf(Looper.getMainLooper()).idle()
         rule.waitForIdle()
         while (shadowOf(app).nextStartedService != null) Unit
-        link(port)
         return a
     }
 
@@ -221,7 +225,7 @@ class ScrobWifiFlowTest {
     fun bothLoginsReachAUnitAtTheMinorOrAt22WithTheirFieldsAndTheRowReadsOnTheDap() {
         accounts()
         for (minor in listOf(Proto.minor, 22)) {
-            val (s, port) = sim("bind-window", minor = minor)
+            val (s, port) = sim(*window(minor), minor = minor)
             val c = link(port)
             waitFor(20_000) { wifi() == ScrobAuth.ON_THE_DAP }
             assertEquals(listOf(AuthRecord(Enums.ScrobService.lastfm, "u", "sk", "k", "s"), AuthRecord(Enums.ScrobService.listenbrainz, "v", "t")).map { it.service to scrobSum(it) }, s.device.scrobLogins)
@@ -235,7 +239,7 @@ class ScrobWifiFlowTest {
     fun aMinor21UnitAndAnAp80GetNoFrameAndShowNoRow() {
         accounts()
         for ((board, minor) in listOf("v1" to 21, "ap80" to Proto.minor)) {
-            val (_, port) = sim("bind-window", board = board, minor = minor)
+            val (_, port) = sim(*window(minor), board = board, minor = minor)
             val n = applied()
             val c = link(port)
             waitFor { Remote.phase == Phase.LIVE && applied() > n }
@@ -250,7 +254,7 @@ class ScrobWifiFlowTest {
     @Test
     fun anAp80WithBit43TakesTheLogins() {
         accounts()
-        val (s, port) = sim("bind-window", "features=${Groups.all}", board = "ap80")
+        val (s, port) = sim("features=${Groups.all}", board = "ap80")
         link(port)
         waitFor(20_000) { wifi() == ScrobAuth.ON_THE_DAP }
         assertEquals(listOf(Enums.ScrobService.lastfm, Enums.ScrobService.listenbrainz), unitLogins(s))
@@ -259,7 +263,7 @@ class ScrobWifiFlowTest {
     @Test
     fun whileLinkedTheUnitRunsNoWindowAndThePhoneSendsTheCardLog() {
         accounts()
-        val (s, port) = sim("bind-window", "scrob-window", card = seed(2))
+        val (s, port) = sim("scrob-window", card = seed(2))
         link(port)
         waitFor(20_000) { wifi() == ScrobAuth.ON_THE_DAP && listenBrainz.size == 2 && lastFm.size == 2 && s.device.cardPlays.isEmpty() }
         assertTrue(logs.none { it.startsWith("scrob window") })
@@ -339,7 +343,7 @@ class ScrobWifiFlowTest {
     @Test
     fun aUnitStillLoadingAnswersBusyAndTheNextStatePushesOnce() {
         accounts()
-        val (s, port) = sim("bind-window", "scrob-load=600000", "state-hold")
+        val (s, port) = sim("scrob-load=600000", "state-hold")
         link(port)
         waitFor(20_000) { fulls().size == 1 && wifi() == ScrobAuth.WAITING }
         assertTrue(fulls().single().endsWith("-> error 3 busy"))
@@ -354,7 +358,7 @@ class ScrobWifiFlowTest {
     @Test
     fun aStoreThatLandsAfterItsBusyTakesOneConfirmAndReadsOnTheDap() {
         accounts()
-        val (s, port) = sim("bind-window", "scrob-late", "state-hold")
+        val (s, port) = sim("scrob-late", "state-hold")
         link(port)
         waitFor(20_000) { fulls().size == 1 && wifi() == ScrobAuth.WAITING && logs.any { it.startsWith("scrob auth landed late") } }
         assertTrue(fulls().single().endsWith("-> error 3 busy"))
@@ -369,7 +373,7 @@ class ScrobWifiFlowTest {
     @Test
     fun aWipeForAnotherBoundPhoneGivesOneFullPush() {
         accounts()
-        val (s, port) = sim("bind-window")
+        val (s, port) = sim()
         link(port)
         waitFor(20_000) { wifi() == ScrobAuth.ON_THE_DAP }
         s.device.rebind("other")
@@ -381,7 +385,7 @@ class ScrobWifiFlowTest {
     @Test
     fun aBuildWithNoPairSendsNothingWhileLastFmIsOnAndItsListenBrainzSetWithItOff() {
         accounts(pair = AppPair.EMPTY)
-        val (s, port) = sim("bind-window")
+        val (s, port) = sim()
         link(port)
         waitFor(20_000) { wifi() == ScrobAuth.NOT_IN_THIS_BUILD }
         drained()
@@ -396,7 +400,7 @@ class ScrobWifiFlowTest {
     fun aLastFmKeyTheServiceRefusedStaysInTheSet() {
         keyRefused = true
         accounts()
-        val (s, port) = sim("bind-window", card = seed(1))
+        val (s, port) = sim(card = seed(1))
         link(port)
         waitFor(20_000) { Scrobbles.view.lastFmRow == "app key refused" && wifi() == ScrobAuth.ON_THE_DAP }
         Scrobbles.signOut(Accounts.LISTEN_BRAINZ)
@@ -406,7 +410,7 @@ class ScrobWifiFlowTest {
     @Test
     fun signingOutOfOneSendsTheOtherAloneAndOfBothTheClearAnd54GoesTo0() {
         accounts()
-        val (s, port) = sim("bind-window")
+        val (s, port) = sim()
         link(port)
         waitFor(20_000) { wifi() == ScrobAuth.ON_THE_DAP }
         Scrobbles.signOut(Accounts.LISTEN_BRAINZ)
@@ -426,7 +430,7 @@ class ScrobWifiFlowTest {
     @Config(sdk = [35], qualifiers = "w411dp-h960dp-420dpi")
     fun allowPickedOnTheWifiRowStoresTheTokenAndTheSetGoes() {
         accounts(lastFmOn = false)
-        val (s, port) = sim("bind=allow")
+        val (s, port) = sim("bind=allow", minor = 22)
         main(port)
         waitFor(20_000) { wifi() == ScrobAuth.ALLOW }
         allow()
@@ -450,7 +454,7 @@ class ScrobWifiFlowTest {
     @Config(sdk = [35], qualifiers = "w411dp-h960dp-420dpi")
     fun theWifiSheetClosesWhenTheRowMovesOn() {
         accounts(lastFmOn = false)
-        val (_, port) = sim("bind=allow")
+        val (_, port) = sim("bind=allow", minor = 22)
         val a = main(port)
         waitFor(20_000) { wifi() == ScrobAuth.ALLOW }
         finger("scrobble.wifi")
@@ -461,9 +465,60 @@ class ScrobWifiFlowTest {
         assertFalse(a.get().shell.sheet.shown)
     }
 
+    @Test
+    fun aPendingBondIsAskedAgainAtTheNextStateAndTheSetGoes() {
+        accounts()
+        val skew = AtomicLong()
+        val s = Sim(Options(Board.of("v1"), Faults(listOf("bind-pending=60000", "state-hold")), log = { logs += it }, deviceClock = { System.nanoTime() / 1_000_000 + skew.get() }), Library(listOf(short))).also { sims += it }
+        link(s.listen(0))
+        waitFor(20_000) { wifi() == ScrobAuth.WAITING && logs.contains("bind ask busy") }
+        assertTrue(fulls().isEmpty())
+        skew.addAndGet(60_000)
+        s.device.stateRelease()
+        waitFor(20_000) { wifi() == ScrobAuth.ON_THE_DAP }
+        assertEquals(listOf("bind ask busy", "bind ask allowed"), logs.filter { it.startsWith("bind ask ") })
+        assertEquals(1, fulls().size)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [35], qualifiers = "w411dp-h960dp-420dpi")
+    fun aPendingBondIsAskedAgainWhenTheScrobblingPageShowsWithNoState() {
+        accounts()
+        val skew = AtomicLong()
+        val s = Sim(Options(Board.of("v1"), Faults(listOf("bind-pending=60000", "state-hold")), log = { logs += it }, deviceClock = { System.nanoTime() / 1_000_000 + skew.get() }), Library(listOf(short))).also { sims += it }
+        val port = s.listen(0)
+        link(port)
+        waitFor(20_000) { wifi() == ScrobAuth.WAITING && appLogs().any { it.startsWith("bind ask scrob auth -> error ") } }
+        skew.addAndGet(60_000)
+        page(port)
+        waitFor(20_000) { logs.contains("bind ask allowed") }
+        assertEquals(listOf("bind ask busy", "bind ask allowed"), logs.filter { it.startsWith("bind ask ") })
+        s.device.stateRelease()
+        waitFor(20_000) { wifi() == ScrobAuth.ON_THE_DAP }
+        assertEquals(1, fulls().size)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [35], qualifiers = "w411dp-h960dp-420dpi")
+    fun anUnpairedPhoneReadsTheUnitsWordAndItsWifiSheetOffersNoAllow() {
+        accounts(lastFmOn = false)
+        val (s, port) = sim()
+        s.device.rebind("other")
+        val a = main(port)
+        waitFor(20_000) { wifi() == ScrobAuth.NOT_PAIRED && logs.contains("bind ask refused") }
+        finger("scrobble.wifi")
+        assertTrue(a.get().shell.sheet.shown)
+        assertEquals(WIFI, a.get().shell.sheet.title)
+        assertFalse("allow" in a.get().shell.sheet.items)
+        assertEquals(1, logs.count { it.startsWith("bind ask ") })
+        assertTrue(unitLogins(s).isEmpty())
+    }
+
     private fun refusedAsk(fault: String, line: String) {
         accounts(lastFmOn = false)
-        val (s, port) = sim(fault)
+        val (s, port) = sim(fault, minor = 22)
         val a = main(port)
         waitFor(20_000) { wifi() == ScrobAuth.ALLOW }
         val shows = a.get().shell.toast.shows

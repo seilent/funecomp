@@ -1918,6 +1918,8 @@ object Remote : Control, LinkPort {
 
     override fun scrobAllow(tap: Tap, done: (String?) -> Unit) = auths.allow(tap) { line -> main.post { done(line) } }
 
+    override fun scrobShown() = auths.pageShown()
+
     private fun listener(gen: Int, dap: String) = object : Link.Listener {
         private val live get() = gen == generation
 
@@ -1959,7 +1961,7 @@ object Remote : Control, LinkPort {
             everLive = true
             board = hello.board
             Scrobbles.session(hello.has("stateClock"))
-            link?.session?.let { Scrobbles.linked(it, hello.has("playLog"), hello.board, hello.has("cardLog")) }
+            link?.session?.let { Scrobbles.linked(it, hello.has("playLog"), hello.board, hello.has("cardLog"), raw.bindToken == null) }
             Firmwares.hello(hello.board, hello.version, hello.has("updSig"), hello.has("update"))
             Lyrics.session()
             dapLyrics.session()

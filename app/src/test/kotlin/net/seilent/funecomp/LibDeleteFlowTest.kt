@@ -96,9 +96,9 @@ class LibDeleteFlowTest {
         rule.waitForIdle()
     }
 
-    private fun start(vararg faults: String, pages: List<Page> = listOf(Page.Home, Page.Music), minor: Int = Proto.minor, seed: Boolean = true): SimControl {
+    private fun start(vararg faults: String, pages: List<Page> = listOf(Page.Home, Page.Music), minor: Int = 22, seed: Boolean = true): SimControl {
         BindTokens.get(SimControl.DELETE_KEY)?.let { BindTokens.drop(SimControl.DELETE_KEY, it) }
-        val s = SimControl("ap80", lib, now = { t }, minor = minor, faults = listOf("bind-window") + faults)
+        val s = SimControl("ap80", lib, now = { t }, minor = minor, faults = (if (minor < 23) listOf("bind-window") else emptyList()) + faults)
         if (seed) s.sim.bindToken?.let { BindTokens.put(SimControl.DELETE_KEY, it) }
         shell = Shell(Nav(pages))
         control = s
@@ -311,6 +311,21 @@ class LibDeleteFlowTest {
         settle()
         assertArrayEquals(c.sim.bindToken, BindTokens.get(SimControl.DELETE_KEY))
         assertEquals(listOf("BIND_ASK", "LIB_DELETE"), sent())
+        c.answer()
+        settle()
+        assertEquals(listOf("BIND_ASK", "LIB_DELETE"), sent())
+        assertFalse(c.deleteWaiting)
+    }
+
+    @Test
+    fun atMinor23TheAskShowsNoConfirmToastAndItsTokenSendsTheDelete() {
+        start(minor = 23, seed = false)
+        val shows = shell.hostToast.shows
+        confirm(songTarget())
+        assertEquals(listOf("BIND_ASK", "LIB_DELETE"), sent())
+        assertEquals(shows, shell.hostToast.shows)
+        assertArrayEquals(c.sim.bindToken, BindTokens.get(SimControl.DELETE_KEY))
+        assertEquals(listOf("LIB_DELETE"), c.parkedNames)
         c.answer()
         settle()
         assertEquals(listOf("BIND_ASK", "LIB_DELETE"), sent())

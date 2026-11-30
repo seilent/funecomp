@@ -38,8 +38,8 @@ class ScrobAuthTest {
 
     private fun sent(f: ScrobAuth.Form, rev: Long = 5, w: ScrobWanted = both) = Node.decode("SCROB_AUTH", ScrobAuth.request(f, rev, w, token))
 
-    private fun row(w: ScrobWanted = both, held: Long = 5, refused: Int = 0, rev: Long = 5, r: ScrobAuth.Run = ScrobAuth.Run(), flying: ScrobAuth.Form? = null, parked: Int = 0) =
-        ScrobAuth.row(w, held, refused, parked, rev, r, flying)
+    private fun row(w: ScrobWanted = both, held: Long = 5, refused: Int = 0, rev: Long = 5, r: ScrobAuth.Run = ScrobAuth.Run(), flying: ScrobAuth.Form? = null, parked: Int = 0, bonds: Boolean = false, bond: ScrobAuth.Bond? = null) =
+        ScrobAuth.row(w, held, refused, parked, rev, r, flying, bonds, bond)
 
     private fun ran(vararg answers: ScrobAuth.Answer?) = ScrobAuth.Run().also { r -> answers.forEach { ScrobAuth.apply(r, it) } }
 
@@ -146,6 +146,20 @@ class ScrobAuthTest {
         val gone = ran(null)
         assertNull(ScrobAuth.form(both, 0, 5, gone))
         assertNull(gone.last)
+    }
+
+    @Test
+    fun atMinor23TheRowReadsTheBondAndNeverAllow() {
+        val noToken = ScrobAuth.Run().apply { this.noToken = true }
+        assertEquals(ScrobAuth.ALLOW, row(held = 0, r = noToken))
+        assertEquals(ScrobAuth.WAITING, row(held = 0, r = noToken, bonds = true, bond = ScrobAuth.Bond.ASKING))
+        assertEquals(ScrobAuth.WAITING, row(held = 0, bonds = true, bond = ScrobAuth.Bond.PENDING))
+        assertEquals(ScrobAuth.NOT_PAIRED, row(held = 0, r = noToken, bonds = true, bond = ScrobAuth.Bond.REFUSED))
+        assertEquals(ScrobAuth.NOT_SENT, row(held = 0, r = noToken, bonds = true, bond = ScrobAuth.Bond.UNANSWERED))
+        assertEquals(ScrobAuth.NOT_SENT, row(held = 0, r = noToken, bonds = true))
+        assertEquals(ScrobAuth.NOT_SENT, row(r = ran(ScrobAuth.Answer.NOT_ALLOWED), bonds = true))
+        assertEquals(ScrobAuth.NOT_PAIRED, row(held = 0, r = ran(ScrobAuth.Answer.REFUSED), bonds = true, bond = ScrobAuth.Bond.PENDING))
+        assertEquals(ScrobAuth.ON_THE_DAP, row(bonds = true))
     }
 
     @Test

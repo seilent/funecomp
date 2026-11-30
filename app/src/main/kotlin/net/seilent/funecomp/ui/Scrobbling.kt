@@ -118,6 +118,7 @@ fun ScrobbleRows(ctx: Ctx, view: ScrobbleView, labels: Boolean = true) {
     val wifiSheet = remember { Any() }
     val wifi = view.wifi.takeIf { ctx.device.hello != null }
     LaunchedEffect(wifi) { ctx.sheet.closeIf(wifiSheet) }
+    LaunchedEffect(wifi != null) { if (wifi != null) ctx.control.scrobShown() }
     val taps: (String) -> (Int) -> Unit = { tag ->
         when (tag) {
             "dap" -> { i ->

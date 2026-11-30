@@ -101,7 +101,7 @@ class HelloTokenTest {
     }
 
     private fun sim(vararg faults: String, board: String = "v1"): Pair<Sim, String> {
-        val s = Sim(Options(Board.of(board), Faults(faults.toList()), log = { logs += it }))
+        val s = Sim(Options(Board.of(board), Faults(faults.toList()), minor = 22, log = { logs += it }))
         sims += s
         return s to "tcp:127.0.0.1:${s.listen(0)}"
     }
@@ -247,7 +247,7 @@ class HelloTokenTest {
     @Test
     fun twoCallersWithGoodTapsShareOneBindAsk() {
         val skew = AtomicLong()
-        val s = Sim(Options(Board.of("v1"), Faults(listOf("bind-ms=60000")), log = { logs += it }, deviceClock = { System.nanoTime() / 1_000_000 + skew.get() })).also { sims += it }
+        val s = Sim(Options(Board.of("v1"), Faults(listOf("bind-ms=60000")), minor = 22, log = { logs += it }, deviceClock = { System.nanoTime() / 1_000_000 + skew.get() })).also { sims += it }
         val spec = "tcp:127.0.0.1:${s.listen(0)}"
         start(spec)
         waitFor { Remote.phase == Phase.LIVE }

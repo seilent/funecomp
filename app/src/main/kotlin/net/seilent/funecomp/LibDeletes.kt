@@ -99,7 +99,7 @@ class LibDeletes(
 
     private fun bindAsk(ask: DeleteAsk, tap: Tap?, asking: () -> Unit, done: CompletableDeferred<DeleteDone>) {
         waits += ask
-        if (tap?.good == true) asking()
+        if (tap?.good == true && !LibDelete.bonds(live())) asking()
         bind.ask(ask.store, tap, ask.session) { r -> post { bound(ask, r, asking, done) } }
     }
 

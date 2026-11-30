@@ -24,6 +24,7 @@ class DeleteAsk(
 object LibDelete {
     const val NOT_ALLOWED = "not allowed"
     const val CUE = "part of a cue image"
+    const val BOND_MINOR = 23
 
     enum class Unanswered { TIMEOUT, CLOSED, NOT_READY, UNSUPPORTED }
 
@@ -60,6 +61,8 @@ object LibDelete {
         if (album && (row.count == null || row.noDelete == true)) return null
         return DeleteAsk(store, session, album, first, row.count.takeIf { album }, row.name.orEmpty(), snap, boot, hello)
     }
+
+    fun bonds(d: DeviceState) = (d.hello?.minor ?: 0) >= BOND_MINOR
 
     fun stale(ask: DeleteAsk, device: DeviceState) = device.hello !== ask.hello || device.lib.snap != ask.snap
 

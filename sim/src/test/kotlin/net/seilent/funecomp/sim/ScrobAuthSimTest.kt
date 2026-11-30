@@ -176,14 +176,14 @@ class ScrobAuthSimTest {
 
     @Test
     fun theBindTokenIsCheckedBeforeTheBody() {
-        val d = device()
+        val d = device(minor = 22)
         val out = link(d)
         assertEquals(Err.refused to "not allowed", fail(req(d, out, auth(bind = null))))
         assertEquals(Err.badValue to "bad value", fail(req(d, out, auth(bind = token.copyOf(15)))))
         assertEquals(Err.refused to "not allowed", fail(req(d, out, auth(bind = token.copyOf().also { it[0] = 0 }))))
         assertEquals(Err.refused to "not allowed", fail(req(d, out, auth(rev = null, enabled = null, records = emptyList(), bind = null))))
         assertEquals(Err.refused to "not allowed", fail(req(d, out, auth(enabled = null, records = emptyList(), bind = null))))
-        val none = Device(Options(Board.of("v1"), Faults(emptyList()), wall = { wall }), Library.synthetic()) { t }
+        val none = Device(Options(Board.of("v1"), Faults(emptyList()), minor = 22, wall = { wall }), Library.synthetic()) { t }
         assertEquals(Err.refused to "not allowed", fail(req(none, link(none))))
     }
 
@@ -202,7 +202,7 @@ class ScrobAuthSimTest {
 
     @Test
     fun theStoreStateAnswersBusyAfterTheBindAndShapeChecks() {
-        val d = device("scrob-busy")
+        val d = device("scrob-busy", minor = 22)
         val out = link(d)
         assertEquals(Err.refused to "not allowed", fail(req(d, out, auth(bind = null))))
         assertEquals(Err.badValue to "bad value", fail(req(d, out, auth(rev = null))))
@@ -384,7 +384,7 @@ class ScrobAuthSimTest {
 
     @Test
     fun aBit43PeerWithoutLibDeleteGetsTheWindowToken() {
-        val d = device("bind-window")
+        val d = device("bind-window", minor = 22)
         val out = link(d, Groups.all and Groups.mask("libDelete").inv())
         assertEquals(Proto.bindTokenBytes, d.helloReply(out).bindToken?.size)
     }

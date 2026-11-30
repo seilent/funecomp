@@ -230,6 +230,8 @@ class Faults(specs: List<String>) {
     var bindToken: ByteArray? = null
     var bindAnswer = "allow"
     var bindMs = 300L
+    var bindPendingMs = 0L
+    var oldBind = false
     var delChanged = false
     var delReadonly = false
     var delCue: Long? = null
@@ -465,13 +467,23 @@ class Faults(specs: List<String>) {
                 "ask-held" -> askHeldMs = v.toLongOrNull() ?: throw IllegalArgumentException("ask-held: time missing in $v")
                 "usbdac" -> usbDac = true
                 "draftpending" -> draftPending = true
-                "bind-window" -> bindWindow = true
+                "bind-window" -> {
+                    bindWindow = true
+                    oldBind = true
+                }
                 "bind-token" -> {
                     require(v.length == 2 * Proto.bindTokenBytes) { "bind-token: ${Proto.bindTokenBytes} bytes in hex, not $v" }
                     bindToken = v.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
                 }
-                "bind" -> bindAnswer = v.also { require(it in BIND_ANSWERS) { "bind: one of $BIND_ANSWERS, not $v" } }
-                "bind-ms" -> bindMs = v.toLong()
+                "bind" -> {
+                    bindAnswer = v.also { require(it in BIND_ANSWERS) { "bind: one of $BIND_ANSWERS, not $v" } }
+                    oldBind = true
+                }
+                "bind-ms" -> {
+                    bindMs = v.toLong()
+                    oldBind = true
+                }
+                "bind-pending" -> bindPendingMs = v.toLongOrNull() ?: throw IllegalArgumentException("bind-pending: time missing in $v")
                 "del-changed" -> delChanged = true
                 "del-readonly" -> delReadonly = true
                 "del-cue" -> delCue = v.toULongOrNull()?.toLong() ?: throw IllegalArgumentException("del-cue: track missing in $v")
@@ -617,6 +629,8 @@ class Options(
         if (minor < 21 || faults.noBooks) faults.features = faults.features and Groups.mask("books").inv()
         if (minor < 22) faults.features = faults.features and Groups.mask("web", "cardFiles", "libPages", "nowState", "rowPages").inv()
         if (minor < 23) faults.features = faults.features and Groups.mask("about").inv()
+        require(minor < 23 || !faults.oldBind) { "bind, bind-window and bind-ms model a unit below minor 23" }
+        require(minor >= 23 || faults.bindPendingMs == 0L) { "bind-pending needs minor 23" }
         if (receiver && minor >= 15) faults.features = faults.features or Groups.mask("receiver")
         if (faults.imgSource && minor >= 15) faults.features = faults.features or Groups.mask("imgSource")
     }

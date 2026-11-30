@@ -43,7 +43,7 @@ class LinkContractTest : SeamContract() {
             Edge.Huge -> Library.huge()
             Edge.Unavailable -> throw UnsupportedOperationException("the link has no roots")
         }
-        val faults = Faults(listOf("bind-window", "scan-ticks=$SCAN_TICKS", "busy=LIB_GET:0"))
+        val faults = Faults(listOf("scan-ticks=$SCAN_TICKS", "busy=LIB_GET:0"))
         val sim = Sim(Options(Board.of("v1"), faults, deviceClock = clock, lrcDir = if (edge == Edge.Main) lrc(lib) else null, rescanLib = if (edge == Edge.Empty) Library.main() else null), lib)
         val timers = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "simport-after").apply { isDaemon = true } }
         val inbox = Executors.newSingleThreadExecutor { r -> Thread(r, "linkapi").apply { isDaemon = true } }

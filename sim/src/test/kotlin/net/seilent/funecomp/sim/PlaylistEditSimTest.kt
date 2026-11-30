@@ -9,6 +9,7 @@ import net.seilent.funecomp.proto.Req
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Msg
+import net.seilent.funecomp.proto.gen.Proto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,7 +26,7 @@ class PlaylistEditSimTest {
     private val lib = Library.main()
     private val noBit = Groups.all and Groups.mask("playlistEdit").inv()
 
-    private fun device(vararg faults: String, l: Library = Library.main()) = Device(Options(Board.of("v1"), Faults(faults.toList())), l) { t }
+    private fun device(vararg faults: String, l: Library = Library.main(), minor: Int = Proto.minor) = Device(Options(Board.of("v1"), Faults(faults.toList()), minor = minor), l) { t }
 
     private fun link(d: Device, features: Long = Groups.all) = Sink().also { d.linked(it, features, "phone") }
 
@@ -115,7 +116,7 @@ class PlaylistEditSimTest {
 
     @Test
     fun aDropNeedsTheBindTokenAndTheBootId() {
-        val d = device("bind-window")
+        val d = device("bind-window", minor = 22)
         val out = link(d)
         val token = d.helloReply(out).bindToken!!
         fun drop(tok: ByteArray?, boot: Long = Options.BOOT_ID, peer: Out = out) =

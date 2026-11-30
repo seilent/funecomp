@@ -92,7 +92,7 @@ class ConnLaterTest {
             }
             System.nanoTime() / 1_000_000
         }
-        sim = Sim(Options(Board.of("v1"), Faults(listOf("bind-ms=60000")), log = { if (it == "bind ask open") open.countDown() }, deviceClock = clock)).also { sims += it }
+        sim = Sim(Options(Board.of("v1"), Faults(listOf("bind-ms=60000")), minor = 22, log = { if (it == "bind ask open") open.countDown() }, deviceClock = clock)).also { sims += it }
         val app = App(sim.listen(0))
         app.send(Msg.BIND_ASK, Req.bindAsk())
         assertTrue(open.await(10, TimeUnit.SECONDS))
@@ -105,7 +105,7 @@ class ConnLaterTest {
     fun aCloseResolvesAParkedDeleteSoTheNextIsServed() {
         val parked = CountDownLatch(1)
         val closed = CountDownLatch(1)
-        val sim = Sim(Options(Board.of("v1"), Faults(listOf("bind-window", "del-ms=60000")), log = {
+        val sim = Sim(Options(Board.of("v1"), Faults(listOf("bind-window", "del-ms=60000")), minor = 22, log = {
             if (it.startsWith("lib delete song")) parked.countDown()
             if (it.contains(" closed ")) closed.countDown()
         })).also { sims += it }

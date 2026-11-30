@@ -147,6 +147,7 @@ private val BOOK_SPEEDS = setOf(75, 100, 125, 150, 175, 200)
 private val DAC_TRANSPORT = setOf(Enums.TransportCmd.toggle, Enums.TransportCmd.play, Enums.TransportCmd.next, Enums.TransportCmd.prev, Enums.TransportCmd.seek, Enums.TransportCmd.skip, Enums.TransportCmd.speed)
 private const val BIND_COOL_MS = 60_000L
 private const val BIND_COOL_MAX_MS = 3_600_000L
+private const val BOND_MINOR = 23
 private const val QP_PIN_MAX = 4096
 private const val SCROB_SERVICES = 2
 private const val SCROB_STOPPED = "on (stopped)"
@@ -464,7 +465,9 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var updOut: Out? = null
     private val stream = Phone(opts, clock)
     private var bootId = opts.bootId
-    private var bindHeld: ByteArray? = faults.bindToken?.copyOf()
+    private val bonds: Boolean get() = opts.minor >= BOND_MINOR
+    private var bindHeld: ByteArray? = faults.bindToken?.copyOf() ?: if (bonds) bindBytes() else null
+    private var bindPendingUntil = Long.MIN_VALUE
     private var bindWindow = faults.bindWindow
     private var bindOut: Out? = null
     private var bindCoolMs = BIND_COOL_MS
@@ -780,6 +783,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         push = null
         apps.restart()
         bootId = (bootId + 1).takeIf { it != 0L } ?: 1L
+        if (bonds) bindHeld = bindBytes()
         bindOut = null
         bindCoolMs = BIND_COOL_MS
         bindCoolUntil = Long.MIN_VALUE
@@ -829,15 +833,20 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun bindPeer(out: Out?) = out != null && firstPeer != null && peerApp[out] == firstPeer
 
+    private fun bonded(out: Out?) = bindPeer(out) && now() >= bindPendingUntil
+
     private fun bindIssue(out: Out?): ByteArray? {
         val scrob = devBit(Feature.scrobWifi) && appBit(out, Feature.scrobWifi)
+        if (bonds) return bindHeld?.takeIf { bonded(out) && (delBoth(out) || scrob) }?.copyOf()
         if (!bindWindow || !bindPeer(out) || !(delBoth(out) || scrob)) return null
         bindWindow = false
         opts.log("bind token issued")
         return bindMake()
     }
 
-    private fun bindMake(): ByteArray = kotlin.random.Random.nextBytes(Proto.bindTokenBytes).also { bindHeld = it.copyOf() }
+    private fun bindBytes(): ByteArray = kotlin.random.Random.nextBytes(Proto.bindTokenBytes)
+
+    private fun bindMake(): ByteArray = bindBytes().also { bindHeld = it.copyOf() }
 
     private fun devBit(bit: Int) = (faults.features ushr bit) and 1L == 1L
 
@@ -1110,6 +1119,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         peerApp[out] = peer
         if (opts.bind && firstPeer == null) {
             firstPeer = peer
+            if (bonds) bindPendingUntil = now() + faults.bindPendingMs
             scrobSet?.takeIf { it.phone == null }?.phone = peer
         }
         if (peer == firstPeer) firstSessions++
@@ -1689,7 +1699,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     fun rebind(app: String?) = synchronized(lock) {
         firstPeer = app.orEmpty()
-        bindHeld = null
+        if (!bonds) bindHeld = null
         if (scrobSet?.let { it.phone != firstPeer } == true) scrobWipe("companion phone changed")
         opts.log("cardlog bound ${app.orEmpty()}")
     }
@@ -1726,8 +1736,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private fun scrobAuth(b: Node, out: Out): Answer {
         scrobPoll()
         val bad = Answer.Fail(Err.badValue, "bad value")
-        if (!scrobBit(out) || !bindPeer(out)) return Answer.Fail(Err.refused, "refused")
-        bindCheck(b.bytes(Tags.ScrobAuthMsg.bindToken))?.let { return it }
+        if (!scrobBit(out) || !bindPeer(out) || (bonds && !bonded(out))) return Answer.Fail(Err.refused, "refused")
+        if (!bonds) bindCheck(b.bytes(Tags.ScrobAuthMsg.bindToken))?.let { return it }
         val rev = b.long(Tags.ScrobAuthMsg.rev)
         val enabled = b.int(Tags.ScrobAuthMsg.enabled)
         val auth = b.nodes(Tags.ScrobAuthMsg.auth).map { ScrobAuth.from(it) }
@@ -2705,8 +2715,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private fun cardDown(): Boolean = edgeAt(now())?.let { it.value != Enums.Card.ready } == true
 
     private fun libDelete(b: Node, out: Out): Answer {
-        if (Msg.LIB_DELETE in faults.refuse || !bindPeer(out)) return Answer.Fail(Err.refused, "refused")
-        bindCheck(b.bytes(Tags.LibDelete.bindToken))?.let { return it }
+        if (Msg.LIB_DELETE in faults.refuse || (!bonds && !bindPeer(out))) return Answer.Fail(Err.refused, "refused")
+        (if (bonds) notAllowed().takeIf { !bonded(out) } else bindCheck(b.bytes(Tags.LibDelete.bindToken)))?.let { return it }
         if (delWait) return Answer.Fail(Err.busy, "delete waiting")
         if (cardDown()) {
             val f = noCard()
@@ -2769,6 +2779,11 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     }
 
     private fun bindAsk(out: Out): Answer {
+        if (bonds) return when {
+            Msg.BIND_ASK in faults.refuse || !bindPeer(out) -> Answer.Fail(Err.refused, "refused")
+            !bonded(out) -> Answer.Fail(Err.busy, "busy")
+            else -> Answer.Ok(BindAskReply(bindHeld!!.copyOf()).encode())
+        }.also { opts.log("bind ask ${(it as? Answer.Fail)?.text ?: "allowed"}") }
         val answer = faults.bindAnswer
         if (Msg.BIND_ASK in faults.refuse || answer == "refused" || !bindPeer(out)) return Answer.Fail(Err.refused, "refused")
         if (bindOut != null || answer == "busy") return Answer.Fail(Err.busy, "busy")
@@ -2810,6 +2825,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (!both(out, bit)) return Answer.Fail(Err.unknown, "unknown")
         if (type != Msg.PL_EDIT || b.int(Tags.PlEdit.op) != Enums.PlOp.drop) return null
         if (!delBoth(out) || !bindPeer(out)) return notAllowed()
+        if (bonds) return notAllowed().takeIf { !bonded(out) }
         val token = b.bytes(Tags.PlEdit.bindToken)
         val held = bindHeld
         if (token == null || held == null) return notAllowed()
