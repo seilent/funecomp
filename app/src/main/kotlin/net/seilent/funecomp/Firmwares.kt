@@ -560,7 +560,7 @@ object Firmwares {
                 }
                 Firmware.Check.Unsigned -> upd { it.copy(status = "", info = line(it, UNSIGNED_RELEASE), tag = null) }
                 Firmware.Check.NoAsset -> upd { it.copy(status = "", info = line(it, if (b == null) "not connected" else "no release for $b"), tag = null) }
-                Firmware.Check.OnlyPre -> upd { it.copy(status = "", info = line(it, "only prereleases"), tag = null) }
+                Firmware.Check.OnlyPre -> upd { it.copy(status = "", info = line(it, "only early releases"), tag = null) }
                 Firmware.Check.NoPublic -> upd { it.copy(status = "", info = line(it, "no public releases"), tag = null) }
                 is Firmware.Check.RateLimited -> upd { it.copy(status = "", info = line(it, Checks.RATE_LIMITED)) }
             }
