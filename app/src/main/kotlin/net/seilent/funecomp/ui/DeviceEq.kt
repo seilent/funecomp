@@ -202,7 +202,8 @@ class DeviceEq(
 
     private fun keyOf(slot: String): String? = view(slot)?.let { if (modeOf(slot) == null) it.key else it.graphicKey }
 
-    private suspend fun profile(slot: String, edit: (Profile) -> Profile): EqOutcome {
+    private suspend fun profile(slot: String, change: (Profile) -> Profile): EqOutcome {
+        val edit = { p: Profile -> change(p).copy(autoPreamp = false) }
         val p = edit(view(slot)?.ints.orFlat())
         return set(slot, { it.copy(ints = edit(it.ints.orFlat())) }) { done -> control.eqSet(slot, ints = p, done = done) }
     }
