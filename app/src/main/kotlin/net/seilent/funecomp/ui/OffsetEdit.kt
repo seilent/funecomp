@@ -19,18 +19,6 @@ private const val SHEET = "lyrics"
 private const val ITEM = "offset"
 private const val UNIT = "ms"
 
-fun lyricsSheet(shell: Shell, control: Control, track: Long, shown: Int, phone: PhoneKey? = null, input: () -> Unit = {}) {
-    lateinit var e: OffsetEdit
-    e = OffsetEdit(track, shown, control, { line, title -> shell.toast.show(line, title) }, phone = phone, input = input) {
-        if (shell.offset === e) shell.offset = null
-        shell.sheet.closeIf(e)
-    }
-    if (!e.show(shell.sheet)) return
-    shell.offset = e
-    if (phone == null) control.lyricsOffsetEdit(e)
-    e.open()
-}
-
 fun kitOffset(shell: Shell, control: Control, host: MusicHost<Screen>, track: Long, shown: Int, phone: PhoneKey? = null, hold: (Long?) -> Unit = {}, up: () -> Boolean): OffsetEdit {
     lateinit var e: OffsetEdit
     e = OffsetEdit(track, shown, control, { line, title -> shell.hostToast.show(SystemClock.uptimeMillis(), line, title) }, phone = phone, up = up, hold = hold, entered = { adjust ->
@@ -93,10 +81,7 @@ class OffsetEdit(
 
     private fun run(o: OffsetSend.Out) {
         sync()
-        if (o.held && phone == null) {
-            control.lyricsHold(track)
-            if (!ended) hold(track)
-        }
+        if (o.held && phone == null && !ended) hold(track)
         o.toast?.let { code ->
             ui {
                 toast(OffsetSend.TITLE, OffsetSend.toast(code))
@@ -224,7 +209,6 @@ class OffsetEdit(
         }
         run(send.close(sessionUp))
         if (phone != null) return ui(closed)
-        control.lyricsHold(null)
         hold(null)
         control.lyricsOffsetEdit(null)
         ui(closed)

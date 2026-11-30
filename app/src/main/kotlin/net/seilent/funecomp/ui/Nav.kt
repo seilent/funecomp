@@ -39,7 +39,6 @@ private const val HEADPHONES_PIVOT = "headphones"
 internal fun eqHeader(stage: EqStage): String = if (stage == EqStage.CORRECTION) CORRECTION_HEADER else EQ_HEADER
 
 sealed interface Page {
-    data object NowPlaying : Page
     data object Home : Page
     data object Music : Page
     data object Queue : Page
@@ -110,7 +109,7 @@ interface NavHooks {
 }
 
 @Stable
-class Nav(start: List<Page> = listOf(Page.Home, Page.NowPlaying), val gate: InputGate = InputGate()) {
+class Nav(start: List<Page> = listOf(Page.Home), val gate: InputGate = InputGate()) {
     internal var hooks: NavHooks = object : NavHooks {}
         set(v) {
             field = v

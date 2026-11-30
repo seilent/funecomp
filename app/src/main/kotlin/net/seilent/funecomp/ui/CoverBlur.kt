@@ -1,8 +1,5 @@
 package net.seilent.funecomp.ui
 
-import android.graphics.Bitmap
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import net.seilent.funekit.gen.Tok
 import kotlin.coroutines.CoroutineContext
@@ -166,12 +163,4 @@ object CoverBlur {
         blur(px, gw, gh, radius(sigma(u)))
         return Grid(gw, gh, px)
     }
-}
-
-fun coverImage(image: ImageBitmap, bw: Int, bh: Int, u: Float): ImageBitmap? {
-    val src = IntArray(image.width * image.height)
-    image.readPixels(src)
-    val g = CoverBlur.cover(src, image.width, image.height, bw, bh, u) ?: return null
-    for (i in g.px.indices) g.px[i] = g.px[i] or (0xFF shl 24)
-    return Bitmap.createBitmap(g.px, g.w, g.h, Bitmap.Config.ARGB_8888).asImageBitmap()
 }

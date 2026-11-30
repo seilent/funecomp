@@ -1,39 +1,18 @@
 package net.seilent.funecomp.ui
 
 import net.seilent.funekit.gen.Tok
-import net.seilent.funekit.gen.TokBoard
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 private const val PIVOT_TOP = 74f
 private const val PIVOT_BOTTOM = 106f
 private const val PIVOT_BASELINE_DROP = 21f
 private const val CONTENT_TOP = 128f
 private const val NP_ART_TOP = 155f
-private const val NP_ART_MAX = 168f
-private const val NP_SURPLUS_BELOW = 1f / 3f
-internal const val NP_TIMES_ROW = 58.77f
-private const val NP_LYRIC_ROOM = 298f
-private const val NP_RING_MARGIN_LANDSCAPE = 24f
 private const val NP_COLUMN_RIGHT = 216f
-private const val NP_ART_TOP_LANDSCAPE = 72f
-private const val NP_ART_LANDSCAPE_STACK = 106f
-private const val NP_ARTIST_LANDSCAPE = 60f
-private const val NP_ALBUM_LANDSCAPE = 84f
-private const val NP_TITLE_LANDSCAPE = 116f
-private const val NP_NEXT_LANDSCAPE = 140f
-private const val NP_PROGRESS_GAP_LANDSCAPE = 8f
 private const val DETAIL_RING_TOP = 150f
 private const val ALBUM_ARTIST_BASELINE = 117f
 private const val DETAIL_LABEL_BASELINE = 200f
-private val NP_RING_X = listOf(Tok.npRingCx0, Tok.npRingCx1, Tok.npRingCx2).map { it / Tok.canvasW }
-private val NP_NEXT_COUNT = TokBoard.r1.npNextCount.toInt()
-private val NP_RING_MARGIN = TokBoard.r1.canvasH - TokBoard.r1.npRingY - Tok.npRing / 2
-private val NP_R1_ART_BOTTOM = TokBoard.r1.npArtTop + TokBoard.r1.npArt
-private val NP_R1_RING_TOP = TokBoard.r1.npRingY - Tok.npRing / 2
-internal val NP_THREE_NEXT_H = TokBoard.v1.npArtTop + NP_TIMES_ROW + NP_RING_MARGIN + Tok.overlayRing + (NP_R1_RING_TOP - NP_R1_ART_BOTTOM)
-internal val NP_WIDE_ROW_H = NP_THREE_NEXT_H - Tok.npNextLinePitch * (NP_NEXT_COUNT - 1)
 
 private fun Ui.shortK(anchor: Float): Float = ((Ui.PORTRAIT_H / Ui.SHORT_SIDE * w - h) / ((NP_ART_TOP - anchor) * w / Ui.SHORT_SIDE)).coerceIn(0f, 1f)
 private fun Ui.byK(tall: Float, short: Float, anchor: Float) = tall + (short - tall) * shortK(anchor)
@@ -62,120 +41,6 @@ val Ui.headerScale: Float get() = when (shape) {
     Shape.SW, Shape.L -> 1f
 }
 val Ui.headerBaseline get() = Tok.page_headerBaseline * headerScale
-
-val Ui.npTextX: Float get() = when (shape) {
-    Shape.P, Shape.SN -> Tok.npTextX
-    Shape.SW -> NP_COLUMN_RIGHT - NP_ART_MAX + npArt
-    Shape.L -> NP_COLUMN_RIGHT
-}
-val Ui.npTextRight: Float get() = when (shape) {
-    Shape.P, Shape.SN -> w - (Tok.canvasW - Tok.npTextRight)
-    Shape.SW, Shape.L -> w - Tok.edge
-}
-val Ui.npArtX: Float get() = when (shape) {
-    Shape.P, Shape.SN -> Tok.npArtX
-    Shape.SW, Shape.L -> Tok.edge
-}
-val Ui.npArtistBaseline: Float get() = when (shape) {
-    Shape.P, Shape.SN -> npAlbumBaseline - (TokBoard.r1.npAlbumY - TokBoard.r1.npArtistY)
-    Shape.SW, Shape.L -> NP_ARTIST_LANDSCAPE
-}
-val Ui.npAlbumBaseline: Float get() = when (shape) {
-    Shape.P, Shape.SN -> npArtTop - (TokBoard.r1.npArtTop - TokBoard.r1.npAlbumY)
-    Shape.SW, Shape.L -> NP_ALBUM_LANDSCAPE
-}
-val Ui.npArtTop: Float get() = when (shape) {
-    Shape.P, Shape.SN -> npArtBottom - npArt
-    Shape.SW, Shape.L -> NP_ART_TOP_LANDSCAPE
-}
-val Ui.npArtBottom: Float get() = when (shape) {
-    Shape.P, Shape.SN -> NP_R1_ART_BOTTOM + npStackDrop
-    Shape.SW, Shape.L -> NP_ART_TOP_LANDSCAPE + npArt
-}
-val Ui.npProgressY: Float get() = when (shape) {
-    Shape.P, Shape.SN -> npArtBottom
-    Shape.SW, Shape.L -> NP_ART_TOP_LANDSCAPE + npArt + NP_PROGRESS_GAP_LANDSCAPE
-}
-val Ui.npBarY: Float get() = when (shape) {
-    Shape.P, Shape.SN -> npArtBottom + Tok.npBarGap
-    Shape.SW, Shape.L -> npProgressY
-}
-val Ui.npTimesBaseline: Float get() = when (shape) {
-    Shape.P, Shape.SN -> npArtBottom + Tok.npTimeBaseline
-    Shape.SW, Shape.L -> npProgressY + Tok.npTimeDrop
-}
-val Ui.npSeekBottom: Float get() = when (shape) {
-    Shape.P, Shape.SN -> npTitleBaseline - (TokBoard.r1.npTitleY - TokBoard.r1.npSeekBandBottom)
-    Shape.SW, Shape.L -> npProgressY + TokBoard.r1.npSeekBandBottom - TokBoard.r1.npProgressY
-}
-val Ui.npArt: Float get() = when (shape) {
-    Shape.P, Shape.SN -> min(TokBoard.r1.npArt, npArtBottom - TokBoard.v1.npArtTop)
-    Shape.SW -> min(NP_ART_MAX, npRingY - npPlayRing / 2 - NP_ART_LANDSCAPE_STACK)
-    Shape.L -> min(NP_ART_MAX, h - NP_ART_LANDSCAPE_STACK)
-}.coerceAtLeast(0f)
-val Ui.npTitleBaseline: Float get() = when (shape) {
-    Shape.P, Shape.SN -> TokBoard.r1.npTitleY + npStackDrop
-    Shape.SW, Shape.L -> NP_TITLE_LANDSCAPE
-}
-val Ui.npNextBaseline: Float get() = when (shape) {
-    Shape.P, Shape.SN -> npTitleBaseline + Tok.npNextDrop
-    Shape.SW, Shape.L -> NP_NEXT_LANDSCAPE
-}
-val Ui.npNextCount: Int get() = when (shape) {
-    Shape.P, Shape.SW, Shape.L -> NP_NEXT_COUNT
-    Shape.SN -> if (h >= NP_THREE_NEXT_H) NP_NEXT_COUNT else 1
-}
-val Ui.npPlayRing: Float get() = when (shape) {
-    Shape.P, Shape.SW, Shape.L -> Tok.overlayRing
-    Shape.SN -> if (h >= NP_WIDE_ROW_H) Tok.overlayRing else Tok.npRing
-}
-val Ui.npRowHit: Float get() = when (shape) {
-    Shape.P, Shape.SW, Shape.L -> Tok.overlayRing
-    Shape.SN -> if (h >= NP_WIDE_ROW_H) Tok.overlayRing else 2 * (npRingY - npNextBaseline - Tok.npNextLinePitch * (npNextCount - 1))
-}
-val Ui.npRingY: Float get() = when (shape) {
-    Shape.P, Shape.SN -> h - NP_RING_MARGIN - npPlayRing / 2 - npLift
-    Shape.SW, Shape.L -> h - NP_RING_MARGIN_LANDSCAPE - npPlayRing / 2
-}
-val Ui.npLyricTop: Float get() = when (shape) {
-    Shape.P, Shape.SN -> max(Tok.npTextTop, npLyricBottom - NP_LYRIC_ROOM)
-    Shape.SW, Shape.L -> npAlbumBaseline - (Tok.npAlbumBaseline - Tok.npTextTop)
-}
-val Ui.npLyricBottom: Float get() = when (shape) {
-    Shape.P, Shape.SN, Shape.L -> npNextBaseline + Tok.npNextLinePitch * (npNextCount - 1)
-    Shape.SW -> npRingY - npPlayRing / 2 - Tok.statusGap
-}
-private val Ui.npH0: Float get() = Ui.PORTRAIT_H * Tok.canvasW / Ui.PORTRAIT_W + NP_RING_MARGIN + npPlayRing + NP_R1_RING_TOP - TokBoard.r1.canvasH
-private val Ui.npLift: Float get() = when (shape) {
-    Shape.P, Shape.SN -> (h - npH0).coerceAtLeast(0f) * NP_SURPLUS_BELOW
-    Shape.SW, Shape.L -> 0f
-}
-private val Ui.npStackDrop: Float get() = h - npLift - NP_RING_MARGIN - npPlayRing - NP_R1_RING_TOP + npNextDrop
-private val Ui.npNextDrop: Float get() = Tok.npNextLinePitch * (NP_NEXT_COUNT - npNextCount)
-
-fun Ui.npRingCenter(index: Int): Float {
-    val f = NP_RING_X[index]
-    return when (shape) {
-        Shape.P, Shape.SN, Shape.SW -> w * f
-        Shape.L -> NP_COLUMN_RIGHT + (w - NP_COLUMN_RIGHT - Tok.edge) * f
-    }
-}
-
-fun Ui.npTransportX(index: Int) = (npRingCenter(index) + npRingCenter(index + 1)) / 2
-
-val Ui.npStatusGap get() = TokBoard.r1.npStatusGap
-
-fun npHeartFits(art: Float) = art >= Tok.npRing + 2 * Tok.detailRingInset
-
-fun Ui.npHeartYPx(artY: Float) = artY.roundToInt() + px(Tok.detailRingInset).roundToInt() + px(Tok.npRing) / 2
-val Ui.npHeartHitPx get() = px(Tok.npRing) + px(Tok.detailRingGap)
-
-val Ui.npMarkCorner: Boolean get() = when (shape) {
-    Shape.P, Shape.SN -> false
-    Shape.SW, Shape.L -> true
-}
-
-fun npMarkFits(art: Float, corner: Boolean) = art >= if (corner) 2 * Tok.detailRingInset + 2 * Tok.npRing + Tok.detailRingGap / 2 else Tok.npRing
 
 val Ui.detailRingTop: Float get() = when (shape) {
     Shape.P, Shape.SN, Shape.SW -> DETAIL_RING_TOP - (PIVOT_TOP - pivotTop)

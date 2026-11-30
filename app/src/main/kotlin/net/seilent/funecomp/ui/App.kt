@@ -49,7 +49,6 @@ import net.seilent.funecomp.sources.ArtSources
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.HomeShuffle
 import net.seilent.funecomp.state.LibKey
-import net.seilent.funecomp.state.LyricsFetch
 import net.seilent.funekit.artist.ArtBlocks
 import net.seilent.funekit.artist.ArtCache
 import net.seilent.funekit.artist.ArtPicks
@@ -152,7 +151,6 @@ fun App(
     scrobble: ScrobbleView = ScrobbleView(),
     firmware: FirmwareView = FirmwareView(),
     blocked: List<ArtBlocks.Record> = emptyList(),
-    lyrics: LyricsFetch.Show = LyricsFetch.Show.Off,
     picks: List<ArtPicks.Pick> = emptyList(),
     galleryMissing: Set<String> = emptySet(),
     scrobbleLabels: Boolean = true,
@@ -226,7 +224,6 @@ fun App(
             }
             val browse = remember(nav) { BrowseSessions() }
             val current by rememberUpdatedState(device)
-            val artNow by rememberUpdatedState(art)
             val ctx = Ctx(device, control, nav, shell.sheet, shell.toast, browse) { current }
             val lifecycle = LocalLifecycleOwner.current.lifecycle
             val main = remember { Handler(Looper.getMainLooper()) }
@@ -331,7 +328,7 @@ fun App(
                     is Page.Browse -> browseModel(p, st)
                     is Page.PickPreview -> previewModel(fits.of(p).ui, p, st)
                     Page.Notification, Page.UsbDac, Page.Led -> null
-                    Page.NowPlaying, Page.Home, Page.Music, Page.Queue, Page.Playlists, Page.Settings, is Page.Eq, is Page.Kit -> null
+                    Page.Home, Page.Music, Page.Queue, Page.Playlists, Page.Settings, is Page.Eq, is Page.Kit -> null
                 }
             }, device.playback.state.battery ?: -1, music, art, picks, {
                 slots.drop()
@@ -346,7 +343,7 @@ fun App(
                     val sending = sendProgress(firmware)
                     SendOverlay(shell, sending ?: updateProgress(update)) { if (sending != null) control.firmwareStopSend() else control.updateCancel() }
                     Sheet(shell.sheet, remember(ime, insets) { ime.exclude(insets) })
-                    Toast(shell.toast, held, (nav.pages.overlay?.kind == OverKind.Volume) || (nav.pages.overlay?.kind == OverKind.Dlg) || shell.toast.grid, shell.sheet.shown || (ime.getBottom(density) > 0), (nav.top == Page.NowPlaying) || (nav.pages.top?.let { s -> shell.host?.isNp(s) } == true))
+                    Toast(shell.toast, held, (nav.pages.overlay?.kind == OverKind.Volume) || (nav.pages.overlay?.kind == OverKind.Dlg) || shell.toast.grid, shell.sheet.shown || (ime.getBottom(density) > 0), nav.pages.top?.let { s -> shell.host?.isNp(s) } == true)
                 }
             }) {
                 BackHandler(shell.sheet.shown) {
@@ -356,7 +353,6 @@ fun App(
                 Pages(nav, browse, shell.own) { page ->
                     InFit(fits.of(page), bleed) {
                         when (page) {
-                            Page.NowPlaying -> NowPlaying(device, control, shell.toast, { nav.pop() }, { nav.push(Page.Queue) }, nav.top == Page.NowPlaying, art, lyrics, liveDevice, shell) { held -> artSheet(ctx, held, picks, { artNow }) { nav.top == Page.NowPlaying } }
                             Page.Home, Page.Music, Page.Playlists, is Page.Kit -> {}
                             Page.Queue -> Queue(ctx)
                             Page.Settings, Page.Notification, Page.UsbDac, Page.Led, is Page.Eq -> {}
@@ -381,6 +377,5 @@ fun App(
 
 internal fun Fits.of(p: Page) = when (p) {
     Page.Home -> home
-    Page.NowPlaying -> np
     else -> page
 }

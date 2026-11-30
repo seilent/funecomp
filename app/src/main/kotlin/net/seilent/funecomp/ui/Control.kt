@@ -141,10 +141,8 @@ interface Control {
     fun lyricsMode(on: Boolean)
     fun lyricSource(id: String, on: Boolean) {}
     fun lyricMove(id: String, by: Int) {}
-    fun nowPlayingShown(on: Boolean) {}
     fun lyricsOffset(track: Long, ms: Int?, done: (Int?, Int?) -> Unit) = done(-1, null)
     fun lyricsOffsetEdit(edit: OffsetEdit?) {}
-    fun lyricsHold(track: Long?) {}
     fun phoneLyricsMode(): Boolean = false
     fun phoneLyricsMode(on: Boolean) {}
     fun phoneOffset(key: PhoneKey, ms: Int?, done: (Int?, Int?) -> Unit) = done(-1, null)

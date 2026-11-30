@@ -293,12 +293,8 @@ object Remote : Control, LinkPort {
     @Volatile private var thumbs: ThumbWorker? = null
     @Volatile private var precache: Precache? = null
     private val heart = Heart()
-    val phoneLyrics: PhoneLyrics = PhoneLyrics(Lyrics::phone, Lyrics::phoneChain, {
-        dapLyrics.poke()
-        phoneKit.poke()
-    }) { Log.i(TAG, it) }
+    val phoneLyrics: PhoneLyrics = PhoneLyrics(Lyrics::phone, Lyrics::phoneChain, { phoneKit.poke() }) { Log.i(TAG, it) }
     override val phoneKit: KitPhoneLyrics = KitPhoneLyrics(phoneLyrics, { device.playback.state }, Links.npShown)
-    val dapLyrics: DapLyrics = DapLyrics({ link?.session }, { device }, phone = phoneLyrics) { Log.i(TAG, it) }
     val phoneCover = PhoneCover({ crc, cancel -> link?.session?.let { ArtGet(it, cancel).run(PhoneCover.PHONE_TRACK, Proto.artMaxPx) } }, log = { Log.i(TAG, it) })
     @Volatile private var offset: OffsetEdit? = null
     @Volatile private var heartToast: ((String, String) -> Unit)? = null
@@ -373,7 +369,6 @@ object Remote : Control, LinkPort {
         wake?.drop(ART)
         update { DeviceState() }
         phoneCover.clear()
-        dapLyrics.poke()
         phoneKit.poke()
         everLive = false
         bluetoothOff = false
@@ -583,8 +578,6 @@ object Remote : Control, LinkPort {
 
     override fun albumArtCrc(album: String, px: Int): Long? = thumbs?.albumCrc(album, px)
 
-    override fun nowPlayingShown(on: Boolean) = dapLyrics.shown(on)
-
     override fun lyricsOffset(track: Long, ms: Int?, done: (Int?, Int?) -> Unit) {
         var got: Int? = null
         send(Msg.LYR_OFFSET, Req.lyrOffset(track, ms), "lyr offset ${java.lang.Long.toUnsignedString(track)} ${ms ?: "read"}", ok = { got = LyrOffsetReply.from(it).ms }, done = { code, _ -> done(code, got) })
@@ -593,8 +586,6 @@ object Remote : Control, LinkPort {
     override fun lyricsOffsetEdit(edit: OffsetEdit?) {
         offset = edit
     }
-
-    override fun lyricsHold(track: Long?) = if (track == null) dapLyrics.unhold() else dapLyrics.offsetSet(track)
 
     override fun phoneLyricsMode() = phoneLyrics.mode
 
@@ -606,7 +597,6 @@ object Remote : Control, LinkPort {
         if (ms != null && ms !in -Proto.lyrOffsetMaxMs..Proto.lyrOffsetMaxMs) return done(Err.badValue, null)
         if (ms != null) {
             phoneLyrics.offset(key, ms)
-            dapLyrics.poke()
             phoneKit.poke()
         }
         done(null, phoneLyrics.offset(key))
@@ -1689,10 +1679,7 @@ object Remote : Control, LinkPort {
     fun lrcPut(track: Long, libRev: Long?, snapRev: Long?, text: ByteArray, crc: Long, synced: Boolean, source: String, done: (Int?, String?) -> Unit) {
         val s = link?.session ?: return done(-1, null)
         s.request(Msg.LRC_PUT, Req.lrcPut(track, libRev, text, crc, snapRev)) { r ->
-            if (r is Session.Result.Ok) {
-                dapLyrics.dropped(track)
-                offset?.replaced(track)
-            }
+            if (r is Session.Result.Ok) offset?.replaced(track)
             Log.i(TAG, "lrc put ${java.lang.Long.toUnsignedString(track)} ${text.size} ${if (synced) "synced" else "plain"} $source -> ${if (r is Session.Result.Failed) "error ${r.error.code}" else r.javaClass.simpleName.lowercase()}")
             done(
                 when (r) {
@@ -1710,7 +1697,6 @@ object Remote : Control, LinkPort {
         val s = link?.session ?: return done(-1, null, null)
         s.request(Msg.LRC_DEL, Req.lrcDel(track)) { r ->
             val flags = (r as? Session.Result.Ok)?.let { LrcReply.from(it.body) }?.takeIf { it.lyrics != null || it.lyricsPlain != null }
-            if (r is Session.Result.Ok) dapLyrics.dropped(track)
             Log.i(TAG, "lrc del ${java.lang.Long.toUnsignedString(track)} $reason -> ${if (r is Session.Result.Failed) "error ${r.error.code}" else r.javaClass.simpleName.lowercase()}${flags?.let { " flags ${it.lyrics == true} ${it.lyricsPlain == true}" } ?: ""}")
             done(
                 when (r) {
@@ -2049,7 +2035,6 @@ object Remote : Control, LinkPort {
             link?.session?.let { Scrobbles.linked(it, hello.has("playLog"), hello.board, hello.has("cardLog"), raw.bindToken == null) }
             Firmwares.hello(hello.board, hello.version, hello.has("updSig"), hello.has("update"), spec)
             Lyrics.session()
-            dapLyrics.session()
             Svc.hello(hello, spec)
             if (synchronized(clockSync) { clockSync.hello(hello) }) sendClock("hello")
             synchronized(portLock) {
@@ -2093,7 +2078,6 @@ object Remote : Control, LinkPort {
             if (type == Msg.STATE || type == Msg.QUEUE) Lyrics.poke()
             if (type == Msg.QUEUE) synchronized(asked) { asked.removeAll { k -> k.startsWith("queue ") } }
             if (type != Msg.STATE) return
-            dapLyrics.poke()
             phoneKit.poke()
             val s = pushed!!
             edit?.state(s, mark)
@@ -2185,7 +2169,6 @@ object Remote : Control, LinkPort {
             thumbs?.closed()
             precache?.stop()
             update { it.unlinked() }
-            dapLyrics.poke()
             phoneKit.poke()
             heart.down()
             art?.cancel()
