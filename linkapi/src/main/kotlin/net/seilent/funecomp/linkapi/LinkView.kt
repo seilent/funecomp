@@ -210,11 +210,13 @@ class LinkView internal constructor(private val core: LinkCore, override val gen
     }
 
     private suspend fun quick(section: Int, offset: Int, count: Int, serial: Long): Page {
-        val all = try {
+        val g = core.generation.value
+        val kept = core.qpKept?.takeIf { it.serial == serial && serial == core.live.value && it.generation == g && core.withEpoch(it.reply.rev) == core.qpRevision.value }
+        val all = kept?.reply ?: (try {
             quickAll(serial)
         } catch (e: Fail) {
             throw if (e.code == Err.noLibrary) Busy(e.text.orEmpty()) else LinkCore.outcome(e.code, e.text)
-        }
+        }).also { core.qpKept = QpKept(serial, g, it) }
         val start = all.counts.take(section).sum().toInt()
         val size = all.counts.getOrNull(section)?.toInt() ?: 0
         val rows = all.items.drop(start).take(size).mapNotNull { Rows.quick(core, it) }

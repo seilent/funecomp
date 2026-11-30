@@ -16,6 +16,7 @@ import net.seilent.funecomp.proto.LibSection
 import net.seilent.funecomp.proto.Live
 import net.seilent.funecomp.proto.Node
 import net.seilent.funecomp.proto.PlEditReply
+import net.seilent.funecomp.proto.QpGetReply
 import net.seilent.funecomp.proto.Queue
 import net.seilent.funecomp.proto.QueueItem
 import net.seilent.funecomp.proto.State
@@ -105,6 +106,8 @@ internal data class Playing(val track: Long, val title: String, val artist: Stri
 
 internal data class Revs(val serial: Long = 0, val snap: Long = 0, val lib: Long = 0, val qp: Long = 0, val queue: Long = 0)
 
+internal class QpKept(val serial: Long, val generation: Long, val reply: QpGetReply)
+
 class LinkCore(
     val port: LinkPort,
     private val inbox: Executor = Executors.newSingleThreadExecutor { r -> Thread(r, "linkapi").apply { isDaemon = true } },
@@ -133,6 +136,7 @@ class LinkCore(
     internal val revs = MutableStateFlow(Revs())
     internal val libRevision = MutableStateFlow(0L)
     internal val qpRevision = MutableStateFlow(0L)
+    @Volatile internal var qpKept: QpKept? = null
     internal val live = MutableStateFlow(0L)
     internal val cardState = MutableStateFlow(LibraryState())
     internal val scan = MutableStateFlow(ScanProgress(false, 0, false))
