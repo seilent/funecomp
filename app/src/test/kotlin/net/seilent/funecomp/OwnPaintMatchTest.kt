@@ -18,18 +18,22 @@ import net.seilent.funecomp.sources.YouTubeArt
 import net.seilent.funecomp.state.EqSlots
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.BrowseTile
+import net.seilent.funecomp.ui.Held
 import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.Nav
 import net.seilent.funecomp.ui.ONLINE_LYRICS
+import net.seilent.funecomp.ui.OwnHome
 import net.seilent.funecomp.ui.OwnPaint
 import net.seilent.funecomp.ui.OwnRow
 import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.PickFor
 import net.seilent.funecomp.ui.Preview
+import net.seilent.funecomp.ui.Roles
 import net.seilent.funecomp.ui.Screen
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.Ui
+import net.seilent.funecomp.ui.homeItems
 import net.seilent.funekit.artist.ArtCache
 import net.seilent.funekit.artist.ArtPicks
 import net.seilent.funekit.artist.AutoEqIndex
@@ -98,6 +102,28 @@ class OwnPaintMatchTest {
         if (p.scroll == 0 && cells.first() == 0) assertEquals("$prefix list top", shown.first().positionInRoot.y, p.top.toFloat(), 0.5f)
         assertEquals("$prefix list bottom", rule.onNodeWithTag(hub).fetchSemanticsNode().size.height, p.bottom)
         return p
+    }
+
+    @Test
+    fun theHomePaintDrawsEachSubtitleAtItsItemsDrop() {
+        val c = SimControl("v1")
+        val link = LinkView(Phase.LIVE, "V1", everLive = true)
+        shell = Shell(Nav(listOf(Page.Home)))
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            Box(Modifier.requiredSize(411.dp, 960.dp)) { App(c.device, link, c, shell) }
+        }
+        settle()
+        val sides = checkNotNull(shell.sides)
+        val fit = checkNotNull(sides.fits).home
+        val home = checkNotNull(sides.home(fit)).paint as OwnHome
+        val names = homeItems(c.device, link).map { it.name }
+        fun drop(name: String): Float {
+            val i = names.indexOf(name)
+            return (home.subtitleBaseline(i) - fit.ui.px(home.baseline(i))) / fit.ui.u - Tok.capHeight * Roles.homeSubtitle.size
+        }
+        assertEquals(Held.Home.homeSubtitleTailDrop, drop("apps"), 0.01f)
+        assertEquals(Tok.homeSubtitleDrop, drop("connection"), 0.01f)
     }
 
     @Test

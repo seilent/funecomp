@@ -32,7 +32,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import kotlinx.coroutines.CancellationException
@@ -269,6 +271,8 @@ fun Home(items: List<HomeItem>, loaded: Boolean, onShuffle: () -> Unit, onOpen: 
     val column = rememberScrollState()
     val scrolling = remember(column) { { column.isScrollInProgress } }
     val subs = arrayOfNulls<String>(items.size)
+    val drops = FloatArray(items.size) { Tok.homeSubtitleDrop }
+    val resolver = LocalFontFamilyResolver.current
     var ringOn = loaded
     Box(Modifier.fillMaxSize().clipToBounds().testTag("home")) {
         Box(Modifier.fillMaxSize().verticalScroll(column, flingBehavior = rememberFling(Tok.motion_listFlingRetention)).testTag("home.column")) {
@@ -295,7 +299,6 @@ fun Home(items: List<HomeItem>, loaded: Boolean, onShuffle: () -> Unit, onOpen: 
                         val baseline = ui.px(Tok.homeFirstBaseline + i * pitch)
                         val on = focus == i
                         val c by animateColorAsState(white(if (on) Roles.homeItem.alpha else Roles.homeItem.dim), tween(Tok.motion_focusAlpha.toInt(), easing = LinearEasing), label = "home")
-                        val subBaseline = baseline + ui.px(Tok.homeSubtitleDrop + Tok.capHeight * Roles.homeSubtitle.size)
                         val top = baseline - ui.px(Tok.homeBarTop)
                         val shiftPx = ui.px(Tok.motion_homeEnterShift)
                         Box(
@@ -309,6 +312,9 @@ fun Home(items: List<HomeItem>, loaded: Boolean, onShuffle: () -> Unit, onOpen: 
                             val subStyle = textStyle(Roles.homeSubtitle, white(Roles.homeSubtitle.alpha))
                             val sub = if (item.names.isEmpty()) item.subtitle else remember(item.names, subW, subStyle) { wholeNames(item.names) { measurer.measure(shown(it, Roles.homeSubtitle.case), subStyle, softWrap = false, maxLines = 1).size.width <= subW.roundToInt() } }
                             subs[i] = sub
+                            val drop = remember(item.name, sub, ui, resolver) { homeSubDrop(shown(item.name, Roles.homeItem.case), shown(sub, Roles.homeSubtitle.case), ui, resolver) }
+                            drops[i] = drop
+                            val subBaseline = baseline + ui.px(drop + Tok.capHeight * Roles.homeSubtitle.size)
                             val press = rememberPress()
                             val step = rememberStep()
                             Pressable(
@@ -331,11 +337,29 @@ fun Home(items: List<HomeItem>, loaded: Boolean, onShuffle: () -> Unit, onOpen: 
                         }
                     }
                     RoleText("funecomp", Roles.watermark, Modifier.atBaseline(x, ui.px(height - Tok.edge)).testTag("home.watermark"))
-                    SideEffect { own?.home = HomeShown(items.mapIndexed { i, it -> it.name to (subs[i] ?: it.subtitle) }, focus, music, ringOn, fit, column, ui.px(height - Tok.edge)) }
+                    SideEffect { own?.home = HomeShown(items.mapIndexed { i, it -> it.name to (subs[i] ?: it.subtitle) }, focus, music, ringOn, fit, column, ui.px(height - Tok.edge), drops.toList()) }
                 }
             }
         }
     }
+}
+
+internal class InkBox(val left: Float, val right: Float, val top: Float, val bottom: Float)
+
+internal fun tailUnder(glyphs: List<InkBox>, sub: InkBox, subX: Float, subDrop: Float): Boolean {
+    val x0 = subX + sub.left
+    val x1 = subX + sub.right
+    val y0 = subDrop + sub.top
+    return glyphs.any { it.bottom > y0 && it.right > x0 && it.left < x1 }
+}
+
+internal fun homeSubDrop(name: String, sub: String, ui: Ui, resolver: FontFamily.Resolver): Float {
+    if (sub.isEmpty() || ui.shape == Shape.L) return Tok.homeSubtitleDrop
+    val line = ink(sub, Roles.homeSubtitle, ui, resolver)
+    if (line.isEmpty) return Tok.homeSubtitleDrop
+    val glyphs = glyphInks(name, Roles.homeItem, ui, resolver).map { InkBox(it.left, it.right, it.top, it.bottom) }
+    val under = tailUnder(glyphs, InkBox(line.left, line.right, line.top, line.bottom), ui.px(Tok.homeSubtitleX), ui.px(Tok.homeSubtitleDrop + Tok.capHeight * Roles.homeSubtitle.size))
+    return if (under) Held.Home.homeSubtitleTailDrop else Tok.homeSubtitleDrop
 }
 
 data class HomeItem(val name: String, val subtitle: String, val page: Page, val names: List<String> = emptyList()) {

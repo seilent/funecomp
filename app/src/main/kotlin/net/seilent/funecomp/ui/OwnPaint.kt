@@ -250,7 +250,7 @@ internal class OwnPaint(
     }
 }
 
-internal class HomeShown(val items: List<Pair<String, String>>, val focus: Int, val music: Int, val ringOn: Boolean, val fit: Float, val column: ScrollState, val markBase: Float)
+internal class HomeShown(val items: List<Pair<String, String>>, val focus: Int, val music: Int, val ringOn: Boolean, val fit: Float, val column: ScrollState, val markBase: Float, val drops: List<Float>)
 
 internal class OwnHome(private val ui: Ui, private val shown: HomeShown, ink: OwnInk) : HomePaint {
     private val names = shown.items.map { ink.word(it.first, KitRoles.homeItem) }
@@ -262,12 +262,13 @@ internal class OwnHome(private val ui: Ui, private val shown: HomeShown, ink: Ow
 
     override fun baseline(item: Int): Float = Tok.homeFirstBaseline + item * ui.homePitch
 
+    fun subtitleBaseline(item: Int): Float = ui.px(baseline(item) + shown.drops[item] + Tok.capHeight * Roles.homeSubtitle.size)
+
     override fun DrawScope.peek(alpha: Float, now: Long, rec: DrawRecord?) {}
 
     override fun DrawScope.home(look: HomeMove, now: Long, rec: DrawRecord?) {
         val off = look.off * ui.scale.stdPpu
         val x = ui.px(ui.homeTextX + shown.fit)
-        val drop = ui.px(Tok.homeSubtitleDrop + Tok.capHeight * Roles.homeSubtitle.size)
         clipRect(0f, 0f, ui.scale.widthPx.toFloat(), size.height) {
             if (shown.music >= 0) {
                 val c = Offset(ui.px(ui.homeRingX + shown.fit), ui.px(ui.homeRingY(shown.music)) - off)
@@ -282,7 +283,7 @@ internal class OwnHome(private val ui: Ui, private val shown: HomeShown, ink: Ow
                 val sa = if (look.sel < 0 || i == look.sel) look.sub else Roles.homeSubtitle.alpha * look.items
                 val base = ui.px(baseline(i)) - off
                 word(names[i], x, base, Ink.white, a)
-                clipRect(right = ui.px(ui.w - Tok.edge)) { word(subs[i], x + ui.px(Tok.homeSubtitleX), base + drop, Ink.white, sa) }
+                clipRect(right = ui.px(ui.w - Tok.edge)) { word(subs[i], x + ui.px(Tok.homeSubtitleX), subtitleBaseline(i) - off, Ink.white, sa) }
             }
         }
     }

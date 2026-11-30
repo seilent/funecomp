@@ -274,18 +274,33 @@ fun PivotStrip(labels: List<String>, active: Int, onPick: (Int) -> Unit, land: I
     }
 }
 
-fun ink(text: String, role: Role, ui: Ui, resolver: FontFamily.Resolver): RectF {
+private fun inkPaint(role: Role, ui: Ui, resolver: FontFamily.Resolver): Paint {
     val size = ui.fontPx(role.size)
-    val paint = Paint().apply {
+    return Paint().apply {
         typeface = resolver.resolve(Selawik, role.weight).value as Typeface
         textSize = size
         letterSpacing = ui.px(Tok.tracking) / size
     }
+}
+
+fun ink(text: String, role: Role, ui: Ui, resolver: FontFamily.Resolver): RectF {
+    val paint = inkPaint(role, ui, resolver)
     val path = Path()
     paint.getTextPath(text, 0, text.length, 0f, 0f, path)
     return RectF().also {
         path.computeBounds(it, true)
-        it.offset(-paint.letterSpacing * size / 2, 0f)
+        it.offset(-paint.letterSpacing * paint.textSize / 2, 0f)
+    }
+}
+
+fun glyphInks(text: String, role: Role, ui: Ui, resolver: FontFamily.Resolver): List<RectF> {
+    val paint = inkPaint(role, ui, resolver)
+    val half = paint.letterSpacing * paint.textSize / 2
+    val path = Path()
+    return text.indices.mapNotNull { i ->
+        path.reset()
+        paint.getTextPath(text, i, i + 1, paint.measureText(text, 0, i) - half, 0f, path)
+        RectF().also { path.computeBounds(it, true) }.takeUnless { it.isEmpty }
     }
 }
 

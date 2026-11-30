@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import net.seilent.funecomp.ui.App
 import net.seilent.funecomp.ui.Black
+import net.seilent.funecomp.ui.Held
 import net.seilent.funecomp.ui.Home
 import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.LocalUi
@@ -67,6 +68,7 @@ class HomeLayoutTest {
     private val c = SimControl("v1")
     private val link = LinkView(Phase.LIVE, "V1", everLive = true)
     private val names = homeItems(c.device, link).map { it.name }
+    private val tails = setOf("playlists", "apps", "settings")
     private var frame by mutableStateOf<Frame?>(null)
     private var shown = false
 
@@ -313,7 +315,8 @@ class HomeLayoutTest {
                 assertEquals("$n $item baseline", (100.6f + pitch * i) * u, baseline, 1f)
                 assertEquals("$n $item subtitle size", 9f, px(sl) / u, 0.5f / u + 1e-3f)
                 assertEquals("$n $item subtitle x", 11.1f * u, sn.positionInRoot.x - wn.positionInRoot.x, 1f)
-                assertEquals("$n $item subtitle cap top", 3.5f * u, sn.positionInRoot.y + sl.firstBaseline - Tok.capHeight * px(sl) - o.y - baseline, 1f)
+                val drop = if (item in tails && ui.shape != Shape.L && sn.config[SemanticsProperties.Text].joinToString("").isNotEmpty()) Held.Home.homeSubtitleTailDrop else Tok.homeSubtitleDrop
+                assertEquals("$n $item subtitle cap top", drop * u, sn.positionInRoot.y + sl.firstBaseline - Tok.capHeight * px(sl) - o.y - baseline, 1f)
                 val box = node("home.$item")
                 assertEquals("$n $item box left", (x - 8f) * u, box.positionInRoot.x - o.x, 1f)
                 assertEquals("$n $item box right", home.size.width.toFloat(), box.positionInRoot.x - o.x + box.size.width, 1f)

@@ -13,5 +13,13 @@ object Held {
         )
     }
 
-    val entries get() = Track.entries
+    object Home {
+        const val homeSubtitleTailDrop = 11.3f
+
+        val entries = listOf(
+            Entry("homeSubtitleTailDrop", "homeSubtitleTailDrop", homeSubtitleTailDrop, "Home", "kit"),
+        )
+    }
+
+    val entries get() = Track.entries + Home.entries
 }

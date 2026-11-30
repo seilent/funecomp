@@ -19,8 +19,9 @@ class HeldTest {
             ),
             rows(Held.Track.entries),
         )
-        assertEquals(2, Held.entries.size)
-        assertEquals(setOf("Entry", "Track"), Held::class.java.declaredClasses.map { it.simpleName }.toSet())
+        assertEquals(listOf(listOf("homeSubtitleTailDrop", "homeSubtitleTailDrop", 11.3f, "Home", "kit")), rows(Held.Home.entries))
+        assertEquals(3, Held.entries.size)
+        assertEquals(setOf("Entry", "Track", "Home"), Held::class.java.declaredClasses.map { it.simpleName }.toSet())
         assertEquals(Held.entries.size, Held.entries.map { "${it.branch} ${it.name}" }.toSet().size)
     }
 
