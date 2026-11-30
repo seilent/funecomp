@@ -1,5 +1,6 @@
 package net.seilent.funecomp.linkapi
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
@@ -8,6 +9,7 @@ import net.seilent.funecomp.proto.QpPinReply
 import net.seilent.funecomp.proto.Req
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
+import net.seilent.funecomp.proto.gen.Feature
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.state.LibDelete
@@ -222,6 +224,21 @@ class LinkPlaylists(private val core: LinkCore) : Playlists {
 
 class LinkQuickplay(private val core: LinkCore) : Quickplay {
     override val revision: StateFlow<Long> = core.qpRevision.asStateFlow()
+
+    private val offered = MutableStateFlow(false)
+
+    override val available: StateFlow<Boolean> = offered.asStateFlow()
+
+    init {
+        core.watch(object : LinkCore.Watch {
+            override fun hello(stepped: Boolean) = offer()
+        })
+        core.post(::offer)
+    }
+
+    private fun offer() {
+        offered.value = core.has(Feature.quickplay)
+    }
 
     private fun key(kind: Kind, id: Long): Pair<Int, String>? = when (kind) {
         Kind.Song -> Enums.QpKind.song to Rows.unsigned(id)
