@@ -8,14 +8,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import net.seilent.funecomp.proto.Row
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funekit.screens.settings.SettingPivot
 import net.seilent.funekit.screens.settings.SettingRow
-import net.seilent.funekit.screens.settings.SettingsModel
 import net.seilent.funekit.screens.settings.SettingsRows
 
 const val LED = "led"
@@ -53,15 +51,11 @@ class LedRows(private val rows: DeviceRows, private val device: () -> DeviceStat
     }
 }
 
-private class LedOpen(val state: Row, val level: Row?) {
+private class LedOpen(val state: Row, val level: Row?) : EditsRow {
+    override val header: String get() = LED
+    override val key: String? get() = state.key
     val parts: List<Row> get() = listOfNotNull(state, level)
 }
-
-private class LedEdit {
-    var key: String? = null
-}
-
-private fun Shell.ledModel(): SettingsModel? = nav.pages.pages.filterIsInstance<Screen.Settings>().lastOrNull { it.id.header == LED }?.let { models[it.entry] as? SettingsModel }
 
 private fun ledSheet(ctx: Ctx, send: (String, String) -> Unit, key: String, focus: Int = 0) {
     val d = ctx.live()
@@ -89,20 +83,11 @@ private fun ledValue(ctx: Ctx, send: (String, String) -> Unit, owner: LedOpen, i
 }
 
 @Composable
-internal fun rememberLedRows(ctx: Ctx, shell: Shell, rows: DeviceRows, live: () -> DeviceState): LedRows {
+internal fun rememberLedRows(ctx: Ctx, rows: DeviceRows, live: () -> DeviceState): LedRows {
     val now by rememberUpdatedState(ctx)
     val liveNow by rememberUpdatedState(live)
     val scope = rememberCoroutineScope()
-    val edit = remember { LedEdit() }
     val listed = ctx.device.rowPage(LED_KEY) == LED
-    LaunchedEffect(shell) {
-        snapshotFlow { shell.sheet.shown to shell.sheet.opened }.collect { (shown, _) ->
-            val m = shell.ledModel() ?: return@collect
-            val key = (shell.sheet.owner as? LedOpen)?.takeIf { shown }?.state?.key
-            if (key != null) m.edit(key, false) else if (edit.key != null && m.editing == edit.key) m.endEdit()
-            edit.key = key
-        }
-    }
     LaunchedEffect(listed) {
         if (listed || Page.Led !in now.nav.stack) return@LaunchedEffect
         if (now.nav.top == Page.Led && now.nav.pages.overlay == null) now.nav.pop() else now.nav.reset(now.nav.stack.filter { it != Page.Led })

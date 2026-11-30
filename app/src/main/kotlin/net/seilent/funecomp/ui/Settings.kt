@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -58,10 +59,12 @@ import net.seilent.funecomp.state.Playing
 import net.seilent.funecomp.state.Rows as RowRules
 import net.seilent.funekit.core.SleepLeft
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.screens.settings.SETTINGS
 import net.seilent.funekit.screens.settings.SettingFlag
 import net.seilent.funekit.screens.settings.SettingKind
 import net.seilent.funekit.screens.settings.SettingPivot
 import net.seilent.funekit.screens.settings.SettingRow
+import net.seilent.funekit.screens.settings.SettingsModel
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -344,7 +347,34 @@ fun aboutSheet(ctx: Ctx, device: () -> DeviceState, firmware: () -> FirmwareView
     ) { items[it].act() }
 }
 
-private class SleepOpen(val row: Row)
+internal interface EditsRow {
+    val header: String
+    val key: String?
+}
+
+private fun Shell.rowEdit(o: EditsRow): Pair<SettingsModel, String>? {
+    val key = o.key ?: return null
+    val m = nav.pages.pages.filterIsInstance<Screen.Settings>().lastOrNull { it.id.header == o.header }?.let { models[it.entry] as? SettingsModel } ?: return null
+    return m to key
+}
+
+@Composable
+internal fun RowEdits(shell: Shell) {
+    LaunchedEffect(shell) {
+        var on: Pair<SettingsModel, String>? = null
+        snapshotFlow { shell.sheet.shown to shell.sheet.opened }.collect { (shown, _) ->
+            val next = (shell.sheet.owner as? EditsRow)?.takeIf { shown }?.let { shell.rowEdit(it) }
+            on?.takeIf { it != next }?.let { (m, key) -> if (m.editing == key) m.endEdit() }
+            next?.let { (m, key) -> m.edit(key, false) }
+            on = next
+        }
+    }
+}
+
+private class SleepOpen(val row: Row) : EditsRow {
+    override val header: String get() = SETTINGS
+    override val key: String? get() = row.key
+}
 
 private fun sleepEnd(d: DeviceState): End? {
     val s = d.playback.state

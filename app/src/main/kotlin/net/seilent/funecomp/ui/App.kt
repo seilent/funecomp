@@ -309,7 +309,8 @@ fun App(
             val notificationRows = remember(control) { NotificationRows(control) }
             val usbDacRows = remember(settingRows) { UsbDacRows(settingRows, liveDevice) }
             UsbDacEffects(ctx, usbDac, settingRows)
-            val ledRows = rememberLedRows(ctx, shell, settingRows, liveDevice)
+            RowEdits(shell)
+            val ledRows = rememberLedRows(ctx, settingRows, liveDevice)
             MusicFrame(ctx, shell, fits, accent, volume, settingRows, notificationRows, usbDacRows, ledRows, { homeItems(device, link) }, { p, st ->
                 when (p) {
                     Page.Connection -> connectionModel(connectionLines(link, control.bonded(), shell.gated, PHONE_APP_PATH, update), st, device)
