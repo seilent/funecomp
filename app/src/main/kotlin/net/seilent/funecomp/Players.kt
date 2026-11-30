@@ -1,0 +1,440 @@
+package net.seilent.funecomp
+
+import android.content.Context
+import android.os.SystemClock
+import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import net.seilent.funecomp.proto.HelloReply
+import net.seilent.funecomp.push.Firmware
+import net.seilent.funecomp.push.FirmwareRefused
+import net.seilent.funecomp.push.FwSeq
+import net.seilent.funecomp.push.PlEntry
+import net.seilent.funecomp.push.PlIndex
+import net.seilent.funecomp.push.Player
+import net.seilent.funecomp.state.PushGate
+import net.seilent.funecomp.ui.Phase
+import net.seilent.funecomp.ui.PlayerView
+import net.seilent.funecomp.ui.sizeText
+import net.seilent.funekit.artist.HttpRun
+import net.seilent.funekit.artist.UrlHttp
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+object Players {
+    private const val PREFS = "player"
+    private const val BUILT = "built."
+    private const val REFUSED = "refused."
+    private const val PUSHED = "pushed."
+    private const val NOTIFIED = "playerNotified."
+    private const val ON = "on"
+    private const val OFF = "off"
+    private const val RELEASED = "released"
+    private const val NEWER = "newer"
+    private const val DOWNLOADED = "downloaded"
+    private const val NOT_TAKEN = "not taken by the dap"
+    private val exec = Executors.newSingleThreadExecutor { Thread(it, "player").apply { isDaemon = true } }
+    private val net = Executors.newSingleThreadExecutor { Thread(it, "player-net").apply { isDaemon = true } }
+    private val checking = AtomicBoolean()
+    private var context: Context? = null
+    private var appVersion = ""
+    @Volatile private var player: Player? = null
+    @Volatile private var target: Player.Target? = null
+    @Volatile private var disarmed: Player.Target? = null
+    @Volatile private var unit: String? = null
+    @Volatile private var turned: String? = null
+    @Volatile private var offered = false
+    @Volatile private var run: Run? = null
+    private var index: PlIndex? = null
+    private var listLine = ""
+    @Volatile private var cur: Cur? = null
+    private val declined = HashSet<String>()
+    private val waits = HashMap<String, String>()
+
+    @Volatile var asking = false
+        set(v) {
+            field = v
+            if (!v) repick()
+        }
+
+    private class Run(val offer: Player.Offer, val http: HttpRun) {
+        @Volatile var drop = false
+    }
+
+    private class Cur(val offer: Player.Offer, val ready: Boolean)
+
+    private class Record(val version: String, val sha256: String, val state: String, val switch: String, val build: String, val released: Boolean, val line: String) {
+        override fun toString() = "$version $sha256 $state $switch $build ${if (released) RELEASED else "-"} $line"
+
+        companion object {
+            fun parse(s: String?): Record? {
+                val p = s?.split(' ', limit = 7) ?: return null
+                return if (p.size == 7) Record(p[0], p[1], p[2], p[3], p[4], p[5] == RELEASED, p[6]) else null
+            }
+        }
+    }
+
+    private class Refused(val app: String, val sha256: String, val sigSha256: String, val step: String, val line: String) {
+        override fun toString() = "${app.replace(' ', '_')} $sha256 $sigSha256 ${step.replace(' ', '_')} $line"
+
+        companion object {
+            fun parse(s: String?): Refused? {
+                val p = s?.split(' ', limit = 5) ?: return null
+                return if (p.size == 5 && p[0] == appVersion.replace(' ', '_')) Refused(p[0], p[1], p[2], p[3], p[4]) else null
+            }
+        }
+    }
+
+    var view by mutableStateOf(PlayerView())
+        private set
+
+    private fun set(f: (PlayerView) -> PlayerView) = synchronized(this) { view = f(view) }
+
+    private fun show(v: PlayerView) {
+        synchronized(this) { view = v }
+        Firmwares.playerShown(v.version, v.value)
+    }
+
+    private fun on(e: ExecutorService, what: String, block: () -> Unit) = e.execute {
+        try {
+            block()
+        } catch (x: Exception) {
+            Log.w(Remote.TAG, "$what: $x")
+        }
+    }
+
+    private fun key(o: Player.Offer) = "${o.entry.version} ${o.board} ${o.file.sha256}"
+
+    fun init(c: Context) {
+        val app = c.applicationContext
+        if (context === app) return
+        context = app
+        val v = app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "0"
+        appVersion = v
+        val p = Player(File(app.filesDir, "player"), UrlHttp(timeoutMs = 30_000), v, PlayerSeam.keys, PlayerSeam.feedKeys, PlayerSeam.base) { Log.i(Remote.TAG, it) }
+        player = p
+        on(exec, "player") {
+            val l = try {
+                p.stored()
+            } catch (e: FirmwareRefused) {
+                Log.i(Remote.TAG, "player list refused ${e.step}")
+                null
+            }
+            if (l != null) taken(app, p, l.index)
+            pick()
+        }
+    }
+
+    fun hello(h: HelloReply, spec: String?) {
+        val t = Player.target(h.has("playerPkg"), h.board, h.imageBuild, h.version, h.pkgMinSeq, h.pkgArmed)
+        target = t
+        unit = spec
+        turned = null
+        offered = t != null
+        Firmwares.playerArmed(h.pkgArmed)
+        run?.let { r -> if (r.offer.board != t?.board) r.http.cancel() }
+        on(exec, "player") {
+            val c = context ?: return@on
+            if (t != null && spec != null) seen(c, spec, t)
+            pick()
+        }
+    }
+
+    fun dropped() {
+        target = null
+        repick()
+    }
+
+    fun state() {
+        if (target != null) on(exec, "player") { settle() }
+    }
+
+    fun settings() {
+        val s = switch()
+        turned = unit.takeIf { s == ON }
+        if (s == OFF) {
+            disarmed = target
+            Firmwares.autoUpdateOff()
+        }
+        if (target != null) repick()
+    }
+
+    fun due() {
+        val c = context ?: return
+        if (!offered || !Firmwares.view.checkDaily) return
+        if (Checks.take(c, Checks.PLAYER)) check(background = true)
+    }
+
+    fun check(background: Boolean = false) {
+        val c = context ?: return
+        val p = player ?: return
+        if (!offered) return
+        if (!background) {
+            Checks.mark(c, Checks.PLAYER)
+            on(exec, "player") { declined.clear() }
+        }
+        if (!checking.compareAndSet(false, true)) return
+        on(net, "player net") {
+            try {
+                val http = HttpRun()
+                val got = try {
+                    http.on { p.check({ id -> prefs(c).getLong(BUILT + id, Long.MIN_VALUE) }) }
+                } catch (e: FirmwareRefused) {
+                    Log.i(Remote.TAG, "player list refused ${e.step}")
+                    on(exec, "player") { refused(e.message ?: Firmware.BAD_LIST) }
+                    null
+                } catch (e: IOException) {
+                    Log.w(Remote.TAG, "player net: $e")
+                    if (!background) on(exec, "player") { refused(Firmware.OFFLINE) }
+                    null
+                }
+                if (got != null) on(exec, "player") {
+                    val pr = prefs(c)
+                    if (got.index.builtAt > pr.getLong(BUILT + got.keyId, Long.MIN_VALUE)) pr.edit().putLong(BUILT + got.keyId, got.index.builtAt).apply()
+                    listLine = ""
+                    taken(c, p, got.index)
+                    pick(background)
+                }
+            } finally {
+                checking.set(false)
+            }
+        }
+    }
+
+    private fun refused(line: String) {
+        listLine = line
+        pick()
+    }
+
+    private fun taken(c: Context, p: Player, i: PlIndex) {
+        index = i
+        waits.clear()
+        p.take(i)
+        val pr = prefs(c)
+        val e = pr.edit()
+        for ((k, v) in pr.all) {
+            if (!k.startsWith(REFUSED)) continue
+            val r = Refused.parse(v as? String)
+            val (version, board) = k.removePrefix(REFUSED).let { it.substringBeforeLast('.') to it.substringAfterLast('.') }
+            val f = p.entry(i, version)?.boards?.get(board)
+            if (r == null || f == null || f.sha256 != r.sha256 || f.sigSha256 != r.sigSha256) e.remove(k)
+        }
+        e.apply()
+        val d = c.getSharedPreferences(Main.DEVICE_PREFS, Context.MODE_PRIVATE)
+        for ((k, v) in d.all) {
+            if (!k.startsWith(NOTIFIED) || v !is String || p.entry(i, v) != null) continue
+            UpdateNotice.clearPlayer(c, k.removePrefix(NOTIFIED))
+            d.edit().remove(k).apply()
+        }
+        Firmwares.stopPackage { version, sha -> p.entry(i, version)?.boards?.values?.any { it.sha256 == sha } == true }
+    }
+
+    private fun seen(c: Context, u: String, t: Player.Target) {
+        val running = FwSeq.device(t.version).seq
+        val pr = prefs(c)
+        Record.parse(pr.getString(PUSHED + u, null))?.let { r ->
+            val seq = FwSeq.seq(r.version)
+            if (running >= seq || t.minSeq > seq || t.imageBuild != r.build) pr.edit().remove(PUSHED + u).apply()
+        }
+        Checks.noticed(c, NOTIFIED + u)?.let { v ->
+            if (running >= FwSeq.seq(v)) {
+                UpdateNotice.clearPlayer(c, u)
+                Checks.notified(c, NOTIFIED + u, "")
+            }
+        }
+    }
+
+    fun repick() {
+        on(exec, "player") { pick() }
+    }
+
+    private fun pick(background: Boolean = false) {
+        val c = context ?: return
+        val p = player ?: return
+        val t = target?.let { if (it === disarmed) Player.target(true, it.board, it.imageBuild, it.version, it.minSeq, null) else it }
+        val i = index
+        cur = null
+        if (t == null) {
+            show(PlayerView())
+            return
+        }
+        val built = i?.built.orEmpty()
+        if (i == null) {
+            show(PlayerView(line = listLine, built = built))
+            return
+        }
+        val u = unit
+        when (val k = p.pick(i, t, Firmwares.view.prereleases)) {
+            is Player.Pick.Line -> show(PlayerView(line = listLine.ifEmpty { k.text }, built = built))
+            is Player.Pick.Armed -> {
+                val e = p.entry(i, k.version)
+                show(row(e, k.version, t.board, Firmwares.INSTALLS, built, page = e?.let { "${PlayerSeam.base}/player/${it.version}/" }.orEmpty()))
+            }
+            is Player.Pick.Under -> show(row(k.offer.entry, k.offer.entry.version, t.board, NOT_TAKEN, built, page = k.offer.page))
+            is Player.Pick.Found -> {
+                val o = k.offer
+                val pr = prefs(c)
+                val name = REFUSED + o.entry.version + "." + o.board
+                val refusal = Refused.parse(pr.getString(name, null))?.takeIf { it.sha256 == o.file.sha256 && it.sigSha256 == o.file.sigSha256 }
+                    ?: p.readyRefusal(o)?.let { e -> refuse(c, o, e) }
+                if (refusal != null) {
+                    show(row(o.entry, o.entry.version, o.board, refusal.line, built, page = o.page))
+                    return
+                }
+                var record = u?.let { Record.parse(pr.getString(PUSHED + it, null)) }
+                if (record != null && (record.version == o.entry.version && record.sha256 != o.file.sha256 || record.version != o.entry.version && FwSeq.seq(record.version) < o.entry.seq)) {
+                    pr.edit().remove(PUSHED + u).apply()
+                    record = null
+                }
+                val held = record?.takeIf { it.version == o.entry.version && it.sha256 == o.file.sha256 }
+                val ready = p.ready(o)
+                cur = Cur(o, ready)
+                if (!ready && run == null && key(o) !in declined && key(o) !in waits) download(o)
+                val loading = run?.offer?.let { key(it) == key(o) } == true
+                val have = p.downloaded(o)
+                val value = when {
+                    held != null -> if (held.state == Firmwares.Pushed.Failed.word) held.line else held.state
+                    loading -> Firmwares.percent(have, o.file.size)
+                    !waits[key(o)].isNullOrEmpty() -> waits.getValue(key(o))
+                    !ready && have > 0 -> "paused ${Firmwares.percent(have, o.file.size)}"
+                    ready -> DOWNLOADED
+                    else -> NEWER
+                }
+                show(
+                    row(o.entry, o.entry.version, o.board, value, built, page = o.page).copy(
+                        send = ready && held != null && !held.released,
+                        delete = (ready || have > 0) && !loading && Firmwares.view.send.isEmpty(),
+                        cancelDownload = loading,
+                    ),
+                )
+                if (background && u != null) notify(c, u, o)
+                settle()
+            }
+        }
+    }
+
+    private fun row(e: PlEntry?, version: String, board: String, value: String, built: String, page: String = "") = PlayerView(
+        version = version,
+        title = e?.boards?.get(board)?.let { "$version, player for ${it.image}" } ?: "$version, player",
+        line = listLine.takeIf { it != Firmware.OFFLINE }.orEmpty(),
+        value = value,
+        info = e?.let { listOf(if (it.early) "early release" else "release", sizeText(it.boards[board]?.size ?: -1), "board $board") + it.notes }.orEmpty(),
+        page = page,
+        built = built,
+    )
+
+    private fun notify(c: Context, u: String, o: Player.Offer) {
+        if (Checks.noticed(c, NOTIFIED + u) == o.entry.version) return
+        if (UpdateNotice.player(c, u, o.entry.version, o.board)) Checks.notified(c, NOTIFIED + u, o.entry.version)
+    }
+
+    private fun refuse(c: Context, o: Player.Offer, e: FirmwareRefused): Refused? {
+        if (e.step == "http 404" || e.step == "http 410") return null
+        val r = Refused(appVersion, o.file.sha256, o.file.sigSha256, e.step ?: "-", e.message ?: Firmware.BAD_ENTRY)
+        prefs(c).edit().putString(REFUSED + o.entry.version + "." + o.board, r.toString()).apply()
+        return r
+    }
+
+    private fun switch() = Remote.device.settings.values[Firmwares.AUTO_UPDATE]
+
+    private fun settle() {
+        val c = context ?: return
+        val k = cur ?: return
+        val o = k.offer
+        val u = unit ?: return
+        if (!k.ready) return
+        if (asking || Remote.phase != Phase.LIVE || Remote.apps.bulk || !Firmwares.free()) return
+        if (!PushGate.bulk(Remote.device, SystemClock.elapsedRealtime())) return
+        val pr = prefs(c)
+        val record = Record.parse(pr.getString(PUSHED + u, null))?.takeIf { it.version == o.entry.version && it.sha256 == o.file.sha256 }
+        if (record != null && !record.released) {
+            if (record.state != Firmwares.Pushed.Sent.word || record.switch != OFF || turned != u) return
+            pr.edit().putString(PUSHED + u, Record(record.version, record.sha256, record.state, record.switch, record.build, true, record.line).toString()).apply()
+            Log.i(Remote.TAG, "player pushed ${record.version} released at the unit's auto update on")
+        }
+        push(o, u, record != null)
+    }
+
+    private fun push(o: Player.Offer, u: String, released: Boolean = false) {
+        val c = context ?: return
+        val p = player ?: return
+        val build = target?.imageBuild ?: return
+        Firmwares.pkg(p, o, u) { pushed, line ->
+            val r = Record(o.entry.version, o.file.sha256, pushed.word, if (released) ON else switch() ?: OFF, build, false, line.ifEmpty { "-" })
+            prefs(c).edit().putString(PUSHED + u, r.toString()).apply()
+            repick()
+        }
+    }
+
+    private fun download(o: Player.Offer) {
+        val c = context ?: return
+        val p = player ?: return
+        if (run != null) return
+        val r = Run(o, HttpRun())
+        run = r
+        on(net, "player net") {
+            try {
+                r.http.on {
+                    p.download(o) { have, size ->
+                        val t = Firmwares.percent(have, size)
+                        if (run === r && t != view.value && cur?.offer?.let { key(it) == key(o) } == true) set { it.copy(value = t) }
+                    }
+                }
+            } catch (e: FirmwareRefused) {
+                on(exec, "player") {
+                    if (refuse(c, o, e) == null) {
+                        waits[key(o)] = e.message ?: Firmware.BAD_ENTRY
+                    }
+                }
+            } catch (e: IOException) {
+                Log.w(Remote.TAG, "player net: $e")
+                on(exec, "player") {
+                    if (r.drop) {
+                        p.clear(o.rel)
+                    } else {
+                        waits[key(o)] = ""
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(Remote.TAG, "player net: $e")
+                on(exec, "player") {
+                    waits[key(o)] = ""
+                }
+            } finally {
+                if (run === r) run = null
+                repick()
+            }
+        }
+    }
+
+    fun cancel() {
+        val r = run ?: return
+        on(exec, "player") { declined += key(r.offer) }
+        r.drop = true
+        r.http.cancel()
+    }
+
+    fun delete() {
+        val p = player ?: return
+        on(exec, "player") {
+            val o = cur?.offer ?: return@on
+            declined += key(o)
+            p.clear(o.rel)
+            pick()
+        }
+    }
+
+    fun send() {
+        on(exec, "player") {
+            val o = cur?.takeIf { it.ready }?.offer ?: return@on
+            val u = unit ?: return@on
+            push(o, u)
+        }
+    }
+
+    private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+}

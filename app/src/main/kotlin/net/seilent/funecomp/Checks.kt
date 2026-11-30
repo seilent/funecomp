@@ -6,6 +6,7 @@ import net.seilent.funecomp.push.Firmware
 object Checks {
     const val APP = "update"
     const val FIRMWARE = "firmware"
+    const val PLAYER = "player"
     const val TIMER_MS = 30L * 60 * 1000
     private const val FLOOR_MS = 10L * 60 * 1000
     private const val RESET = "checkReset"
@@ -14,11 +15,12 @@ object Checks {
     fun due() {
         Updates.due()
         Firmwares.due()
+        Players.due()
     }
 
     @Synchronized
     fun take(c: Context, feed: String): Boolean {
-        if (held(c) != null) return false
+        if (feed != PLAYER && held(c) != null) return false
         val now = System.currentTimeMillis()
         val last = prefs(c).getLong(last(feed), 0)
         if (now >= last && now - last < FLOOR_MS) return false
@@ -31,6 +33,8 @@ object Checks {
         ran(c, feed)
         return get().also { if (it is Firmware.Check.RateLimited) limit(c, it.until) }
     }
+
+    fun mark(c: Context, feed: String) = ran(c, feed)
 
     fun noticed(c: Context, key: String): String? = prefs(c).getString(key, null)
 

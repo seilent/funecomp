@@ -4,6 +4,7 @@
         <exclude domain="sharedpref" path="art.xml" />
         <exclude domain="sharedpref" path="scrobble.xml" />
         <exclude domain="sharedpref" path="device.xml" />
+        <exclude domain="sharedpref" path="player.xml" />
         <exclude domain="sharedpref" path="bind.xml" />
         <exclude domain="file" path="lyrics/" />
         <exclude domain="file" path="art/" />
@@ -11,6 +12,7 @@
         <exclude domain="file" path="artdrop.tsv" />
         <exclude domain="file" path="thumb/" />
         <exclude domain="file" path="firmware/" />
+        <exclude domain="file" path="player/" />
         <exclude domain="file" path="autoeq/" />
         <exclude domain="file" path="scrobble/" />
         <exclude domain="root" path="app_webview/" />
@@ -20,6 +22,7 @@
         <exclude domain="sharedpref" path="art.xml" />
         <exclude domain="sharedpref" path="scrobble.xml" />
         <exclude domain="sharedpref" path="device.xml" />
+        <exclude domain="sharedpref" path="player.xml" />
         <exclude domain="sharedpref" path="bind.xml" />
         <exclude domain="root" path="app_webview/" />
         <exclude domain="root" path="app_webview_login/" />

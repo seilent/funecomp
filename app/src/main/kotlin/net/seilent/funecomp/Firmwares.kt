@@ -23,6 +23,8 @@ import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.push.Firmware
 import net.seilent.funecomp.push.FirmwareRefused
+import net.seilent.funecomp.push.FwSeq
+import net.seilent.funecomp.push.Player
 import net.seilent.funecomp.push.Release
 import net.seilent.funecomp.push.Releases
 import net.seilent.funecomp.push.Sums
@@ -77,6 +79,11 @@ object Firmwares {
     private const val SEND_FAILED = "send failed"
     private const val PHONE_FULL = "phone storage full"
     private const val RESERVE = 64L shl 20
+    private const val V051 = 5_001_000L
+    private const val BATTERY = "battery under "
+    internal const val AUTO_UPDATE = "minorUpdates"
+    const val INSTALLS = "installs at idle"
+    const val CONFIRM = "confirm on the dap"
     private val exec = Executors.newSingleThreadExecutor { Thread(it, "firmware").apply { isDaemon = true } }
     private val main = Handler(Looper.getMainLooper())
     private var context: Context? = null
@@ -110,8 +117,10 @@ object Firmwares {
     @Volatile var onNotice: (() -> Unit)? = null
     @Volatile private var result: String? = null
     @Volatile private var noticed: String? = null
+    @Volatile private var pkgInfo: String? = null
+    @Volatile private var pkgVersion: String? = null
 
-    internal class Source(val name: String, val size: Long, val sig: ByteArray?, val open: (Long) -> InputStream) {
+    internal class Source(val name: String, val size: Long, val sig: ByteArray?, val pkg: Pkg? = null, val open: (Long) -> InputStream) {
         var sums: Sums? = null
         @Volatile var unit: String? = null
         @Volatile var gone = false
@@ -119,15 +128,52 @@ object Firmwares {
         @Volatile var done = false
         @Volatile var at = 0L
         @Volatile var begun = false
+        val kind get() = if (pkg != null) SendKind.Package else SendKind.Image
+
+        fun end(pushed: Pushed, line: String = "") = pkg?.end(pushed, line)
+
+        fun close() = pkg?.held?.close()
+    }
+
+    internal enum class Pushed(val word: String) { Sent("sent"), Stopped("stopped"), Failed("failed") }
+
+    internal class Pkg(val player: Player, val held: Player.Held, val version: String, val sha256: String, private val ended: (Pushed, String) -> Unit) {
+        private val once = AtomicBoolean()
+
+        fun end(pushed: Pushed, line: String) {
+            if (once.compareAndSet(false, true)) ended(pushed, line)
+        }
     }
 
     var view by mutableStateOf(FirmwareView())
         private set
 
     private fun set(f: (FirmwareView) -> FirmwareView) {
-        synchronized(this) { view = f(view) }
+        synchronized(this) {
+            val n = f(view)
+            view = n
+            if (n.info != pkgInfo) {
+                pkgInfo = null
+                pkgVersion = null
+            }
+        }
         notice()
     }
+
+    private fun mark(src: Source?, v: FirmwareView) {
+        val pkg = src?.pkg ?: return
+        if (v.send.isNotEmpty() || v.info.isEmpty()) return
+        pkgInfo = v.info
+        pkgVersion = pkg.version
+    }
+
+    internal fun playerShown(version: String, value: String) = unmark { info, ver -> version != ver || value == info }
+
+    internal fun playerArmed(armed: String?) = unmark { _, ver -> armed != ver }
+
+    internal fun autoUpdateOff() = unmark { info, _ -> info == INSTALLS }
+
+    private fun unmark(stale: (String, String?) -> Boolean) = set { v -> if (pkgInfo.let { it != null && v.info == it && v.send.isEmpty() && stale(it, pkgVersion) }) v.copy(info = "") else v }
 
     fun clause(live: Boolean): String? {
         val v = view
@@ -174,11 +220,12 @@ object Firmwares {
             else if (p.unit != unit) {
                 p.gone = true
                 pending = null
+                if (p !== current) sendExec.execute { p.close() }
                 set { it.copy(send = "", info = OTHER_DAP) }
                 onToast?.invoke(STOPPED, OTHER_LINKED)
             }
         }
-        if (swapped) set { if (it.info == READY || it.info == CARD_FULL) it.copy(info = "") else it }
+        if (swapped) set { if (sent(it) || it.info == CARD_FULL) it.copy(info = "") else it }
         if (checked.let { it != null && it != board }) {
             main.post { other() }
             return
@@ -218,7 +265,7 @@ object Firmwares {
     }
 
     private fun versioned(version: String?) = set { v ->
-        val info = if (v.info == READY || v.info == DEV_BUILD) "" else v.info
+        val info = if (sent(v) || v.info == DEV_BUILD) "" else v.info
         val tag = v.tag ?: return@set v.copy(info = info)
         val n = Releases.newer(tag, version)
         v.copy(newer = n, info = if (n == null && info.isEmpty()) DEV_BUILD else info)
@@ -263,22 +310,57 @@ object Firmwares {
     internal fun send(f: File, sig: ByteArray?) = send(Source(f.name, f.length(), sig) { off -> f.inputStream().also { skip(it, off) } })
 
     internal fun send(src: Source) {
-        if (pending != null) return
+        val p = pending
+        if (p?.pkg != null && src.pkg == null) {
+            Log.i(Remote.TAG, "player send ${p.name} -> yields")
+            p.gone = true
+            pending = null
+            if (p !== current) sendExec.execute { p.close() }
+        }
+        if (pending != null) {
+            sendExec.execute { src.close() }
+            return
+        }
         result = null
         src.unit = Remote.linkSpec ?: linked
         pending = src
         start(src)
     }
 
-    fun stopSend() {
-        pending?.stopped = true
-        current?.stopped = true
-        stops++
-        pending = null
-        set { it.copy(send = "", info = if (current?.let { c -> c.done && !c.gone } == true) READY else "", paused = false) }
+    internal fun pkg(player: Player, o: Player.Offer, unit: String, ended: (Pushed, String) -> Unit) = sendExec.execute {
+        val held = player.hold(o) ?: return@execute
+        val src = Source("${o.entry.version}/${o.rel.asset.name}", held.size, held.sig, Pkg(player, held, o.entry.version, o.file.sha256, ended)) { off -> held.open(off) }
+        main.post {
+            if (Remote.linkSpec == unit) send(src) else sendExec.execute { src.close() }
+        }
     }
 
-    private fun refusal(): String? {
+    internal fun free() = pending == null && !sending && refusal(true) == null
+
+    internal fun stopPackage(keep: (String, String) -> Boolean) = main.post {
+        val p = pending ?: return@post
+        val pkg = p.pkg ?: return@post
+        if (keep(pkg.version, pkg.sha256)) return@post
+        Log.i(Remote.TAG, "player send ${p.name} -> pulled")
+        p.gone = true
+        pending = null
+        if (p !== current) sendExec.execute { p.close() }
+        set { it.copy(send = "", info = "", paused = false) }
+    }
+
+    fun stopSend() {
+        val p = pending
+        p?.stopped = true
+        current?.stopped = true
+        stops++
+        listOfNotNull(p, current).forEach { if (!it.done) it.end(Pushed.Stopped) }
+        pending = null
+        if (p != null && p !== current) sendExec.execute { p.close() }
+        val c = current?.takeIf { it.done && !it.gone }
+        set { v -> v.copy(send = "", info = c?.let { done(it) } ?: "", paused = false).also { w -> mark(c, w) } }
+    }
+
+    private fun refusal(pkg: Boolean): String? {
         val c = context ?: return "not connected"
         val d = Remote.device
         if (Remote.phase != Phase.LIVE) return when (Remote.phase) {
@@ -287,7 +369,7 @@ object Firmwares {
             else -> "not connected"
         }
         if (Remote.apps.bulk) return Apps.SENDING
-        if (!d.has("update")) return "device has no updater"
+        if (!d.has(if (pkg) "playerPkg" else "update")) return "device has no updater"
         val st = d.playback.state
         if (PushGate.held(d)) return PushGate.BLUETOOTH
         if (PushGate.card(d)) return CardView.REFUSED
@@ -305,30 +387,31 @@ object Firmwares {
         if (src.stopped) return
         if (sending) {
             if (pending === src && current !== src) {
-                val why = refusal()
-                set { if (it.send.isNotEmpty()) it else (why?.let { w -> it.hold(w) } ?: it.copy(send = "firmware 0%", info = "", paused = false)).of(src) }
+                val why = refusal(src.pkg != null)
+                set { if (it.send.isNotEmpty()) it else it.of(src).let { v -> why?.let { w -> v.hold(w) } ?: v.copy(send = "${src.kind.word} 0%", info = "", paused = false) } }
             }
             return
         }
-        refusal()?.let { why ->
-            if (pending === src) set { it.hold(why).of(src) }
+        refusal(src.pkg != null)?.let { why ->
+            if (pending === src) set { it.of(src).hold(why) }
             return
         }
         val short = shortfall(src)
         if (short > 0) {
-            if (pending === src) set { it.copy(need = mb(short)).hold(CARD_FULL).of(src) }
+            if (pending === src) set { it.of(src).copy(need = mb(short)).hold(CARD_FULL) }
             return
         }
         Remote.scanCancel?.invoke()
         sending = true
         current = src
-        set { it.copy(send = if (src.sums == null) running(it.send) else it.send.ifEmpty { "firmware 0%" }, info = "", paused = false).of(src) }
+        set { it.of(src).let { v -> v.copy(send = if (src.sums == null) running(v.send, src.kind) else v.send.ifEmpty { "${src.kind.word} 0%" }, info = "", paused = false) } }
         sendExec.execute {
             try {
                 val v = try {
                     transfer(src)
                 } catch (e: Exception) {
                     Log.w(Remote.TAG, "firmware send: $e")
+                    src.end(Pushed.Failed, SEND_FAILED)
                     if (pending === src) pending = null
                     upd { it.copy(send = "", info = SEND_FAILED) }
                 }
@@ -336,19 +419,22 @@ object Firmwares {
                 set {
                     when {
                         src.gone -> it
-                        src.stopped -> if (src.done && it.send.isEmpty()) it.copy(info = READY) else it
+                        src.stopped -> if (src.done && it.send.isEmpty()) it.copy(info = done(src)).also { w -> mark(src, w) } else it
                         else -> v(it).also { w ->
+                            mark(src, w)
                             if (pending !== src && w.send.isEmpty()) {
-                                result = owed(w)
+                                result = owed(w, src)
                                 end = w
                             }
                         }
                     }
                 }
-                end?.let { ended(it) }
+                end?.let { ended(it, src) }
             } finally {
                 current = null
                 sending = false
+                if (pending !== src) src.close()
+                if (src.pkg != null && pending !== src) Players.repick()
                 Remote.dropWake(WAKE)
             }
             Remote.sourcesChanged()
@@ -357,13 +443,18 @@ object Firmwares {
         }
     }
 
-    private fun FirmwareView.of(src: Source) = copy(kind = SendKind.Image, sent = src.at, total = src.size)
+    private fun FirmwareView.of(src: Source) = copy(kind = src.kind, sent = src.at, total = src.size)
 
-    private fun owed(v: FirmwareView) = if (onToast != null) null else if (v.info == READY) "${v.kind.word} ready" else "${v.kind.word} not sent, ${v.info.ifEmpty { SEND_FAILED }}"
+    private fun done(src: Source) = if (src.pkg == null) READY else if (Remote.device.settings.values[AUTO_UPDATE] == "on") INSTALLS else CONFIRM
 
-    private fun ended(v: FirmwareView) {
-        val word = v.kind.word
-        if (v.info == READY) onToast?.invoke("$word ready", PATH) else onToast?.invoke("$word not sent", v.info.ifEmpty { SEND_FAILED })
+    private fun sent(v: FirmwareView) = v.info == READY || v.info == INSTALLS || v.info == CONFIRM
+
+    private fun title(v: FirmwareView, src: Source) = src.pkg?.let { "player ${it.version} sent" } ?: "${v.kind.word} ready"
+
+    private fun owed(v: FirmwareView, src: Source) = if (onToast != null) null else if (sent(v)) title(v, src) else "${v.kind.word} not sent, ${v.info.ifEmpty { SEND_FAILED }}"
+
+    private fun ended(v: FirmwareView, src: Source) {
+        if (sent(v)) onToast?.invoke(title(v, src), if (src.pkg == null) PATH else v.info) else onToast?.invoke("${v.kind.word} not sent", v.info.ifEmpty { SEND_FAILED })
     }
 
     private fun retryIn(ms: Long) = synchronized(retry) {
@@ -377,6 +468,7 @@ object Firmwares {
 
     internal fun reset() {
         synchronized(retry) { retryNext?.cancel(false) }
+        pending?.let { p -> if (p !== current) sendExec.execute { p.close() } }
         pending = null
         busy = false
         cardWait = null
@@ -384,16 +476,20 @@ object Firmwares {
         updater = null
         checkedSig = null
         unsigned = false
+        pkgInfo = null
+        pkgVersion = null
         view = FirmwareView()
     }
 
     private fun open() = PushGate.bulk(Remote.device, SystemClock.elapsedRealtime())
 
-    private fun paused(send: String) = "paused ${send.removePrefix("paused ").removePrefix("firmware ")}"
+    private fun bare(send: String) = SendKind.entries.fold(send.removePrefix("paused ")) { s, k -> s.removePrefix("${k.word} ") }
 
-    private fun FirmwareView.hold(why: String) = copy(send = paused(send.ifEmpty { "firmware 0%" }), info = why, paused = true)
+    private fun paused(send: String) = "paused ${bare(send)}"
 
-    private fun running(send: String) = "firmware ${send.removePrefix("paused ").removePrefix("firmware ").ifEmpty { "0%" }}"
+    private fun FirmwareView.hold(why: String) = copy(send = paused(send.ifEmpty { "${kind.word} 0%" }), info = why, paused = true)
+
+    private fun running(send: String, kind: SendKind) = "${kind.word} ${bare(send).ifEmpty { "0%" }}"
 
     private fun cardRefused() {
         cardWait = Remote.device.card.takeIf { !it.seen }?.epoch
@@ -402,59 +498,84 @@ object Firmwares {
     private fun transfer(src: Source): (FirmwareView) -> FirmwareView {
         busy = false
         cardWait = null
-        val s = Remote.session() ?: return upd { it.hold(refusal() ?: "not connected") }
+        val p = src.pkg
+        val pkg = p != null
+        val s = Remote.session() ?: return upd { it.hold(refusal(pkg) ?: "not connected") }
+        val h = s.hello ?: return upd { it.hold(refusal(pkg) ?: "not connected") }
+        val b = h.board ?: return upd { it.hold(refusal(pkg) ?: "not connected") }
+        if (p != null && !p.player.bound(p.held.sig, b, h.imageBuild)) {
+            src.gone = true
+            if (pending === src) pending = null
+            set { it.copy(send = "", info = "", paused = false) }
+            return upd { it }
+        }
         val sum = src.sums ?: src.open(0).use { Firmware.sums(it) }.also { src.sums = it }
-        val b = board ?: return upd { it.hold(refusal() ?: "not connected") }
-        sigRefusal(src, sum, b)?.let { why ->
+        if (p != null && !p.player.sendable(p.held.sig, src.size, sum.sha256, p.sha256)) {
+            p.player.clear(p.held.rel)
+            if (pending === src) pending = null
+            return upd { it.copy(send = "", info = Firmware.BAD_ENTRY) }
+        }
+        if (p == null) sigRefusal(src, sum, b)?.let { why ->
             Log.i(Remote.TAG, "firmware send ${src.name} -> $why")
             if (pending === src) pending = null
             return upd { it.copy(send = "", info = why) }
         }
-        val r = UpdPush(s, UpdPush.Kind.Image(b, src.size, sum.md5, src.sig), src.open, gate = {
-            !src.stopped && Remote.phase == Phase.LIVE && refusal() == null && open()
-        }, stopped = { src.stopped }) { at ->
+        val word = src.kind.word
+        val kind = if (p != null) UpdPush.Kind.Package(b, src.size, unhex(sum.sha256), p.held.sig) else UpdPush.Kind.Image(b, src.size, sum.md5, src.sig)
+        val r = UpdPush(s, kind, src.open, gate = {
+            !src.stopped && !src.gone && Remote.phase == Phase.LIVE && refusal(pkg) == null && open()
+        }, stopped = { src.stopped || src.gone }) { at ->
             src.at = at
             src.begun = true
             Remote.holdWake(WAKE, WAKE_MS)
-            val t = "firmware ${if (src.size > 0) (at * 100 / src.size).coerceAtMost(99) else 0}%"
+            val t = "$word ${if (src.size > 0) (at * 100 / src.size).coerceAtMost(99) else 0}%"
             if (t != view.send || at / MB_STEP != view.sent / MB_STEP || at >= src.size) set { if (src.gone || src.stopped) it else it.copy(send = t, sent = at, paused = false) }
         }.run()
-        Log.i(Remote.TAG, "firmware send ${src.name} -> ${r.javaClass.simpleName.lowercase()}${(r as? UpdPush.Outcome.Failed)?.error?.let { " ${it.code} ${it.text}" }.orEmpty()}")
+        Log.i(Remote.TAG, "$word send ${src.name} -> ${r.javaClass.simpleName.lowercase()}${(r as? UpdPush.Outcome.Failed)?.error?.let { " ${it.code} ${it.text}" }.orEmpty()}")
         src.done = r is UpdPush.Outcome.Done
+        if (r is UpdPush.Outcome.Done) src.end(Pushed.Sent, done(src))
         if (src.stopped) return upd { it }
         return when (r) {
             is UpdPush.Outcome.Done -> {
                 if (pending === src) pending = null
-                upd { it.copy(send = "", info = READY) }
+                upd { it.copy(send = "", info = done(src)) }
             }
-            is UpdPush.Outcome.Paused -> upd { it.hold(pauseWhy(s)) }
+            is UpdPush.Outcome.Paused -> upd { it.hold(pauseWhy(s, pkg)) }
             is UpdPush.Outcome.Aborted -> if (r.code == Enums.AbortCode.busy || r.code == Enums.AbortCode.noCard) {
                 if (r.code == Enums.AbortCode.noCard) cardRefused() else busy = true
                 val why = if (r.code == Enums.AbortCode.noCard) CardView.REFUSED else "dap busy"
                 upd { it.hold(why) }
             } else {
-                if (pending === src) pending = null
                 val why = when (r.code) {
                     Enums.AbortCode.writeError -> WRITE_ERROR
                     Enums.AbortCode.noSpace -> CARD_FULL
                     Enums.AbortCode.offsetMismatch -> SEND_AGAIN
                     else -> "send aborted"
                 }
-                upd { it.copy(send = "", info = why, need = if (why == CARD_FULL) mb(shortfall(src, r.offset)) else 0) }
+                src.end(Pushed.Failed, why)
+                if (pending === src) pending = null
+                upd { it.copy(send = "", info = why, need = if (why == CARD_FULL && !pkg) mb(shortfall(src, r.offset)) else 0) }
             }
             is UpdPush.Outcome.Failed -> if (r.error?.code == Err.busy || r.error?.code == Err.noCard) {
                 if (r.error?.code == Err.noCard) cardRefused() else busy = true
                 val why = if (r.error?.code == Err.noCard) CardView.REFUSED else "dap busy"
                 upd { it.hold(why) }
+            } else if (pkg && r.error?.code == Err.refused && (r.error?.text?.startsWith(BATTERY) == true || FwSeq.device(h.version).seq < V051)) {
+                upd { it.hold(r.error?.text?.takeIf { t -> t.startsWith(BATTERY) }?.let { t -> clean(t) } ?: DAP_REFUSED) }
             } else {
+                val why = when {
+                    pkg -> if (r.error?.text == "refused") DAP_REFUSED else r.error?.text?.takeIf { it.isNotEmpty() }?.let { clean(it) } ?: SEND_FAILED
+                    r.error?.code == Err.badSignature -> sigLine(r.error?.text, src)
+                    else -> unitText(r.error?.code, r.error?.text)
+                }
+                src.end(Pushed.Failed, why)
                 if (pending === src) pending = null
-                val why = if (r.error?.code == Err.badSignature) sigLine(r.error?.text, src) else unitText(r.error?.code, r.error?.text)
-                upd { it.copy(send = "", info = why, need = if (why == CARD_FULL) mb(shortfall(src)) else 0) }
+                upd { it.copy(send = "", info = why, need = if (why == CARD_FULL && !pkg) mb(shortfall(src)) else 0) }
             }
         }
     }
 
-    private fun pauseWhy(s: Session) = refusal() ?: when {
+    private fun pauseWhy(s: Session, pkg: Boolean) = refusal(pkg) ?: when {
         s.closedReason != null -> byeText(Remote.bye)
         !open() -> PushGate.SETTLE
         else -> Apps.NO_ANSWER
@@ -472,8 +593,12 @@ object Firmwares {
         code == Err.noSpace || text == "no space" -> CARD_FULL
         text == "md5" -> DAMAGED
         text == "refused" -> DAP_REFUSED
-        else -> text?.takeIf { it.isNotEmpty() }?.map { if (it.isISOControl()) ' ' else it }?.joinToString("") ?: SEND_FAILED
+        else -> text?.takeIf { it.isNotEmpty() }?.let { clean(it) } ?: SEND_FAILED
     }
+
+    private fun clean(text: String) = text.map { if (it.isISOControl()) ' ' else it }.joinToString("")
+
+    private fun unhex(s: String) = ByteArray(s.length / 2) { s.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
 
     private fun sigRefusal(src: Source, sums: Sums, board: String): String? {
         val sig = src.sig ?: return UNSIGNED_FIRMWARE.takeIf { Remote.device.has("updSig") }
@@ -634,6 +759,7 @@ object Firmwares {
         if (prereleases != was.prereleases) e.putBoolean(PRE, prereleases)
         e.apply()
         set { it.copy(checkDaily = checkDaily, prereleases = prereleases) }
+        if (prereleases != was.prereleases) Players.repick()
     }
 
     private fun meta(c: Context, uri: Uri): Pair<String, Long> = try {

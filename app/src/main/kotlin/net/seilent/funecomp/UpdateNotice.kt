@@ -16,6 +16,9 @@ object UpdateNotice {
     private const val FIRMWARE_CHANNEL = "firmware"
     private const val FIRMWARE_ID = 7
     private const val FIRMWARE_REQUEST = 4
+    private const val PLAYER_ID = 8
+    private const val PLAYER_REQUEST = 5
+    private const val PLAYER_UPDATE = "player update"
 
     fun post(c: Context, version: String): Boolean {
         val nm = manager(c) ?: return false
@@ -26,6 +29,12 @@ object UpdateNotice {
     fun firmware(c: Context, board: String, tag: String): Boolean {
         val nm = manager(c, FIRMWARE_CHANNEL, "Firmware update") ?: return false
         nm.notify(board, FIRMWARE_ID, notice(c, "funeOS $tag for ${board.uppercase()}", UPDATE_FIRMWARE, FIRMWARE_CHANNEL, Main.ACTION_FIRMWARE, FIRMWARE_REQUEST).build())
+        return true
+    }
+
+    fun player(c: Context, unit: String, version: String, board: String): Boolean {
+        val nm = manager(c, FIRMWARE_CHANNEL, "Firmware update") ?: return false
+        nm.notify(unit, PLAYER_ID, notice(c, "funeOS $version for ${board.uppercase()}", PLAYER_UPDATE, FIRMWARE_CHANNEL, Main.ACTION_FIRMWARE, PLAYER_REQUEST).build())
         return true
     }
 
@@ -40,6 +49,10 @@ object UpdateNotice {
 
     fun clearFirmware(c: Context, board: String) {
         c.getSystemService(NotificationManager::class.java)?.cancel(board, FIRMWARE_ID)
+    }
+
+    fun clearPlayer(c: Context, unit: String) {
+        c.getSystemService(NotificationManager::class.java)?.cancel(unit, PLAYER_ID)
     }
 
     fun clearProgress(c: Context) {

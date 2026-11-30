@@ -142,6 +142,7 @@ import java.util.concurrent.atomic.AtomicReference
 val LINK_FEATURES = Groups.mask(
     "artBlock", "artPick", "imgOrigin", "playLog", "imgSource", "liveRows", "svcLogin", "svcAccount", "eqSlots", "eqStages", "appPkg", "trackArtist",
     "libDelete", "cardLog", "scrobWifi", "books", "libSections", "quickplay", "playlistEdit", "trackInfo", "artistSongs", "rowPages", "about",
+    "playerPkg",
 )
 
 object Remote : Control, LinkPort {
@@ -1610,6 +1611,7 @@ object Remote : Control, LinkPort {
         Svc.dropped()
         Scrobbles.unlinked()
         Firmwares.dropped()
+        Players.dropped()
         spec = null
         synchronized(asked) {
             asked.clear()
@@ -1965,7 +1967,8 @@ object Remote : Control, LinkPort {
             board = hello.board
             Scrobbles.session(hello.has("stateClock"))
             link?.session?.let { Scrobbles.linked(it, hello.has("playLog"), hello.board, hello.has("cardLog"), raw.bindToken == null) }
-            Firmwares.hello(hello.board, hello.version, hello.has("updSig"), hello.has("update"), spec)
+            Firmwares.hello(hello.board, hello.imageVersion ?: hello.version, hello.has("updSig"), hello.has("update"), spec)
+            Players.hello(hello, spec)
             Checks.due()
             Lyrics.session()
             Svc.hello(hello, spec)
@@ -2010,6 +2013,7 @@ object Remote : Control, LinkPort {
             if (type == Msg.SVC_LOGIN || type == Msg.SVC_LOGIN_END) svcPush(type, body, logins)
             if (type == Msg.SVC_STATE) Svc.state(device.accounts)
             if (type == Msg.APP_STATE) apps.state(AppState.from(body))
+            if (type == Msg.SETTINGS) Players.settings()
             if (mode == null && device.albumArtists != null) art?.want()
             if (type == Msg.STATE || type == Msg.QUEUE) Lyrics.poke()
             if (type != Msg.STATE) return
@@ -2021,6 +2025,7 @@ object Remote : Control, LinkPort {
             (s.snapRev ?: s.libRev)?.let { r -> if (r != (old.snapRev ?: old.libRev)) thumbs?.rev(dap, r) }
             Scrobbles.state(s, System.currentTimeMillis(), device.card)
             Firmwares.state()
+            Players.state()
             apps.card()
             onState?.invoke()
             Log.i(TAG, "state applied title=${s.title} artist=${s.artist} playing=${s.playing} volume=${s.volume}/${s.maxVolume} battery=${s.battery} charging=${s.charging} card=${s.cardFreeMiB}/${s.cardTotalMiB} pos=${s.positionMs} sent=${s.sentMs} sample=${s.sampleMs} rtt=${device.rttMs} at=$now lateMs=${device.playback.lateMs} held=${s.positionHeld}")

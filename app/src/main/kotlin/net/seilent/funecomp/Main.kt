@@ -322,7 +322,10 @@ class Main : ComponentActivity() {
             reconnectAsk = false
         }
 
-        override fun firmwareCheck() = Firmwares.check()
+        override fun firmwareCheck() {
+            Firmwares.check()
+            Players.check()
+        }
 
         override fun firmwareOpened() = Firmwares.opened()
 
@@ -742,6 +745,7 @@ class Main : ComponentActivity() {
             Lyrics.init(c)
             AutoEqs.init(c)
             Firmwares.init(c)
+            Players.init(c)
             Remote.apps.init(c)
             Updates.init(c)
             Remote.logExit(c)
