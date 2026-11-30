@@ -288,6 +288,20 @@ object Req {
 
     fun updEnd(md5: String) = tlv { str(Tags.UpdEnd.md5, md5) }
 
+    fun pkgBegin(board: String, size: Long, sha: ByteArray, sig: ByteArray) = tlv {
+        str(Tags.PkgBegin.board, board)
+        u32(Tags.PkgBegin.size, size)
+        bytes(Tags.PkgBegin.sha, sha)
+        bytes(Tags.PkgBegin.sig, sig)
+    }
+
+    fun pkgData(offset: Long, data: ByteArray) = tlv {
+        u32(Tags.PkgData.offset, offset)
+        bytes(Tags.PkgData.data, data)
+    }
+
+    fun pkgEnd(sha: ByteArray) = tlv { bytes(Tags.PkgEnd.sha, sha) }
+
     fun appBegin(id: String, version: Long, size: Long, sha: ByteArray) = AppBegin(id, version, size, sha).encode()
 
     fun appData(offset: Long, data: ByteArray) = AppData(offset, data).encode()

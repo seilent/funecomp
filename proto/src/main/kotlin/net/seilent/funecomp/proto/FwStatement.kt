@@ -8,7 +8,7 @@ class FwStatement(
     val size: Long?,
     val sha256: String,
 ) {
-    private class Reader(val b: ByteArray) {
+    internal class Reader(val b: ByteArray) {
         var at = 0
 
         fun take(n: Int): ByteArray? {
@@ -37,9 +37,9 @@ class FwStatement(
         private const val SIG = 64
         private const val VERSION_MAX = 64
 
-        private fun printable(s: String) = s.all { it.code in 0x21..0x7e }
+        internal fun printable(s: String) = s.all { it.code in 0x21..0x7e }
 
-        private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+        internal fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
 
         fun parse(bytes: ByteArray): FwStatement? {
             if (bytes.size > MAX) return null

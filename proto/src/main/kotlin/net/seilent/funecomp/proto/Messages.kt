@@ -1432,6 +1432,25 @@ data class UpdAbort(val offset: Long, val code: Int) {
     }
 }
 
+data class PkgBeginReply(val offset: Long) {
+    fun encode() = tlv { u32(Tags.PkgBeginReply.offset, offset) }
+
+    companion object {
+        fun from(n: Node) = PkgBeginReply(n.long(Tags.PkgBeginReply.offset) ?: 0)
+    }
+}
+
+data class PkgAbort(val offset: Long, val code: Int) {
+    fun encode() = tlv {
+        u32(Tags.PkgAbort.offset, offset)
+        enum(Tags.PkgAbort.code, code)
+    }
+
+    companion object {
+        fun from(n: Node) = PkgAbort(n.long(Tags.PkgAbort.offset) ?: 0, n.int(Tags.PkgAbort.code) ?: -1)
+    }
+}
+
 data class AppBegin(val id: String?, val version: Long?, val size: Long?, val sha: ByteArray?) {
     fun encode() = tlv {
         str(Tags.AppBegin.id, id)
