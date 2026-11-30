@@ -410,7 +410,7 @@ object Firmwares {
             if (pending === src) pending = null
             return upd { it.copy(send = "", info = why) }
         }
-        val r = UpdPush(s, b, src.size, sum.md5, src.sig, src.open, gate = {
+        val r = UpdPush(s, UpdPush.Kind.Image(b, src.size, sum.md5, src.sig), src.open, gate = {
             !src.stopped && Remote.phase == Phase.LIVE && refusal() == null && open()
         }, stopped = { src.stopped }) { at ->
             src.at = at
@@ -428,19 +428,19 @@ object Firmwares {
                 upd { it.copy(send = "", info = READY) }
             }
             is UpdPush.Outcome.Paused -> upd { it.hold(pauseWhy(s)) }
-            is UpdPush.Outcome.Aborted -> if (r.abort.code == Enums.AbortCode.busy || r.abort.code == Enums.AbortCode.noCard) {
-                if (r.abort.code == Enums.AbortCode.noCard) cardRefused() else busy = true
-                val why = if (r.abort.code == Enums.AbortCode.noCard) CardView.REFUSED else "dap busy"
+            is UpdPush.Outcome.Aborted -> if (r.code == Enums.AbortCode.busy || r.code == Enums.AbortCode.noCard) {
+                if (r.code == Enums.AbortCode.noCard) cardRefused() else busy = true
+                val why = if (r.code == Enums.AbortCode.noCard) CardView.REFUSED else "dap busy"
                 upd { it.hold(why) }
             } else {
                 if (pending === src) pending = null
-                val why = when (r.abort.code) {
+                val why = when (r.code) {
                     Enums.AbortCode.writeError -> WRITE_ERROR
                     Enums.AbortCode.noSpace -> CARD_FULL
                     Enums.AbortCode.offsetMismatch -> SEND_AGAIN
                     else -> "send aborted"
                 }
-                upd { it.copy(send = "", info = why, need = if (why == CARD_FULL) mb(shortfall(src, r.abort.offset)) else 0) }
+                upd { it.copy(send = "", info = why, need = if (why == CARD_FULL) mb(shortfall(src, r.offset)) else 0) }
             }
             is UpdPush.Outcome.Failed -> if (r.error?.code == Err.busy || r.error?.code == Err.noCard) {
                 if (r.error?.code == Err.noCard) cardRefused() else busy = true
