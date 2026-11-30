@@ -618,6 +618,7 @@ class Options(
     val bind: Boolean = true,
     val bootId: Long = freshBootId(),
     val shuffleSeed: Int? = null,
+    val artists: String? = null,
 ) {
     init {
         if (!board.wifi && !faults.featuresGiven) faults.features = faults.features and Groups.mask("scrobWifi", "appPkg").inv()

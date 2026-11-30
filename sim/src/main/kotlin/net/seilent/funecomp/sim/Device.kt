@@ -124,6 +124,8 @@ private const val MIB = 1L shl 20
 private const val UPDATE_RESERVE = 64L shl 20
 private const val LIBRARY = 1
 private const val PHONE = 2
+private const val ARTISTS = "artists"
+private const val BY_ALBUM = "album"
 private const val CARD_ART_W = 720
 private const val CARD_ART_H = 1280
 private const val CARD_ART_RGB = 0x203040
@@ -205,6 +207,7 @@ private val LED_BOARDS = mapOf(
     ),
 )
 
+private val ARTISTS_ROW = Row(ARTISTS, "ARTISTS", "library", Enums.RowKind.choice, listOf(BY_ALBUM, "track"), words = listOf("ALBUM ARTIST", "TRACK ARTIST"))
 private val BT_AUDIO_ROW = Row("btAudio", "BLUETOOTH", "bluetooth", Enums.RowKind.toggle, listOf("off", "on"), words = listOf("OFF", "ON"))
 private val BT_CODEC_HEADPHONES_ROW = Row(
     "btCodecHeadphones", "CODEC", "bluetooth", Enums.RowKind.draft, listOf("auto", "ldac", "aptx", "aac", "sbc"),
@@ -266,7 +269,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private val conditions = HashMap<String, List<Triple<String, String, Boolean>>>()
     private val subs = HashMap<String, String>()
-    val rows: List<Row> = loadRows()
+    val rows: List<Row> = loadRows().let { r -> if (opts.artists == null) r else r.toMutableList().apply { add(indexOfLast { it.pivot == ARTISTS_ROW.pivot } + 1, ARTISTS_ROW) } }
     private val pivots = rows.mapNotNull { it.pivot }.distinct()
     private val led = LED_BOARDS[board.name]?.takeIf { rows.any { it.key == "led" } }
     private val ledRows: List<Row> = led?.let { l ->
@@ -321,7 +324,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         }
         val steps = tok.settings_maxVolumeSteps.split(',').map { it.toInt() }
         opts.maxPct?.let { n -> put("maxVolume", steps.minBy { kotlin.math.abs(it - n) }.toString()) }
+        opts.artists?.let { put(ARTISTS, it) }
     }
+    private val byAlbum: Boolean get() = prefs[ARTISTS] == BY_ALBUM
+
     var settingsRev = 1L
         private set
     private var sleepLeftS = 0L
@@ -2105,9 +2111,15 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         gainRaise(next)
         val differs = next != prefs
         if (differs) {
+            val regrouped = next[ARTISTS] != prefs[ARTISTS]
             prefs.putAll(next)
             settingsRev++
             volume = volume.coerceAtMost(maxVolume)
+            if (regrouped) {
+                lib.rev++
+                lib.snapRev++
+                opts.log("artists ${prefs[ARTISTS]} rev=${lib.rev} snapRev=${lib.snapRev}")
+            }
         }
         pushSettings(out)
         return Answer.Ok(SetReply(settingsRev, kept, refused).encode(), state = differs)
@@ -2342,7 +2354,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             revCode(b, Tags.Play.libRev, Tags.Play.snapRev, listView(view), true)?.let { return revFail(it) }
             val parent = b.str(Tags.Play.parent) ?: ""
             openFail(view, parent)?.let { return it }
-            lib.tracksOf(view, parent) ?: return Answer.Fail(Err.staleRev, "stale rev")
+            lib.tracksOf(view, parent, byAlbum) ?: return Answer.Fail(Err.staleRev, "stale rev")
         }
         if (list.isEmpty()) return Answer.Fail(Err.badValue, "nothing to play")
         val asked = n(b.long(Tags.Play.start), 0)
@@ -2500,7 +2512,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             revCode(b, Tags.QueueOp.libRev, Tags.QueueOp.snapRev, listView(view), true)?.let { return no(it, if (it == Err.staleRev) "stale rev" else "bad rev") }
             val parent = b.str(Tags.QueueOp.parent) ?: ""
             openFail(view, parent)?.let { return emptyList<Long>() to it }
-            val list = lib.tracksOf(view, parent) ?: return no(Err.staleRev, "stale rev")
+            val list = lib.tracksOf(view, parent, byAlbum) ?: return no(Err.staleRev, "stale rev")
             return if (list.isEmpty()) no(Err.badValue, "no tracks") else dropDeleting(list)
         }
         if (ids.isEmpty()) return no(Err.badValue, "bad tracks")
@@ -2556,7 +2568,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         openFail(view, parent)?.let { return it }
         val del = delBoth(out) && (view == Enums.View.albums || view == Enums.View.artistAlbums || view == Enums.View.searchAlbums)
         val lists = both(out, Feature.playlistEdit) && view == Enums.View.playlists && parent.isEmpty()
-        val rows = lib.rows(view, parent, trackArtist(out), both(out, Feature.artistSongs) && view != Enums.View.albumTracks)?.map { r ->
+        val rows = lib.rows(view, parent, trackArtist(out), both(out, Feature.artistSongs) && view != Enums.View.albumTracks, byAlbum)?.map { r ->
             val row = if (v11) r else r.copy(mbid = null)
             val kept = if (del && row.first?.let { f -> f in faults.noDelete } == true) row.copy(noDelete = true) else row
             if (lists && writable(kept.key)) kept.copy(writable = true) else kept
@@ -2564,7 +2576,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val offset = n(b.long(Tags.LibGet.offset), 0)
         if (offset > rows.size) return Answer.Fail(Err.badValue, "offset past end")
         val end = minOf(rows.size, offset + n(b.long(Tags.LibGet.count), 100))
-        val sections = if (offset == 0 && rows.isNotEmpty() && both(out, Feature.libSections)) lib.sections(view, parent).orEmpty() else emptyList()
+        val sections = if (offset == 0 && rows.isNotEmpty() && both(out, Feature.libSections)) lib.sections(view, parent, byAlbum).orEmpty() else emptyList()
         val sectionBytes = sections.sumOf { c -> TlvWriter().rec(Tags.Lib.section) { c.write(this) }.size }
         val fixed = Lib(lib.rev, view, parent, PageInfo(0, 0, false), emptyList(), if (v13) lib.snapRev else null).encode().size + 8
         val cut = faults.libCut?.takeIf { libCuts < faults.libCutTimes }
@@ -2853,7 +2865,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (view == Enums.View.artistSongs && !both(out, Feature.artistSongs)) return no(Err.badValue, "badValue")
         if (!editView(view, parent)) return no(Err.badValue, "badValue")
         revCode(b, Tags.PlEdit.libRev, Tags.PlEdit.snapRev, listView(view), true)?.let { return no(it, if (it == Err.staleRev) "staleRev" else "badValue") }
-        val list = lib.tracksOf(view, parent) ?: return no(Err.staleRev, "staleRev")
+        val list = lib.tracksOf(view, parent, byAlbum) ?: return no(Err.staleRev, "staleRev")
         return if (list.isEmpty()) no(Err.badValue, "badValue") else list to null
     }
 
@@ -2982,7 +2994,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     }
 
     private fun prune() {
-        val keep = lib.rows(Enums.View.artists, "").orEmpty().mapTo(HashSet()) { fold(it.name ?: "") }
+        val keep = (lib.rows(Enums.View.artists, "").orEmpty() + if (opts.artists == null) emptyList() else lib.rows(Enums.View.artists, "", byAlbum = true).orEmpty()).mapTo(HashSet()) { fold(it.name ?: "") }
         val joined = lib.tracks.filter { it.artists.size > 1 && it.albumArtist.isBlank() }.mapTo(HashSet()) { fold(it.artist) }
         val gone = images.entries.filter { (k, v) -> v.name.isNotBlank() && k !in keep && (v.origins == LIBRARY || (v.origins == 0 && k in joined)) }
         for ((k, v) in gone) {
