@@ -28,7 +28,7 @@ class Release(val tag: String, val prerelease: Boolean, val publishedAt: String,
 class FirmwareRefused(message: String) : IOException(message)
 
 object Releases {
-    private val VERSION = Regex("^v?([0-9]+)\\.([0-9]+)\\.([0-9]+)(?:-([0-9]+)-g[0-9a-f]+)?$")
+    private val VERSION = Regex("^v?([0-9]+)\\.([0-9]+)\\.([0-9]+)(?:\\.([1-9][0-9]{0,2}))?(?:-([0-9]+)-g[0-9a-f]+)?$")
     private val HEX64 = Regex("\\b[0-9a-fA-F]{64}\\b")
     private val APP_VERSION = Regex("^v?[0-9]+\\.[0-9]+\\.[0-9]+")
 
@@ -76,7 +76,7 @@ object Releases {
 
     fun version(v: String?): List<Int>? {
         val m = VERSION.find(v?.trim() ?: return null) ?: return null
-        return (1..4).map { m.groupValues[it].ifEmpty { "0" }.toInt() }
+        return (1..5).map { m.groupValues[it].ifEmpty { "0" }.toInt() }
     }
 
     fun appVersion(name: String?): String? = APP_VERSION.find(name?.trim() ?: return null)?.value
