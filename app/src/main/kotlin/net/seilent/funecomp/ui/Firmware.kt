@@ -60,12 +60,12 @@ fun firmwareText(v: FirmwareView) = when {
 
 internal class FwItem(val title: String, val value: String, val tag: String, val info: Boolean = false, val tap: (Int) -> Unit = {})
 
-private fun pickFile(ctx: Ctx) = ctx.control.firmwareFile { p ->
+private fun pickFile(ctx: Ctx, sending: Boolean) = ctx.control.firmwareFile { p ->
     if (ctx.live().updater == false) return@firmwareFile
     val updater = ctx.device.has("update")
     val signing = ctx.device.has("updSig")
     val unsigned = (signing && !p.signed) || p.mismatch
-    val send = updater && p.size > 0 && !unsigned
+    val send = updater && p.size > 0 && !unsigned && !sending
     val info = listOf(sizeText(p.size), "board ${p.board ?: "unknown"}") + (if (unsigned) listOf(UNSIGNED_FIRMWARE) else emptyList()) +
         if (unsigned && signing) listOf(FROM_CARD) else emptyList()
     ctx.sheet.open(p.name.ifEmpty { "firmware" }, if (send) listOf("send", CANCEL) else listOf(CANCEL), info = info, owner = FIRMWARE_SHEET, titleMixed = p.name.isNotEmpty()) {
@@ -77,6 +77,7 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, keep: (Int) -> Keep?): 
     val board = ctx.device.hello?.board
     val signing = ctx.device.has("updSig")
     val waiting = view.ready && signing && !view.signed && view.sigListed
+    val sending = view.send.isNotEmpty()
     return buildList {
         add(FwItem("check", view.status, "check") { ctx.control.firmwareCheck() })
         val live = view.send.startsWith("firmware ") && PushGate.receiver(ctx.device) && !ctx.device.cardDown
@@ -84,7 +85,7 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, keep: (Int) -> Keep?): 
         if (line.isNotEmpty()) add(FwItem(line, "", "info", info = true))
         if (view.info == UNSIGNED_RELEASE) add(FwItem(FROM_CARD, "", "card", info = true))
         if (view.info == READY) add(FwItem(PATH, "", "path", info = true))
-        if (view.send.isNotEmpty()) add(FwItem("firmware", view.send.removePrefix("firmware "), "send") {
+        if (sending) add(FwItem("firmware", view.send.removePrefix("firmware "), "send") {
             ctx.sheet.open("firmware", listOf(CANCEL), owner = FIRMWARE_SHEET) { ctx.control.firmwareStopSend() }
         })
         val tag = view.tag
@@ -111,7 +112,7 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, keep: (Int) -> Keep?): 
                         if (it == 1) ctx.control.firmwareCancel()
                     }
                     view.ready -> {
-                        val send = ctx.device.has("update")
+                        val send = ctx.device.has("update") && !sending
                         val items = if (send) listOf("send", CANCEL, "delete") else listOf(CANCEL, "delete")
                         ctx.sheet.open(tag, items, info = listOf(sizeText(view.size), "board ${board ?: "unknown"}"), owner = FIRMWARE_SHEET) {
                             when (items[it]) {
@@ -125,7 +126,7 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, keep: (Int) -> Keep?): 
             })
         }
         add(FwItem("pick file", "", "pick") {
-            if (signing) ctx.sheet.open("pick file", listOf("pick", CANCEL), info = listOf(PICK_HINT), owner = FIRMWARE_SHEET) { if (it == 0) pickFile(ctx) } else pickFile(ctx)
+            if (signing) ctx.sheet.open("pick file", listOf("pick", CANCEL), info = listOf(PICK_HINT), owner = FIRMWARE_SHEET) { if (it == 0) pickFile(ctx, sending) } else pickFile(ctx, sending)
         })
         add(FwItem("auto check", if (view.checkDaily) ON else OFF, "daily") { i -> onOffSheet(ctx, "auto check", view.checkDaily, keep(i), FIRMWARE_SHEET) { ctx.control.firmwareSettings(it, view.prereleases) } })
         add(FwItem("prereleases", if (view.prereleases) ON else OFF, "pre") { i -> onOffSheet(ctx, "prereleases", view.prereleases, keep(i), FIRMWARE_SHEET) { ctx.control.firmwareSettings(view.checkDaily, it) } })

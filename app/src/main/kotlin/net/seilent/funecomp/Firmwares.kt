@@ -66,11 +66,12 @@ object Firmwares {
     @Volatile private var unsigned = false
     private val sendExec = Executors.newSingleThreadExecutor { Thread(it, "firmware-send").apply { isDaemon = true } }
     private val retry = Executors.newSingleThreadScheduledExecutor { Thread(it, "firmware-retry").apply { isDaemon = true } }
-    private var pending: Source? = null
+    @Volatile private var pending: Source? = null
     private var retryNext: ScheduledFuture<*>? = null
     private var pickedUri: Uri? = null
     private var pickedSig: ByteArray? = null
     @Volatile private var stopSend = false
+    private var stops = 0
     @Volatile private var busy = false
     @Volatile private var cardWait: Int? = null
     @Volatile var sending = false
@@ -139,10 +140,11 @@ object Firmwares {
         } else {
             val fw = firmware ?: return
             val rel = release ?: return
+            val asked = stops
             sendExec.execute {
                 val f = fw.file(rel).takeIf { it.isFile } ?: return@execute
                 val src = Source(f.name, f.length(), fw.signature(rel)) { off -> f.inputStream().also { skip(it, off) } }.apply { sums = fw.sums(rel) }
-                main.post { send(src) }
+                main.post { if (stops == asked) send(src) }
             }
         }
     }
@@ -150,6 +152,7 @@ object Firmwares {
     internal fun send(f: File, sig: ByteArray?) = send(Source(f.name, f.length(), sig) { off -> f.inputStream().also { skip(it, off) } })
 
     internal fun send(src: Source) {
+        if (sending || pending != null) return
         pending = src
         stopSend = false
         start(src)
@@ -157,6 +160,7 @@ object Firmwares {
 
     fun stopSend() {
         stopSend = true
+        stops++
         pending = null
         if (!sending) set { it.copy(send = "", info = "") }
     }
@@ -183,12 +187,12 @@ object Firmwares {
     private fun start(src: Source) {
         if (sending || stopSend) return
         refusal()?.let { why ->
-            set { it.copy(info = why, send = if (it.send.isEmpty()) "" else paused(it.send)) }
+            if (pending === src) set { it.copy(info = why, send = paused(it.send.ifEmpty { "firmware 0%" })) }
             return
         }
         Remote.scanCancel?.invoke()
         sending = true
-        set { it.copy(send = if (it.send.isEmpty()) "firmware 0%" else it.send, info = "") }
+        set { it.copy(send = if (src.sums == null) running(it.send) else it.send.ifEmpty { "firmware 0%" }, info = "") }
         sendExec.execute {
             try {
                 val v = try {
@@ -234,6 +238,8 @@ object Firmwares {
     private fun open() = PushGate.open(Remote.device, SystemClock.elapsedRealtime()) || PushGate.receiver(Remote.device)
 
     private fun paused(send: String) = "paused ${send.removePrefix("paused ").removePrefix("firmware ")}"
+
+    private fun running(send: String) = "firmware ${send.removePrefix("paused ").removePrefix("firmware ").ifEmpty { "0%" }}"
 
     private fun cardRefused() {
         cardWait = Remote.device.card.takeIf { !it.seen }?.epoch
