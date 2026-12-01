@@ -16,7 +16,13 @@ interface LinkPort {
     fun listen(l: Listener)
     fun after(ms: Long, block: () -> Unit)
     fun ids(): File?
-    fun cover(track: Long, px: Int, done: (ByteArray?) -> Unit): () -> Unit
+    fun cover(track: Long, px: Int, named: Long?, done: (Cover) -> Unit): () -> Unit
+
+    sealed interface Cover {
+        class Bytes(val jpeg: ByteArray) : Cover
+        data object None : Cover
+        data object Again : Cover
+    }
 
     interface Listener {
         fun onHello(serial: Long, hello: HelloReply)

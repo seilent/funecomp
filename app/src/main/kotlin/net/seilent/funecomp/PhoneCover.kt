@@ -66,6 +66,10 @@ class PhoneCover(
                     else -> forget(crc)
                 }
             }
+            ArtGet.Outcome.Timeout, ArtGet.Outcome.Closed -> {
+                log("phone cover crc=$crc -> ${r.javaClass.simpleName.lowercase()}")
+                forget(crc)
+            }
             is ArtGet.Outcome.Have, ArtGet.Outcome.Cancelled -> {}
         }
     }

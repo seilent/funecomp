@@ -8,13 +8,18 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.CRC32
 
-class ArtGet(private val session: Session, private val cancelled: () -> Boolean = { false }) {
+class ArtGet(private val session: Session, private val cancelled: () -> Boolean = { false }, private val clock: () -> Long = { System.nanoTime() / 1_000_000 }) {
     sealed class Outcome {
         class Image(val crc: Long, val w: Int, val h: Int, val jpeg: ByteArray) : Outcome()
         class Have(val crc: Long, val w: Int, val h: Int) : Outcome()
         class Failed(val code: Int?) : Outcome()
         object Cancelled : Outcome()
+        object Timeout : Outcome()
+        object Closed : Outcome()
     }
+
+    var sentAt: Long? = null
+        private set
 
     fun run(track: Long, px: Int, have: Long? = null): Outcome {
         session.checkNotOwn("ArtGet.run")
@@ -50,12 +55,13 @@ class ArtGet(private val session: Session, private val cancelled: () -> Boolean 
         return Outcome.Failed(null)
     }
 
-    private var lastError: Int? = null
+    private var failure: Outcome = Outcome.Failed(null)
 
-    private fun failed(): Outcome = if (cancelled()) Outcome.Cancelled else Outcome.Failed(lastError)
+    private fun failed(): Outcome = if (cancelled()) Outcome.Cancelled else failure
 
     private fun call(track: Long, px: Int, offset: Long, have: Long?): ArtGetReply? {
         if (cancelled()) return null
+        if (sentAt == null) sentAt = clock()
         val latch = CountDownLatch(1)
         val result = AtomicReference<Session.Result>(Session.Result.Closed)
         session.request(Msg.ART_GET, Req.artGet(track, px, offset, have)) {
@@ -63,17 +69,15 @@ class ArtGet(private val session: Session, private val cancelled: () -> Boolean 
             latch.countDown()
         }
         latch.await()
-        return when (val r = result.get()) {
-            is Session.Result.Ok -> ArtGetReply.from(r.body)
-            is Session.Result.Failed -> {
-                lastError = r.error.code
-                null
-            }
-            else -> {
-                lastError = null
-                null
-            }
+        val r = result.get()
+        if (r is Session.Result.Ok) return ArtGetReply.from(r.body)
+        failure = when (r) {
+            is Session.Result.Failed -> Outcome.Failed(r.error.code)
+            Session.Result.Timeout -> Outcome.Timeout
+            Session.Result.Closed -> Outcome.Closed
+            else -> Outcome.Failed(null)
         }
+        return null
     }
 
     companion object {

@@ -529,7 +529,7 @@ object Remote : Control, LinkPort {
     }
 
     fun thumbs(context: Context): ThumbWorker = synchronized(lock) {
-        thumbs ?: ThumbWorker(File(context.applicationContext.filesDir, "thumb"), { link?.session }, { device.card }) { Log.i(TAG, it) }.also { thumbs = it }
+        thumbs ?: ThumbWorker(File(context.applicationContext.filesDir, "thumb"), { link?.session }, { device.card }, { device.has("art") }) { Log.i(TAG, it) }.also { thumbs = it }
     }
 
     override fun wantArt(slot: Int, track: Long, px: Int, album: String?) {
@@ -538,10 +538,10 @@ object Remote : Control, LinkPort {
 
     override fun art(track: Long, px: Int): ImageBitmap? = thumbs?.image(track, px)
 
-    override fun cover(track: Long, px: Int, done: (ByteArray?) -> Unit): () -> Unit {
+    override fun cover(track: Long, px: Int, named: Long?, done: (LinkPort.Cover) -> Unit): () -> Unit {
         val t = thumbs
-        if (t == null || !device.has("art")) {
-            done(null)
+        if (t == null) {
+            done(LinkPort.Cover.Again)
             return {}
         }
         return t.cover(track, px, done)
@@ -2141,6 +2141,7 @@ object Remote : Control, LinkPort {
             apps.closed(bye)
             offset?.end(false)
             phoneCover.clear()
+            thumbs?.closed()
             update { it.unlinked() }
             dapLyrics.poke()
             phoneKit.poke()

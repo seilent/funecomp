@@ -352,9 +352,14 @@ class LinkView internal constructor(private val core: LinkCore, override val gen
     override suspend fun art(ref: ArtRef, maxSide: Int): ByteArray? {
         fixed()
         if (ref !is ArtRef.Track || !core.has(Feature.art)) return null
-        return suspendCancellableCoroutine { c ->
-            val cancel = core.port.cover(ref.track, maxSide) { c.resume(it) }
+        val got = suspendCancellableCoroutine { c ->
+            val cancel = core.port.cover(ref.track, maxSide, null) { c.resume(it) }
             c.invokeOnCancellation { cancel() }
+        }
+        return when (got) {
+            is LinkPort.Cover.Bytes -> got.jpeg
+            LinkPort.Cover.None -> null
+            LinkPort.Cover.Again -> throw Busy("busy")
         }
     }
 
