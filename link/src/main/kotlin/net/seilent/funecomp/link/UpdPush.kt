@@ -26,6 +26,9 @@ class UpdPush(
         class Paused(val at: Long) : Outcome()
     }
 
+    private val ends = Any()
+    private var ended = false
+
     fun run(): Outcome {
         session.checkNotOwn("UpdPush.run")
         val abort = AtomicReference<UpdAbort?>()
@@ -54,10 +57,10 @@ class UpdPush(
                         if (r < 0) return Outcome.Failed(null)
                         n += r
                     }
-                    if (!session.push(Msg.UPD_DATA, Req.updData(off, buf.copyOf(n)))) return Outcome.Paused(off)
+                    val at = off + n
+                    if (!session.push(Msg.UPD_DATA, Req.updData(off, buf.copyOf(n))) { synchronized(ends) { if (!ended) progress(at) } }) return Outcome.Paused(off)
                     off += n
                     chunks++
-                    progress(off)
                 }
             }
             abort.get()?.let { return Outcome.Aborted(it, chunks) }
@@ -67,6 +70,7 @@ class UpdPush(
                 else -> Outcome.Paused(off)
             }
         } finally {
+            synchronized(ends) { ended = true }
             session.pushEnd()
             session.updAbortListener = null
         }

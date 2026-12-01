@@ -80,7 +80,7 @@ class Session(
     private val outLock = ReentrantLock()
     private val outReady = outLock.newCondition()
     private val outRoom = outLock.newCondition()
-    private val out = ArrayDeque<ByteArray>()
+    private val out = ArrayDeque<Out>()
     private var outBytes = 0
     private val own = HashSet<Thread>()
 
@@ -205,9 +205,9 @@ class Session(
 
     internal fun checkNotOwn(what: String) = check(synchronized(own) { Thread.currentThread() !in own }) { "$what on a session thread" }
 
-    fun push(type: Int, payload: ByteArray): Boolean {
+    fun push(type: Int, payload: ByteArray, written: (() -> Unit)? = null): Boolean {
         val seq = synchronized(lock) { if (closedReason != null) null else seq() } ?: return false
-        return send(Frame(type, 0, seq, payload), wait = true)
+        return send(Frame(type, 0, seq, payload), wait = true, written)
     }
 
     fun close(reason: String) {
@@ -239,12 +239,12 @@ class Session(
         return s
     }
 
-    private fun send(f: Frame, wait: Boolean): Boolean {
+    private fun send(f: Frame, wait: Boolean, written: (() -> Unit)? = null): Boolean {
         val bytes = f.encode()
         outLock.withLock {
             while (wait && closedReason == null && outBytes > 0 && outBytes + bytes.size > config.outQueueBytes) outRoom.await()
             if (closedReason != null) return false
-            out.addLast(bytes)
+            out.addLast(Out(bytes, written))
             outBytes += bytes.size
             outReady.signal()
         }
@@ -253,23 +253,26 @@ class Session(
 
     private fun writeLoop() {
         while (true) {
-            val bytes = outLock.withLock {
+            val o = outLock.withLock {
                 while (out.isEmpty() && closedReason == null) outReady.await()
                 if (closedReason != null) return
                 out.removeFirst()
             }
             try {
-                transport.write(bytes)
+                transport.write(o.bytes)
             } catch (e: Exception) {
                 close("io: ${e.message}")
                 return
             }
             outLock.withLock {
-                outBytes -= bytes.size
+                outBytes -= o.bytes.size
                 outRoom.signalAll()
             }
+            o.written?.invoke()
         }
     }
+
+    private class Out(val bytes: ByteArray, val written: (() -> Unit)?)
 
     private fun reply(f: Frame, flags: Int, payload: ByteArray = ByteArray(0)) = send(Frame(f.type, flags, f.seq, payload), wait = false)
 
