@@ -25,6 +25,7 @@ import net.seilent.funecomp.push.Releases
 import net.seilent.funecomp.push.Sums
 import net.seilent.funecomp.state.CardView
 import net.seilent.funecomp.state.PushGate
+import net.seilent.funecomp.ui.CARD_FULL
 import net.seilent.funecomp.ui.FirmwareView
 import net.seilent.funecomp.ui.PICK_ONE
 import net.seilent.funecomp.ui.Phase
@@ -58,6 +59,11 @@ object Firmwares {
     private const val OTHER_DAP = "send stopped, another dap linked"
     private const val NOT_FOR_PLAYER = "not for this player"
     private const val NO_MATCH = "the file does not match its signature"
+    private const val DAMAGED = "damaged in transfer, send again"
+    private const val DAP_REFUSED = "dap refused"
+    private const val SEND_AGAIN = "send again"
+    private const val SEND_FAILED = "send failed"
+    private const val RESERVE = 64L shl 20
     private val exec = Executors.newSingleThreadExecutor { Thread(it, "firmware").apply { isDaemon = true } }
     private val main = Handler(Looper.getMainLooper())
     private var context: Context? = null
@@ -89,6 +95,8 @@ object Firmwares {
         var sums: Sums? = null
         @Volatile var unit: String? = null
         @Volatile var gone = false
+        @Volatile var at = 0L
+        @Volatile var begun = false
     }
 
     var view by mutableStateOf(FirmwareView())
@@ -124,7 +132,7 @@ object Firmwares {
                 set { it.copy(send = "", info = OTHER_DAP) }
             }
         }
-        if (swapped) set { if (it.info == READY) it.copy(info = "") else it }
+        if (swapped) set { if (it.info == READY || it.info == CARD_FULL) it.copy(info = "") else it }
         if (checked.let { it != null && it != board }) {
             main.post { other() }
             return
@@ -235,6 +243,11 @@ object Firmwares {
             if (pending === src) set { it.copy(info = why, send = paused(it.send.ifEmpty { "firmware 0%" })) }
             return
         }
+        val short = shortfall(src)
+        if (short > 0) {
+            if (pending === src) set { it.copy(info = CARD_FULL, need = mb(short), send = paused(it.send.ifEmpty { "firmware 0%" })) }
+            return
+        }
         Remote.scanCancel?.invoke()
         sending = true
         set { it.copy(send = if (src.sums == null) running(it.send) else it.send.ifEmpty { "firmware 0%" }, info = "") }
@@ -245,7 +258,7 @@ object Firmwares {
                 } catch (e: Exception) {
                     Log.w(Remote.TAG, "firmware send: $e")
                     if (pending === src) pending = null
-                    upd { it.copy(send = "", info = "send failed") }
+                    upd { it.copy(send = "", info = SEND_FAILED) }
                 }
                 if (!src.gone) set(v)
             } finally {
@@ -304,6 +317,8 @@ object Firmwares {
         val r = UpdPush(s, b, src.size, sum.md5, src.sig, src.open, gate = {
             !stopSend && Remote.phase == Phase.LIVE && refusal() == null && open()
         }) { at ->
+            src.at = at
+            src.begun = true
             Remote.holdWake(WAKE, WAKE_MS)
             val t = "firmware ${if (src.size > 0) at * 100 / src.size else 0}%"
             if (!src.gone && t != view.send) set { it.copy(send = t) }
@@ -328,7 +343,13 @@ object Firmwares {
                 upd { it.copy(send = paused(it.send), info = why) }
             } else {
                 if (pending === src) pending = null
-                upd { it.copy(send = "", info = if (r.abort.code == Enums.AbortCode.writeError) WRITE_ERROR else "send aborted") }
+                val why = when (r.abort.code) {
+                    Enums.AbortCode.writeError -> WRITE_ERROR
+                    Enums.AbortCode.noSpace -> CARD_FULL
+                    Enums.AbortCode.offsetMismatch -> SEND_AGAIN
+                    else -> "send aborted"
+                }
+                upd { it.copy(send = "", info = why, need = if (why == CARD_FULL) mb(shortfall(src)) else 0) }
             }
             is UpdPush.Outcome.Failed -> if (r.error?.code == Err.busy || r.error?.code == Err.noCard) {
                 if (r.error?.code == Err.noCard) cardRefused() else busy = true
@@ -336,10 +357,25 @@ object Firmwares {
                 upd { it.copy(send = paused(it.send), info = why) }
             } else {
                 if (pending === src) pending = null
-                val why = if (r.error?.code == Err.badSignature) sigLine(r.error?.text, src) else r.error?.text?.takeIf { it.startsWith("remove ") || r.error?.code == Err.readOnly } ?: "send failed"
-                upd { it.copy(send = "", info = why) }
+                val why = if (r.error?.code == Err.badSignature) sigLine(r.error?.text, src) else unitText(r.error?.code, r.error?.text)
+                upd { it.copy(send = "", info = why, need = if (why == CARD_FULL) mb(shortfall(src)) else 0) }
             }
         }
+    }
+
+    private fun shortfall(src: Source): Long {
+        if (!src.begun) return 0
+        val free = Remote.device.playback.state.cardFreeMiB ?: return 0
+        return src.size - src.at + RESERVE - (free shl 20)
+    }
+
+    private fun mb(bytes: Long) = if (bytes > 0) (bytes + 999_999) / 1_000_000 else 0
+
+    private fun unitText(code: Int?, text: String?) = when {
+        code == Err.noSpace || text == "no space" -> CARD_FULL
+        text == "md5" -> DAMAGED
+        text == "refused" -> DAP_REFUSED
+        else -> text?.takeIf { it.isNotEmpty() }?.map { if (it.isISOControl()) ' ' else it }?.joinToString("") ?: SEND_FAILED
     }
 
     private fun sigRefusal(src: Source, sums: Sums, board: String): String? {

@@ -23,6 +23,7 @@ private const val PATH = "settings > system > about"
 const val UNSIGNED_RELEASE = "unsigned release"
 const val UNSIGNED_FIRMWARE = "unsigned firmware"
 const val PICK_ONE = "pick one image and its signature"
+const val CARD_FULL = "card full"
 private const val FROM_CARD = "update from the card"
 private const val PICK_HINT = "pick the image and its signature"
 private const val FIRMWARE_SHEET = "firmware.sheet"
@@ -46,6 +47,7 @@ data class FirmwareView(
     val send: String = "",
     val pickedName: String = "",
     val pickedSize: Long = 0,
+    val need: Long = 0,
 )
 
 @Immutable
@@ -88,6 +90,7 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, current: () -> Firmware
         if (line.isNotEmpty()) add(FwItem(line, "", "info", info = true))
         if (view.info == UNSIGNED_RELEASE) add(FwItem(FROM_CARD, "", "card", info = true))
         if (view.info == READY) add(FwItem(PATH, "", "path", info = true))
+        if (view.info == CARD_FULL && view.need > 0) add(FwItem("${view.need} mb needed", "", "need", info = true))
         if (sending) add(FwItem("firmware", view.send.removePrefix("firmware "), "send") {
             ctx.sheet.open("firmware", listOf(STOP_SENDING, CANCEL), owner = SEND_SHEET, infoLines = { listOf(current().send.removePrefix("firmware ")) }) {
                 if (it == 0 && current().send.isNotEmpty()) ctx.control.firmwareStopSend()
