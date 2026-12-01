@@ -43,6 +43,7 @@ import java.io.InputStream
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 object Firmwares {
     private const val PREFS = "firmware"
@@ -73,6 +74,7 @@ object Firmwares {
     private var firmware: Firmware? = null
     @Volatile private var release: Release? = null
     @Volatile private var checked: String? = null
+    private val checking = AtomicBoolean(false)
     private var run: HttpRun? = null
     @Volatile private var board: String? = null
     @Volatile private var version: String? = null
@@ -412,42 +414,51 @@ object Firmwares {
         }
     }
 
-    fun check(): Unit = exec.execute {
-        val c = context ?: return@execute
-        val f = firmware ?: return@execute
+    fun check() {
+        if (context == null || firmware == null || !checking.compareAndSet(false, true)) return
+        set { it.copy(status = "checking", info = if (it.info == OTHER_DAP || it.send.isNotEmpty()) it.info else "") }
+        exec.execute {
+            val again = try {
+                checkNow()
+            } finally {
+                checking.set(false)
+            }
+            if (again && updater != false) check() else if (again) set { it.copy(status = "") }
+        }
+    }
+
+    private fun checkNow(): Boolean {
+        val c = context ?: return false
+        val f = firmware ?: return false
         val b = board
         val ver = version
         val sig = updSig
-        set { it.copy(status = "checking", info = if (it.info == OTHER_DAP) it.info else "") }
         val v: (FirmwareView) -> FirmwareView = try {
             prefs(c).edit().putLong(LAST, System.currentTimeMillis()).apply()
             val r = f.check(b, ver, prefs(c).getBoolean(PRE, true), sig)
             checkedSig = sig
-            if (b != board || ver != version) {
-                if (updater != false) check() else set { it.copy(status = "") }
-                return@execute
-            }
+            if (b != board || ver != version) return true
             checked = b
-            if (sig != updSig && updater != false) check()
             unsigned = r == Firmware.Check.Unsigned
             when (r) {
                 is Firmware.Check.Found -> {
                     release = r.release
                     val ready = f.complete(r.release)
                     val signed = ready && f.signature(r.release) != null
-                    upd { it.copy(status = "", info = if (r.newer == null) DEV_BUILD else it.info.takeIf { i -> i == OTHER_DAP }.orEmpty(), tag = r.release.tag, size = r.release.asset.size, newer = r.newer, ready = ready, signed = signed, sigListed = r.release.asset.sigUrl != null, download = "") }
+                    upd { it.copy(status = "", info = when { it.send.isNotEmpty() -> it.info; r.newer == null -> DEV_BUILD; else -> it.info.takeIf { i -> i == OTHER_DAP }.orEmpty() }, tag = r.release.tag, size = r.release.asset.size, newer = r.newer, ready = ready, signed = signed, sigListed = r.release.asset.sigUrl != null, download = "") }
                 }
-                Firmware.Check.Unsigned -> upd { it.copy(status = "", info = UNSIGNED_RELEASE, tag = null) }
-                Firmware.Check.NoAsset -> upd { it.copy(status = "", info = if (b == null) "not connected" else "no release for $b", tag = null) }
-                Firmware.Check.OnlyPre -> upd { it.copy(status = "", info = "only prereleases", tag = null) }
-                Firmware.Check.NoPublic -> upd { it.copy(status = "", info = "no public releases", tag = null) }
-                Firmware.Check.RateLimited -> upd { it.copy(status = "", info = "rate limited, try later") }
+                Firmware.Check.Unsigned -> upd { it.copy(status = "", info = line(it, UNSIGNED_RELEASE), tag = null) }
+                Firmware.Check.NoAsset -> upd { it.copy(status = "", info = line(it, if (b == null) "not connected" else "no release for $b"), tag = null) }
+                Firmware.Check.OnlyPre -> upd { it.copy(status = "", info = line(it, "only prereleases"), tag = null) }
+                Firmware.Check.NoPublic -> upd { it.copy(status = "", info = line(it, "no public releases"), tag = null) }
+                Firmware.Check.RateLimited -> upd { it.copy(status = "", info = line(it, "rate limited, try later")) }
             }
         } catch (e: IOException) {
             Log.w(Remote.TAG, "firmware check: $e")
-            if (full(e)) upd { it.copy(status = "", info = PHONE_FULL) } else upd { it.copy(status = "offline") }
+            if (full(e)) upd { it.copy(status = "", info = line(it, PHONE_FULL)) } else upd { it.copy(status = "offline") }
         }
         set(v)
+        return sig != updSig
     }
 
     fun download() {
@@ -456,7 +467,7 @@ object Firmwares {
         val r = HttpRun()
         run = r
         val at = percent(firmware?.downloaded(rel) ?: 0, rel.asset.size)
-        set { it.copy(downloading = true, download = at, info = "") }
+        set { it.copy(downloading = true, download = at, info = line(it, "")) }
         exec.execute {
             val f = firmware ?: return@execute
             val v: (FirmwareView) -> FirmwareView = try {
@@ -470,7 +481,7 @@ object Firmwares {
                 upd { it.copy(downloading = false, ready = true, signed = signed, download = "") }
             } catch (e: FirmwareRefused) {
                 val ready = f.complete(rel)
-                upd { it.copy(downloading = false, download = "", ready = ready, signed = false, info = e.message ?: "") }
+                upd { it.copy(downloading = false, download = "", ready = ready, signed = false, info = line(it, e.message ?: "")) }
             } catch (e: IOException) {
                 Log.w(Remote.TAG, "firmware download: $e")
                 val why = PHONE_FULL.takeIf { full(e) }
@@ -564,11 +575,13 @@ object Firmwares {
                 else -> NO_MATCH
             }
             pickedSig = sig
-            set { it.copy(pickedName = name, pickedSize = size, info = "") }
+            set { it.copy(pickedName = name, pickedSize = size, info = line(it, "")) }
             val p = PickedFile(name, size, board, match, sig != null && !match, why)
             main.post { done(p) }
         }
     }
+
+    private fun line(v: FirmwareView, text: String) = if (v.send.isNotEmpty()) v.info else text
 
     private fun full(e: Throwable) = generateSequence(e) { it.cause }.any { it is ErrnoException && it.errno == OsConstants.ENOSPC }
 
