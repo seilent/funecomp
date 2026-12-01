@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import net.seilent.funecomp.link.UpdPush
 import net.seilent.funecomp.proto.FwStatement
+import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Proto
@@ -169,6 +170,10 @@ object Firmwares {
         val st = d.playback.state
         if (st.output != null && st.output != Enums.Output.wired && !PushGate.receiver(d)) return "dap on bluetooth output"
         if (PushGate.card(d)) return CardView.REFUSED
+        return lowBattery(c, st)
+    }
+
+    fun lowBattery(c: Context, st: State): String? {
         if ((st.battery ?: 0) < DAP_MIN && st.charging != true) return "dap battery under $DAP_MIN%"
         val bm = c.getSystemService(BatteryManager::class.java)
         if (bm != null && bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) < PHONE_MIN && !bm.isCharging) return "phone battery under $PHONE_MIN%"
