@@ -497,7 +497,6 @@ fun SettingsRow(
     val v = measurer.measure(shown(value, valueRole.case), textStyle(valueRole, vc))
     val edgeX = ui.px(Tok.hubEdge)
     val right = rowW - edgeX
-    val baseline = (rowH - t.size.height) / 2 + t.firstBaseline
     val sw = ui.px(Tok.settingsSwatch)
     val press = rememberPress()
     val glow = if (info) null else press.word
@@ -537,7 +536,7 @@ fun SettingsRow(
             Box(Modifier.at(right - sw, (rowH - sw) / 2).size(sw.dp()).background(swatch.copy(alpha = (if (focused) Tok.settingsValueFocused else Tok.settingsValueDim) / Tok.settingsValueFocused)))
         } else if (value.isNotEmpty()) {
             val valuePitch = if (valueRows.size < 2) 0f else v.size.height.toFloat()
-            val valueBase = if (valueRows.size < 2) baseline else (rowH - v.size.height - valuePitch) / 2 + v.firstBaseline
+            val valueBase = if (valueRows.size < 2) titleBase else (rowH - v.size.height - valuePitch) / 2 + v.firstBaseline
             valueRows.forEachIndexed { i, line ->
                 val lw = measurer.measure(line, valueStyle).size.width
                 RoleText(line, valueRole, Modifier.atBaseline(right - lw, valueBase + i * valuePitch), color = valueColor)
