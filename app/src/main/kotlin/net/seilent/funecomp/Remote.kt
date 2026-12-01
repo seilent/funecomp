@@ -544,7 +544,7 @@ object Remote : Control, LinkPort {
             done(LinkPort.Cover.Again)
             return {}
         }
-        return t.cover(track, px, done)
+        return t.cover(track, px, named, done)
     }
 
     override fun artCrc(track: Long, px: Int): Long? = thumbs?.crc(track, px)

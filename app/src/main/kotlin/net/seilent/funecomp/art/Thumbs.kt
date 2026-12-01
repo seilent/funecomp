@@ -3,13 +3,18 @@ package net.seilent.funecomp.art
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.CRC32
 
 class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
+    private class Line(val crc: Long, val len: Long, val scopes: String)
+
     private var dap: String? = null
     private var rev: Long? = null
     private val index = ConcurrentHashMap<String, Long>()
+    private val named = HashMap<String, Line>()
     private val misses = HashSet<String>()
 
     val known: Boolean get() = rev != null
@@ -58,6 +63,61 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
 
     fun read(key: String): ByteArray? = index[key]?.let { read(file(it)) }
 
+    fun load() {
+        val f = File(dir, NAMED_INDEX)
+        val text = try {
+            if (f.isFile) f.readText() else return
+        } catch (e: IOException) {
+            log("thumb named index not read: ${e.message}")
+            return
+        }
+        val lines = text.split('\n').dropLast(1)
+        for (l in lines) {
+            val p = l.split('\t')
+            if (p.size != FIELDS || !p[0].startsWith(NAMED)) continue
+            val crc = p[1].toLongOrNull() ?: continue
+            val len = p[2].toLongOrNull() ?: continue
+            named[p[0]] = Line(crc, len, p[3])
+        }
+        if (lines.size > 2 * named.size || text.isNotEmpty() && !text.endsWith('\n')) compact()
+    }
+
+    fun readNamed(key: String): ByteArray? {
+        val l = named[key] ?: return null
+        val f = namedFile(l.crc, l.len)
+        val bytes = read(f) ?: return null
+        if (bytes.size.toLong() == l.len && CRC32().apply { update(bytes) }.value == l.crc) return bytes
+        log("thumb $key failed its check, fetched again")
+        f.delete()
+        named.remove(key)
+        compact()
+        return null
+    }
+
+    fun putNamed(key: String, crc: Long, len: Long) {
+        val l = Line(crc, len, "")
+        named[key] = l
+        try {
+            dir.mkdirs()
+            FileOutputStream(File(dir, NAMED_INDEX), true).use { it.write(line(key, l).toByteArray()) }
+        } catch (e: IOException) {
+            log("thumb named line not written: ${e.message}")
+        }
+    }
+
+    private fun compact() {
+        try {
+            dir.mkdirs()
+            val tmp = File(dir, "$NAMED_INDEX.tmp")
+            tmp.writeText(named.entries.joinToString("") { line(it.key, it.value) })
+            Files.move(tmp.toPath(), File(dir, NAMED_INDEX).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (e: IOException) {
+            log("thumb named index not written: ${e.message}")
+        }
+    }
+
+    private fun line(key: String, l: Line) = "$key\t${l.crc}\t${l.len}\t${l.scopes}\n"
+
     fun read(f: File): ByteArray? {
         if (!f.isFile) return null
         return try {
@@ -100,8 +160,7 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
         }
     }
 
-    fun store(crc: Long, jpeg: ByteArray): File {
-        val f = file(crc)
+    fun store(f: File, jpeg: ByteArray): File {
         if (f.isFile && f.length() == jpeg.size.toLong()) return f
         dir.mkdirs()
         val tmp = File(f.path + ".tmp")
@@ -118,11 +177,16 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
 
     fun file(crc: Long) = File(dir, "%08x.jpg".format(crc))
 
+    fun namedFile(crc: Long, len: Long) = File(dir, "%08x-%x.jpg".format(crc, len))
+
     companion object {
         const val NOW_PLAYING = 0
         const val MEDIA = 2
         private const val INDEX = "index-"
         private val LEGACY = Regex("index-\\d+\\.tsv")
+        private const val NAMED = "art:"
+        private const val NAMED_INDEX = "named.tsv"
+        private const val FIELDS = 4
 
         fun bucket(px: Int) = if (px <= SMALL) SMALL else LARGE
 
@@ -130,6 +194,8 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
         const val LARGE = 512
 
         fun key(track: Long, px: Int) = "track:${java.lang.Long.toUnsignedString(track)}:$px"
+
+        fun named(track: Long, stamp: Long) = "$NAMED${java.lang.Long.toUnsignedString(track)}:${java.lang.Long.toHexString(stamp)}"
 
         private fun album(name: String, px: Int) = "album:${name.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')}:$px"
 

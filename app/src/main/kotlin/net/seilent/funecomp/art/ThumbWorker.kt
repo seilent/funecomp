@@ -27,8 +27,8 @@ class ThumbWorker(
 ) {
     private class Waiter(val done: (LinkPort.Cover) -> Unit)
 
-    private class Want(val track: Long, val px: Int, var album: String?) {
-        val key = Thumbs.key(track, px)
+    private class Want(val track: Long, val px: Int, var album: String?, val named: Long? = null) {
+        val key = if (named != null) Thumbs.named(track, named) else Thumbs.key(track, px)
         val waiters = ArrayList<Waiter>()
         var np = false
         var pinned = false
@@ -65,6 +65,10 @@ class ThumbWorker(
     val images = mutableStateMapOf<String, ImageBitmap>()
 
     @Volatile var onMedia: (() -> Unit)? = null
+
+    init {
+        exec.execute { thumbs.load() }
+    }
 
     fun media(track: Long, px: Int): Bitmap? = synchronized(media) { media[Thumbs.key(track, Thumbs.bucket(px))] }
 
@@ -115,12 +119,43 @@ class ThumbWorker(
         exec.execute { take(slot, track, b, album, null) }
     }
 
-    fun cover(track: Long, px: Int, done: (LinkPort.Cover) -> Unit): () -> Unit {
+    fun cover(track: Long, px: Int, named: Long?, done: (LinkPort.Cover) -> Unit): () -> Unit {
         val b = Thumbs.bucket(px)
+        val key = if (named != null) Thumbs.named(track, named) else Thumbs.key(track, b)
         val waiter = Waiter(done)
-        exec.execute { if (art() && link() != null) take(Thumbs.NOW_PLAYING, track, b, null, waiter) else done(LinkPort.Cover.Again) }
+        exec.execute {
+            when {
+                named != null -> screen(track, named, key, waiter)
+                live() -> take(Thumbs.NOW_PLAYING, track, b, null, waiter)
+                else -> done(LinkPort.Cover.Again)
+            }
+        }
         return {
-            if (!exec.isShutdown) exec.execute { cancel(Thumbs.key(track, b), waiter) }
+            if (!exec.isShutdown) exec.execute { cancel(key, waiter) }
+        }
+    }
+
+    private fun live() = art() && link() != null
+
+    private fun screen(track: Long, stamp: Long, key: String, waiter: Waiter) {
+        val bytes = thumbs.readNamed(key)
+        val w = wants[key]
+        when {
+            bytes != null -> waiter.done(LinkPort.Cover.Bytes(bytes))
+            !live() || w?.due != null -> waiter.done(LinkPort.Cover.Again)
+            thumbs.missed(key) -> waiter.done(LinkPort.Cover.None)
+            w == null -> {
+                wants[key] = Want(track, Proto.artMaxPx, null, stamp).also { it.waiters += waiter }
+                pump()
+            }
+            else -> {
+                w.waiters += waiter
+                if (queued(w)) {
+                    wants.remove(key)
+                    wants[key] = w
+                }
+                pump()
+            }
         }
     }
 
@@ -235,7 +270,7 @@ class ThumbWorker(
         w.hold = Hold.REV
         wants[w.key] = w
         nowWant = w
-        log("thumb ${id(w)} px=${w.px} kept for the next session")
+        log("thumb ${w.key} kept for the next session")
     }
 
     private fun pump() {
@@ -246,7 +281,7 @@ class ThumbWorker(
         w.late = null
         val f = Flight(w, gen, card().epoch, s)
         flight = f
-        val have = if (w.fresh) null else w.album?.let { thumbs.have(it, w.px) }
+        val have = if (w.fresh || w.named != null) null else w.album?.let { thumbs.have(it, w.px) }
         w.fresh = false
         gets.execute { get(f, have) }
     }
@@ -287,14 +322,14 @@ class ThumbWorker(
             val got = r
             if (got is ArtGet.Outcome.Image) {
                 file = try {
-                    thumbs.store(got.crc, got.jpeg)
+                    thumbs.store(if (w.named != null) thumbs.namedFile(got.crc, got.jpeg.size.toLong()) else thumbs.file(got.crc), got.jpeg)
                 } catch (e: IOException) {
-                    log("thumb ${id(w)} not saved: ${e.message}")
+                    log("thumb ${w.key} not saved: ${e.message}")
                     null
                 }
             }
         } catch (e: RuntimeException) {
-            log("thumb ${id(w)}: $e")
+            log("thumb ${w.key}: $e")
         } finally {
             val end = now()
             val sent = g.sentAt ?: end
@@ -305,11 +340,12 @@ class ThumbWorker(
     private fun ended(f: Flight, r: ArtGet.Outcome?, file: File?, sent: Long, end: Long) {
         flight = null
         val w = f.want
-        log("thumb ${id(w)} px=${w.px} -> ${r?.javaClass?.simpleName?.lowercase() ?: "error"}${(r as? ArtGet.Outcome.Failed)?.let { " ${it.code}" } ?: ""} ${end - sent} ms")
+        if (r is ArtGet.Outcome.Image && file != null && w.named != null) thumbs.putNamed(w.key, r.crc, r.jpeg.size.toLong())
+        log("thumb ${w.key} -> ${r?.javaClass?.simpleName?.lowercase() ?: "error"}${(r as? ArtGet.Outcome.Failed)?.let { " ${it.code}" } ?: ""} ${end - sent} ms")
         try {
             if (f.gen == gen && wants[w.key] === w) outcome(f, w, r, file, sent, end) else if (wants[w.key] === w) drop(w)
         } catch (e: RuntimeException) {
-            log("thumb ${id(w)} ending: $e")
+            log("thumb ${w.key} ending: $e")
             answer(w, LinkPort.Cover.Again)
         }
         pump()
@@ -328,17 +364,17 @@ class ThumbWorker(
             r is ArtGet.Outcome.Image -> {
                 pace.reset()
                 unlate()
-                if (file != null) thumbs.put(w.key, w.album, w.px, r.crc)
+                if (file != null && w.named == null) thumbs.put(w.key, w.album, w.px, r.crc)
                 served(w, r.jpeg)
             }
             r is ArtGet.Outcome.Have -> {
                 pace.reset()
-                val bytes = thumbs.read(thumbs.file(r.crc))
+                val bytes = if (w.named != null) thumbs.readNamed(w.key) else thumbs.read(thumbs.file(r.crc))
                 if (bytes != null) {
-                    thumbs.put(w.key, w.album, w.px, r.crc)
+                    if (w.named == null) thumbs.put(w.key, w.album, w.px, r.crc)
                     served(w, bytes)
                 } else {
-                    thumbs.gone(w.album, w.px, r.crc)
+                    if (w.named == null) thumbs.gone(w.album, w.px, r.crc)
                     w.fresh = true
                 }
             }
@@ -349,6 +385,7 @@ class ThumbWorker(
                 thumbs.miss(w.key)
                 answer(w, LinkPort.Cover.None)
             }
+            code == Err.noLibrary && w.named != null -> answer(w, LinkPort.Cover.Again)
             code == Err.noLibrary -> w.hold = Hold.REV
             r == ArtGet.Outcome.Cancelled && (w.np || w.media) -> {}
             r == ArtGet.Outcome.Closed && keeps(w) -> if (link().let { it == null || it === f.session }) w.hold = Hold.REV
@@ -360,15 +397,16 @@ class ThumbWorker(
         val step = pace.backoff()
         pace.ended(end, if (late) Proto.requestTimeoutMs + step else end - sent)
         if (!late) unlate()
+        if (w.named != null) reply(w, LinkPort.Cover.Again)
         w.tries++
         if (w.waiters.isEmpty() && w.tries > BUSY_TRIES) {
-            log("thumb ${id(w)} px=${w.px} dropped after ${w.tries} busy")
+            log("thumb ${w.key} dropped after ${w.tries} busy")
             remove(w)
             return
         }
         w.due = end + step
         w.late = if (late) end + Proto.requestTimeoutMs + step else null
-        log("thumb ${id(w)} px=${w.px} ${if (late) "late" else "held"}, parked ${(w.late ?: w.due!!) - end} ms")
+        log("thumb ${w.key} ${if (late) "late" else "held"}, parked ${(w.late ?: w.due!!) - end} ms")
     }
 
     private fun unlate() {
@@ -406,8 +444,6 @@ class ThumbWorker(
             images[k] = b.asImageBitmap()
         }
     }
-
-    private fun id(w: Want) = java.lang.Long.toUnsignedString(w.track)
 
     private fun now() = System.nanoTime() / 1_000_000
 
