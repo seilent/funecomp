@@ -101,6 +101,7 @@ import net.seilent.funecomp.ui.Preview
 import net.seilent.funecomp.ui.Previewed
 import net.seilent.funecomp.ui.UnitPhoto
 import net.seilent.funecomp.ui.artistTargets
+import net.seilent.funekit.api.Disconnected
 import net.seilent.funekit.artist.ArtBlocks
 import net.seilent.funekit.artist.ArtCache
 import net.seilent.funekit.artist.ArtCrops
@@ -1843,8 +1844,6 @@ object Remote : Control, LinkPort {
 
     override val store: String? get() = spec?.let { BindTokens.key(it) }
 
-    override val bindToken: ByteArray? get() = store?.let { BindTokens.get(it) }
-
     override val clock: () -> Long = SystemClock::elapsedRealtime
 
     override fun request(type: Int, payload: ByteArray, done: (Session.Result) -> Unit) {
@@ -1961,6 +1960,11 @@ object Remote : Control, LinkPort {
     override val deleteWaiting: Boolean get() = deletes.waiting
 
     override suspend fun libDelete(ask: DeleteAsk, tap: Tap, asking: () -> Unit): DeleteDone = deletes.delete(ask, tap, asking).await()
+
+    override suspend fun bound(allowed: suspend (ByteArray) -> Boolean): String? {
+        val (store, session) = deleteTarget() ?: throw Disconnected()
+        return deletes.drop(store, session, Tap(SystemClock.elapsedRealtime()), { refusalToast.get()?.invoke(DeviceState.CONFIRM, "") }, allowed)
+    }
 
     override fun scrobAllow(tap: Tap, done: (String?) -> Unit) = auths.allow(tap) { line -> main.post { done(line) } }
 

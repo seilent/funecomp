@@ -10,6 +10,7 @@ import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
+import net.seilent.funecomp.state.LibDelete
 import net.seilent.funekit.api.Busy
 import net.seilent.funekit.api.Expired
 import net.seilent.funekit.api.Favorites
@@ -199,16 +200,22 @@ class LinkPlaylists(private val core: LinkCore) : Playlists {
     override suspend fun delete(id: Long) {
         val source = source(id) ?: return
         val r = core.revs.value
-        val token = core.port.bindToken
-        val payload = Req.plEdit(Enums.PlOp.drop, source, libRev = r.lib, bindToken = token, bootId = core.hello?.bootId)
-        try {
-            core.ask(Msg.PL_EDIT, payload, core.liveNow(), edit = true, failBusy = true)
-        } catch (e: Fail) {
-            throw if (e.code == Err.staleRev) Stale(core.withEpoch(r.lib)) else listFail(e.code, e.text, true)
-        } finally {
-            token?.fill(0)
-            payload.fill(0)
-        }
+        val serial = core.liveNow()
+        core.port.bound { token ->
+            val payload = Req.plEdit(Enums.PlOp.drop, source, libRev = r.lib, bindToken = token, bootId = core.hello?.bootId)
+            try {
+                core.ask(Msg.PL_EDIT, payload, serial, edit = true, failBusy = true)
+                true
+            } catch (e: Fail) {
+                when {
+                    LibDelete.notAllowed(e.code, e.text) -> false
+                    e.code == Err.staleRev -> throw Stale(core.withEpoch(r.lib))
+                    else -> throw listFail(e.code, e.text, true)
+                }
+            } finally {
+                payload.fill(0)
+            }
+        }?.let { throw Refused(it) }
         core.watches.forEach { it.gone(id) }
     }
 }

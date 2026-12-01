@@ -99,8 +99,6 @@ object LibDelete {
 
     fun notAllowed(code: Int?, text: String?) = code == Err.refused && text == NOT_ALLOWED
 
-    fun bindOutcome(ask: DeleteAsk, token: ByteArray?, code: Int?, text: String?, unanswered: Unanswered? = null) = bindOutcome(ask.what, token, code, text, unanswered)
-
     fun bindOutcome(what: String, token: ByteArray?, code: Int?, text: String?, unanswered: Unanswered? = null): Outcome {
         val head = "bind ask $what"
         val log = when {

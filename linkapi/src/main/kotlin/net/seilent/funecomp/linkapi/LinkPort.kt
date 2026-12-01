@@ -8,11 +8,11 @@ import java.io.File
 
 interface LinkPort {
     val store: String?
-    val bindToken: ByteArray?
     val up: StateFlow<Long>
     val clock: () -> Long
 
     fun request(type: Int, payload: ByteArray, done: (Session.Result) -> Unit)
+    suspend fun bound(allowed: suspend (ByteArray) -> Boolean): String?
     fun listen(l: Listener)
     fun after(ms: Long, block: () -> Unit)
     fun ids(): File?

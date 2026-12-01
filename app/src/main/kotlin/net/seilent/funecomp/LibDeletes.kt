@@ -2,6 +2,7 @@ package net.seilent.funecomp
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.suspendCancellableCoroutine
 import net.seilent.funecomp.link.Session
 import net.seilent.funecomp.proto.BindAskReply
 import net.seilent.funecomp.proto.LibDeleteReply
@@ -15,6 +16,7 @@ import net.seilent.funekit.screens.music.overlay.DeleteDone
 import net.seilent.funekit.screens.music.overlay.SONG_NOT_DELETED
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
 
 class LibDeletes(
     private val exec: Executor,
@@ -48,6 +50,29 @@ class LibDeletes(
             }
         }
         return done
+    }
+
+    suspend fun drop(store: String, session: Any?, tap: Tap, asking: () -> Unit, allowed: suspend (ByteArray) -> Boolean): String? {
+        var left: Tap? = tap
+        var held = token(store)
+        while (true) {
+            if (held == null) {
+                val o = asked(store, session, left, asking)
+                left = null
+                if (o !is LibDelete.Outcome.Send) return (o as? LibDelete.Outcome.Wait)?.let { line(it.why) } ?: LibDelete.NOT_ALLOWED
+                held = token(store) ?: return LibDelete.NOT_ALLOWED.also { log("$PLAYLIST drop: no token after the bind ask") }
+            }
+            val t = held
+            held = null
+            val ok = try {
+                allowed(t).also { if (!it) BindTokens.drop(store, t) }
+            } finally {
+                t.fill(0)
+            }
+            if (ok) return null
+            log("$PLAYLIST drop -> not allowed")
+            if (left == null) return LibDelete.NOT_ALLOWED
+        }
     }
 
     internal fun reset() {
@@ -99,18 +124,31 @@ class LibDeletes(
 
     private fun bindAsk(ask: DeleteAsk, tap: Tap?, asking: () -> Unit, done: CompletableDeferred<DeleteDone>) {
         waits += ask
-        if (tap?.good == true && !LibDelete.bonds(live())) asking()
-        bind.ask(ask.store, tap, ask.session) { r -> post { bound(ask, r, asking, done) } }
+        bindAsk(ask.what, ask.store, ask.session, tap, asking) { o -> bound(ask, o, asking, done) }
     }
 
-    private fun bound(ask: DeleteAsk, r: Session.Result, asking: () -> Unit, done: CompletableDeferred<DeleteDone>) {
-        waits -= ask
-        val o = when (r) {
-            is Session.Result.Ok -> BindAskReply.from(r.body).bindToken.let { t -> LibDelete.bindOutcome(ask, t, null, null).also { t?.fill(0) } }
-            is Session.Result.Failed -> LibDelete.bindOutcome(ask, null, r.error.code, r.error.text)
-            else -> LibDelete.bindOutcome(ask, null, null, null, unanswered(r))
+    private fun bindAsk(what: String, store: String, session: Any?, tap: Tap?, asking: () -> Unit, next: (LibDelete.Outcome) -> Unit) {
+        if (tap?.good == true && !LibDelete.bonds(live())) asking()
+        bind.ask(store, tap, session) { r ->
+            post {
+                val o = when (r) {
+                    is Session.Result.Ok -> BindAskReply.from(r.body).bindToken.let { t -> LibDelete.bindOutcome(what, t, null, null).also { t?.fill(0) } }
+                    is Session.Result.Failed -> LibDelete.bindOutcome(what, null, r.error.code, r.error.text)
+                    else -> LibDelete.bindOutcome(what, null, null, null, unanswered(r))
+                }
+                log(o.log)
+                next(o)
+            }
         }
-        log(o.log)
+    }
+
+    private suspend fun asked(store: String, session: Any?, tap: Tap?, asking: () -> Unit): LibDelete.Outcome =
+        suspendCancellableCoroutine { c -> post { bindAsk(PLAYLIST, store, session, tap, asking) { o -> c.resume(o) } } }
+
+    private suspend fun token(store: String): ByteArray? = suspendCancellableCoroutine { c -> exec.execute { c.resume(BindTokens.get(store)) { _, t, _ -> t?.fill(0) } } }
+
+    private fun bound(ask: DeleteAsk, o: LibDelete.Outcome, asking: () -> Unit, done: CompletableDeferred<DeleteDone>) {
+        waits -= ask
         if (o !is LibDelete.Outcome.Send) {
             done.complete(shown(ask, o))
             return
@@ -142,6 +180,7 @@ class LibDeletes(
 
     companion object {
         const val WAKE = "wake and unlock the dap"
+        private const val PLAYLIST = "playlist"
 
         internal fun unanswered(r: Session.Result) = when (r) {
             is Session.Result.Timeout -> LibDelete.Unanswered.TIMEOUT
