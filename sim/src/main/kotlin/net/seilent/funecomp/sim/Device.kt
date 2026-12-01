@@ -425,14 +425,18 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private val v19: Boolean get() = opts.minor >= 9
     private val v110: Boolean get() = opts.minor >= 10
     private var source = opts.source
-    private var output = Enums.Output.wired
-    private var rescanLib = opts.rescanLib
     private val started = clock()
+    private val output: Int get() = faults.output?.takeIf { now() - started >= it.second }?.first ?: Enums.Output.wired
+    private var outputSent = Enums.Output.wired
+    private var rescanLib = opts.rescanLib
+    private var artDir = opts.artDir
     private var lastBattery = -1
     private val lyrs = HashMap<Long, Lyr>()
     private val offsets = HashMap<Long, Int>(opts.lyrOffsets.filterValues { it != 0 })
     private val phone = HashMap<Long, ByteArray>()
-    private val arts = HashMap<Pair<Long, Int>, Art>()
+    private var artCache: Cached? = null
+    private val encodes = ArrayDeque<Encode>()
+    private var encodeFree = 0L
     private var upd: Upd? = null
     private var favsBusy = faults.favsBusy
     private var libAnswers = 0
@@ -510,7 +514,12 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun hasPlain(id: Long) = lyrs[id]?.kind == Enums.LyricsKind.plain
 
-    class Art(val crc: Long, val w: Int, val h: Int, val bytes: ByteArray, val source: Pair<Long, Long>)
+    class Art(val crc: Long, val w: Int, val h: Int, val bytes: ByteArray)
+    private class Cached(val track: Long, val px: Int, val rev: Long, val art: Art)
+    private class Encode(val track: Long, val px: Int, val rev: Long, val end: Long) {
+        var art: Art? = null
+        var done = false
+    }
     class Upd(val board: String, val size: Long, val md5: String, val part: File, val sha256: String?, val sig: String?)
     @Volatile var btRole = opts.btRole
 
@@ -981,6 +990,12 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         cardPush(out)
         scrobPoll()
         scrobTry()
+        encoded()
+        if (output != outputSent) {
+            outputSent = output
+            opts.log("output ${Enums.Output.names[output]}")
+            send(out, Msg.STATE, state(out = out))
+        }
         if (faults.scrobExpire && scrobHeld() != null) scrobWipe("not confirmed in 30 days")
         if (svcBoth(linked[out] ?: 0L)) svc.retry(out)
         if (svcAccountPeer(out)) svc.push(out, cardGate == Enums.Card.ready)
@@ -2936,6 +2951,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (faults.scanFail) return
         val next = rescanLib ?: return
         rescanLib = null
+        opts.rescanArtDir?.let { artDir = it }
         if (lib.tracks.isEmpty() && scanning()) {
             scanNext = next
             scanFrom = now()
@@ -3195,14 +3211,39 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (track == 0L) return phoneArt(px, offset, have)
         if (track !in lib.byId) return Answer.Fail(Err.staleRev, "stale rev")
         val s = px.coerceIn(Proto.artMinPx, Proto.artMaxPx)
-        val a = arts[track to s]?.takeIf { it.source == source(track) } ?: encode(track, s)?.also { arts[track to s] = it } ?: return Answer.Fail(Err.notFound, "no art")
-        return serve(a, track, px, s, offset, have)
+        encoded()
+        artCache?.takeIf { it.track == track && it.px == s && it.rev == lib.snapRev }?.let { return serve(it.art, track, px, s, offset, have) }
+        val ms = faults.artMs ?: return encode(track, s)?.let { a ->
+            artCache = Cached(track, s, lib.snapRev, a)
+            serve(a, track, px, s, offset, have)
+        } ?: Answer.Fail(Err.notFound, "no art")
+        val now = now()
+        val e = Encode(track, s, lib.snapRev, maxOf(now, encodeFree) + ms)
+        encodeFree = e.end
+        encodes += e
+        opts.log("art queued ${java.lang.Long.toUnsignedString(track)} depth ${encodes.size}")
+        val at = minOf(e.end, now + Proto.requestTimeoutMs)
+        return Answer.Later(at - now, at) {
+            encoded()
+            if (!e.done) Answer.Fail(Err.busy, "busy") else e.art?.let { serve(it, track, px, s, offset, have) } ?: Answer.Fail(Err.notFound, "no art")
+        }
+    }
+
+    private fun encoded() {
+        val now = now()
+        while (encodes.firstOrNull()?.let { it.end <= now } == true) {
+            val e = encodes.removeFirst()
+            e.art = encode(e.track, e.px)
+            e.done = true
+            e.art?.let { artCache = Cached(e.track, e.px, e.rev, it) }
+            opts.log("art encoded ${java.lang.Long.toUnsignedString(e.track)}")
+        }
     }
 
     private fun phoneArt(px: Int, offset: Long, have: Long?): Answer {
         if (stream.current() == null) return Answer.Fail(Err.staleRev, "stale rev")
         val c = stream.cover() ?: return Answer.Fail(Err.notFound, "no art")
-        return serve(Art(c.crc, c.w, c.h, c.bytes, 0L to 0L), 0L, px, px, offset, have)
+        return serve(Art(c.crc, c.w, c.h, c.bytes), 0L, px, px, offset, have)
     }
 
     private fun serve(a: Art, track: Long, px: Int, s: Int, offset: Long, have: Long?): Answer {
@@ -3212,7 +3253,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         }
         if (offset > 0 && have != null && have != a.crc) {
             opts.log("art restart track=$track px=$s")
-            return artGet(track, px, 0, null)
+            return serve(a, track, px, s, 0, null)
         }
         if (offset !in 0..a.bytes.size.toLong()) return Answer.Fail(Err.badValue, "bad offset")
         val end = minOf(a.bytes.size.toLong(), offset + Proto.artChunk)
@@ -3224,13 +3265,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         )
     }
 
-    private fun source(track: Long): Pair<Long, Long>? {
-        val f = File(opts.artDir ?: return null, "${lib.albumKey(track) ?: return null}.jpg")
-        return if (f.isFile) f.lastModified() to f.length() else null
-    }
-
     private fun encode(track: Long, px: Int): Art? {
-        val dir = opts.artDir ?: return null
+        val dir = artDir ?: return null
         val key = lib.albumKey(track) ?: return null
         val f = File(dir, "$key.jpg").takeIf { it.isFile } ?: return null
         val src = ImageIO.read(ByteArrayInputStream(f.readBytes())) ?: return null
@@ -3254,7 +3290,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         }
         w.dispose()
         val jpeg = bytes.toByteArray()
-        return Art(crc(jpeg), s, s, jpeg, f.lastModified() to f.length())
+        return Art(crc(jpeg), s, s, jpeg)
     }
 
     private fun lrcPut(b: Node): Answer {

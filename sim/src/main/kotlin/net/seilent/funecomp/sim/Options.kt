@@ -186,6 +186,8 @@ class Faults(specs: List<String>) {
     var cardCoalesce = false
     var cardPage = false
     var artHold = 0L
+    var artMs: Long? = null
+    var output: Pair<Int, Long>? = null
     var snapLate = 0L
     var phoneLateMeta: Long? = null
     var phoneStaleDuration = false
@@ -415,6 +417,12 @@ class Faults(specs: List<String>) {
                 "card-coalesce" -> cardCoalesce = true
                 "card-page" -> cardPage = true
                 "art-hold" -> artHold = v.toLong()
+                "art-ms" -> artMs = v.toLongOrNull()?.takeIf { it >= 0 } ?: throw IllegalArgumentException("art-ms: encode ms missing in $v")
+                "output" -> {
+                    val o = Enums.Output.names.entries.firstOrNull { it.value == v.substringBefore('@') }?.key?.takeIf { it == Enums.Output.wired || it == Enums.Output.btHeadset }
+                        ?: throw IllegalArgumentException("output: wired or btHeadset, not $v")
+                    output = o to (v.substringAfter('@', "").toLongOrNull() ?: throw IllegalArgumentException("output: delay missing in $v"))
+                }
                 "snap-late" -> snapLate = v.toLong()
                 "phone-late-meta" -> phoneLateMeta = v.toLong()
                 "phone-stale-duration" -> phoneStaleDuration = true
@@ -584,6 +592,7 @@ class Options(
     val cardEq: List<String> = emptyList(),
     val source: Int = Enums.Source.local,
     val rescanLib: Library? = null,
+    val rescanArtDir: File? = null,
     val version: String? = null,
     val lyrOffsets: Map<Long, Int> = emptyMap(),
     val playLog: List<PlayEntry> = emptyList(),

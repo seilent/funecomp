@@ -330,9 +330,9 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
             return text.replace(" / ", "; ").replace(", ", "; ").split("; ").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         }
 
-        fun track(artist: String, album: String, title: String, no: Int, durationMs: Long, albumArtist: String = artist, mbids: List<String> = emptyList(), genre: String = "", service: String? = null, serviceKey: Long? = null): Track {
-            val folder = "${albumArtist.trim()}/${album.trim()}"
-            val file = "%02d %s.flac".format(no, title)
+        fun track(artist: String, album: String, title: String, no: Int, durationMs: Long, albumArtist: String = artist, mbids: List<String> = emptyList(), genre: String = "", service: String? = null, serviceKey: Long? = null, path: String? = null): Track {
+            val folder = path?.substringBeforeLast('/', "") ?: "${albumArtist.trim()}/${album.trim()}"
+            val file = path?.substringAfterLast('/') ?: "%02d %s.flac".format(no, title)
             val names = split(artist, albumArtist)
             val id = if (service == null) hash64("$folder/$file") else hash64("$service:${java.lang.Long.toUnsignedString(serviceKey ?: 0)}")
             return Track(id, artist, names, album, albumArtist, title, durationMs, folder, file, names.indices.map { mbids.getOrElse(it) { "" }.trim() }, genre.trim(), no, service, serviceKey)
@@ -355,7 +355,9 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
                 val service = p.getOrNull(7)?.trim()?.ifEmpty { null }
                 val key = p.getOrNull(8)?.trim()?.ifEmpty { null }?.toULong()?.toLong()
                 require(service == null || key != null) { "${f.name}: a service row needs a service key: $line" }
-                track(p[0], p[1], p[2], n, p[3].toLong(), albumArtist, p.getOrNull(5)?.split(';').orEmpty(), p.getOrElse(6) { "" }, service, key)
+                val path = p.getOrNull(9)?.trim()?.ifEmpty { null }
+                require(path == null || service == null) { "${f.name}: a service row takes no path: $line" }
+                track(p[0], p[1], p[2], n, p[3].toLong(), albumArtist, p.getOrNull(5)?.split(';').orEmpty(), p.getOrElse(6) { "" }, service, key, path)
             }
             return Library(tracks.filter { it.service == null }, tracks.filter { it.service != null })
         }

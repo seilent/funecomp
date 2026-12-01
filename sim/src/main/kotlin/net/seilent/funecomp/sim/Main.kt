@@ -9,7 +9,7 @@ import kotlin.system.exitProcess
 private const val USAGE = "usage: sim --board ap80|v1|r1 (--listen <port> | --connect <host:port>) [--lib <file>] " +
     "[--fault <spec>]... [--idle-ms <n>] [--busy-ms <n>] [--img-dir <dir>] [--minor <n>] [--img-cap <bytes>] " +
     "[--art-dir <dir>] [--lrc-dir <dir>] [--upd-dir <dir>] [--upd-keys <hex>,...] [--upd-seq <n>] [--battery <from>:<to>@<ms>] [--card <freeMiB>:<totalMiB>] " +
-    "[--curve v1|linear] [--max-pct <n>] [--card-eq <name>,...] [--through <name>] [--source local|phone] [--eq-headset <name>] [--rescan-lib <file>] [--version <s>] [--backdrop <w>x<h>] [--lyr-offset <id>:<ms>]... " +
+    "[--curve v1|linear] [--max-pct <n>] [--card-eq <name>,...] [--through <name>] [--source local|phone] [--eq-headset <name>] [--rescan-lib <file>] [--rescan-art-dir <dir>] [--version <s>] [--backdrop <w>x<h>] [--lyr-offset <id>:<ms>]... " +
     "[--playlog <file>] [--playlog-id <hex>] [--playlog-cap <n>] [--cardlog <file>] [--card-key <key>] [--boot-id <n>] [--no-bind] [--receiver] [--phone <file>] [--headset] [--bt-role receiver|headphones] [--companion] [--svc <id>:<name>:<secret>+...[:pkce]]... [--svc-state <id>:<in|out|unknown>[:<account>[:<downloads>]]]... [--quiet]"
 
 fun main(args: Array<String>) {
@@ -38,6 +38,7 @@ fun main(args: Array<String>) {
     var through: String? = null
     var source: String? = null
     var rescanLib: String? = null
+    var rescanArtDir: String? = null
     var version: String? = null
     val lyrOffsets = HashMap<Long, Int>()
     var playLog: String? = null
@@ -87,6 +88,7 @@ fun main(args: Array<String>) {
             "--source" -> source = value()
             "--eq-headset" -> eqHeadset = value()
             "--rescan-lib" -> rescanLib = value()
+            "--rescan-art-dir" -> rescanArtDir = value()
             "--version" -> version = value()
             "--lyr-offset" -> value().let { lyrOffsets[it.substringBefore(':').toULong().toLong()] = it.substringAfter(':').toInt() }
             "--playlog" -> playLog = value()
@@ -146,6 +148,7 @@ fun main(args: Array<String>) {
         cardEq,
         source?.let { v -> Enums.Source.names.entries.firstOrNull { it.value == v }?.key ?: throw IllegalArgumentException("source must be local or phone, not $v") } ?: base.source,
         rescanLib?.let { Library.load(File(it)) },
+        rescanArtDir?.let { File(it) },
         version,
         lyrOffsets,
         playLog?.let { PlayLog.parse(File(it)) } ?: base.playLog,
