@@ -57,6 +57,7 @@ class ThumbWorker(
     private var gen = 0
     private val pace = Pace()
     private var wake: ScheduledFuture<*>? = null
+    private var trimming = false
 
     private val media = object : LinkedHashMap<String, Bitmap>(MEDIA_KEEP, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?) = size > MEDIA_KEEP
@@ -67,7 +68,10 @@ class ThumbWorker(
     @Volatile var onMedia: (() -> Unit)? = null
 
     init {
-        exec.execute { thumbs.load() }
+        exec.execute {
+            thumbs.load()
+            trim()
+        }
     }
 
     fun media(track: Long, px: Int): Bitmap? = synchronized(media) { media[Thumbs.key(track, Thumbs.bucket(px))] }
@@ -337,8 +341,10 @@ class ThumbWorker(
         }
     }
 
-    private fun ended(f: Flight, r: ArtGet.Outcome?, file: File?, sent: Long, end: Long) {
+    private fun ended(f: Flight, r: ArtGet.Outcome?, saved: File?, sent: Long, end: Long) {
         flight = null
+        val file = saved?.takeIf { it.isFile }
+        file?.let { thumbs.stored(it) }
         val w = f.want
         if (r is ArtGet.Outcome.Image && file != null && w.named != null) thumbs.putNamed(w.key, r.crc, r.jpeg.size.toLong())
         log("thumb ${w.key} -> ${r?.javaClass?.simpleName?.lowercase() ?: "error"}${(r as? ArtGet.Outcome.Failed)?.let { " ${it.code}" } ?: ""} ${end - sent} ms")
@@ -348,7 +354,17 @@ class ThumbWorker(
             log("thumb ${w.key} ending: $e")
             answer(w, LinkPort.Cover.Again)
         }
+        if (file != null) trim()
         pump()
+    }
+
+    private fun trim() {
+        if (trimming || !thumbs.trim(Thumbs.STEP)) return
+        trimming = true
+        exec.execute {
+            trimming = false
+            trim()
+        }
     }
 
     private fun outcome(f: Flight, w: Want, r: ArtGet.Outcome?, file: File?, sent: Long, end: Long) {

@@ -16,6 +16,8 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
     private val index = ConcurrentHashMap<String, Long>()
     private val named = HashMap<String, Line>()
     private val misses = HashSet<String>()
+    private val files = LinkedHashMap<String, Long>(16, 0.75f, true)
+    private var bytes = 0L
 
     val known: Boolean get() = rev != null
 
@@ -61,9 +63,30 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
         misses += key
     }
 
-    fun read(key: String): ByteArray? = index[key]?.let { read(file(it)) }
+    fun read(key: String): ByteArray? = index[key]?.let { hit(key, file(it)) }
+
+    fun read(f: File): ByteArray? = hit(f.name, f)
+
+    private fun hit(key: String, f: File): ByteArray? {
+        if (!f.isFile) {
+            files.remove(f.name)?.let { bytes -= it }
+            log("thumb $key file gone")
+            return null
+        }
+        return try {
+            f.readBytes().also {
+                f.setLastModified(System.currentTimeMillis())
+                if (files[f.name] == null) add(f.name, f.length())
+            }
+        } catch (e: IOException) {
+            null
+        }
+    }
 
     fun load() {
+        val listed = dir.listFiles().orEmpty()
+        for (t in listed) if (t.name.endsWith(TMP)) t.delete()
+        listed.filter { it.name.endsWith(JPG) }.map { Triple(it.name, it.lastModified(), it.length()) }.sortedBy { it.second }.forEach { add(it.first, it.third) }
         val f = File(dir, NAMED_INDEX)
         val text = try {
             if (f.isFile) f.readText() else return
@@ -79,15 +102,38 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
             val len = p[2].toLongOrNull() ?: continue
             named[p[0]] = Line(crc, len, p[3])
         }
-        if (lines.size > 2 * named.size || text.isNotEmpty() && !text.endsWith('\n')) compact()
+        val gone = named.values.count { namedFile(it.crc, it.len).name !in files }
+        if (lines.size > 2 * named.size || text.isNotEmpty() && !text.endsWith('\n') || gone > named.size - gone) compact()
+    }
+
+    fun stored(f: File) = add(f.name, f.length())
+
+    private fun add(name: String, len: Long) {
+        files.put(name, len)?.let { bytes -= it }
+        bytes += len
+    }
+
+    fun trim(max: Int): Boolean {
+        val i = files.entries.iterator()
+        var n = 0
+        while (bytes > CAP && files.size > 1 && n < max && i.hasNext()) {
+            val e = i.next()
+            i.remove()
+            bytes -= e.value
+            File(dir, e.key).delete()
+            log("thumb evicted ${e.key}")
+            n++
+        }
+        return bytes > CAP && files.size > 1
     }
 
     fun readNamed(key: String): ByteArray? {
         val l = named[key] ?: return null
         val f = namedFile(l.crc, l.len)
-        val bytes = read(f) ?: return null
-        if (bytes.size.toLong() == l.len && CRC32().apply { update(bytes) }.value == l.crc) return bytes
+        val got = hit(key, f) ?: return null
+        if (got.size.toLong() == l.len && CRC32().apply { update(got) }.value == l.crc) return got
         log("thumb $key failed its check, fetched again")
+        files.remove(f.name)?.let { bytes -= it }
         f.delete()
         named.remove(key)
         compact()
@@ -106,6 +152,7 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
     }
 
     private fun compact() {
+        named.entries.removeIf { namedFile(it.value.crc, it.value.len).name !in files }
         try {
             dir.mkdirs()
             val tmp = File(dir, "$NAMED_INDEX.tmp")
@@ -118,16 +165,7 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
 
     private fun line(key: String, l: Line) = "$key\t${l.crc}\t${l.len}\t${l.scopes}\n"
 
-    fun read(f: File): ByteArray? {
-        if (!f.isFile) return null
-        return try {
-            f.readBytes().also { f.setLastModified(System.currentTimeMillis()) }
-        } catch (e: IOException) {
-            null
-        }
-    }
-
-    fun have(album: String, px: Int): Long? = index[album(album, px)]
+    fun have(album: String, px: Int): Long? = index[album(album, px)]?.takeIf { file(it).name in files }
 
     fun crc(track: Long, px: Int): Long? = index[key(track, px)]
 
@@ -161,7 +199,7 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
     }
 
     fun store(f: File, jpeg: ByteArray): File {
-        if (f.isFile && f.length() == jpeg.size.toLong()) return f
+        if (f.isFile && f.length() == jpeg.size.toLong()) return f.also { it.setLastModified(System.currentTimeMillis()) }
         dir.mkdirs()
         val tmp = File(f.path + ".tmp")
         FileOutputStream(tmp).use { o ->
@@ -187,6 +225,10 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
         private const val NAMED = "art:"
         private const val NAMED_INDEX = "named.tsv"
         private const val FIELDS = 4
+        private const val JPG = ".jpg"
+        private const val TMP = ".tmp"
+        const val CAP = 128L shl 20
+        const val STEP = 64
 
         fun bucket(px: Int) = if (px <= SMALL) SMALL else LARGE
 
