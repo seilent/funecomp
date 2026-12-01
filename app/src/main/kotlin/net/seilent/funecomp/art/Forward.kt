@@ -75,13 +75,10 @@ class Forward(
 
     private class Item(val name: String, val mbid: String?, val entry: ImgEntry)
 
-    private class Queue(val session: Session, val epoch: Int, val items: MutableList<Item>, val room: Long?) {
+    private class Queue(val session: Session, val epoch: Int, val items: MutableList<Item>, val room: Long?, val pace: Pace) {
         val total = items.size
         var done = 0
         var bytes = 0L
-        var lastAt: Long? = null
-        var lastLen = 0L
-        var ladder = 0
         val tries = HashMap<String, Int>()
     }
 
@@ -140,7 +137,7 @@ class Forward(
     private var libSet: Triple<Session, Long?, Set<String>?>? = null
     private var absent: Pair<Session, MutableSet<String>>? = null
     private var filled: Triple<Session, Int, Long?>? = null
-    private var ladder: Pair<Session, Int>? = null
+    private var ladder: Pair<Session, Pace>? = null
     private var busyLogged: Session? = null
     private val sizes = HashMap<String, Int>()
 
@@ -230,13 +227,12 @@ class Forward(
         filled = null
         synchronized(asks) { asks.toList().also { asks.clear() } }.forEach { it.done(null) }
         if (cardDown()) return ArtPusher.Report(ArtPusher.Stop.GATE, r.pushed, r.stored, r.missing, r.failed)
-        val n = ladder?.takeIf { it.first === s }?.second ?: 0
-        ladder = s to n + 1
+        val pace = ladder?.takeIf { it.first === s }?.second ?: Pace().also { ladder = s to it }
         if (busyLogged !== s) {
             busyLogged = s
             log("art list busy")
         }
-        return ArtPusher.Report(ArtPusher.Stop.BUSY, r.pushed, r.stored, r.missing, r.failed, retry = Proto.backoffMs[minOf(n, Proto.backoffMs.size - 1)])
+        return ArtPusher.Report(ArtPusher.Stop.BUSY, r.pushed, r.stored, r.missing, r.failed, retry = pace.backoff())
     }
 
     private fun read(pusher: ArtPusher): ArtPusher.Listing? = pusher.listing()?.also { ladder = null }
@@ -631,7 +627,7 @@ class Forward(
             val l = read(pusher) ?: return busyList(pusher) ?: if (s.closedReason != null || !keep()) stopped(s) else if (carded(pusher)) ArtPusher.Report(ArtPusher.Stop.GATE) else null
             val blocked = blocks?.let { blockCrcs(it) }.orEmpty()
             failed(fp, l)
-            Queue(s, epoch, order(s, l, blocked, keep), l.srcRoom).also {
+            Queue(s, epoch, order(s, l, blocked, keep), l.srcRoom, Pace(rf.gapMs)).also {
                 queue = it
                 log("art repush list ${it.total} of ${l.entries.size} room=${l.srcRoom}")
             }
@@ -675,18 +671,18 @@ class Forward(
             val origin = it.entry.origins.firstOrNull() ?: if (holding()) libOrigin(s, keep, it.name) else cachedLib(s)?.let { lib -> if (ArtKey.fold(it.name) in lib) Enums.ImgOrigin.library else Enums.ImgOrigin.phone }
             val r = one.run(listOf(it.name to it.mbid), origin = origin, rearm = rearm)
             claim(s, r) { origin }
-            q.lastAt = rf.clock()
-            q.lastLen = q.lastAt!! - t0
+            val end = rf.clock()
+            q.pace.ended(end, end - t0)
             when {
                 it.name in r.pushed || it.name in r.stored || it.name in r.missing -> {
                     q.items.removeAt(i)
                     q.done++
-                    q.ladder = 0
+                    q.pace.reset()
                     if (it.name in r.pushed) q.bytes += f.bytes.size
                     log("art repush ${q.done} of ${q.total} ${q.bytes}")
                 }
                 r.stop == ArtPusher.Stop.ABORTED && r.code == Err.busy && !r.aborted -> {
-                    val wait = Proto.backoffMs[minOf(q.ladder++, Proto.backoffMs.size - 1)]
+                    val wait = q.pace.backoff()
                     if (!pause(wait, rf, keep)) return ArtPusher.Report(ArtPusher.Stop.PREEMPTED)
                 }
                 r.stop != ArtPusher.Stop.DONE -> return r
@@ -701,9 +697,8 @@ class Forward(
     }
 
     private fun paced(q: Queue, rf: Refetch, keep: () -> Boolean): Boolean {
-        val last = q.lastAt ?: return true
-        val gap = if (rf.playing()) maxOf(rf.gapMs, q.lastLen) else rf.gapMs
-        return pause(last + gap - rf.clock(), rf, keep)
+        val next = q.pace.next(rf.playing()) ?: return true
+        return pause(next - rf.clock(), rf, keep)
     }
 
     private fun pause(ms: Long, rf: Refetch, keep: () -> Boolean): Boolean {
