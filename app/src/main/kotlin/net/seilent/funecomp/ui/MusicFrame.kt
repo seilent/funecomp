@@ -407,7 +407,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
             modeSaved = { ctxNow.control.lyricsMode(it) },
             artHold = {
                 val arts = shell.songArts
-                backdropHold(ctxNow, artNow, picksNow) { shell.songArts == arts && !shell.nav.pages.taken && shell.nav.pages.top?.let { s -> shell.host?.isNp(s) } == true }
+                backdropHold(ctxNow, { artNow }, picksNow) { shell.songArts == arts && !shell.nav.pages.taken && shell.nav.pages.top?.let { s -> shell.host?.isNp(s) } == true }
             },
             songArt = {
                 shell.songArts++

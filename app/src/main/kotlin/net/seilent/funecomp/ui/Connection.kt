@@ -255,15 +255,25 @@ private fun UnitRows(ctx: Ctx, scope: CoroutineScope) {
     }
 }
 
-fun artSheet(ctx: Ctx, held: BackdropArt?, picks: List<ArtPicks.Pick> = emptyList()) {
+fun artSheet(ctx: Ctx, held: BackdropArt?, picks: List<ArtPicks.Pick> = emptyList(), shown: () -> BackdropArt? = { held }, still: () -> Boolean = { true }) {
     val e = held?.entry ?: return artistChooser(ctx, ArtSheet)
     val s = ctx.device.playback.state
     val target = PickFor(e.name, s.mbids.getOrNull(s.artists.indexOfFirst { Names.fold(it) == Names.fold(e.name) }), origin = ArtPusher.origin(s.source))
     val pick = picks.firstOrNull { it.cacheKey == e.key }
-    val items = if (pick != null) listOf(PICK_IMAGE, UNDO_PICK) else listOf(BLOCK_IMAGE) + (if (held.wrongArtist) listOf(WRONG_ARTIST) else emptyList()) + PICK_IMAGE
-    val info = listOf(listOfNotNull(Sources.label(e.source), e.credit?.author?.takeIf { it.isNotBlank() }).joinToString(", "))
+    if (pick != null) return photoSheet(ctx, e, listOf(PICK_IMAGE, UNDO_PICK), target, pick, null)
+    ctx.control.conflict(e.name, target.mbid, e) { c ->
+        if (!still() || ctx.live().playback.state.artists != s.artists || shown()?.entry?.let { it.key == e.key && it.at == e.at } != true) return@conflict
+        val choices = if (c == null) emptyList() else if (c.chosen) listOf(USE_PHONE_IMAGE) else listOf(KEEP_CARD_IMAGE, USE_PHONE_IMAGE)
+        photoSheet(ctx, e, choices + BLOCK_IMAGE + (if (held.wrongArtist) listOf(WRONG_ARTIST) else emptyList()) + PICK_IMAGE, target, null, c)
+    }
+}
+
+private fun photoSheet(ctx: Ctx, e: ArtCache.Entry, items: List<String>, target: PickFor, pick: ArtPicks.Pick?, c: Conflict?) {
+    val info = listOfNotNull(CARD_IMAGE_LINE.takeIf { c != null }, listOfNotNull(Sources.label(e.source), e.credit?.author?.takeIf { it.isNotBlank() }).joinToString(", "))
     ctx.sheet.open(e.name, items, info = info, owner = ArtSheet, titleMixed = true) {
         when (items[it]) {
+            KEEP_CARD_IMAGE -> c?.let { k -> ctx.control.keepCard(k.name, k.mbid) }
+            USE_PHONE_IMAGE -> ctx.control.usePhone(target, e)
             BLOCK_IMAGE -> ctx.control.blockArt(e)
             WRONG_ARTIST -> ctx.control.wrongArtist(e)
             PICK_IMAGE -> pickSheet(ctx, target)
@@ -272,12 +282,13 @@ fun artSheet(ctx: Ctx, held: BackdropArt?, picks: List<ArtPicks.Pick> = emptyLis
     }
 }
 
-fun backdropHold(ctx: Ctx, held: BackdropArt?, picks: List<ArtPicks.Pick>, still: () -> Boolean): Boolean {
+fun backdropHold(ctx: Ctx, art: () -> BackdropArt?, picks: List<ArtPicks.Pick>, still: () -> Boolean): Boolean {
+    val held = art()
     val s = ctx.device.playback.state
     if (ctx.device.settings.values[ARTIST_PHOTO] == "off" || artistTargets(s).isEmpty()) return false
     if (held?.entry != null) {
-        artSheet(ctx, held, picks)
-        return ctx.sheet.owns(ArtSheet)
+        artSheet(ctx, held, picks, art, still)
+        return true
     }
     ctx.control.unitPhoto { p ->
         if (!still() || ctx.live().playback.state.artists != s.artists) return@unitPhoto

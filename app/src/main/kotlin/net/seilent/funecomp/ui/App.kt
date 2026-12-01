@@ -222,6 +222,7 @@ fun App(
             }
             val browse = remember(nav) { BrowseSessions() }
             val current by rememberUpdatedState(device)
+            val artNow by rememberUpdatedState(art)
             val ctx = Ctx(device, control, nav, shell.sheet, shell.toast, browse) { current }
             val lifecycle = LocalLifecycleOwner.current.lifecycle
             val main = remember { Handler(Looper.getMainLooper()) }
@@ -343,7 +344,7 @@ fun App(
                 Pages(nav, browse, shell.own) { page ->
                     InFit(fits.of(page), bleed) {
                         when (page) {
-                            Page.NowPlaying -> NowPlaying(device, control, shell.toast, { nav.pop() }, { nav.push(Page.Queue) }, nav.top == Page.NowPlaying, art, lyrics, liveDevice, shell) { held -> artSheet(ctx, held, picks) }
+                            Page.NowPlaying -> NowPlaying(device, control, shell.toast, { nav.pop() }, { nav.push(Page.Queue) }, nav.top == Page.NowPlaying, art, lyrics, liveDevice, shell) { held -> artSheet(ctx, held, picks, { artNow }) { nav.top == Page.NowPlaying } }
                             Page.Home -> Home(homeItems(device, link), device.loaded, {
                                 if (!playRefused(device, shell.toast)) {
                                     val host = shell.host
