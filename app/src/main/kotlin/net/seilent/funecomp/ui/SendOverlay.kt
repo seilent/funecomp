@@ -1,0 +1,178 @@
+package net.seilent.funecomp.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.motion.Modal
+import net.seilent.funekit.kit.motion.OverKind
+import net.seilent.funekit.kit.motion.Overlay as KitOverlay
+import net.seilent.funekit.kit.motion.rememberOverlayFrame
+import net.seilent.funekit.kit.stack.Phase as StackPhase
+
+private const val KEEP_LINKED = "keep the dap linked"
+private const val SENDING = "sending"
+private const val CHECKING = "checking"
+private const val PAUSED = "paused"
+
+@Composable
+fun SendOverlay(shell: Shell, view: FirmwareView, stop: () -> Unit) {
+    val nav = shell.nav
+    val wanted by rememberUpdatedState(view.send.isNotEmpty())
+    var held by remember { mutableStateOf<KitOverlay?>(null) }
+    var still by remember { mutableStateOf(view.send.isNotEmpty()) }
+    var guardAt by remember { mutableLongStateOf(0L) }
+    val uptime = LocalUptime.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    TrackWait(shell, held != null)
+    LaunchedEffect(nav) {
+        snapshotFlow { listOf(wanted, shell.sheet.shown, nav.pages.phase, nav.pages.overlay, nav.pages.taken, held?.revision) }.collect {
+            val o = held
+            val up = nav.pages.overlay
+            if (o != null && ((o.start > 0L && up !== o) || (o.start == 0L && !nav.pages.taken))) {
+                held = null
+                still = wanted && o.start > 0L && !o.closing
+            }
+            val h = held
+            if (wanted && h == null && !shell.sheet.shown && nav.pages.phase == StackPhase.Rest && !nav.pages.taken) {
+                val k = KitOverlay(OverKind.Dlg).also { it.back = { true } }
+                held = k
+                val asked = nav.pages.open(k) {
+                    shell.arbiter?.cancel()
+                    keyboard?.hide()
+                    guardAt = uptime()
+                }
+                if (!asked) held = null
+            } else if (!wanted && h != null && up === h && !h.closing) {
+                nav.pages.close()
+            }
+        }
+    }
+    LaunchedEffect(shell.front) {
+        if (!shell.front) return@LaunchedEffect
+        guardAt = uptime()
+        val h = held
+        if (!wanted && h != null && nav.pages.overlay === h) nav.pages.cutOverlay(h)
+    }
+    val o = held
+    BackHandler(o != null) {}
+    if (o == null || o.revision == 0) return
+    SendLayer(o, view, still && !o.closing, { uptime() - guardAt >= PROMPT_GUARD_MS && !o.closing }, stop, { nav.pages.clock })
+}
+
+@Composable
+private fun TrackWait(shell: Shell, up: Boolean) {
+    val host = shell.hostToast
+    val strip = shell.toast
+    val np = shell.music.np
+    val pages = shell.nav.pages
+    val over by rememberUpdatedState(up)
+    val uptime = LocalUptime.current
+    LaunchedEffect(host, strip) {
+        var was = false
+        var owed = false
+        snapshotFlow { listOf(host.shows, strip.holding, strip.up, over) }.collect {
+            val holding = strip.holding
+            val under = over
+            val now = uptime()
+            if (host.visible(now) && (under || (holding && (!was || host.isTrack)))) {
+                if (holding && host.isTrack) owed = true
+                host.hide()
+            }
+            if (owed && !holding && !strip.up) {
+                owed = false
+                val s = np.shown
+                if (!under && s.track != null && listOfNotNull(pages.top, pages.turn?.to).none { shell.host?.isNp(it) == true }) host.show(now, if (np.variant) s.from else s.artist, s.title, track = true)
+            }
+            was = holding
+        }
+    }
+}
+
+@Composable
+private fun SendLayer(o: KitOverlay, view: FirmwareView, rest: Boolean, armed: () -> Boolean, stop: () -> Unit, now: () -> Long) {
+    val ui = LocalUi.current
+    val live by rememberUpdatedState(view)
+    var drawn by remember { mutableStateOf(view) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(o, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                if (live.send.isNotEmpty()) drawn = live
+                delay(Tok.motion_progress.toLong())
+            }
+        }
+    }
+    val v = drawn
+    val frame = rememberOverlayFrame(o, now, { false }, { null })
+    val md = if (rest) Modal(Tok.motion_dialogScrim, 1f, 1f) else o.dialog(frame.value)
+    val state = sendState(v)
+    val edge = ui.px(Tok.hubEdge)
+    val room = ui.px(ui.w) - 2 * edge
+    val role = Roles.listCount.copy(case = Case.MIXED)
+    val style = textStyle(role, white(role.alpha))
+    val measurer = rememberTextMeasurer()
+    val pitch = remember(style) { measurer.measure(shown(KEEP_LINKED, role.case), style).size.height.toFloat() }
+    val base = ui.px(ui.pivotBaseline)
+    val top = ui.px(ui.contentTop)
+    val pct = sendPercent(v)
+    val fill = if (v.total > 0) (v.sent.toFloat() / v.total).coerceIn(0f, 0.99f) else 0f
+    val first = when (state) {
+        SendState.Sending -> SENDING
+        SendState.Checking -> CHECKING
+        SendState.Paused -> PAUSED
+    }
+    val second = if (state == SendState.Paused) v.info else KEEP_LINKED
+    Box(
+        Modifier.fillMaxSize().testTag("send").pointerInput(o) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val pass = if (armed()) PointerEventPass.Main else PointerEventPass.Initial
+                if (pass == PointerEventPass.Initial) down.consume()
+                do {
+                    val e = awaitPointerEvent(pass)
+                    e.changes.forEach { it.consume() }
+                } while (e.changes.any { it.pressed })
+            }
+        },
+    ) {
+        Box(Modifier.fillMaxSize().bleed(LocalBleed.current).background(Color(Tok.color_bg).copy(alpha = md.scrim)))
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = md.alpha; scaleX = md.scale; scaleY = md.scale }) {
+            PageSurface()
+            CroppedHeader(v.kind.word)
+            RoleText(first, role, Modifier.atBaseline(edge, base, room).testTag("send.state"))
+            if (second.isNotEmpty()) RoleText(second, role, Modifier.atBaseline(edge, base + pitch, room).testTag("send.line"))
+            ProgressBar(edge, top, room, ui.px(Tok.npProgressThick), fill, "send")
+            val step = top + ui.px(Tok.npTimeDrop)
+            RoleText("$pct%", role, Modifier.atBaseline(edge, step).testTag("send.pct"))
+            RoleText("${mbText(v.sent)} / ${sizeText(v.total)}", role, Modifier.atBaseline(ui.px(ui.w) - edge, step, ax = 1f).testTag("send.mb"))
+            SettingsRow(STOP_SENDING, "", Modifier.at(0f, top + ui.px(Tok.settingsPitch)).testTag("send.stop"), focused = true) {
+                if (armed()) stop()
+            }
+        }
+    }
+}

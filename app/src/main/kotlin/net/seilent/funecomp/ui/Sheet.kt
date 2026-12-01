@@ -590,10 +590,18 @@ class ToastState {
         private set
     var grid by mutableStateOf(false)
         internal set
+    var holding by mutableStateOf(false)
+        internal set
+    var up by mutableStateOf(false)
+        internal set
+    internal var holds = false
+        private set
 
-    fun show(artist: String, title: String) {
+    fun show(artist: String, title: String, holds: Boolean = false) {
         this.artist = artist
         this.title = title
+        this.holds = holds
+        holding = holds
         shows++
     }
 }
@@ -692,6 +700,7 @@ fun Toast(state: ToastState, held: Pair<String, String>? = null, covered: Boolea
             artist = state.artist
             title = state.title
         }
+        state.holding = if (fresh) state.holds else state.holding && held == null
         val t = withFrameMillis { it }
         if (held == null && !fresh) {
             legs.leave(if (swapAt[0] < 0) t else max(t, swapAt[0] + Tok.motion_toastHold.toLong()))
@@ -702,6 +711,7 @@ fun Toast(state: ToastState, held: Pair<String, String>? = null, covered: Boolea
             if (p == ToastPhase.HIDDEN || p == ToastPhase.OUT) risen = cover
             if (fresh && held != null) swapAt[0] = t
         }
+        state.up = legs.phase(t) != ToastPhase.HIDDEN
         now = t
         while (true) {
             val back = swapAt[0] + Tok.motion_toastHold.toLong()
@@ -709,11 +719,16 @@ fun Toast(state: ToastState, held: Pair<String, String>? = null, covered: Boolea
                 heldNow?.let {
                     artist = it.first
                     title = it.second
+                    state.holding = false
                 }
                 swapAt[0] = -1L
             }
             when (legs.phase(now)) {
-                ToastPhase.HIDDEN -> return@LaunchedEffect
+                ToastPhase.HIDDEN -> {
+                    state.holding = false
+                    state.up = false
+                    return@LaunchedEffect
+                }
                 ToastPhase.HOLD -> when {
                     legs.holdEnd != Long.MAX_VALUE -> delay(legs.holdEnd - now)
                     swapAt[0] >= 0 -> delay(back - now)

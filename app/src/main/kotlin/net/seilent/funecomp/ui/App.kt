@@ -209,7 +209,7 @@ fun App(
                     cutAsk[0] = if (busy) -1 else nav.pages.asked
                 }
                 shell.sheet.ready = { nav.pages.overlay?.moving(nav.pages.clock) != true }
-                shell.sheet.settled = { nav.pages.phase == StackPhase.Rest && !(nav.pages.taken && nav.pages.overlay == null) && nav.pages.overlay?.kind != OverKind.Volume }
+                shell.sheet.settled = { nav.pages.phase == StackPhase.Rest && !(nav.pages.taken && nav.pages.overlay == null) && nav.pages.overlay?.kind != OverKind.Volume && nav.pages.overlay?.kind != OverKind.Dlg }
             }
             LaunchedEffect(nav.pages) {
                 var was: KitOverlay? = null
@@ -333,8 +333,9 @@ fun App(
                 shell.shuffle.end()
             }, {
                 InFit(fits.page, bleed) {
+                    SendOverlay(shell, firmware) { control.firmwareStopSend() }
                     Sheet(shell.sheet, remember(ime, insets) { ime.exclude(insets) })
-                    Toast(shell.toast, held, (nav.pages.overlay?.kind == OverKind.Volume) || shell.toast.grid, shell.sheet.shown || (ime.getBottom(density) > 0), (nav.top == Page.NowPlaying) || (nav.pages.top?.let { s -> shell.host?.isNp(s) } == true))
+                    Toast(shell.toast, held, (nav.pages.overlay?.kind == OverKind.Volume) || (nav.pages.overlay?.kind == OverKind.Dlg) || shell.toast.grid, shell.sheet.shown || (ime.getBottom(density) > 0), (nav.top == Page.NowPlaying) || (nav.pages.top?.let { s -> shell.host?.isNp(s) } == true))
                 }
             }) {
                 BackHandler(shell.sheet.shown) {

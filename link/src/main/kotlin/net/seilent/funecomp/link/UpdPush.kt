@@ -17,6 +17,7 @@ class UpdPush(
     private val sig: ByteArray?,
     private val open: (Long) -> InputStream,
     private val gate: () -> Boolean = { true },
+    private val stopped: () -> Boolean = { false },
     private val progress: (Long) -> Unit = {},
 ) {
     sealed class Outcome {
@@ -35,6 +36,7 @@ class UpdPush(
         session.updAbortListener = { abort.set(it) }
         session.pushBegin()
         try {
+            if (stopped()) return Outcome.Paused(0)
             val begin = when (val r = session.call(Msg.UPD_BEGIN, Req.updBegin(board, size, md5, sig))) {
                 is Session.Result.Ok -> r
                 is Session.Result.Failed -> return Outcome.Failed(r.error)
@@ -64,6 +66,7 @@ class UpdPush(
                 }
             }
             abort.get()?.let { return Outcome.Aborted(it, chunks) }
+            if (stopped()) return Outcome.Paused(off)
             return when (val end = session.call(Msg.UPD_END, Req.updEnd(md5), END_TIMEOUT_MS)) {
                 is Session.Result.Ok -> Outcome.Done(from, chunks)
                 is Session.Result.Failed -> abort.get()?.let { Outcome.Aborted(it, chunks) } ?: Outcome.Failed(end.error)

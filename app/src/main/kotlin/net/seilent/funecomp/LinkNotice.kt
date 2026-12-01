@@ -26,7 +26,10 @@ object LinkNotice {
         else -> pct <= level
     }
 
-    fun text(status: String, st: State, battery: String, level: Int): String = if (shows(battery, level, st.battery)) "$status, dap ${batteryText(st)}" else status
+    fun text(status: String, st: State, battery: String, level: Int, send: String? = null): String {
+        val head = if (send == null) status else "$status, $send"
+        return if (shows(battery, level, st.battery)) "$head, dap ${batteryText(st)}" else head
+    }
 
     private fun prefs(c: Context) = c.getSharedPreferences(Main.PREFS, Context.MODE_PRIVATE)
 }

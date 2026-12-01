@@ -707,10 +707,7 @@ private fun NowPlayingPage(device: DeviceState, control: Control, toast: ToastSt
                         }
                     }
                     if (device.playing != Playing.None && (!onPhone || duration > 0)) {
-                        val thick = ui.px(Tok.npBarHeight).dp()
-                        val barY = ui.px(ui.npBarY)
-                        Box(Modifier.at(artX, barY).size(artSide.dp(), thick).background(white(Tok.npBarTrack)).testTag("np.track"))
-                        Box(Modifier.at(artX, barY).size((artSide * fraction).dp(), thick).background(Accent).testTag("np.progress"))
+                        ProgressBar(artX, ui.px(ui.npBarY), artSide, ui.px(Tok.npBarHeight), fraction, "np")
                         val elapsed = formatTime(position)
                         val remaining = if (duration > 0) "-" + formatTime(duration - position) else ""
                         val timeStyle = textStyle(Roles.npViewTime, white(Roles.npViewTime.alpha))

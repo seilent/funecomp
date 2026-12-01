@@ -34,6 +34,9 @@ class LinkService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private var posted: String? = null
     private var foreground = false
+    private var slot = ID
+    private var onMedia = false
+    private var last: Notification? = null
     private var address: String? = null
     private var sinkToDap = false
     private val alert = BatteryAlert()
@@ -102,6 +105,7 @@ class LinkService : Service() {
             }
         }
         Remote.onTail = { at -> main.post { arm(at) } }
+        Firmwares.onNotice = { main.post { post() } }
         a2dp()
     }
 
@@ -134,7 +138,7 @@ class LinkService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(HIDDEN_CHANNEL) != null) nm.deleteNotificationChannel(HIDDEN_CHANNEL)
         try {
-            startForeground(ID, notification(text()), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            front(slot, last ?: notification(text()))
             foreground = true
         } catch (e: RuntimeException) {
             Log.w(Remote.TAG, "startForeground: ${e.message}")
@@ -166,6 +170,7 @@ class LinkService : Service() {
         Remote.onTail = null
         Remote.onState = null
         Remote.onDrop = null
+        Firmwares.onNotice = null
         Remote.onMediaArt(null)
         unregisterReceiver(receiver)
         Remote.a2dp = null
@@ -178,12 +183,14 @@ class LinkService : Service() {
 
     private fun text(): String {
         val phase = Remote.phase
-        return when {
+        val send = Firmwares.clause(phase == Phase.LIVE)
+        val base = when {
             Remote.bluetoothOff -> "bluetooth off"
             phase != Phase.LIVE && getSystemService(ActivityManager::class.java)?.isBackgroundRestricted == true -> "restricted"
-            phase == Phase.LIVE -> LinkNotice.text(statusText(LinkView(phase, "", Remote.bye)), Remote.device.playback.state, LinkNotice.battery(this), LinkNotice.level(this))
+            phase == Phase.LIVE -> return LinkNotice.text(statusText(LinkView(phase, "", Remote.bye)), Remote.device.playback.state, LinkNotice.battery(this), LinkNotice.level(this), send)
             else -> statusText(LinkView(phase, "", Remote.bye))
         }
+        return if (send == null) base else "$base, $send"
     }
 
     private fun sink(a: String) {
@@ -231,11 +238,21 @@ class LinkService : Service() {
         if (!foreground) return
         val device = Remote.device
         val st = device.playback.state
-        val t = if (media.active) "media ${st.title} ${MediaLink.artist(st)}" else text()
+        val send = Firmwares.clause(Remote.phase == Phase.LIVE) != null
+        val shown = media.active && !send
+        val t = if (shown) "media ${st.title} ${MediaLink.artist(st)}" else text()
         if (t == posted) return
         posted = t
-        val m = if (media.active) media.notification(MEDIA, open(), device) else null
-        getSystemService(NotificationManager::class.java).notify(ID, m ?: notification(text()))
+        val m = if (shown) media.notification(MEDIA, open(), device) else null
+        val n = m ?: notification(text())
+        if (send && onMedia) front(if (slot == ID) ALT_ID else ID, n) else getSystemService(NotificationManager::class.java).notify(slot, n)
+        onMedia = m != null
+        last = n
+    }
+
+    private fun front(id: Int, n: Notification) {
+        startForeground(id, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        slot = id
     }
 
     private fun battery(st: State) {
@@ -304,6 +321,7 @@ class LinkService : Service() {
         const val CHANNEL = "link"
         private const val HIDDEN_CHANNEL = "link_hidden"
         private const val ID = 1
+        private const val ALT_ID = 6
 
         fun channels(c: Context) {
             val nm = c.getSystemService(NotificationManager::class.java)

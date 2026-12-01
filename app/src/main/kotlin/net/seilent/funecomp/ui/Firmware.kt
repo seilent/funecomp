@@ -19,7 +19,7 @@ import java.util.Locale
 
 private const val CANCEL = "cancel"
 private const val READY = "ready on the dap"
-private const val PATH = "settings > system > about"
+internal const val PATH = "settings > system > about"
 const val UNSIGNED_RELEASE = "unsigned release"
 const val UNSIGNED_FIRMWARE = "unsigned firmware"
 const val PICK_ONE = "pick one image and its signature"
@@ -28,7 +28,7 @@ private const val FROM_CARD = "update from the card"
 private const val PICK_HINT = "pick the image and its signature"
 private const val FIRMWARE_SHEET = "firmware.sheet"
 private const val SEND_SHEET = "firmware.send"
-private const val STOP_SENDING = "stop sending"
+internal const val STOP_SENDING = "stop sending"
 
 @Immutable
 data class FirmwareView(
@@ -48,12 +48,32 @@ data class FirmwareView(
     val pickedName: String = "",
     val pickedSize: Long = 0,
     val need: Long = 0,
+    val kind: SendKind = SendKind.Image,
+    val sent: Long = 0,
+    val total: Long = 0,
+    val paused: Boolean = false,
 )
+
+enum class SendKind(val word: String) { Image("firmware"), Package("player") }
+
+enum class SendState { Sending, Checking, Paused }
+
+fun sendState(v: FirmwareView) = when {
+    v.paused -> SendState.Paused
+    v.total > 0 && v.sent >= v.total -> SendState.Checking
+    else -> SendState.Sending
+}
+
+fun sendPercent(v: FirmwareView) = if (v.total > 0) (v.sent * 100 / v.total).toInt().coerceIn(0, 99) else 0
 
 @Immutable
 data class PickedFile(val name: String, val size: Long, val board: String?, val signed: Boolean, val mismatch: Boolean, val why: String? = null)
 
-fun sizeText(bytes: Long) = if (bytes < 0) "size unknown" else String.format(Locale.ROOT, "%.1f mb", bytes / 1_000_000.0)
+const val MB_STEP = 100_000L
+
+fun mbText(bytes: Long): String = String.format(Locale.ROOT, "%.1f", bytes / 1_000_000.0)
+
+fun sizeText(bytes: Long) = if (bytes < 0) "size unknown" else "${mbText(bytes)} mb"
 
 fun firmwareText(v: FirmwareView) = when {
     v.send.isNotEmpty() -> v.send.removePrefix("firmware ")

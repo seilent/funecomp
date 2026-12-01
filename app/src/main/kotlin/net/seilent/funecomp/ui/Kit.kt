@@ -190,6 +190,12 @@ fun Pressable(onTap: (Offset) -> Unit, modifier: Modifier = Modifier, onLong: ((
 }
 
 @Composable
+fun ProgressBar(x: Float, y: Float, w: Float, thick: Float, fill: Float, tag: String) {
+    Box(Modifier.at(x, y).size(w.dp(), thick.dp()).background(white(Tok.npBarTrack)).testTag("$tag.track"))
+    Box(Modifier.at(x, y).size((w * fill).dp(), thick.dp()).background(Accent).testTag("$tag.progress"))
+}
+
+@Composable
 fun PageSurface() {
     Box(
         Modifier.fillMaxSize().bleed(LocalBleed.current).hostGround().then(
