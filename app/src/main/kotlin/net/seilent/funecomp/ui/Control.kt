@@ -57,6 +57,8 @@ data class PickFor(val name: String, val mbid: String? = null, val library: Bool
 @Immutable
 data class UnitPhoto(val name: String, val mbid: String?, val drawn: Boolean, val artist: PickFor)
 
+data class Conflict(val name: String, val mbid: String?, val chosen: Boolean)
+
 class BrowseTile(val tile: Tile, val image: ImageBitmap)
 
 class Preview(val offer: Offer, val image: ImageBitmap?, val source: ImageBitmap? = null, val window: IntRect? = null, val faceY: Double? = null)
@@ -171,6 +173,9 @@ interface Control {
     fun wrongArtist(e: ArtCache.Entry) {}
     fun unitPhoto(done: (UnitPhoto?) -> Unit) = done(null)
     fun blockUnit(name: String, mbid: String?) {}
+    fun conflict(name: String, mbid: String?, shown: ArtCache.Entry?, done: (Conflict?) -> Unit) = done(null)
+    fun keepCard(name: String, mbid: String?) {}
+    fun usePhone(target: PickFor, shown: ArtCache.Entry?) {}
     fun unblock(r: ArtBlocks.Record) {}
     fun clearArt(source: String?) {}
     fun artUsage(done: (Map<String?, ArtCache.Usage>) -> Unit) {}

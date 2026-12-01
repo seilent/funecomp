@@ -68,6 +68,7 @@ import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.proto.gen.Tags
 import net.seilent.funecomp.push.ArtPusher
+import net.seilent.funecomp.push.CardChoices
 import net.seilent.funecomp.push.FullPush
 import net.seilent.funecomp.push.FullSource
 import net.seilent.funecomp.push.Origins
@@ -90,6 +91,7 @@ import net.seilent.funecomp.state.SvcOpens
 import net.seilent.funecomp.state.Wake
 import net.seilent.funecomp.ui.BackdropArt
 import net.seilent.funecomp.ui.BrowseTile
+import net.seilent.funecomp.ui.Conflict
 import net.seilent.funecomp.ui.Control
 import net.seilent.funecomp.ui.LIB_PAGE
 import net.seilent.funecomp.ui.OffsetEdit
@@ -166,6 +168,7 @@ object Remote : Control, LinkPort {
     private const val OPEN_APP = "open the phone app"
     private const val IDS = "linkapi"
     private const val SENT_LOG = "artsent.tsv"
+    private const val CARD_CHOICES = "artcard.tsv"
     private const val DROPS = "artdrop.tsv"
     private val SECRET = Regex("(api_key|key|token|secret)=[^&]*")
     private val artLog: (String) -> Unit = { Log.w(TAG, it.replace(SECRET, "$1=x")) }
@@ -239,6 +242,7 @@ object Remote : Control, LinkPort {
     private val backdropLock = Any()
     private val blockedLock = Any()
     private val blockExec = Executors.newSingleThreadExecutor { Thread(it, "artblock").apply { isDaemon = true } }
+    private val conflictExec = Executors.newSingleThreadExecutor { Thread(it, "artconflict").apply { isDaemon = true } }
     private val refreshLock = Any()
     private var refreshNames = HashSet<String>()
     private var refreshFor: List<String>? = null
@@ -261,6 +265,7 @@ object Remote : Control, LinkPort {
     private var artist: ArtistArt? = null
     private var pending: Pending? = null
     private var sentLog: SentLog? = null
+    private var cardChoices: CardChoices? = null
     private var artDrops: ArtBlocks? = null
     @Volatile private var art: ArtWorker? = null
     @Volatile private var forward: Forward? = null
@@ -643,6 +648,12 @@ object Remote : Control, LinkPort {
         synchronized(lock) { sentLog }?.let { return it }
         val l = SentLog(File(context.applicationContext.filesDir, SENT_LOG), dirSync = Scrobbles::syncDir) { Log.w(TAG, it) }
         return synchronized(lock) { sentLog ?: l.also { sentLog = it } }
+    }
+
+    private fun cardChoices(context: Context): CardChoices {
+        synchronized(lock) { cardChoices }?.let { return it }
+        val c = CardChoices(File(context.applicationContext.filesDir, CARD_CHOICES), dirSync = Scrobbles::syncDir) { Log.w(TAG, it) }
+        return synchronized(lock) { cardChoices ?: c.also { cardChoices = it } }
     }
 
     fun sourcesChanged() {
@@ -1175,6 +1186,53 @@ object Remote : Control, LinkPort {
                 saving("pick") { a.store(p, it) }
             }
             a.pushes.addPush(p.name, mbid, Origins.of(if (target.library) Enums.ImgOrigin.library else target.origin))
+            app?.let { c -> cardChoices(c).drop(p.name, mbid) }
+        }
+    }
+
+    override fun conflict(name: String, mbid: String?, shown: ArtCache.Entry?, done: (Conflict?) -> Unit) {
+        val a = artist
+        val f = forward
+        val c = app
+        if (a == null || f == null || c == null) {
+            main.post { done(null) }
+            return
+        }
+        val s = session()
+        conflictExec.execute {
+            val r = conflictOf(c, a, f.foreignDrawn(s)[ArtKey.fold(name)], name, Names.mbid(mbid), shown)
+            main.post { done(r) }
+        }
+    }
+
+    private fun conflictOf(context: Context, a: ArtistArt, drawn: Set<Long>?, name: String, mbid: String?, shown: ArtCache.Entry?): Conflict? {
+        if (drawn == null) return null
+        if (a.picks.of(mbid, name) != null || a.picks.list().any { ArtKey.fold(it.name) == ArtKey.fold(name) }) return null
+        val e = shown ?: a.cachedEntry(name, mbid) ?: return null
+        if (a.picked(e) || a.blocked(e) || rejected(a, e)) return null
+        val own = ownCrcs(a, e) ?: return null
+        if (drawn.any { it in own }) return null
+        val chosen = cardChoices(context).chosen(name, mbid)
+        if (!chosen) Log.i(TAG, "art conflict $name offered")
+        return Conflict(name, mbid, chosen)
+    }
+
+    override fun keepCard(name: String, mbid: String?) {
+        val c = app ?: return
+        conflictExec.execute {
+            cardChoices(c).add(name, mbid, System.currentTimeMillis())
+            Log.i(TAG, "art conflict $name card")
+        }
+    }
+
+    override fun usePhone(target: PickFor, shown: ArtCache.Entry?) {
+        val a = artist ?: return
+        blockExec.execute {
+            val e = shown ?: a.cachedEntry(target.name, Names.mbid(target.mbid)) ?: return@execute
+            val src = a.source(e) ?: return@execute
+            Log.i(TAG, "art conflict ${target.name} phone")
+            val o = Offer(ArtPicks.IMAGE, e.source, e.url, e.id, e.credit, e.mbid, e.name, src)
+            main.post { pick(target, o, null) }
         }
     }
 
@@ -1439,6 +1497,7 @@ object Remote : Control, LinkPort {
             { t -> t.key?.let { k -> a.cache.hit(k)?.let { e -> sentLog(context).add(t.name, k, e.source, a.imageId(e), a.withSha(e).sha, t.crc, t.size) } } },
             mine = { n, m, c -> own(context, a, n, m, c) },
             picked = { a.picks.list().mapTo(HashSet()) { ArtKey.fold(it.name) }.let { names -> { n: String, m: String? -> a.picks.of(m, n) != null || ArtKey.fold(n) in names } } },
+            chosen = { n, m -> cardChoices(context).chosen(n, m) },
         ) { Log.i(TAG, it) }
         this.forward = forward
         return ArtWorker(

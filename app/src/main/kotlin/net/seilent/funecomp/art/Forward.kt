@@ -50,6 +50,7 @@ class Forward(
     private val evicts: (String?) -> Boolean = { evictsAtCap(it) },
     private val mine: (String, String?, Set<Long>) -> Boolean,
     private val picked: () -> (String, String?) -> Boolean = { { _, _ -> false } },
+    private val chosen: (String, String?) -> Boolean = { _, _ -> false },
     private val log: (String) -> Unit = {},
 ) {
     interface Upgrades {
@@ -124,6 +125,7 @@ class Forward(
         val ids: Set<Pair<String, Long>>,
         val held: Set<String>,
         val targets: List<ImgEntry>,
+        val drawn: Map<String, Set<Long>>,
     )
 
     private class Split(val theirs: List<ImgEntry>, val held: Set<String>, val targets: List<ImgEntry>)
@@ -263,7 +265,7 @@ class Forward(
 
     private fun seen(s: Session, epoch: Int, l: ArtPusher.Listing, ids: Set<Pair<String, Long>>): Seen {
         val v = split(l)
-        return Seen(s, epoch, l.entries.toList(), v.theirs, l.srcRoom != null, runs, ids, v.held, v.targets)
+        return Seen(s, epoch, l.entries.toList(), v.theirs, l.srcRoom != null, runs, ids, v.held, v.targets, drawn(v.theirs))
     }
 
     private fun split(l: ArtPusher.Listing): Split {
@@ -290,6 +292,11 @@ class Forward(
         return Split(theirs, held, targets)
     }
 
+    private fun drawn(theirs: List<ImgEntry>): Map<String, Set<Long>> =
+        theirs.filter { (it.crc ?: 0L) != 0L }.groupBy { ArtKey.fold(it.name) }.mapValues { (_, es) -> es.mapTo(HashSet()) { it.crc!! } }
+
+    fun foreignDrawn(s: Session?): Map<String, Set<Long>> = current(s)?.drawn.orEmpty()
+
     private fun heldTheirs(entries: List<ImgEntry>): Set<String> =
         entries.filter { e -> e.srcCrc.let { it != null && it != 0L && !mine(e.name, e.mbid, setOf(it)) } }.mapTo(HashSet()) { ArtKey.fold(it.name) }
 
@@ -306,7 +313,7 @@ class Forward(
 
     private fun gone(s: Session, name: String) {
         val v = seen?.takeIf { it.session === s } ?: return
-        seen = Seen(s, v.epoch, v.entries.filter { it.name != name }, v.kept.filter { it.name != name }, v.crcs, v.run, v.ids, v.held, v.targets.filter { it.name != name })
+        seen = Seen(s, v.epoch, v.entries.filter { it.name != name }, v.kept.filter { it.name != name }, v.crcs, v.run, v.ids, v.held, v.targets.filter { it.name != name }, v.drawn - ArtKey.fold(name))
     }
 
     private fun crcs(e: ImgEntry): Set<Long> = setOfNotNull(e.crc, e.srcCrc) - 0L
@@ -472,6 +479,7 @@ class Forward(
             for ((name, mbid, origin) in todo) {
                 if (!keep()) return ArtPusher.Report(ArtPusher.Stop.PREEMPTED)
                 if (gate?.invoke() == false || breaker.open) break
+                if (chosen(name, mbid) && ArtKey.fold(name) in foreignDrawn(s)) continue
                 val r = try {
                     u.run(name, mbid, w, h).also { if (it != null) breaker.result(false) }
                 } catch (e: StoreException) {
