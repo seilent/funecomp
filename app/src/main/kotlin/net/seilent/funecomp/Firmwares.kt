@@ -8,6 +8,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.OpenableColumns
+import android.system.ErrnoException
+import android.system.OsConstants
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +65,7 @@ object Firmwares {
     private const val DAP_REFUSED = "dap refused"
     private const val SEND_AGAIN = "send again"
     private const val SEND_FAILED = "send failed"
+    private const val PHONE_FULL = "phone storage full"
     private const val RESERVE = 64L shl 20
     private val exec = Executors.newSingleThreadExecutor { Thread(it, "firmware").apply { isDaemon = true } }
     private val main = Handler(Looper.getMainLooper())
@@ -442,7 +445,7 @@ object Firmwares {
             }
         } catch (e: IOException) {
             Log.w(Remote.TAG, "firmware check: $e")
-            upd { it.copy(status = "offline") }
+            if (full(e)) upd { it.copy(status = "", info = PHONE_FULL) } else upd { it.copy(status = "offline") }
         }
         set(v)
     }
@@ -470,14 +473,15 @@ object Firmwares {
                 upd { it.copy(downloading = false, download = "", ready = ready, signed = false, info = e.message ?: "") }
             } catch (e: IOException) {
                 Log.w(Remote.TAG, "firmware download: $e")
+                val why = PHONE_FULL.takeIf { full(e) }
                 if (r.cancelled) {
                     if (release === rel) f.clear(rel)
                     upd { it.copy(downloading = false, download = "", ready = false, signed = false) }
                 } else if (f.complete(rel)) {
-                    upd { it.copy(downloading = false, ready = true, signed = false, download = "paused 100%") }
+                    upd { it.copy(downloading = false, ready = true, signed = false, download = "paused 100%", info = why ?: it.info) }
                 } else {
                     val left = percent(f.downloaded(rel), rel.asset.size)
-                    upd { it.copy(downloading = false, download = "paused $left") }
+                    upd { it.copy(downloading = false, download = "paused $left", info = why ?: it.info) }
                 }
             }
             if (run === r) run = null
@@ -565,6 +569,8 @@ object Firmwares {
             main.post { done(p) }
         }
     }
+
+    private fun full(e: Throwable) = generateSequence(e) { it.cause }.any { it is ErrnoException && it.errno == OsConstants.ENOSPC }
 
     internal fun percent(have: Long, size: Long) = "${if (size > 0) (have * 100 / size).coerceIn(0, 100) else 0}%"
 
