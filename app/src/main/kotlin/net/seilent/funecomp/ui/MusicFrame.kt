@@ -371,10 +371,8 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
     val srcNow by rememberUpdatedState(src)
     val artNow by rememberUpdatedState(art)
     val picksNow by rememberUpdatedState(picks)
-    val renames = remember { HashMap<String, Overlay>() }
-    fun entry(slot: String, e: EqEntry): Boolean = shell.host?.typed(e.ask())?.also { if (e.text) renames[slot] = it } != null
+    fun entry(e: EqEntry): Boolean = shell.host?.typed(e.ask()) != null
     for (slot in ctx.device.eqSlots) key(slot) {
-        OnNewTarget(ctx, slot) { renames.remove(slot)?.let { shell.host?.endTyped(it) } }
         CloseOnNewTarget(ctx, slot, AutoEqOwner(slot))
     }
     val eqPages = remember(ctx.control) {
@@ -386,7 +384,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
                 val name = m.names.getOrNull(m.pivot) ?: return null
                 return rows.pivots.value.firstOrNull { it.name == name }?.slot
             }
-            rows = DeviceEq({ ctxNow.live() }, ctx.control, stage, { e -> shown()?.let { s -> entry(s, e) } ?: false }) { slot -> autoEqImport(ctxNow, slot) { shell.newCards } }
+            rows = DeviceEq({ ctxNow.live() }, ctx.control, stage, { e -> shown() != null && entry(e) }) { slot -> autoEqImport(ctxNow, slot) { shell.newCards } }
             EqPage(EqId(eqHeader(stage)), EqRowsPane(eqHeader(stage), rows))
         }
     }

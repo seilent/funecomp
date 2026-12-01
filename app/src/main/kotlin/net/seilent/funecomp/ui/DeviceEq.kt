@@ -72,6 +72,7 @@ class DeviceEq(
     private val imports: (String) -> Unit,
 ) : EqRows {
     private val laid = mutableStateListOf<Laid>()
+    private val opened = HashMap<String, Int?>()
 
     override val pivots: State<List<EqPivot>> = derivedStateOf {
         val d = device()
@@ -165,7 +166,10 @@ class DeviceEq(
         }
     }
 
-    override fun entry(e: EqEntry): Boolean = opens(e)
+    override fun entry(e: EqEntry): Boolean {
+        for (slot in device().eqSlots) keyOf(slot)?.let { opened[it] = modeOf(slot) }
+        return opens(e)
+    }
 
     private suspend fun set(slot: String, lay: (EqMirror) -> EqMirror, send: (done: (Int?) -> Unit) -> Unit): EqOutcome {
         val l = Laid(slot, device().eq[slot]?.target, lay)
@@ -195,6 +199,8 @@ class DeviceEq(
     }
 
     private fun modeOf(slot: String): Int? = if (graphicOf(device(), view(slot))) Enums.EqMode.graphic else null
+
+    private fun keyOf(slot: String): String? = view(slot)?.let { if (modeOf(slot) == null) it.key else it.graphicKey }
 
     private suspend fun profile(slot: String, edit: (Profile) -> Profile): EqOutcome {
         val p = edit(view(slot)?.ints.orFlat())
@@ -230,7 +236,7 @@ class DeviceEq(
         }
     }
 
-    override suspend fun rename(slot: String, key: String, name: String): EqOutcome = preset(Enums.EqPresetOp.rename, null, key, name, modeOf(slot), true)
+    override suspend fun rename(slot: String, key: String, name: String): EqOutcome = preset(Enums.EqPresetOp.rename, null, key, name, opened[key], true)
 
     override fun import(slot: String) = imports(slot)
 
