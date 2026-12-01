@@ -162,8 +162,6 @@ class FrameApp(
 
     override fun homeFront(): Boolean = false
 
-    override fun liftRow(top: Screen?): Int? = null
-
     override fun cancel(top: Screen?) = cancelled()
 
     override val phone = MutableStateFlow<PhoneSession?>(null)

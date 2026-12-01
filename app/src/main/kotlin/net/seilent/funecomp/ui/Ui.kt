@@ -76,7 +76,7 @@ private const val NO_SDK = 0
 private val NONE = Insets(0, 0, 0, 0)
 
 private fun canvasScale(u: Float, w: Float, h: Float, board: TokBoard.Board) =
-    Scale(u, u, w, h, h, 0, (w * u).roundToInt(), (h * u).roundToInt(), board, NavMode.None, false, h, true, true, false, 0f, 0f, null, false)
+    Scale(u, u, w, h, h, 0, (w * u).roundToInt(), (h * u).roundToInt(), board, NavMode.None, false, h, true, true, false, 0f, 0f, null)
 
 private fun canvas(widthPx: Int, heightPx: Int, dpi: Dpi?) = Window(widthPx, heightPx, NO_SDK, NONE, NONE, NONE, NONE, NONE, dpi)
 
@@ -88,7 +88,7 @@ class Fit(val scale: Scale, private val canvasW: Int) {
 }
 
 private fun leftEdge(w: Window, surface: Surface): Scale {
-    val s = scale(w, NavMode.None, surface, false)
+    val s = scale(w, NavMode.None, surface)
     val widthPx = if (surface == Surface.NowPlaying) s.widthPx else w.widthPx
     if ((s.left == 0) && (s.widthPx == widthPx)) return s
     return Scale(
@@ -110,7 +110,6 @@ private fun leftEdge(w: Window, surface: Surface): Scale {
         stdStatusOverlap = s.stdStatusOverlap,
         stdNavOverlap = s.stdNavOverlap,
         stdImeTop = s.stdImeTop,
-        large = s.large,
         fit = null,
         coast = s.coast,
     )
