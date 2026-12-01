@@ -9,6 +9,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -25,6 +26,8 @@ const val PICK_ONE = "pick one image and its signature"
 private const val FROM_CARD = "update from the card"
 private const val PICK_HINT = "pick the image and its signature"
 private const val FIRMWARE_SHEET = "firmware.sheet"
+private const val SEND_SHEET = "firmware.send"
+private const val STOP_SENDING = "stop sending"
 
 @Immutable
 data class FirmwareView(
@@ -73,7 +76,7 @@ private fun pickFile(ctx: Ctx, sending: Boolean) = ctx.control.firmwareFile { p 
     }
 }
 
-internal fun firmwareItems(ctx: Ctx, view: FirmwareView, keep: (Int) -> Keep?): List<FwItem> {
+internal fun firmwareItems(ctx: Ctx, view: FirmwareView, current: () -> FirmwareView = { view }, keep: (Int) -> Keep?): List<FwItem> {
     val board = ctx.device.hello?.board
     val signing = ctx.device.has("updSig")
     val waiting = view.ready && signing && !view.signed && view.sigListed
@@ -86,7 +89,9 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, keep: (Int) -> Keep?): 
         if (view.info == UNSIGNED_RELEASE) add(FwItem(FROM_CARD, "", "card", info = true))
         if (view.info == READY) add(FwItem(PATH, "", "path", info = true))
         if (sending) add(FwItem("firmware", view.send.removePrefix("firmware "), "send") {
-            ctx.sheet.open("firmware", listOf(CANCEL), owner = FIRMWARE_SHEET) { ctx.control.firmwareStopSend() }
+            ctx.sheet.open("firmware", listOf(STOP_SENDING, CANCEL), owner = SEND_SHEET, infoLines = { listOf(current().send.removePrefix("firmware ")) }) {
+                if (it == 0 && current().send.isNotEmpty()) ctx.control.firmwareStopSend()
+            }
         })
         val tag = view.tag
         if (tag != null) {
@@ -102,18 +107,24 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, keep: (Int) -> Keep?): 
             add(FwItem("$tag, ${sizeText(view.size)}", value, "release") {
                 when {
                     view.downloading -> ctx.sheet.open(tag, listOf("cancel download"), owner = FIRMWARE_SHEET) { ctx.control.firmwareCancel() }
-                    waiting -> ctx.sheet.open(tag, listOf("download", CANCEL, "delete"), info = listOf(sizeText(view.size), "board ${board ?: "unknown"}"), owner = FIRMWARE_SHEET) {
-                        when (it) {
-                            0 -> ctx.control.firmwareDownload()
-                            2 -> ctx.control.firmwareCancel()
+                    waiting -> {
+                        val items = listOfNotNull("download", CANCEL, "delete".takeIf { !sending })
+                        ctx.sheet.open(tag, items, info = listOf(sizeText(view.size), "board ${board ?: "unknown"}"), owner = FIRMWARE_SHEET) {
+                            when (items[it]) {
+                                "download" -> ctx.control.firmwareDownload()
+                                "delete" -> ctx.control.firmwareCancel()
+                            }
                         }
                     }
-                    view.ready && signing && !view.signed -> ctx.sheet.open(tag, listOf(CANCEL, "delete"), info = listOf(sizeText(view.size), "board ${board ?: "unknown"}", UNSIGNED_RELEASE, FROM_CARD), owner = FIRMWARE_SHEET) {
-                        if (it == 1) ctx.control.firmwareCancel()
+                    view.ready && signing && !view.signed -> {
+                        val items = listOfNotNull(CANCEL, "delete".takeIf { !sending })
+                        ctx.sheet.open(tag, items, info = listOf(sizeText(view.size), "board ${board ?: "unknown"}", UNSIGNED_RELEASE, FROM_CARD), owner = FIRMWARE_SHEET) {
+                            if (items[it] == "delete") ctx.control.firmwareCancel()
+                        }
                     }
                     view.ready -> {
                         val send = ctx.device.has("update") && !sending
-                        val items = if (send) listOf("send", CANCEL, "delete") else listOf(CANCEL, "delete")
+                        val items = listOfNotNull("send".takeIf { send }, CANCEL, "delete".takeIf { !sending })
                         ctx.sheet.open(tag, items, info = listOf(sizeText(view.size), "board ${board ?: "unknown"}"), owner = FIRMWARE_SHEET) {
                             when (items[it]) {
                                 "send" -> ctx.control.firmwareSend(picked = false)
@@ -144,10 +155,13 @@ fun FirmwarePage(ctx: Ctx, view: FirmwareView) {
     LaunchedEffect(ctx.device.hello, ctx.device.updater, ctx.nav.turning) {
         if (ctx.device.hello == null || ctx.device.updater != false || ctx.nav.top != Page.Firmware || ctx.nav.pages.moving) return@LaunchedEffect
         ctx.sheet.closeIf(FIRMWARE_SHEET)
+        ctx.sheet.closeIf(SEND_SHEET)
         ctx.nav.popPage()
     }
+    LaunchedEffect(view.send.isEmpty()) { if (view.send.isEmpty()) ctx.sheet.closeIf(SEND_SHEET) }
+    val now by rememberUpdatedState(view)
     fun keep(i: Int) = Keep(list, i, ui.px(ui.contentTop))
-    val items = firmwareItems(ctx, view, ::keep)
+    val items = firmwareItems(ctx, view, { now }, ::keep)
     val at = items.indexOfFirst { it.tag == focus }.coerceAtLeast(0)
     val own = LocalOwn.current
     SideEffect { own.focus = at }
