@@ -8,12 +8,24 @@ object PushGate {
 
     val PHONE_ART_RULE = PhoneArtRule.Any
 
+    const val BLUETOOTH = "dap on bluetooth"
+
+    const val SETTLE = "waiting for playback to settle"
+
+    private val RADIO_FREE = setOf(Enums.Output.wired, Enums.Output.speaker, Enums.Output.usbDac)
+
+    fun radioFree(d: DeviceState): Boolean = d.playback.state.output.let { it != null && it in RADIO_FREE }
+
+    fun held(d: DeviceState): Boolean = d.playback.state.output != null && !radioFree(d) && !receiver(d)
+
     fun open(d: DeviceState, now: Long): Boolean {
         val p = d.playback
-        if (p.state.output != Enums.Output.wired) return false
+        if (!radioFree(d)) return false
         val start = p.gateAt ?: return true
         return now - start >= Proto.pushGateMs
     }
+
+    fun bulk(d: DeviceState, now: Long): Boolean = open(d, now) || receiver(d)
 
     fun receiver(d: DeviceState): Boolean {
         val s = d.playback.state

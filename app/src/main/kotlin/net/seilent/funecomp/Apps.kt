@@ -255,10 +255,10 @@ class Apps(
         val d = Remote.device
         if (!d.has(APP_BIT)) return NO_INSTALLER
         if (!linked) return byeText(null)
-        val st = d.playback.state
-        if (st.output != null && st.output != Enums.Output.wired && !PushGate.receiver(d)) return BLUETOOTH
+        if (PushGate.held(d)) return PushGate.BLUETOOTH
         if (PushGate.card(d)) return CardView.REFUSED
         if (Firmwares.sending) return FIRMWARE
+        if (!PushGate.bulk(d, now())) return PushGate.SETTLE
         return null
     }
 
@@ -437,7 +437,6 @@ class Apps(
         const val DAMAGED = "damaged package"
         const val NEWER = "needs newer firmware"
         const val SEND_FAILED = "send failed"
-        const val BLUETOOTH = "dap on bluetooth output"
         const val BUSY_STOP = "dap busy, send again later"
         const val DAP_BUSY = "dap busy"
         const val OTHER_DAP = "sent to another dap"

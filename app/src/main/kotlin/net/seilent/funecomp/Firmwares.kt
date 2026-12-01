@@ -172,7 +172,7 @@ object Firmwares {
         if (Remote.apps.bulk) return Apps.SENDING
         if (!d.has("update")) return "device has no updater"
         val st = d.playback.state
-        if (st.output != null && st.output != Enums.Output.wired && !PushGate.receiver(d)) return "dap on bluetooth output"
+        if (PushGate.held(d)) return PushGate.BLUETOOTH
         if (PushGate.card(d)) return CardView.REFUSED
         return lowBattery(c, st)
     }
@@ -235,7 +235,7 @@ object Firmwares {
         view = FirmwareView()
     }
 
-    private fun open() = PushGate.open(Remote.device, SystemClock.elapsedRealtime()) || PushGate.receiver(Remote.device)
+    private fun open() = PushGate.bulk(Remote.device, SystemClock.elapsedRealtime())
 
     private fun paused(send: String) = "paused ${send.removePrefix("paused ").removePrefix("firmware ")}"
 
@@ -274,7 +274,7 @@ object Firmwares {
                 upd { it.copy(send = "", info = "ready on the dap") }
             }
             is UpdPush.Outcome.Paused -> {
-                val why = refusal() ?: if (!open()) "waiting for playback to settle" else ""
+                val why = refusal() ?: if (!open()) PushGate.SETTLE else ""
                 upd { it.copy(send = paused(it.send), info = why) }
             }
             is UpdPush.Outcome.Aborted -> if (r.abort.code == Enums.AbortCode.busy || r.abort.code == Enums.AbortCode.noCard) {
