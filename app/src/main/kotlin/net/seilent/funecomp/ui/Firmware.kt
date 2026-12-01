@@ -49,7 +49,7 @@ data class FirmwareView(
 )
 
 @Immutable
-data class PickedFile(val name: String, val size: Long, val board: String?, val signed: Boolean, val mismatch: Boolean)
+data class PickedFile(val name: String, val size: Long, val board: String?, val signed: Boolean, val mismatch: Boolean, val why: String? = null)
 
 fun sizeText(bytes: Long) = if (bytes < 0) "size unknown" else String.format(Locale.ROOT, "%.1f mb", bytes / 1_000_000.0)
 
@@ -69,8 +69,8 @@ private fun pickFile(ctx: Ctx, sending: Boolean) = ctx.control.firmwareFile { p 
     val signing = ctx.device.has("updSig")
     val unsigned = (signing && !p.signed) || p.mismatch
     val send = updater && p.size > 0 && !unsigned && !sending
-    val info = listOf(sizeText(p.size), "board ${p.board ?: "unknown"}") + (if (unsigned) listOf(UNSIGNED_FIRMWARE) else emptyList()) +
-        if (unsigned && signing) listOf(FROM_CARD) else emptyList()
+    val info = listOf(sizeText(p.size), "board ${p.board ?: "unknown"}") + (if (unsigned) listOf(p.why ?: UNSIGNED_FIRMWARE) else emptyList()) +
+        if (unsigned && signing && p.why == null) listOf(FROM_CARD) else emptyList()
     ctx.sheet.open(p.name.ifEmpty { "firmware" }, if (send) listOf("send", CANCEL) else listOf(CANCEL), info = info, owner = FIRMWARE_SHEET, titleMixed = p.name.isNotEmpty()) {
         if (send && it == 0) ctx.control.firmwareSend(picked = true)
     }

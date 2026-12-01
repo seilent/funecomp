@@ -21,6 +21,7 @@ import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.push.Firmware
 import net.seilent.funecomp.push.FirmwareRefused
 import net.seilent.funecomp.push.Release
+import net.seilent.funecomp.push.Releases
 import net.seilent.funecomp.push.Sums
 import net.seilent.funecomp.state.CardView
 import net.seilent.funecomp.state.PushGate
@@ -52,14 +53,21 @@ object Firmwares {
     private const val WAKE_MS = 60_000L
     internal const val BUSY_RETRY_MS = 5_000L
     private const val WRITE_ERROR = "write error"
+    private const val READY = "ready on the dap"
+    private const val DEV_BUILD = "device runs a dev build"
+    private const val OTHER_DAP = "send stopped, another dap linked"
+    private const val NOT_FOR_PLAYER = "not for this player"
+    private const val NO_MATCH = "the file does not match its signature"
     private val exec = Executors.newSingleThreadExecutor { Thread(it, "firmware").apply { isDaemon = true } }
     private val main = Handler(Looper.getMainLooper())
     private var context: Context? = null
     private var firmware: Firmware? = null
-    private var release: Release? = null
+    @Volatile private var release: Release? = null
+    @Volatile private var checked: String? = null
     private var run: HttpRun? = null
-    private var board: String? = null
-    private var version: String? = null
+    @Volatile private var board: String? = null
+    @Volatile private var version: String? = null
+    @Volatile private var linked: String? = null
     @Volatile private var updSig = false
     @Volatile private var updater: Boolean? = null
     @Volatile private var checkedSig: Boolean? = null
@@ -79,6 +87,8 @@ object Firmwares {
 
     internal class Source(val name: String, val size: Long, val sig: ByteArray?, val open: (Long) -> InputStream) {
         var sums: Sums? = null
+        @Volatile var unit: String? = null
+        @Volatile var gone = false
     }
 
     var view by mutableStateOf(FirmwareView())
@@ -97,17 +107,51 @@ object Firmwares {
         view = FirmwareView(checkDaily = prefs(app).getBoolean(DAILY, false), prereleases = prefs(app).getBoolean(PRE, true))
     }
 
-    fun hello(board: String?, version: String?, updSig: Boolean = false, updater: Boolean = true) {
+    fun hello(board: String?, version: String?, updSig: Boolean = false, updater: Boolean = true, unit: String? = null) {
+        val moved = this.version != null && version != this.version
         this.board = board
         this.version = version
         this.updSig = updSig
         this.updater = updater
         cardWait = null
+        val swapped = linked != null && unit != linked
+        linked = unit
+        pending?.let { p ->
+            if (p.unit == null) p.unit = unit
+            else if (p.unit != unit) {
+                p.gone = true
+                pending = null
+                set { it.copy(send = "", info = OTHER_DAP) }
+            }
+        }
+        if (swapped) set { if (it.info == READY) it.copy(info = "") else it }
+        if (checked.let { it != null && it != board }) {
+            main.post { other() }
+            return
+        }
+        if (moved) versioned(version)
         val c = context ?: return
         if (!updater) return
         val p = prefs(c)
         if (checkedSig.let { it != null && it != updSig }) check()
         else if (p.getBoolean(DAILY, false) && System.currentTimeMillis() - p.getLong(LAST, 0) >= DAY_MS) check()
+    }
+
+    private fun other() {
+        if (checked.let { it == null || it == board }) return
+        release = null
+        checked = null
+        run?.cancel()
+        run = null
+        set { it.copy(tag = null, size = 0, newer = null, downloading = false, download = "", ready = false, signed = false, sigListed = false, info = if (it.info == OTHER_DAP) it.info else "") }
+        if (updater != false) check()
+    }
+
+    private fun versioned(version: String?) = set { v ->
+        val info = if (v.info == READY || v.info == DEV_BUILD) "" else v.info
+        val tag = v.tag ?: return@set v.copy(info = info)
+        val n = Releases.newer(tag, version)
+        v.copy(newer = n, info = if (n == null && info.isEmpty()) DEV_BUILD else info)
     }
 
     fun dropped() {
@@ -153,6 +197,7 @@ object Firmwares {
 
     internal fun send(src: Source) {
         if (sending || pending != null) return
+        src.unit = Remote.linkSpec ?: linked
         pending = src
         stopSend = false
         start(src)
@@ -202,7 +247,7 @@ object Firmwares {
                     if (pending === src) pending = null
                     upd { it.copy(send = "", info = "send failed") }
                 }
-                set(v)
+                if (!src.gone) set(v)
             } finally {
                 sending = false
                 Remote.dropWake(WAKE)
@@ -251,17 +296,17 @@ object Firmwares {
         val s = Remote.session() ?: return upd { it.copy(send = paused(it.send), info = "not connected") }
         val sum = src.sums ?: src.open(0).use { Firmware.sums(it) }.also { src.sums = it }
         val b = board ?: return upd { it.copy(send = paused(it.send), info = "not connected") }
-        if (!signedOk(src, sum, b)) {
-            Log.i(Remote.TAG, "firmware send ${src.name} -> unsigned")
+        sigRefusal(src, sum, b)?.let { why ->
+            Log.i(Remote.TAG, "firmware send ${src.name} -> $why")
             if (pending === src) pending = null
-            return upd { it.copy(send = "", info = UNSIGNED_FIRMWARE) }
+            return upd { it.copy(send = "", info = why) }
         }
         val r = UpdPush(s, b, src.size, sum.md5, src.sig, src.open, gate = {
             !stopSend && Remote.phase == Phase.LIVE && refusal() == null && open()
         }) { at ->
             Remote.holdWake(WAKE, WAKE_MS)
             val t = "firmware ${if (src.size > 0) at * 100 / src.size else 0}%"
-            if (t != view.send) set { it.copy(send = t) }
+            if (!src.gone && t != view.send) set { it.copy(send = t) }
         }.run()
         Log.i(Remote.TAG, "firmware send ${src.name} -> ${r.javaClass.simpleName.lowercase()}${(r as? UpdPush.Outcome.Failed)?.error?.let { " ${it.code} ${it.text}" }.orEmpty()}")
         if (r !is UpdPush.Outcome.Done && stopSend) {
@@ -271,7 +316,7 @@ object Firmwares {
         return when (r) {
             is UpdPush.Outcome.Done -> {
                 if (pending === src) pending = null
-                upd { it.copy(send = "", info = "ready on the dap") }
+                upd { it.copy(send = "", info = READY) }
             }
             is UpdPush.Outcome.Paused -> {
                 val why = refusal() ?: if (!open()) PushGate.SETTLE else ""
@@ -297,15 +342,21 @@ object Firmwares {
         }
     }
 
-    private fun signedOk(src: Source, sums: Sums, board: String): Boolean {
-        val sig = src.sig ?: return !Remote.device.has("updSig")
-        val st = FwStatement.parse(sig) ?: return false
-        return st.board == board && st.size == src.size && src.size <= 0xFFFFFFFFL && st.sha256 == sums.sha256
+    private fun sigRefusal(src: Source, sums: Sums, board: String): String? {
+        val sig = src.sig ?: return UNSIGNED_FIRMWARE.takeIf { Remote.device.has("updSig") }
+        val st = FwStatement.parse(sig) ?: return UNSIGNED_FIRMWARE
+        return when {
+            st.board != board -> NOT_FOR_PLAYER
+            st.size != src.size || src.size > 0xFFFFFFFFL || st.sha256 != sums.sha256 -> NO_MATCH
+            else -> null
+        }
     }
 
     private fun sigLine(text: String?, src: Source) = when (text) {
         "older" -> src.sig?.let { FwStatement.parse(it) }?.let { "older ${it.version}" } ?: UNSIGNED_FIRMWARE
         "key" -> "unknown signing key"
+        "board" -> NOT_FOR_PLAYER
+        "size" -> NO_MATCH
         else -> UNSIGNED_FIRMWARE
     }
 
@@ -326,12 +377,18 @@ object Firmwares {
         val c = context ?: return@execute
         val f = firmware ?: return@execute
         val b = board
+        val ver = version
         val sig = updSig
-        set { it.copy(status = "checking", info = "") }
+        set { it.copy(status = "checking", info = if (it.info == OTHER_DAP) it.info else "") }
         val v: (FirmwareView) -> FirmwareView = try {
             prefs(c).edit().putLong(LAST, System.currentTimeMillis()).apply()
-            val r = f.check(b, version, prefs(c).getBoolean(PRE, true), sig)
+            val r = f.check(b, ver, prefs(c).getBoolean(PRE, true), sig)
             checkedSig = sig
+            if (b != board || ver != version) {
+                if (updater != false) check() else set { it.copy(status = "") }
+                return@execute
+            }
+            checked = b
             if (sig != updSig && updater != false) check()
             unsigned = r == Firmware.Check.Unsigned
             when (r) {
@@ -339,7 +396,7 @@ object Firmwares {
                     release = r.release
                     val ready = f.complete(r.release)
                     val signed = ready && f.signature(r.release) != null
-                    upd { it.copy(status = "", info = if (r.newer == null) "device runs a dev build" else "", tag = r.release.tag, size = r.release.asset.size, newer = r.newer, ready = ready, signed = signed, sigListed = r.release.asset.sigUrl != null, download = "") }
+                    upd { it.copy(status = "", info = if (r.newer == null) DEV_BUILD else it.info.takeIf { i -> i == OTHER_DAP }.orEmpty(), tag = r.release.tag, size = r.release.asset.size, newer = r.newer, ready = ready, signed = signed, sigListed = r.release.asset.sigUrl != null, download = "") }
                 }
                 Firmware.Check.Unsigned -> upd { it.copy(status = "", info = UNSIGNED_RELEASE, tag = null) }
                 Firmware.Check.NoAsset -> upd { it.copy(status = "", info = if (b == null) "not connected" else "no release for $b", tag = null) }
@@ -367,7 +424,7 @@ object Firmwares {
                 r.on {
                     f.downloadSigned(rel) { have, size ->
                         val t = percent(have, size)
-                        if (t != view.download) set { it.copy(download = t) }
+                        if (release === rel && t != view.download) set { it.copy(download = t) }
                     }
                 }
                 val signed = f.signature(rel) != null
@@ -378,7 +435,7 @@ object Firmwares {
             } catch (e: IOException) {
                 Log.w(Remote.TAG, "firmware download: $e")
                 if (r.cancelled) {
-                    f.clear(rel)
+                    if (release === rel) f.clear(rel)
                     upd { it.copy(downloading = false, download = "", ready = false, signed = false) }
                 } else if (f.complete(rel)) {
                     upd { it.copy(downloading = false, ready = true, signed = false, download = "paused 100%") }
@@ -388,7 +445,7 @@ object Firmwares {
                 }
             }
             if (run === r) run = null
-            set(v)
+            if (release === rel) set(v)
         }
     }
 
@@ -461,9 +518,14 @@ object Firmwares {
             val sig = sigs.singleOrNull()
             val st = sig?.let { FwStatement.parse(it) }
             val match = st != null && st.board == board && st.size == size && size <= 0xFFFFFFFFL
+            val why = when {
+                st == null || match -> null
+                st.board != board -> NOT_FOR_PLAYER
+                else -> NO_MATCH
+            }
             pickedSig = sig
             set { it.copy(pickedName = name, pickedSize = size, info = "") }
-            val p = PickedFile(name, size, board, match, sig != null && !match)
+            val p = PickedFile(name, size, board, match, sig != null && !match, why)
             main.post { done(p) }
         }
     }

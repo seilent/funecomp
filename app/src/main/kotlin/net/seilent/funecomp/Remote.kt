@@ -2011,7 +2011,7 @@ object Remote : Control, LinkPort {
             board = hello.board
             Scrobbles.session(hello.has("stateClock"))
             link?.session?.let { Scrobbles.linked(it, hello.has("playLog"), hello.board, hello.has("cardLog"), raw.bindToken == null) }
-            Firmwares.hello(hello.board, hello.version, hello.has("updSig"), hello.has("update"))
+            Firmwares.hello(hello.board, hello.version, hello.has("updSig"), hello.has("update"), spec)
             Lyrics.session()
             dapLyrics.session()
             Svc.hello(hello, spec)
