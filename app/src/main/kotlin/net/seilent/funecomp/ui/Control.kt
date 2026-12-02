@@ -10,7 +10,6 @@ import net.seilent.funecomp.LinkNotice
 import net.seilent.funecomp.Lyrics
 import net.seilent.funecomp.proto.GraphicBand
 import net.seilent.funecomp.proto.Profile
-import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.SvcKey
 import net.seilent.funecomp.Tap
 import net.seilent.funecomp.state.DeleteAsk
@@ -89,11 +88,7 @@ data class Flight(val name: String, val address: String, val paired: Boolean = f
 
 interface Control {
     fun transport(cmd: Int, seekMs: Long? = null, on: Boolean? = null, repeat: Int? = null)
-    fun skip(ms: Int) {}
-    fun speed(pct: Int, done: (Int?, String?) -> Unit = { _, _ -> }) = done(-1, null)
     fun libGet(view: Int, parent: String, offset: Long)
-    fun queuePage(offset: Long)
-    fun queueOp(cmd: Int, slot: Long? = null, to: Long? = null, tracks: List<Long> = emptyList())
     fun set(key: String, value: String, done: (Int?) -> Unit = {}) = set(listOf(key to value), done)
     fun set(values: List<Pair<String, String>>, done: (Int?) -> Unit = {})
     fun draft(kind: Int, value: String? = null, role: Int? = null, minutes: Long? = null, unixS: Long? = null, zoneS: Int? = null, pending: () -> Unit = {}, done: (Int?, String?) -> Unit = { _, _ -> })
@@ -101,7 +96,6 @@ interface Control {
     fun eqSet(slot: String, key: String? = null, ints: Profile? = null, mode: Int? = null, graphicKey: String? = null, gains: List<GraphicBand>? = null, on: Boolean? = null, done: (Int?) -> Unit = {})
     fun eqPreset(op: Int, slot: String?, key: String?, name: String?, ints: Profile?, replace: Boolean, mode: Int? = null, gains: List<GraphicBand>? = null, done: (Int?, String?) -> Unit) {}
     fun action(cmd: Int, track: Long? = null, done: (Int?, String?) -> Unit = { _, _ -> })
-    fun favorite(s: State, toast: (String, String) -> Unit) {}
     fun refusals(show: ((String, String) -> Unit)?, owner: ((String, String) -> Unit)? = null) {}
     val music: MusicSource? get() = null
     val level: VolumeLevel? get() = null
@@ -143,16 +137,10 @@ interface Control {
     fun lyricMove(id: String, by: Int) {}
     fun lyricsOffset(track: Long, ms: Int?, done: (Int?, Int?) -> Unit) = done(-1, null)
     fun lyricsOffsetEdit(edit: OffsetEdit?) {}
-    fun phoneLyricsMode(): Boolean = false
-    fun phoneLyricsMode(on: Boolean) {}
     fun phoneOffset(key: PhoneKey, ms: Int?, done: (Int?, Int?) -> Unit) = done(-1, null)
     fun phoneCover(crc: Long): ImageBitmap? = null
     val phoneKit: KitPhoneLyrics? get() = null
     fun reconnect(on: Boolean) {}
-    fun wantArt(slot: Int, track: Long, px: Int, album: String?) {}
-    fun art(track: Long, px: Int): ImageBitmap? = null
-    fun artCrc(track: Long, px: Int): Long? = null
-    fun albumArtCrc(album: String, px: Int): Long? = null
     fun firmwareCheck() {}
     fun firmwareOpened() {}
     fun firmwareDownload() {}

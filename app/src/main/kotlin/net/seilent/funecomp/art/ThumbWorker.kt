@@ -2,9 +2,6 @@ package net.seilent.funecomp.art
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import net.seilent.funecomp.MediaLink
 import net.seilent.funecomp.link.ArtGet
 import net.seilent.funecomp.link.Session
@@ -52,7 +49,6 @@ class ThumbWorker(
         val key = if (named != null) Thumbs.named(track, named) else Thumbs.key(track, px)
         val waiters = ArrayList<Waiter>()
         var np = false
-        var pinned = false
         var media = false
         var hold: Hold? = null
         var due: Long? = null
@@ -75,7 +71,6 @@ class ThumbWorker(
     private val thumbs = Thumbs(dir, log)
     private val exec = Executors.newSingleThreadScheduledExecutor { Thread(it, "thumbs").apply { isDaemon = true } }
     private val gets = Executors.newSingleThreadExecutor { Thread(it, "thumbs-get").apply { isDaemon = true } }
-    private val order = ArrayList<String>()
     private val wants = LinkedHashMap<String, Want>()
     private val checks = LinkedHashMap<String, Check>()
     private val unchecked = HashSet<String>()
@@ -100,8 +95,6 @@ class ThumbWorker(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Landed>?) = size > RECENT
     }
 
-    val images = mutableStateMapOf<String, ImageBitmap>()
-
     @Volatile var onMedia: (() -> Unit)? = null
 
     @Volatile var onIdle: (() -> Unit)? = null
@@ -117,12 +110,6 @@ class ThumbWorker(
 
     fun media(track: Long, px: Int): Bitmap? = synchronized(media) { media[Thumbs.key(track, Thumbs.bucket(px))] }
 
-    fun image(track: Long, px: Int): ImageBitmap? = images[Thumbs.key(track, Thumbs.bucket(px))]
-
-    fun crc(track: Long, px: Int): Long? = thumbs.crc(track, Thumbs.bucket(px))
-
-    fun albumCrc(album: String, px: Int): Long? = thumbs.albumCrc(album, Thumbs.bucket(px))
-
     fun rev(key: String, libRev: Long) {
         exec.execute {
             thumbs.rev(key, libRev)
@@ -135,9 +122,7 @@ class ThumbWorker(
     fun boot(key: String) {
         exec.execute {
             thumbs.boot(key)
-            images.clear()
             synchronized(media) { media.clear() }
-            order.clear()
             end(false)
         }
     }
@@ -158,11 +143,10 @@ class ThumbWorker(
         }
     }
 
-    fun want(slot: Int, track: Long, px: Int, album: String?) {
+    fun want(track: Long, px: Int, album: String?) {
         val b = Thumbs.bucket(px)
-        val k = Thumbs.key(track, b)
-        if (if (slot == Thumbs.MEDIA) synchronized(media) { media.containsKey(k) } else images.containsKey(k)) return
-        exec.execute { take(slot, track, b, album, null) }
+        if (synchronized(media) { media.containsKey(Thumbs.key(track, b)) }) return
+        exec.execute { take(Thumbs.MEDIA, track, b, album, null) }
     }
 
     fun cover(track: Long, px: Int, named: Long?, done: (LinkPort.Cover) -> Unit): () -> Unit {
@@ -419,7 +403,7 @@ class ThumbWorker(
             val bytes = hit ?: l?.bytes
             if (bytes != null) {
                 waiter?.done?.invoke(LinkPort.Cover.Bytes(bytes))
-                show(key, bytes, slot == Thumbs.NOW_PLAYING, slot == Thumbs.MEDIA)
+                show(key, bytes, slot == Thumbs.MEDIA)
                 l?.let { stash(key, false, album, px, it) }
                 return
             }
@@ -433,7 +417,6 @@ class ThumbWorker(
         waiter?.let { w.waiters += it }
         when (slot) {
             Thumbs.NOW_PLAYING -> {
-                if (waiter == null) w.pinned = true
                 if (nowWant !== w) {
                     nowWant?.let { lose(it) }
                     nowWant = w
@@ -456,7 +439,6 @@ class ThumbWorker(
 
     private fun lose(w: Want) {
         w.np = false
-        w.pinned = false
         nowWant = null
         val f = flight
         if (f != null && f.want === w) {
@@ -470,7 +452,7 @@ class ThumbWorker(
     private fun cancel(key: String, waiter: Waiter) {
         val w = wants[key] ?: return
         if (!w.waiters.remove(waiter)) return
-        if (w.waiters.isEmpty() && w.np && !w.pinned) {
+        if (w.waiters.isEmpty() && w.np) {
             w.np = false
             if (nowWant === w) nowWant = null
         }
@@ -486,7 +468,6 @@ class ThumbWorker(
         if (nowWant === w) nowWant = null
         if (mediaWant === w) mediaWant = null
         w.np = false
-        w.pinned = false
         w.media = false
     }
 
@@ -523,7 +504,6 @@ class ThumbWorker(
 
     private fun kept(w: Want) {
         w.media = false
-        w.pinned = false
         w.due = null
         w.late = null
         w.tries = 0
@@ -795,41 +775,31 @@ class ThumbWorker(
     }
 
     private fun served(w: Want, bytes: ByteArray) {
-        val np = w.np
         val media = w.media
         answer(w, LinkPort.Cover.Bytes(bytes))
-        show(w.key, bytes, np, media)
+        show(w.key, bytes, media)
     }
 
-    private fun show(k: String, bytes: ByteArray, np: Boolean, media: Boolean) {
-        if (!np && !media) return
+    private fun show(k: String, bytes: ByteArray, media: Boolean) {
+        if (!media) return
         try {
-            decoded(k, bytes, np, media)
+            decoded(k, bytes)
         } catch (e: RuntimeException) {
             log("thumb $k not shown: $e")
         }
     }
 
-    private fun decoded(k: String, bytes: ByteArray, np: Boolean, media: Boolean) {
+    private fun decoded(k: String, bytes: ByteArray) {
         val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return
-        if (media) {
-            val px = MediaLink.ART_PX
-            val m = if (b.width <= px) b else Bitmap.createScaledBitmap(b, px, (px * b.height / b.width).coerceAtLeast(1), true)
-            synchronized(this.media) { this.media[k] = m }
-            onMedia?.invoke()
-        }
-        if (np) {
-            order.remove(k)
-            order += k
-            while (order.size > KEEP) images.remove(order.removeAt(0))
-            images[k] = b.asImageBitmap()
-        }
+        val px = MediaLink.ART_PX
+        val m = if (b.width <= px) b else Bitmap.createScaledBitmap(b, px, (px * b.height / b.width).coerceAtLeast(1), true)
+        synchronized(media) { media[k] = m }
+        onMedia?.invoke()
     }
 
     private fun now() = System.nanoTime() / 1_000_000
 
     companion object {
-        private const val KEEP = 24
         private const val MEDIA_KEEP = 4
         private const val RECENT = 4
         private const val BUSY_TRIES = 3

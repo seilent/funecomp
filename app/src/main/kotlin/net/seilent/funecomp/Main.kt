@@ -57,7 +57,6 @@ import net.seilent.funecomp.ui.Detected
 import net.seilent.funecomp.ui.Flight
 import net.seilent.funecomp.ui.LinkView
 import net.seilent.funecomp.ui.Nav
-import net.seilent.funecomp.ui.OffsetEdit
 import net.seilent.funecomp.ui.Page
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.PickFor
@@ -523,7 +522,6 @@ class Main : ComponentActivity() {
         scan.stop()
         if (!isChangingConfigurations) {
             Remote.boards.away()
-            shell.offset?.let { it.end(it.phone != null || Remote.device.has(OffsetEdit.GROUP)) }
             shell.offsetEnd?.invoke()
             Remote.shown(false)
         }
@@ -594,10 +592,6 @@ class Main : ComponentActivity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val detents = detents(keyCode) ?: return super.onKeyDown(keyCode, event)
-        shell.offset?.takeIf { it.editing }?.let {
-            it.coarse(detents)
-            return true
-        }
         shell.volumeKey?.invoke(detents)
         return true
     }

@@ -10,14 +10,13 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.IntSize
 import net.seilent.funekit.artist.ArtCache
 import net.seilent.funekit.gen.Tok
 
 internal const val PIN_LEAD_MS = 200L
 val LocalUptime = staticCompositionLocalOf<() -> Long> { SystemClock::uptimeMillis }
 
-class BackdropArt(val image: ImageBitmap, val face: Pair<Double, Double>? = null, val entry: ArtCache.Entry? = null, val wrongArtist: Boolean = false, val pic: Long? = null, val box: IntSize? = null, val point: Pair<Int, Int>? = null)
+class BackdropArt(val image: ImageBitmap, val face: Pair<Double, Double>? = null, val entry: ArtCache.Entry? = null, val wrongArtist: Boolean = false, val point: Pair<Int, Int>? = null)
 
 @Composable
 fun BackRing(ring: Float = Tok.backRing, stroke: Float? = null, x: Float = Tok.backRingX, y: Float = Tok.backRingY, glyph: Float = ring / 2, onBack: () -> Unit) {

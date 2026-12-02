@@ -23,7 +23,6 @@ import android.os.IBinder
 import android.os.Looper
 import android.util.Log
 import androidx.core.content.ContextCompat
-import net.seilent.funecomp.art.Thumbs
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.state.BatteryAlert
 import net.seilent.funecomp.ui.LinkView
@@ -41,7 +40,7 @@ class LinkService : Service() {
     private var sinkToDap = false
     private val alert = BatteryAlert()
     private val media by lazy { MediaLink(this, Remote, Links.volume, { track, album ->
-        Remote.wantArt(Thumbs.MEDIA, track, MediaLink.ART_PX, album)
+        Remote.wantArt(track, MediaLink.ART_PX, album)
         Remote.mediaArt(track, MediaLink.ART_PX)
     }, { open() }) { stop() } }
 

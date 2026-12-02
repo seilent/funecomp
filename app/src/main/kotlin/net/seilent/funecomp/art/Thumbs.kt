@@ -227,10 +227,6 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
 
     fun have(album: String, px: Int): Long? = index[album(album, px)]?.takeIf { file(it).name in files }
 
-    fun crc(track: Long, px: Int): Long? = index[key(track, px)]
-
-    fun albumCrc(name: String, px: Int): Long? = index[album(name, px)]
-
     fun put(key: String, album: String?, px: Int, crc: Long) {
         index[key] = crc
         album?.let { index[album(it, px)] = crc }

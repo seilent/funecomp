@@ -41,7 +41,6 @@ internal fun eqHeader(stage: EqStage): String = if (stage == EqStage.CORRECTION)
 sealed interface Page {
     data object Home : Page
     data object Music : Page
-    data object Queue : Page
     data object Playlists : Page
     data object Settings : Page
     data object Connection : Page
@@ -219,7 +218,6 @@ fun debugPages(name: String): List<Page>? {
     return when (name) {
         "home" -> base
         "nowplaying" -> base + Page.Kit(MusicPage.NowPlaying)
-        "queue" -> base + Page.Kit(MusicPage.NowPlaying) + Page.Queue
         "music" -> base + Page.Music
         "playlists" -> base + Page.Playlists
         "settings" -> base + Page.Settings

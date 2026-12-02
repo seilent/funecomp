@@ -81,13 +81,11 @@ import net.seilent.funecomp.state.ClockSync
 import net.seilent.funecomp.state.DeleteAsk
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.EqSlots
-import net.seilent.funecomp.state.Heart
 import net.seilent.funecomp.state.LastSent
 import net.seilent.funecomp.state.LibKey
 import net.seilent.funecomp.state.PhoneKey
 import net.seilent.funecomp.state.PushGate
 import net.seilent.funecomp.state.Reconnect
-import net.seilent.funecomp.state.SkipQueue
 import net.seilent.funecomp.state.SvcLogins
 import net.seilent.funecomp.state.SvcOpens
 import net.seilent.funecomp.state.Wake
@@ -193,7 +191,6 @@ object Remote : Control, LinkPort {
     @Volatile var svcShown: (() -> Boolean)? = null
     @Volatile var svcFront: ((String) -> Unit)? = null
     @Volatile private var sessions = 0
-    private val skips = SkipQueue()
     private val lastSent = LastSent()
     private val pickLock = Any()
     private var resolving: HttpRun? = null
@@ -292,12 +289,10 @@ object Remote : Control, LinkPort {
     private var transition: ScheduledFuture<*>? = null
     @Volatile private var thumbs: ThumbWorker? = null
     @Volatile private var precache: Precache? = null
-    private val heart = Heart()
     val phoneLyrics: PhoneLyrics = PhoneLyrics(Lyrics::phone, Lyrics::phoneChain, { phoneKit.poke() }) { Log.i(TAG, it) }
     override val phoneKit: KitPhoneLyrics = KitPhoneLyrics(phoneLyrics, { device.playback.state }, Links.npShown)
     val phoneCover = PhoneCover({ crc, cancel -> link?.session?.let { ArtGet(it, cancel).run(PhoneCover.PHONE_TRACK, Proto.artMaxPx) } }, log = { Log.i(TAG, it) })
     @Volatile private var offset: OffsetEdit? = null
-    @Volatile private var heartToast: ((String, String) -> Unit)? = null
     private val refusalToast = AtomicReference<((String, String) -> Unit)?>()
     private val main = Handler(Looper.getMainLooper())
     private val stuckPlaceholders: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -559,11 +554,9 @@ object Remote : Control, LinkPort {
 
     private fun bootKey(): String = device.hello?.bootId?.let { java.lang.Long.toUnsignedString(it) } ?: "0"
 
-    override fun wantArt(slot: Int, track: Long, px: Int, album: String?) {
-        if (device.has("art")) thumbs?.want(slot, track, px, album)
+    fun wantArt(track: Long, px: Int, album: String?) {
+        if (device.has("art")) thumbs?.want(track, px, album)
     }
-
-    override fun art(track: Long, px: Int): ImageBitmap? = thumbs?.image(track, px)
 
     override fun cover(track: Long, px: Int, named: Long?, done: (LinkPort.Cover) -> Unit): () -> Unit {
         val t = thumbs
@@ -574,10 +567,6 @@ object Remote : Control, LinkPort {
         return t.cover(track, px, named, done)
     }
 
-    override fun artCrc(track: Long, px: Int): Long? = thumbs?.crc(track, px)
-
-    override fun albumArtCrc(album: String, px: Int): Long? = thumbs?.albumCrc(album, px)
-
     override fun lyricsOffset(track: Long, ms: Int?, done: (Int?, Int?) -> Unit) {
         var got: Int? = null
         send(Msg.LYR_OFFSET, Req.lyrOffset(track, ms), "lyr offset ${java.lang.Long.toUnsignedString(track)} ${ms ?: "read"}", ok = { got = LyrOffsetReply.from(it).ms }, done = { code, _ -> done(code, got) })
@@ -585,12 +574,6 @@ object Remote : Control, LinkPort {
 
     override fun lyricsOffsetEdit(edit: OffsetEdit?) {
         offset = edit
-    }
-
-    override fun phoneLyricsMode() = phoneLyrics.mode
-
-    override fun phoneLyricsMode(on: Boolean) {
-        phoneLyrics.mode = on
     }
 
     override fun phoneOffset(key: PhoneKey, ms: Int?, done: (Int?, Int?) -> Unit) {
@@ -1616,19 +1599,14 @@ object Remote : Control, LinkPort {
         sessions++
         portClosed()
         synchronized(portLock) { port?.onStop() }
-        main.post {
-            skips.closed()
-            lastSent.clear()
-        }
+        main.post { lastSent.clear() }
         app?.let {
             PickNotice.clear(it)
             SvcNotice.clear(it)
         }
         Svc.dropped()
-        heart.down()
         Scrobbles.unlinked()
         Firmwares.dropped()
-        heartToast = null
         spec = null
         synchronized(asked) {
             asked.clear()
@@ -1648,32 +1626,6 @@ object Remote : Control, LinkPort {
         if (preRefused(device.transportRefusal(cmd))) return
         val refusable = cmd != Enums.TransportCmd.pause && cmd != Enums.TransportCmd.repeat
         send(Msg.TRANSPORT, Req.transport(cmd, seekMs, on, repeat), "transport ${Enums.TransportCmd.names[cmd]}", done = if (refusable) ::playRefused else ::refused)
-    }
-
-    override fun skip(ms: Int) {
-        if (!device.books || preRefused(device.transportRefusal(Enums.TransportCmd.skip))) return
-        val session = sessions
-        skips.tap(session, ms)?.let { sendSkip(session, it) }
-    }
-
-    private fun sendSkip(session: Int, ms: Int) {
-        send(Msg.TRANSPORT, Req.transport(Enums.TransportCmd.skip, skipMs = ms), "transport skip $ms", done = { code, text ->
-            playRefused(code, text)
-            main.post { skips.replied(session)?.let { next -> if (session == sessions && (code == null || code == -1)) sendSkip(session, next) else skips.closed() } }
-        })
-    }
-
-    override fun speed(pct: Int, done: (Int?, String?) -> Unit) {
-        if (!device.books || preRefused(device.transportRefusal(Enums.TransportCmd.speed))) return done(-1, null)
-        if (pct == (lastSent.speed ?: device.playback.state.speedPct ?: 100)) return done(null, null)
-        lastSent.sendSpeed(pct)
-        send(Msg.TRANSPORT, Req.transport(Enums.TransportCmd.speed, speedPct = pct), "transport speed $pct", done = { code, text ->
-            playRefused(code, text)
-            main.post {
-                lastSent.speedReplied(pct)
-                done(code, text)
-            }
-        })
     }
 
     fun lrcPut(track: Long, libRev: Long?, snapRev: Long?, text: ByteArray, crc: Long, synced: Boolean, source: String, done: (Int?, String?) -> Unit) {
@@ -1760,17 +1712,6 @@ object Remote : Control, LinkPort {
         })
     }
 
-    override fun queuePage(offset: Long) {
-        val key = "queue $offset ${device.queue.rev} ${device.card.epoch}"
-        if (!once(key)) return
-        send(Msg.QUEUE_OP, Req.queueOp(Enums.QueueCmd.page, offset = offset, count = LIB_PAGE), key, fail = { forget(key) })
-    }
-
-    override fun queueOp(cmd: Int, slot: Long?, to: Long?, tracks: List<Long>) {
-        val rev = device.queue.rev ?: device.playback.state.queueRev
-        send(Msg.QUEUE_OP, Req.queueOp(cmd, rev, slot = slot, to = to, tracks = tracks), "queue ${Enums.QueueCmd.names[cmd]} slot=$slot to=$to", done = if (cmd == Enums.QueueCmd.playAt) ::playRefused else ::refused)
-    }
-
     override fun set(values: List<Pair<String, String>>, done: (Int?) -> Unit) = send(Msg.SET, Req.set(values.joinToString("") { (k, v) -> "$k=$v\n" }), "set " + values.joinToString(" ") { (k, v) -> "$k=$v" }, ok = { body ->
         val r = SetReply.from(body)
         update { it.withSetReply(r.rev) }
@@ -1843,20 +1784,6 @@ object Remote : Control, LinkPort {
     private fun refused(code: Int?, text: String?) {
         val line = text?.takeIf { code == Err.refused && it in REFUSALS } ?: return
         main.post { refusalToast.get()?.invoke(line, "") }
-    }
-
-    override fun favorite(s: State, toast: (String, String) -> Unit) {
-        if (!Heart.shown(device.hello, s)) return
-        heartToast = toast
-        val t = heart.tap(s) ?: return
-        action(Enums.ActionCmd.favorite, t.track) { code, text ->
-            heartShow(heart.replied(t, code, text, SystemClock.elapsedRealtime(), device.hello?.minor ?: 0))
-            if (code == null) timer.schedule({ heartShow(heart.tick(t, SystemClock.elapsedRealtime())) }, Heart.WINDOW_MS, TimeUnit.MILLISECONDS)
-        }
-    }
-
-    private fun heartShow(t: Heart.Toast?) {
-        if (t != null) main.post { heartToast?.invoke(t.line, t.title) }
     }
 
     private fun once(key: String) = synchronized(asked) { asked.add(key) }
@@ -2076,7 +2003,6 @@ object Remote : Control, LinkPort {
             if (type == Msg.SVC_STATE) Svc.state(device.accounts)
             if (type == Msg.APP_STATE) apps.state(AppState.from(body))
             if (type == Msg.STATE || type == Msg.QUEUE) Lyrics.poke()
-            if (type == Msg.QUEUE) synchronized(asked) { asked.removeAll { k -> k.startsWith("queue ") } }
             if (type != Msg.STATE) return
             phoneKit.poke()
             val s = pushed!!
@@ -2084,7 +2010,6 @@ object Remote : Control, LinkPort {
             phoneCover.state(s)
             pending?.take(Forward.phoneArtists(s))
             (s.snapRev ?: s.libRev)?.let { r -> if (r != (old.snapRev ?: old.libRev)) thumbs?.rev(dap, r) }
-            heartShow(heart.state(s))
             Scrobbles.state(s, System.currentTimeMillis(), device.card)
             Firmwares.state()
             apps.card()
@@ -2157,10 +2082,7 @@ object Remote : Control, LinkPort {
                 SvcNotice.clear(it)
             }
             sessions++
-            main.post {
-                skips.closed()
-                lastSent.clear()
-            }
+            main.post { lastSent.clear() }
             portClosed()
             Svc.dropped(bye == null || bye == Enums.ByeReason.replaced)
             apps.closed(bye)
@@ -2170,7 +2092,6 @@ object Remote : Control, LinkPort {
             precache?.stop()
             update { it.unlinked() }
             phoneKit.poke()
-            heart.down()
             art?.cancel()
             clockOff()
             Lyrics.session()

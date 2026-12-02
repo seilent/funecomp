@@ -15,8 +15,6 @@ import net.seilent.funekit.screens.host.MusicHost
 import net.seilent.funekit.screens.music.nowplaying.OffsetSheet
 import net.seilent.funekit.screens.music.nowplaying.OffsetEdit as KitOffsetEdit
 
-private const val SHEET = "lyrics"
-private const val ITEM = "offset"
 private const val UNIT = "ms"
 
 fun kitOffset(shell: Shell, control: Control, host: MusicHost<Screen>, track: Long, shown: Int, phone: PhoneKey? = null, hold: (Long?) -> Unit = {}, up: () -> Boolean): OffsetEdit {
@@ -52,7 +50,6 @@ class OffsetEdit(
     private val control: Control,
     private val toast: (String, String) -> Unit = { _, _ -> },
     val phone: PhoneKey? = null,
-    private val input: () -> Unit = {},
     private val up: () -> Boolean = { false },
     private val hold: (Long?) -> Unit = {},
     private val entered: (Boolean) -> Unit = {},
@@ -61,14 +58,12 @@ class OffsetEdit(
     private val send = OffsetSend(track, shown)
     private val main = Handler(Looper.getMainLooper())
     private var ended = false
-    private var entry = false
 
     var shown by mutableIntStateOf(shown)
         private set
     override var editing by mutableStateOf(false)
         private set
     override val shownMs: Int get() = shown
-    val stored: Int? get() = send.stored
 
     private fun ui(f: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) f() else main.post(f)
@@ -105,77 +100,11 @@ class OffsetEdit(
 
     fun open() = run(send.open())
 
-    fun show(sheet: SheetState): Boolean {
-        entry = false
-        return sheet.open(
-            SHEET,
-            listOf(ITEM),
-            owner = this,
-            onDismiss = { end(true) },
-            itemValues = { listOf(OffsetSend.text(shown)) },
-            accent = { if (editing) 0 else -1 },
-            onPress = { i, x ->
-                press(i, x)
-                true
-            },
-            onHold = { i ->
-                if (i == 0) type(sheet)
-                true
-            },
-            onScrim = { editing.also { if (it) restore() } },
-        ) {}
-    }
-
-    fun press(i: Int, x: Float) {
-        input()
-        when {
-            i != 0 -> if (editing) keep()
-            editing -> step(if (x < 0.5f) -1 else 1)
-            else -> begin()
-        }
-    }
-
-    fun back(sheet: SheetState): Boolean = when {
-        entry -> {
-            show(sheet)
-            true
-        }
-        editing -> {
-            restore()
-            true
-        }
-        else -> false
-    }
-
-    private fun type(sheet: SheetState) {
-        if (editing) restore()
-        entry = true
-        val start = shown.toString()
-        sheet.openEntry(OffsetSend.TITLE, owner = this) {
-            Entry(start, unit = UNIT) { text ->
-                if (text == start) {
-                    show(sheet)
-                } else {
-                    val ms = OffsetSend.parse(text)
-                    if (ms == null) {
-                        toast(OffsetSend.TITLE, OffsetSend.RANGE)
-                    } else {
-                        typed(ms)
-                        show(sheet)
-                    }
-                }
-            }
-        }
-    }
-
     override fun begin() = run(send.begin())
 
     override fun step(d: Int) = run(send.step(d))
 
-    override fun coarse(d: Int) {
-        input()
-        run(send.coarse(d))
-    }
+    override fun coarse(d: Int) = run(send.coarse(d))
 
     fun typed(ms: Int) = run(send.typed(ms))
 
@@ -202,7 +131,6 @@ class OffsetEdit(
     override fun end() = end(phone != null || up())
 
     fun end(sessionUp: Boolean) {
-        entry = false
         synchronized(this) {
             if (ended) return
             ended = true

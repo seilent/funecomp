@@ -101,7 +101,6 @@ class Shell(
     var front by mutableStateOf(front)
     var pick by mutableStateOf<PickFor?>(null)
     val keys = KeysFlow()
-    var offset by mutableStateOf<OffsetEdit?>(null)
     var npOpens by mutableIntStateOf(0)
     var npDone by mutableIntStateOf(0)
     val npDue: Boolean get() = npOpens != npDone
@@ -328,7 +327,7 @@ fun App(
                     is Page.Browse -> browseModel(p, st)
                     is Page.PickPreview -> previewModel(fits.of(p).ui, p, st)
                     Page.Notification, Page.UsbDac, Page.Led -> null
-                    Page.Home, Page.Music, Page.Queue, Page.Playlists, Page.Settings, is Page.Eq, is Page.Kit -> null
+                    Page.Home, Page.Music, Page.Playlists, Page.Settings, is Page.Eq, is Page.Kit -> null
                 }
             }, device.playback.state.battery ?: -1, music, art, picks, {
                 slots.drop()
@@ -348,13 +347,12 @@ fun App(
             }) {
                 BackHandler(shell.sheet.shown) {
                     if (shell.sheet.armed) return@BackHandler
-                    if (shell.offset?.back(shell.sheet) != true) shell.sheet.close()
+                    shell.sheet.close()
                 }
                 Pages(nav, browse, shell.own) { page ->
                     InFit(fits.of(page), bleed) {
                         when (page) {
                             Page.Home, Page.Music, Page.Playlists, is Page.Kit -> {}
-                            Page.Queue -> Queue(ctx)
                             Page.Settings, Page.Notification, Page.UsbDac, Page.Led, is Page.Eq -> {}
                             Page.Connection -> ConnectionPage(ctx, link, gated = shell.gated, phoneAppPath = PHONE_APP_PATH, update = update)
                             is Page.Online -> OnlinePage(ctx, page, sources, onSources, credits, onCredit, blocked, picks, scrobble, link.lyrics, scrobbleLabels, shell.keys, svc.held)
