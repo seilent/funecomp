@@ -198,7 +198,7 @@ data class DeviceState(
 
     val about: Boolean get() = both(Feature.about)
 
-    val appsWord: String? get() = playback.state.appsWord.takeIf { about }
+    val appsWord: String? get() = playback.state.appsWord.takeIf { about || hello == null }
 
     val aboutLines: List<AboutLine> get() = if (about) hello?.aboutLines.orEmpty() + playback.state.aboutLines else emptyList()
 
