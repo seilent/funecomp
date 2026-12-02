@@ -247,7 +247,7 @@ fun accentFor(hue: Int?): Color {
 
 data class AccentState(val hue: Color, val off: Boolean)
 
-val LocalAccent = staticCompositionLocalOf { AccentState(Color(Tok.accent_default), false) }
+val LocalAccent = staticCompositionLocalOf { AccentState(Color(Tok.accent_default), true) }
 
 val Accent: Color
     @Composable get() = LocalAccent.current.let { if (it.off) white(Tok.alpha_full) else it.hue }
