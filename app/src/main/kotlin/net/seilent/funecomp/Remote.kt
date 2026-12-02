@@ -129,6 +129,7 @@ import net.seilent.funekit.artist.Targets
 import net.seilent.funekit.artist.Tile
 import net.seilent.funekit.artist.UrlHttp
 import net.seilent.funekit.core.ArtKey
+import net.seilent.funekit.kit.art.Art
 import net.seilent.funekit.screens.music.overlay.DeleteDone
 import java.io.File
 import java.io.IOException
@@ -410,6 +411,7 @@ object Remote : Control, LinkPort {
         if (!on) {
             resetBackdrop()
             decoded.clear()
+            thumbs?.unshown()
         }
         art?.want()
         precache?.poke(on)
@@ -534,7 +536,8 @@ object Remote : Control, LinkPort {
     }
 
     fun thumbs(context: Context): ThumbWorker = synchronized(lock) {
-        thumbs ?: ThumbWorker(File(context.applicationContext.filesDir, "thumb"), { link?.session }, { device.card }, { device.has("art") }) { Log.i(TAG, it) }.also { thumbs = it }
+        val c = context.applicationContext
+        thumbs ?: ThumbWorker(File(c.filesDir, "thumb"), { link?.session }, { device.card }, { device.has("art") }, ::unitScope, { Art.get(c) }) { Log.i(TAG, it) }.also { thumbs = it }
     }
 
     private fun precache(t: ThumbWorker, c: Context): Precache = synchronized(lock) {
@@ -551,10 +554,13 @@ object Remote : Control, LinkPort {
         ) { Log.i(TAG, it) }.also {
             precache = it
             t.onIdle = it::idle
+            t.onCheck = { it.poke() }
         }
     }
 
     private fun fillUnit(): String? = store?.let { "${Ids.crc(it)} ${bootKey()}" }
+
+    private fun unitScope(): String? = store?.let { s -> device.lib.snap?.let { "${Ids.crc(s)}=${bootKey()}:$it" } }
 
     private fun bootKey(): String = device.hello?.bootId?.let { java.lang.Long.toUnsignedString(it) } ?: "0"
 

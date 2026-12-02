@@ -100,7 +100,11 @@ class Precache(
                 "page ${x.javaClass.simpleName}"
             }
             if (why != null) log("fill pass ended $why") else if (!w.unsaved) log("fill walk complete")
-            while (edges.get() == e) wake.receive()
+            recheck()
+            while (edges.get() == e) {
+                wake.receive()
+                recheck()
+            }
         }
     }
 
@@ -189,7 +193,9 @@ class Precache(
         if (on<ThumbWorker.Fill?> { thumbs.had(ref.track, ref.stamp, it) } != null) return null
         try {
             while (true) {
+                checks()
                 ready()
+                if (on(thumbs::checking)) continue
                 if (music().library.generation.value != gen) return MOVED
                 when (val x = fill(ref)) {
                     is ThumbWorker.Fill.Parked -> if (x.late) {
@@ -218,6 +224,27 @@ class Precache(
             }
         } finally {
             thumbs.release(ref.track, ref.stamp)
+        }
+    }
+
+    private suspend fun recheck() {
+        try {
+            checks()
+        } catch (c: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            log("checks ended ${c.javaClass.simpleName}")
+        } catch (x: Exception) {
+            log("checks ended ${x.javaClass.simpleName}")
+        }
+    }
+
+    private suspend fun checks() {
+        while (on(thumbs::checking)) {
+            ready()
+            suspendCancellableCoroutine<ThumbWorker.Fill?> { c ->
+                thumbs.check { c.resume(it) }
+                c.invokeOnCancellation { thumbs.uncheck() }
+            }
         }
     }
 

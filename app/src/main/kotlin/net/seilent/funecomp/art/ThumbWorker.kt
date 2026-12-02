@@ -12,6 +12,9 @@ import net.seilent.funecomp.linkapi.LinkPort
 import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.state.CardView
+import net.seilent.funekit.api.ArtRef
+import net.seilent.funekit.kit.art.Art
+import net.seilent.funekit.kit.art.ArtKey
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -23,6 +26,8 @@ class ThumbWorker(
     private val link: () -> Session?,
     private val card: () -> CardView = { CardView() },
     private val art: () -> Boolean = { true },
+    private val scope: () -> String? = { null },
+    private val covers: () -> Art? = { null },
     private val log: (String) -> Unit = {},
 ) {
     sealed interface Fill {
@@ -38,6 +43,11 @@ class ThumbWorker(
 
     private class Waiter(val done: (LinkPort.Cover) -> Unit)
 
+    private class Check(val track: Long, val stamp: Long, val scope: String, val round: Int) {
+        var lates = 0
+        var busy = 0
+    }
+
     private class Want(val track: Long, val px: Int, var album: String?, val named: Long? = null) {
         val key = if (named != null) Thumbs.named(track, named) else Thumbs.key(track, px)
         val waiters = ArrayList<Waiter>()
@@ -51,11 +61,12 @@ class ThumbWorker(
         var fresh = false
         var bg: ((Fill) -> Unit)? = null
         var owned = false
+        var check: Check? = null
     }
 
     private enum class Hold { CARD, REV }
 
-    private class Flight(val want: Want, val gen: Int, val epoch: Int, val session: Session) {
+    private class Flight(val want: Want, val gen: Int, val epoch: Int, val session: Session, val scope: String?) {
         @Volatile var cut = false
     }
 
@@ -64,6 +75,9 @@ class ThumbWorker(
     private val gets = Executors.newSingleThreadExecutor { Thread(it, "thumbs-get").apply { isDaemon = true } }
     private val order = ArrayList<String>()
     private val wants = LinkedHashMap<String, Want>()
+    private val checks = LinkedHashMap<String, Check>()
+    private val unchecked = HashSet<String>()
+    private var round = 0
     private var nowWant: Want? = null
     private var mediaWant: Want? = null
     private var flight: Flight? = null
@@ -85,6 +99,8 @@ class ThumbWorker(
     @Volatile var onMedia: (() -> Unit)? = null
 
     @Volatile var onIdle: (() -> Unit)? = null
+
+    @Volatile var onCheck: (() -> Unit)? = null
 
     init {
         exec.execute {
@@ -209,6 +225,76 @@ class ThumbWorker(
         exec.execute { thumbs.walk(line) }
     }
 
+    fun checking(done: (Result<Boolean>) -> Unit) = serve(done) { checks.isNotEmpty() }
+
+    fun check(done: (Fill?) -> Unit) {
+        var answered = false
+        val once: (Fill?) -> Unit = {
+            if (!answered) {
+                answered = true
+                done(it)
+            }
+        }
+        exec.execute {
+            val key = checks.keys.lastOrNull()
+            try {
+                checked(key, once)
+            } catch (e: RuntimeException) {
+                log("check $key: $e")
+                if (key == null) once(null) else failed(key, once)
+            }
+        }
+    }
+
+    fun uncheck() {
+        if (!exec.isShutdown) exec.execute { for (w in wants.values.toList()) if (w.check != null) released(w.key) }
+    }
+
+    fun unshown() {
+        exec.execute { drain() }
+    }
+
+    private fun drain() {
+        round++
+        checks.clear()
+        for (w in wants.values.toList()) if (w.check != null && w.owned && flight?.want !== w) unready(w)
+    }
+
+    private fun recheck(track: Long, stamp: Long, key: String) {
+        val s = scope() ?: return
+        if (!live() || thumbs.scoped(key, s) || wants.containsKey(key) || "$key $s" in unchecked) return
+        val c = checks.remove(key)?.takeIf { it.scope == s }
+        checks[key] = c ?: Check(track, stamp, s, round)
+        if (c != null) return
+        log("check $key queued")
+        onCheck?.invoke()
+    }
+
+    private fun checked(key: String?, done: (Fill?) -> Unit) {
+        if (key == null) {
+            done(null)
+            return
+        }
+        val c = checks.remove(key)!!
+        val s = scope()
+        if (s != c.scope || !live() || wants.containsKey(key) || !thumbs.holds(key) || thumbs.scoped(key, s)) {
+            done(Fill.Skipped)
+            return
+        }
+        wants[key] = Want(c.track, Proto.artMaxPx, null, c.stamp).also {
+            it.bg = done
+            it.owned = true
+            it.check = c
+        }
+        pump()
+    }
+
+    private fun stale(w: Want) {
+        val ref = ArtRef.Track(w.track, w.named ?: return)
+        val a = covers() ?: return
+        a.keys().filter { it is ArtKey.Cover && it.ref == ref }.forEach(a::remove)
+    }
+
     private fun hadIn(key: String): Fill? = when {
         thumbs.holds(key) -> Fill.Cached
         thumbs.missed(key) -> Fill.Missed
@@ -283,6 +369,7 @@ class ThumbWorker(
             bytes != null -> {
                 log("thumb $key hit ${foreAt - asked} ms")
                 waiter.done(LinkPort.Cover.Bytes(bytes))
+                recheck(track, stamp, key)
             }
             !live() || w?.due != null -> {
                 if (w != null && w.owned && w.bg == null && live()) {
@@ -405,6 +492,9 @@ class ThumbWorker(
         nowWant = null
         mediaWant = null
         lates.clear()
+        round++
+        checks.clear()
+        unchecked.clear()
         for (w in all) {
             settle(w, Fill.Ended(if (keep) "closed" else "boot"))
             w.owned = false
@@ -432,9 +522,14 @@ class ThumbWorker(
         val w = pick(now()) ?: return
         w.due = null
         w.late = null
-        val f = Flight(w, gen, card().epoch, s)
+        val f = Flight(w, gen, card().epoch, s, scope())
         flight = f
-        val have = if (w.fresh || w.named != null) null else w.album?.let { thumbs.have(it, w.px) }
+        val have = when {
+            w.fresh -> null
+            w.check != null -> thumbs.namedCrc(w.key)
+            w.named != null -> null
+            else -> w.album?.let { thumbs.have(it, w.px) }
+        }
         w.fresh = false
         gets.execute { get(f, have) }
     }
@@ -460,6 +555,7 @@ class ThumbWorker(
     private fun queued(w: Want) = w.due == null && w.hold == null
 
     private fun unready(w: Want) {
+        w.check?.takeIf { it.round == round }?.let { checks[w.key] = it }
         settle(w, Fill.Wait)
         if (!fore(w)) remove(w)
     }
@@ -503,9 +599,9 @@ class ThumbWorker(
         file?.let { thumbs.stored(it) }
         val w = f.want
         if (fore(w)) foreAt = end
-        if (r is ArtGet.Outcome.Image && file != null && w.named != null) thumbs.putNamed(w.key, r.crc, r.jpeg.size.toLong())
         log("thumb ${w.key} -> ${r?.javaClass?.simpleName?.lowercase() ?: "error"}${(r as? ArtGet.Outcome.Failed)?.let { " ${it.code}" } ?: ""} ${end - sent} ms")
         try {
+            if (r is ArtGet.Outcome.Image && file != null && w.named != null) thumbs.putNamed(w.key, r.crc, r.jpeg.size.toLong(), f.scope)
             if (f.gen == gen && wants[w.key] === w) outcome(f, w, r, file, sent, end) else if (wants[w.key] === w) drop(w)
         } catch (e: RuntimeException) {
             log("thumb ${w.key} ending: $e")
@@ -545,7 +641,8 @@ class ThumbWorker(
                 pace.reset()
                 unlate(w.key)
                 if (file != null && w.named == null) thumbs.put(w.key, w.album, w.px, r.crc)
-                if (w.owned) log("fill ${w.key} ${r.jpeg.size} bytes ${end - sent} ms")
+                if (w.owned) log("${if (w.check != null) "check" else "fill"} ${w.key} ${r.jpeg.size} bytes ${end - sent} ms")
+                if (w.check != null && file != null) stale(w)
                 served(w, r.jpeg)
                 settle(w, if (file != null) Fill.Got else Fill.Unsaved)
             }
@@ -553,7 +650,8 @@ class ThumbWorker(
                 pace.reset()
                 val bytes = if (w.named != null) thumbs.readNamed(w.key) else thumbs.read(thumbs.file(r.crc))
                 if (bytes != null) {
-                    if (w.named == null) thumbs.put(w.key, w.album, w.px, r.crc)
+                    if (w.named == null) thumbs.put(w.key, w.album, w.px, r.crc) else f.scope?.let { thumbs.rescope(w.key, it) }
+                    if (w.check != null) log("check ${w.key} have")
                     served(w, bytes)
                     settle(w, Fill.Got)
                 } else {
@@ -563,6 +661,7 @@ class ThumbWorker(
             }
             moved && (code == Err.noCard || code == Err.notFound) -> {}
             code == Err.noCard || code == Err.notFound && c.down -> {
+                if (w.check != null) checks.clear()
                 val owned = w.owned
                 settle(w, Fill.Ended("card"))
                 if (owned && !fore(w)) remove(w) else w.hold = Hold.CARD
@@ -570,10 +669,15 @@ class ThumbWorker(
             code == Err.notFound -> {
                 unlate(w.key)
                 thumbs.miss(w.key)
+                if (w.check != null) {
+                    thumbs.dropNamed(w.key)
+                    stale(w)
+                }
                 answer(w, LinkPort.Cover.None)
                 settle(w, Fill.Missed)
             }
             code == Err.noLibrary && w.named != null -> {
+                if (w.check != null) checks.clear()
                 answer(w, LinkPort.Cover.Again)
                 settle(w, Fill.Ended("noLibrary"))
             }
@@ -599,6 +703,22 @@ class ThumbWorker(
         if (late) lates[w.key] = end + Proto.requestTimeoutMs + step else unlate(null)
         if (w.named != null) reply(w, LinkPort.Cover.Again)
         w.tries++
+        val c = w.check
+        if (w.owned && c != null) {
+            bgAt = end + maxOf(Proto.imgRefetchGapMs.toLong(), len)
+            if (late) c.lates++ else c.busy++
+            when {
+                c.lates >= 2 || c.busy > BUSY_TRIES -> {
+                    unchecked += "${w.key} ${c.scope}"
+                    log("check ${w.key} dropped after ${c.lates} late ${c.busy} busy")
+                }
+                c.round == round -> checks[w.key] = c
+            }
+            settle(w, Fill.Parked(late))
+            w.owned = false
+            remove(w)
+            return
+        }
         if (w.owned) {
             bgAt = end + maxOf(Proto.imgRefetchGapMs.toLong(), len)
             w.due = end + step

@@ -172,8 +172,36 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
         return null
     }
 
-    fun putNamed(key: String, crc: Long, len: Long) {
-        val l = Line(crc, len, "")
+    fun putNamed(key: String, crc: Long, len: Long, scope: String?) {
+        val old = named[key]
+        append(key, Line(crc, len, scope.orEmpty()))
+        old?.let { unref(it) }
+    }
+
+    fun scoped(key: String, scope: String): Boolean = named[key]?.scopes?.split(SCOPES)?.contains(scope) == true
+
+    fun rescope(key: String, scope: String) {
+        val l = named[key] ?: return
+        val store = scope.substringBefore(STORE)
+        append(key, Line(l.crc, l.len, (l.scopes.split(SCOPES).filter { it.isNotEmpty() && it.substringBefore(STORE) != store } + scope).joinToString(SCOPES)))
+    }
+
+    fun namedCrc(key: String): Long? = named[key]?.crc
+
+    fun dropNamed(key: String) {
+        val old = named.remove(key) ?: return
+        compact()
+        unref(old)
+    }
+
+    private fun unref(l: Line) {
+        if (named.values.any { it.crc == l.crc && it.len == l.len }) return
+        val f = namedFile(l.crc, l.len)
+        files.remove(f.name)?.let { bytes -= it }
+        if (f.delete()) log("thumb ${f.name} deleted, no line names it")
+    }
+
+    private fun append(key: String, l: Line) {
         named[key] = l
         try {
             dir.mkdirs()
@@ -259,6 +287,8 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
         private const val WALKED = "walked"
         private const val WALK_FIELDS = 3
         private const val FIELDS = 4
+        private const val SCOPES = ","
+        private const val STORE = "="
         private const val JPG = ".jpg"
         private const val TMP = ".tmp"
         const val CAP = 128L shl 20
