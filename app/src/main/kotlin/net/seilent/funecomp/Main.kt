@@ -646,7 +646,7 @@ class Main : ComponentActivity() {
     }
 
     private fun updateFrom(intent: Intent?) {
-        if (intent?.action != ACTION_UPDATE || (Updates.view.holds && shell.nav.top == Page.Update)) return
+        if (intent?.action != ACTION_UPDATE || Firmwares.view.send.isNotEmpty() || (Updates.view.holds && shell.nav.top == Page.Update)) return
         if (shell.gated) {
             shell.sheet.close(dismissed = false)
             shell.nav.reset(listOf(Page.Connection))
