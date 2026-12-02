@@ -1,5 +1,6 @@
 package net.seilent.funecomp.art
 
+import net.seilent.funekit.artist.Sweep
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -17,9 +18,12 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
     private val named = HashMap<String, Line>()
     private val misses = HashSet<String>()
     private val files = LinkedHashMap<String, Long>(16, 0.75f, true)
+    private val walks = HashMap<String, String>()
     private var bytes = 0L
 
     val known: Boolean get() = rev != null
+
+    val room: Boolean get() = Sweep.Budget(bytes, CAP).room
 
     fun rev(key: String, libRev: Long) {
         if (key == dap && libRev == rev) return
@@ -87,6 +91,7 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
         val listed = dir.listFiles().orEmpty()
         for (t in listed) if (t.name.endsWith(TMP)) t.delete()
         listed.filter { it.name.endsWith(JPG) }.map { Triple(it.name, it.lastModified(), it.length()) }.sortedBy { it.second }.forEach { add(it.first, it.third) }
+        loadWalks()
         val f = File(dir, NAMED_INDEX)
         val text = try {
             if (f.isFile) f.readText() else return
@@ -105,6 +110,33 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
         val gone = named.values.count { namedFile(it.crc, it.len).name !in files }
         if (lines.size > 2 * named.size || text.isNotEmpty() && !text.endsWith('\n') || gone > named.size - gone) compact()
     }
+
+    private fun loadWalks() {
+        val f = File(dir, WALKED)
+        val lines = try {
+            if (f.isFile) f.readLines() else return
+        } catch (e: IOException) {
+            log("thumb walk marker not read: ${e.message}")
+            return
+        }
+        for (l in lines) if (l.split(' ').size == WALK_FIELDS) walks[l.substringBefore(' ')] = l
+    }
+
+    fun walked(line: String): Boolean = walks[line.substringBefore(' ')] == line
+
+    fun walk(line: String) {
+        walks[line.substringBefore(' ')] = line
+        try {
+            dir.mkdirs()
+            val tmp = File(dir, "$WALKED$TMP")
+            tmp.writeText(walks.values.joinToString("") { "$it\n" })
+            Files.move(tmp.toPath(), File(dir, WALKED).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (e: IOException) {
+            log("thumb walk marker not written: ${e.message}")
+        }
+    }
+
+    fun holds(key: String): Boolean = named[key]?.let { namedFile(it.crc, it.len).name in files } == true
 
     fun stored(f: File) = add(f.name, f.length())
 
@@ -224,6 +256,8 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
         private val LEGACY = Regex("index-\\d+\\.tsv")
         private const val NAMED = "art:"
         private const val NAMED_INDEX = "named.tsv"
+        private const val WALKED = "walked"
+        private const val WALK_FIELDS = 3
         private const val FIELDS = 4
         private const val JPG = ".jpg"
         private const val TMP = ".tmp"

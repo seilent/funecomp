@@ -29,6 +29,7 @@ import net.seilent.funecomp.art.Forward
 import net.seilent.funecomp.art.Gallery
 import net.seilent.funecomp.art.Memo
 import net.seilent.funecomp.art.Pending
+import net.seilent.funecomp.art.Precache
 import net.seilent.funecomp.art.ThumbWorker
 import net.seilent.funecomp.link.ArtGet
 import net.seilent.funecomp.link.Link
@@ -37,6 +38,7 @@ import net.seilent.funecomp.link.Responder
 import net.seilent.funecomp.link.Session
 import net.seilent.funecomp.link.TcpTransport
 import net.seilent.funecomp.link.Transport
+import net.seilent.funecomp.linkapi.Ids
 import net.seilent.funecomp.linkapi.LinkPort
 import net.seilent.funecomp.proto.AppState
 import net.seilent.funecomp.proto.ArtBlock
@@ -288,6 +290,7 @@ object Remote : Control, LinkPort {
     private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "clock").apply { isDaemon = true } }
     private var transition: ScheduledFuture<*>? = null
     @Volatile private var thumbs: ThumbWorker? = null
+    @Volatile private var precache: Precache? = null
     private val heart = Heart()
     val phoneLyrics: PhoneLyrics = PhoneLyrics(Lyrics::phone, Lyrics::phoneChain, {
         dapLyrics.poke()
@@ -338,7 +341,7 @@ object Remote : Control, LinkPort {
             drop()
             Svc.init(context)
             BindTokens.init(context)
-            thumbs(context)
+            precache(thumbs(context), context.applicationContext)
             val connect = connector(context.applicationContext, spec)
             if (connect == null) {
                 Log.w(TAG, "link $spec not usable")
@@ -409,6 +412,7 @@ object Remote : Control, LinkPort {
             decoded.clear()
         }
         art?.want()
+        precache?.poke(on)
     }
 
     fun logExit(context: Context) {
@@ -532,6 +536,27 @@ object Remote : Control, LinkPort {
     fun thumbs(context: Context): ThumbWorker = synchronized(lock) {
         thumbs ?: ThumbWorker(File(context.applicationContext.filesDir, "thumb"), { link?.session }, { device.card }, { device.has("art") }) { Log.i(TAG, it) }.also { thumbs = it }
     }
+
+    private fun precache(t: ThumbWorker, c: Context): Precache = synchronized(lock) {
+        precache ?: Precache(
+            t,
+            { Links.music },
+            { shown },
+            { link?.session != null && device.has("art") },
+            { device.has("quickplay") },
+            ::refetchData,
+            { Firmwares.lowBattery(c, device.playback.state) },
+            { link?.session?.pushActive == true || art?.busy == true },
+            ::fillUnit,
+        ) { Log.i(TAG, it) }.also {
+            precache = it
+            t.onIdle = it::idle
+        }
+    }
+
+    private fun fillUnit(): String? = store?.let { "${Ids.crc(it)} ${bootKey()}" }
+
+    private fun bootKey(): String = device.hello?.bootId?.let { java.lang.Long.toUnsignedString(it) } ?: "0"
 
     override fun wantArt(slot: Int, track: Long, px: Int, album: String?) {
         if (device.has("art")) thumbs?.want(slot, track, px, album)
@@ -1519,7 +1544,10 @@ object Remote : Control, LinkPort {
                 Log.i(TAG, "art http ${url.replace(SECRET, "$1=x")}")
                 if (PushGate.open(device, SystemClock.elapsedRealtime()) || PushGate.phoneArt(device)) wake?.hold(ART, ART_WAKE_MS)
             },
-            ended = { wake?.drop(ART) },
+            ended = {
+                wake?.drop(ART)
+                precache?.poke()
+            },
             later = { ms, go -> main.postDelayed({ go() }, ms) },
         ) { r, e ->
             try {
@@ -1613,6 +1641,7 @@ object Remote : Control, LinkPort {
         art?.stop()
         art = null
         artKey = null
+        precache?.stop()
         val old = link ?: return
         link = null
         Log.i(TAG, "link stop")
@@ -2001,6 +2030,7 @@ object Remote : Control, LinkPort {
                 t.session()
             }
             update { it.withHello(hello, features) }
+            if (hello.has("art")) precache?.start()
             backdropSeen(hello)
             synchronized(asked) {
                 asked.clear()
@@ -2083,6 +2113,7 @@ object Remote : Control, LinkPort {
                 art?.want()
             }
             if (old.playing == true && s.playing != true && device.has("imgSource")) main.postDelayed({ art?.want() }, Proto.imgRefetchIdleMs + REFETCH_SLACK_MS)
+            precache?.poke(ready)
         }
 
         override fun onRefused(code: Int, abort: Boolean) {
@@ -2146,6 +2177,7 @@ object Remote : Control, LinkPort {
             offset?.end(false)
             phoneCover.clear()
             thumbs?.closed()
+            precache?.stop()
             update { it.unlinked() }
             dapLyrics.poke()
             phoneKit.poke()

@@ -4,6 +4,7 @@ import net.seilent.funecomp.link.Session
 import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.push.ArtPusher
 import net.seilent.funekit.artist.HttpRun
+import java.util.concurrent.atomic.AtomicInteger
 
 class ArtWorker(
     private val session: () -> Session?,
@@ -29,6 +30,10 @@ class ArtWorker(
     private var runId = 0
     private var http: HttpRun? = null
     private var thread: Thread? = null
+
+    private val runs = AtomicInteger()
+
+    val busy: Boolean get() = runs.get() > 0
 
     fun want() = synchronized(lock) {
         if (stopped) return
@@ -78,6 +83,7 @@ class ArtWorker(
                 var report: ArtPusher.Report? = null
                 var error: Throwable? = null
                 try {
+                    runs.incrementAndGet()
                     run.http.on {
                         show(false)
                         val s = session()
@@ -99,6 +105,7 @@ class ArtWorker(
                 } catch (e: Throwable) {
                     error = e
                 } finally {
+                    runs.decrementAndGet()
                     ended()
                 }
                 if (run.current) {
