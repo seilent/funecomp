@@ -13,13 +13,5 @@ object Held {
         )
     }
 
-    object Home {
-        const val homeSubtitleTailDrop = 11.3f
-
-        val entries = listOf(
-            Entry("homeSubtitleTailDrop", "homeSubtitleTailDrop", homeSubtitleTailDrop, "Home", "kit"),
-        )
-    }
-
-    val entries get() = Track.entries + Home.entries
+    val entries get() = Track.entries
 }

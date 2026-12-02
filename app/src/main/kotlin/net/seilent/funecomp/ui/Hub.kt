@@ -359,7 +359,7 @@ internal fun homeSubDrop(name: String, sub: String, ui: Ui, resolver: FontFamily
     if (line.isEmpty) return Tok.homeSubtitleDrop
     val glyphs = glyphInks(name, Roles.homeItem, ui, resolver).map { InkBox(it.left, it.right, it.top, it.bottom) }
     val under = tailUnder(glyphs, InkBox(line.left, line.right, line.top, line.bottom), ui.px(Tok.homeSubtitleX), ui.px(Tok.homeSubtitleDrop + Tok.capHeight * Roles.homeSubtitle.size))
-    return if (under) Held.Home.homeSubtitleTailDrop else Tok.homeSubtitleDrop
+    return if (under) Tok.homeSubtitleTailDrop else Tok.homeSubtitleDrop
 }
 
 data class HomeItem(val name: String, val subtitle: String, val page: Page, val names: List<String> = emptyList()) {
