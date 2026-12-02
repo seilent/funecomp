@@ -171,9 +171,9 @@ val checkNoCapture = tasks.register("checkNoCapture") {
     doLast {
         val m = manifests.asFileTree.filter { it.name == "AndroidManifest.xml" }.joinToString("\n") { it.readText() }
         check(m.isNotEmpty()) { "no merged release manifest" }
-        check("networkSecurityConfig" !in m && "usesCleartextTraffic" !in m && "ScrobbleCapture" !in m) { "release manifest permits cleartext or names the scrobble capture" }
-        val leaked = classes.asFileTree.filter { it.name.startsWith("ScrobbleCapture") }.map { it.name }
-        check(leaked.isEmpty()) { "release classes hold the scrobble capture: $leaked" }
+        check("networkSecurityConfig" !in m && "usesCleartextTraffic" !in m && "ScrobbleCapture" !in m && "UpdateLocal" !in m) { "release manifest permits cleartext or names a debug provider" }
+        val leaked = classes.asFileTree.filter { it.name.startsWith("ScrobbleCapture") || it.name.startsWith("UpdateLocal") }.map { it.name }
+        check(leaked.isEmpty()) { "release classes hold a debug provider: $leaked" }
         val setters = classes.asFileTree.filter { it.name.endsWith(".class") && it.name != "Scrobbles.class" && "setCapture" in it.readText(Charsets.ISO_8859_1) }.map { it.name }
         check(setters.isEmpty()) { "release classes set the scrobble capture: $setters" }
     }

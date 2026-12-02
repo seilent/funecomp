@@ -6,5 +6,9 @@
             android:name=".ScrobbleCapture"
             android:authorities="${applicationId}.scrobcap"
             android:exported="false" />
+        <provider
+            android:name=".UpdateLocal"
+            android:authorities="${applicationId}.updlocal"
+            android:exported="false" />
     </application>
 </manifest>
