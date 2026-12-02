@@ -64,7 +64,9 @@ fun sendState(v: FirmwareView) = when {
     else -> SendState.Sending
 }
 
-fun sendPercent(v: FirmwareView) = if (v.total > 0) (v.sent * 100 / v.total).toInt().coerceIn(0, 99) else 0
+fun sendPercent(v: FirmwareView) = sendPercent(v.sent, v.total)
+
+fun sendPercent(sent: Long, total: Long) = if (total > 0) (sent * 100 / total).toInt().coerceIn(0, 99) else 0
 
 @Immutable
 data class PickedFile(val name: String, val size: Long, val board: String?, val signed: Boolean, val mismatch: Boolean, val why: String? = null)

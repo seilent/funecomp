@@ -444,7 +444,7 @@ class Main : ComponentActivity() {
             val signIn = intent.action == ACTION_SIGN_IN
             if (!signIn) Remote.cancelPick()
             shell.sheet.close(dismissed = false)
-            if (!signIn && Firmwares.view.send.isEmpty()) {
+            if (!signIn && Firmwares.view.send.isEmpty() && !Updates.view.holds) {
                 shell.offsetEnd?.invoke()
                 val np = Page.Kit(MusicPage.NowPlaying)
                 when {
@@ -476,6 +476,7 @@ class Main : ComponentActivity() {
         Remote.svcShown = { shell.front }
         Firmwares.onToast = { title, line -> runOnUiThread { if (shell.front) shell.toast.show(title, line, holds = true) } }
         Firmwares.shown()
+        Updates.shown { title, line -> runOnUiThread { shell.toast.show(title, line, holds = true) } }
         Remote.svcFront = { startActivity(Intent(this, SvcLogin::class.java).putExtra(Svc.EXTRA_TOKEN, it).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) }
         Scrobbles.opener = { browse(it) }
         scanAsk = checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED && !prefs().getBoolean(SCAN_ASKED, false)
@@ -516,6 +517,7 @@ class Main : ComponentActivity() {
         Remote.pickAsk = null
         Remote.svcShown = null
         Firmwares.onToast = null
+        Updates.left()
         Remote.svcFront = null
         Scrobbles.opener = null
         scan.stop()
@@ -644,7 +646,7 @@ class Main : ComponentActivity() {
     }
 
     private fun updateFrom(intent: Intent?) {
-        if (intent?.action != ACTION_UPDATE) return
+        if (intent?.action != ACTION_UPDATE || (Updates.view.holds && shell.nav.top == Page.Update)) return
         if (shell.gated) {
             shell.sheet.close(dismissed = false)
             shell.nav.reset(listOf(Page.Connection))

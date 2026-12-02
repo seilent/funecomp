@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -39,12 +40,26 @@ private const val SENDING = "sending"
 private const val CHECKING = "checking"
 private const val PAUSED = "paused"
 
+@Immutable
+data class ProgressView(val word: String, val state: String, val line: String = "", val sent: Long = 0, val total: Long = 0, val bar: Boolean = true, val stop: String? = null)
+
+fun sendProgress(v: FirmwareView): ProgressView? {
+    if (v.send.isEmpty()) return null
+    val state = sendState(v)
+    val first = when (state) {
+        SendState.Sending -> SENDING
+        SendState.Checking -> CHECKING
+        SendState.Paused -> PAUSED
+    }
+    return ProgressView(v.kind.word, first, if (state == SendState.Paused) v.info else KEEP_LINKED, v.sent, v.total, stop = STOP_SENDING)
+}
+
 @Composable
-fun SendOverlay(shell: Shell, view: FirmwareView, stop: () -> Unit) {
+fun SendOverlay(shell: Shell, view: ProgressView?, stop: () -> Unit) {
     val nav = shell.nav
-    val wanted by rememberUpdatedState(view.send.isNotEmpty())
+    val wanted by rememberUpdatedState(view != null)
     var held by remember { mutableStateOf<KitOverlay?>(null) }
-    var still by remember { mutableStateOf(view.send.isNotEmpty()) }
+    var still by remember { mutableStateOf(view != null) }
     var guardAt by remember { mutableLongStateOf(0L) }
     val uptime = LocalUptime.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -114,7 +129,7 @@ private fun TrackWait(shell: Shell, up: Boolean) {
 }
 
 @Composable
-private fun SendLayer(o: KitOverlay, view: FirmwareView, rest: Boolean, armed: () -> Boolean, stop: () -> Unit, now: () -> Long) {
+private fun SendLayer(o: KitOverlay, view: ProgressView?, rest: Boolean, armed: () -> Boolean, stop: () -> Unit, now: () -> Long) {
     val ui = LocalUi.current
     val live by rememberUpdatedState(view)
     var drawn by remember { mutableStateOf(view) }
@@ -122,15 +137,13 @@ private fun SendLayer(o: KitOverlay, view: FirmwareView, rest: Boolean, armed: (
     LaunchedEffect(o, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                if (live.send.isNotEmpty()) drawn = live
+                live?.let { drawn = it }
                 delay(Tok.motion_progress.toLong())
             }
         }
     }
-    val v = drawn
     val frame = rememberOverlayFrame(o, now, { false }, { null })
     val md = if (rest) Modal(Tok.motion_dialogScrim, 1f, 1f) else o.dialog(frame.value)
-    val state = sendState(v)
     val edge = ui.px(Tok.hubEdge)
     val room = ui.px(ui.w) - 2 * edge
     val role = Roles.listCount.copy(case = Case.MIXED)
@@ -139,14 +152,8 @@ private fun SendLayer(o: KitOverlay, view: FirmwareView, rest: Boolean, armed: (
     val pitch = remember(style) { measurer.measure(shown(KEEP_LINKED, role.case), style).size.height.toFloat() }
     val base = ui.px(ui.pivotBaseline)
     val top = ui.px(ui.contentTop)
-    val pct = sendPercent(v)
+    val v = drawn ?: return
     val fill = if (v.total > 0) (v.sent.toFloat() / v.total).coerceIn(0f, 0.99f) else 0f
-    val first = when (state) {
-        SendState.Sending -> SENDING
-        SendState.Checking -> CHECKING
-        SendState.Paused -> PAUSED
-    }
-    val second = if (state == SendState.Paused) v.info else KEEP_LINKED
     Box(
         Modifier.fillMaxSize().testTag("send").pointerInput(o) {
             awaitEachGesture {
@@ -163,15 +170,19 @@ private fun SendLayer(o: KitOverlay, view: FirmwareView, rest: Boolean, armed: (
         Box(Modifier.fillMaxSize().bleed(LocalBleed.current).background(Color(Tok.color_bg).copy(alpha = md.scrim)))
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = md.alpha; scaleX = md.scale; scaleY = md.scale }) {
             PageSurface()
-            CroppedHeader(v.kind.word)
-            RoleText(first, role, Modifier.atBaseline(edge, base, room).testTag("send.state"))
-            if (second.isNotEmpty()) RoleText(second, role, Modifier.atBaseline(edge, base + pitch, room).testTag("send.line"))
-            ProgressBar(edge, top, room, ui.px(Tok.npProgressThick), fill, "send")
-            val step = top + ui.px(Tok.npTimeDrop)
-            RoleText("$pct%", role, Modifier.atBaseline(edge, step).testTag("send.pct"))
-            RoleText("${mbText(v.sent)} / ${sizeText(v.total)}", role, Modifier.atBaseline(ui.px(ui.w) - edge, step, ax = 1f).testTag("send.mb"))
-            SettingsRow(STOP_SENDING, "", Modifier.at(0f, top + ui.px(Tok.settingsPitch)).testTag("send.stop"), focused = true) {
-                if (armed()) stop()
+            CroppedHeader(v.word)
+            RoleText(v.state, role, Modifier.atBaseline(edge, base, room).testTag("send.state"))
+            if (v.line.isNotEmpty()) RoleText(v.line, role, Modifier.atBaseline(edge, base + pitch, room).testTag("send.line"))
+            if (v.bar) {
+                ProgressBar(edge, top, room, ui.px(Tok.npProgressThick), fill, "send")
+                val step = top + ui.px(Tok.npTimeDrop)
+                RoleText("${sendPercent(v.sent, v.total)}%", role, Modifier.atBaseline(edge, step).testTag("send.pct"))
+                RoleText("${mbText(v.sent)} / ${sizeText(v.total)}", role, Modifier.atBaseline(ui.px(ui.w) - edge, step, ax = 1f).testTag("send.mb"))
+            }
+            v.stop?.let { word ->
+                SettingsRow(word, "", Modifier.at(0f, top + ui.px(Tok.settingsPitch)).testTag("send.stop"), focused = true) {
+                    if (armed()) stop()
+                }
             }
         }
     }

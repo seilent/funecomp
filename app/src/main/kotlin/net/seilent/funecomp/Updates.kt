@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,10 +17,14 @@ import net.seilent.funecomp.push.Firmware
 import net.seilent.funecomp.push.FirmwareRefused
 import net.seilent.funecomp.push.Release
 import net.seilent.funecomp.push.Releases
+import net.seilent.funecomp.ui.MB_STEP
+import net.seilent.funecomp.ui.UPDATE_NOT_INSTALLED
 import net.seilent.funecomp.ui.UpdateView
+import net.seilent.funecomp.ui.updateClause
 import net.seilent.funekit.artist.Http
 import net.seilent.funekit.artist.HttpRun
 import net.seilent.funekit.artist.UrlHttp
+import net.seilent.funekit.gen.Tok
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -37,6 +42,10 @@ object Updates {
     private const val REQUEST = 1
     const val ACTION_STATUS = "net.seilent.funecomp.UPDATE_STATUS"
     const val ALLOW = "allow install unknown apps"
+    private const val DOWNLOAD_FAILED = "download failed"
+    private const val INSTALL_FAILED = "install failed"
+    private const val INSTALL_CANCELLED = "install cancelled"
+    private const val NOTICE_MS = 1000L
     private val exec = Executors.newSingleThreadExecutor { Thread(it, "update").apply { isDaemon = true } }
     private var context: Context? = null
     private var installed = ""
@@ -48,13 +57,60 @@ object Updates {
     private var confirm: Intent? = null
     private var asked = false
     var front: ((Intent) -> Unit)? = null
+    @Volatile private var onToast: ((String, String) -> Unit)? = null
+    @Volatile private var result: String? = null
+    @Volatile private var noticed: String? = null
+    private var postedAt = 0L
 
     var view by mutableStateOf(UpdateView())
         private set
 
-    private fun set(f: (UpdateView) -> UpdateView) = synchronized(this) { view = f(view) }
+    private fun set(f: (UpdateView) -> UpdateView) {
+        synchronized(this) { view = f(view) }
+        repost()
+    }
 
-    private fun upd(f: (UpdateView) -> UpdateView) = f
+    private fun clause(): String? = updateClause(view) ?: result
+
+    private fun repost() {
+        val c = context ?: return
+        synchronized(this) {
+            val n = if (onToast == null) clause() else null
+            if (n == noticed) return
+            val now = SystemClock.elapsedRealtime()
+            if (n != null && noticed != null && view.downloading && now - postedAt < NOTICE_MS) return
+            val was = noticed
+            noticed = n
+            val tag = view.tag
+            if (n != null && tag != null) {
+                postedAt = now
+                UpdateNotice.progress(c, tag, n)
+            } else if (was != null) {
+                UpdateNotice.clear(c)
+            }
+        }
+    }
+
+    fun shown(toast: (String, String) -> Unit) {
+        synchronized(this) {
+            onToast = toast
+            result = null
+        }
+        repost()
+    }
+
+    fun left() {
+        synchronized(this) { onToast = null }
+        repost()
+    }
+
+    private fun end(why: String) {
+        val toast = synchronized(this) {
+            onToast.also { t -> if (why.isNotEmpty()) result = if (t == null) "$UPDATE_NOT_INSTALLED, $why" else null }
+        }
+        set { it.copy(downloading = false, download = "", got = 0, verifying = false, installing = false, info = why) }
+        if (why.isNotEmpty()) toast?.invoke(UPDATE_NOT_INSTALLED, why)
+    }
 
     fun init(c: Context, http: Http? = null, installed: String = BuildConfig.VERSION_NAME) {
         val app = c.applicationContext
@@ -68,8 +124,11 @@ object Updates {
         session = -1
         confirm = null
         asked = false
+        result = null
+        noticed = null
         view = UpdateView(installed = installed)
         exec.execute {
+            UpdateNotice.clearProgress(app)
             val tag = prefs(app).getString(NOTIFIED, null) ?: return@execute
             if (Releases.newer(tag, Releases.appVersion(installed)) == false) UpdateNotice.clear(app)
         }
@@ -141,30 +200,36 @@ object Updates {
         if (view.busy || view.installing) return
         val r = HttpRun()
         run = r
-        set { it.copy(downloading = true, download = Firmwares.percent(0, rel.asset.size), info = "") }
+        result = null
+        set { it.copy(downloading = true, download = Firmwares.percent(0, rel.asset.size), got = 0, info = "") }
         exec.execute {
-            val v: (UpdateView) -> UpdateView = try {
+            var wrote = 0L
+            val why = try {
                 File(c.cacheDir, DIR).listFiles()?.forEach { if (it.isDirectory && it.name != rel.tag) it.deleteRecursively() }
                 val apk = r.on {
                     f.download(rel) { have, size ->
                         val t = Firmwares.percent(have, size)
-                        if (t != view.download) set { it.copy(download = t) }
+                        val now = SystemClock.elapsedRealtime()
+                        if (t != view.download || have >= size || (have / MB_STEP != view.got / MB_STEP && now - wrote >= Tok.motion_progress.toLong())) {
+                            wrote = now
+                            set { it.copy(download = t, got = have) }
+                        }
                     }
                 }
                 if (r.cancelled) throw IOException("cancelled")
-                set { it.copy(downloading = false, download = "", verifying = true) }
-                val why = refusal(archive(c, apk), mine(c)) ?: commit(c, apk)
-                upd { it.copy(verifying = false, installing = why == null, info = why ?: "") }
+                set { it.copy(downloading = false, download = "", got = 0, verifying = true) }
+                refusal(archive(c, apk), mine(c)) ?: commit(c, apk)
             } catch (e: FirmwareRefused) {
-                upd { it.copy(downloading = false, download = "", verifying = false, info = e.message ?: "download failed") }
+                e.message ?: DOWNLOAD_FAILED
             } catch (e: Exception) {
                 Log.w(Remote.TAG, "update download: $e")
-                upd { it.copy(downloading = false, download = "", verifying = false, info = if (r.cancelled) "" else "download failed") }
+                if (r.cancelled) "" else DOWNLOAD_FAILED
             } finally {
                 f.clear(rel)
             }
             if (run === r) run = null
-            if (f === feed) set(v)
+            if (f !== feed) return@execute
+            if (why == null) set { if (it.verifying) it.copy(verifying = false, installing = true, info = "") else it } else end(why)
         }
     }
 
@@ -214,7 +279,7 @@ object Updates {
             Log.w(Remote.TAG, "update install: $e")
             if (id >= 0) runCatching { pi.abandonSession(id) }
             session = -1
-            "install failed"
+            INSTALL_FAILED
         }
     }
 
@@ -225,17 +290,17 @@ object Updates {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 val ask = IntentCompat.getParcelableExtra(i, Intent.EXTRA_INTENT, Intent::class.java)
                 if (ask == null) {
-                    set { it.copy(installing = false, info = "install failed") }
+                    end(INSTALL_FAILED)
                 } else {
                     confirm = ask
                     show()
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> set { it.copy(installing = false) }
-            PackageInstaller.STATUS_FAILURE_ABORTED -> set { it.copy(installing = false, info = "install cancelled") }
+            PackageInstaller.STATUS_FAILURE_ABORTED -> end(INSTALL_CANCELLED)
             else -> {
                 Log.w(Remote.TAG, "update install: ${i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
-                set { it.copy(installing = false, info = "install failed") }
+                end(INSTALL_FAILED)
             }
         }
     }

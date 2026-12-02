@@ -261,7 +261,7 @@ fun App(
                 }
             }
             LaunchedEffect(shell.gated, link.phase, link.askBattery, link.askReconnect, shell.sheet.shown, nav.pages.overlay, nav.pages.taken, shell.pick, nav.turning) {
-                if (shell.gated && link.phase == Phase.LIVE) {
+                if (shell.gated && link.phase == Phase.LIVE && nav.pages.overlay?.kind != OverKind.Dlg) {
                     while (nav.pages.moving) withFrameMillis {}
                     shell.gated = false
                     if (nav.top == Page.Connection) {
@@ -333,7 +333,8 @@ fun App(
                 shell.shuffle.end()
             }, {
                 InFit(fits.page, bleed) {
-                    SendOverlay(shell, firmware) { control.firmwareStopSend() }
+                    val sending = sendProgress(firmware)
+                    SendOverlay(shell, sending ?: updateProgress(update)) { if (sending != null) control.firmwareStopSend() else control.updateCancel() }
                     Sheet(shell.sheet, remember(ime, insets) { ime.exclude(insets) })
                     Toast(shell.toast, held, (nav.pages.overlay?.kind == OverKind.Volume) || (nav.pages.overlay?.kind == OverKind.Dlg) || shell.toast.grid, shell.sheet.shown || (ime.getBottom(density) > 0), (nav.top == Page.NowPlaying) || (nav.pages.top?.let { s -> shell.host?.isNp(s) } == true))
                 }

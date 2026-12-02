@@ -15,7 +15,11 @@ import androidx.compose.ui.platform.testTag
 import net.seilent.funecomp.Apps
 
 const val UPDATE_APP = "update app"
+const val UPDATE_NOT_INSTALLED = "update not installed"
+private const val UPDATE = "update"
 private const val CANCEL = "cancel"
+private const val CANCEL_DOWNLOAD = "cancel download"
+private const val DOWNLOADING = "downloading"
 private const val INSTALLING = "installing"
 private const val UPDATE_SHEET = "update.sheet"
 
@@ -29,10 +33,26 @@ data class UpdateView(
     val info: String = "",
     val downloading: Boolean = false,
     val download: String = "",
+    val got: Long = 0,
     val verifying: Boolean = false,
     val installing: Boolean = false,
 ) {
     val busy: Boolean get() = downloading || verifying
+    val holds: Boolean get() = busy || installing
+}
+
+fun updateProgress(v: UpdateView): ProgressView? = when {
+    v.downloading -> ProgressView(UPDATE, DOWNLOADING, sent = v.got, total = v.size, stop = CANCEL_DOWNLOAD)
+    v.verifying -> ProgressView(UPDATE, Apps.CHECKING_FILE, bar = false)
+    v.installing -> ProgressView(UPDATE, INSTALLING, bar = false)
+    else -> null
+}
+
+fun updateClause(v: UpdateView): String? = when {
+    v.downloading -> "$UPDATE ${sendPercent(v.got, v.size)}%"
+    v.verifying -> "$UPDATE ${Apps.CHECKING_FILE}"
+    v.installing -> "$UPDATE $INSTALLING"
+    else -> null
 }
 
 fun updateText(v: UpdateView) = when {
@@ -61,7 +81,7 @@ internal fun updateItems(ctx: Ctx, view: UpdateView): List<UpdateItem> {
             add(UpdateItem("$tag, ${sizeText(view.size)}", updateValue(view), "release") {
                 val info = listOf(sizeText(view.size), "installed ${view.installed}")
                 when {
-                    view.downloading -> ctx.sheet.open(tag, listOf("cancel download"), owner = UPDATE_SHEET) { ctx.control.updateCancel() }
+                    view.downloading -> ctx.sheet.open(tag, listOf(CANCEL_DOWNLOAD), owner = UPDATE_SHEET) { ctx.control.updateCancel() }
                     view.newer == true && !view.busy && !view.installing -> ctx.sheet.open(tag, listOf("install", CANCEL), info = info, owner = UPDATE_SHEET) { if (it == 0) ctx.control.updateInstall() }
                     else -> ctx.sheet.open(tag, listOf(CANCEL), info = info, owner = UPDATE_SHEET) {}
                 }
@@ -70,7 +90,7 @@ internal fun updateItems(ctx: Ctx, view: UpdateView): List<UpdateItem> {
     }
 }
 
-internal fun updateModel(items: List<UpdateItem>, st: OwnState) = OwnModel("update", items.mapIndexed { i, l -> OwnRow.Setting(l.title, l.value, focused = i == st.focus) })
+internal fun updateModel(items: List<UpdateItem>, st: OwnState) = OwnModel(UPDATE, items.mapIndexed { i, l -> OwnRow.Setting(l.title, l.value, focused = i == st.focus) })
 
 @Composable
 fun UpdatePage(ctx: Ctx, view: UpdateView) {
@@ -83,7 +103,7 @@ fun UpdatePage(ctx: Ctx, view: UpdateView) {
     val own = LocalOwn.current
     SideEffect { own.focus = at }
     OwnList(list)
-    HubPage("update", { ctx.nav.pop() }, count = updateText(view)) {
+    HubPage(UPDATE, { ctx.nav.pop() }, count = updateText(view)) {
         Rows(ui.contentTop, list) {
             itemsIndexed(items, key = { _, l -> l.tag }) { i, l ->
                 SettingsRow(l.title, l.value, Modifier.enter().testTag("update.${l.tag}"), focused = at == i, info = l.info) {
