@@ -425,7 +425,7 @@ object Firmwares {
                     Enums.AbortCode.offsetMismatch -> SEND_AGAIN
                     else -> "send aborted"
                 }
-                upd { it.copy(send = "", info = why, need = if (why == CARD_FULL) mb(shortfall(src)) else 0) }
+                upd { it.copy(send = "", info = why, need = if (why == CARD_FULL) mb(shortfall(src, r.abort.offset)) else 0) }
             }
             is UpdPush.Outcome.Failed -> if (r.error?.code == Err.busy || r.error?.code == Err.noCard) {
                 if (r.error?.code == Err.noCard) cardRefused() else busy = true
@@ -445,10 +445,10 @@ object Firmwares {
         else -> Apps.NO_ANSWER
     }
 
-    private fun shortfall(src: Source): Long {
+    private fun shortfall(src: Source, held: Long = src.at): Long {
         if (!src.begun) return 0
         val free = Remote.device.playback.state.cardFreeMiB ?: return 0
-        return src.size - src.at + RESERVE - (free shl 20)
+        return src.size - held + RESERVE - (free shl 20)
     }
 
     private fun mb(bytes: Long) = if (bytes > 0) (bytes + 999_999) / 1_000_000 else 0
