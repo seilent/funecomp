@@ -263,8 +263,6 @@ class OffsetSend(val track: Long, shown: Int) {
 
         fun clamp(ms: Int) = ms.coerceIn(-Proto.lyrOffsetMaxMs, Proto.lyrOffsetMaxMs)
 
-        fun text(ms: Int) = if (ms > 0) "+$ms ms" else "$ms ms"
-
         fun closes(code: Int) = code == Err.staleRev || code == Err.noLibrary
 
         fun toast(code: Int): String = when (code) {
@@ -272,7 +270,7 @@ class OffsetSend(val track: Long, shown: Int) {
             Err.badValue -> RANGE
             Err.refused -> "refused"
             Err.staleRev -> "song not in library"
-            Err.noLibrary, Err.noCard -> Heart.CARD
+            Err.noLibrary, Err.noCard -> CardView.REFUSED
             Err.unknown -> "not supported"
             else -> "error $code"
         }

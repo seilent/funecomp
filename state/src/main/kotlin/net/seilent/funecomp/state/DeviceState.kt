@@ -139,8 +139,6 @@ data class DeviceState(
         else -> null
     }
 
-    val queueRefusal: String? get() = if (cardDown) CardView.REFUSED else null
-
     fun transportRefusal(cmd: Int): String? {
         val s = playback.state
         if (!cardDown || s.source == Enums.Source.phone) return null

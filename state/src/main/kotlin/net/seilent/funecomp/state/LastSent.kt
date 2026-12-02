@@ -1,18 +1,8 @@
 package net.seilent.funecomp.state
 
 class LastSent {
-    var speed: Int? = null
-        private set
     var end: Boolean? = null
         private set
-
-    fun sendSpeed(pct: Int) {
-        speed = pct
-    }
-
-    fun speedReplied(pct: Int) {
-        if (speed == pct) speed = null
-    }
 
     fun sendEnd(on: Boolean) {
         end = on
@@ -23,7 +13,6 @@ class LastSent {
     }
 
     fun clear() {
-        speed = null
         end = null
     }
 }
