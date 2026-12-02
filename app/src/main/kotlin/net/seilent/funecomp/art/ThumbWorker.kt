@@ -66,7 +66,10 @@ class ThumbWorker(
         @Volatile var cut = false
     }
 
-    private class Landed(val crc: Long, val bytes: ByteArray, val gen: Int, val epoch: Int, val scope: String?)
+    private sealed class Landed(val gen: Int, val epoch: Int, val scope: String?) {
+        class Image(val crc: Long, val bytes: ByteArray, gen: Int, epoch: Int, scope: String?) : Landed(gen, epoch, scope)
+        class None(gen: Int, epoch: Int, scope: String?) : Landed(gen, epoch, scope)
+    }
 
     private val thumbs = Thumbs(dir, log)
     private val exec = Executors.newSingleThreadScheduledExecutor { Thread(it, "thumbs").apply { isDaemon = true } }
@@ -370,10 +373,15 @@ class ThumbWorker(
                 }
                 waiter.done(LinkPort.Cover.Again)
             }
-            l != null -> {
+            l is Landed.Image -> {
                 log("thumb $key from its twin ${foreAt - asked} ms")
                 waiter.done(LinkPort.Cover.Bytes(l.bytes))
                 stash(key, true, null, Proto.artMaxPx, l)
+            }
+            l is Landed.None -> {
+                log("thumb $key none from its twin ${foreAt - asked} ms")
+                thumbs.miss(key)
+                waiter.done(LinkPort.Cover.None)
             }
             thumbs.missed(key) -> waiter.done(LinkPort.Cover.None)
             w == null -> {
@@ -400,11 +408,18 @@ class ThumbWorker(
         val w = wants[key] ?: run {
             val hit = thumbs.read(key)
             val l = if (hit == null) twinOf(track, px) else null
-            val bytes = hit ?: l?.bytes
+            if (l is Landed.None) {
+                log("thumb $key none from its twin")
+                thumbs.miss(key)
+                waiter?.done?.invoke(LinkPort.Cover.None)
+                return
+            }
+            val twin = l as? Landed.Image
+            val bytes = hit ?: twin?.bytes
             if (bytes != null) {
                 waiter?.done?.invoke(LinkPort.Cover.Bytes(bytes))
                 show(key, bytes, slot == Thumbs.MEDIA)
-                l?.let { stash(key, false, album, px, it) }
+                twin?.let { stash(key, false, album, px, it) }
                 return
             }
             if (!thumbs.known) {
@@ -674,6 +689,7 @@ class ThumbWorker(
                 }
                 answer(w, LinkPort.Cover.None)
                 settle(w, Fill.Missed)
+                lack(f, w)
             }
             code == Err.noLibrary && w.named != null -> {
                 if (w.check != null) checks.clear()
@@ -749,9 +765,9 @@ class ThumbWorker(
     }
 
     private fun land(f: Flight, w: Want, crc: Long, bytes: ByteArray) {
-        val l = Landed(crc, bytes, f.gen, f.epoch, f.scope)
+        val l = Landed.Image(crc, bytes, f.gen, f.epoch, f.scope)
         recent[Thumbs.key(w.track, w.px)] = l
-        for (t in wants.values.filter { it !== w && it.track == w.track && it.px == w.px && it.check == null }) {
+        for (t in twins(w)) {
             log("thumb ${t.key} from its twin")
             unlate(t.key)
             served(t, bytes)
@@ -759,9 +775,22 @@ class ThumbWorker(
         }
     }
 
+    private fun lack(f: Flight, w: Want) {
+        recent[Thumbs.key(w.track, w.px)] = Landed.None(f.gen, f.epoch, f.scope)
+        for (t in twins(w)) {
+            log("thumb ${t.key} none from its twin")
+            unlate(t.key)
+            thumbs.miss(t.key)
+            answer(t, LinkPort.Cover.None)
+            settle(t, Fill.Missed)
+        }
+    }
+
+    private fun twins(w: Want) = wants.values.filter { it !== w && it.track == w.track && it.px == w.px && it.check == null }
+
     private fun twinOf(track: Long, px: Int): Landed? = recent[Thumbs.key(track, px)]?.takeIf { it.gen == gen && it.epoch == card().epoch && it.scope == scope() }
 
-    private fun stash(key: String, named: Boolean, album: String?, px: Int, l: Landed): Boolean {
+    private fun stash(key: String, named: Boolean, album: String?, px: Int, l: Landed.Image): Boolean {
         val len = l.bytes.size.toLong()
         return try {
             thumbs.stored(thumbs.store(if (named) thumbs.namedFile(l.crc, len) else thumbs.file(l.crc), l.bytes))
