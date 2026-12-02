@@ -461,6 +461,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
         host.applied()
     }
     host.StackClock { MoveKind.T4n }
+    LaunchedEffect(nav.pages.turn) { if (nav.pages.turn == null) paint.landed() }
     LaunchedEffect(host, shell.npOpens, shell.npDone) {
         if (!shell.npDue) return@LaunchedEffect
         val t = shell.npOpens
