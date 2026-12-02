@@ -101,6 +101,8 @@ internal class Reply(val body: Node, val lib: LibWant?, val queue: QueueWant?)
 
 internal class Got(val result: Session.Result, val lib: LibWant?, val queue: QueueWant?)
 
+internal data class Playing(val track: Long, val title: String, val artist: String)
+
 internal data class Revs(val serial: Long = 0, val snap: Long = 0, val lib: Long = 0, val qp: Long = 0, val queue: Long = 0)
 
 class LinkCore(
@@ -138,6 +140,8 @@ class LinkCore(
     @Volatile internal var hello: HelloReply? = null
         private set
     @Volatile internal var dead = 0L
+        private set
+    @Volatile internal var playing: Playing? = null
         private set
 
     private class Known(val album: Long?, val artists: String?)
@@ -418,6 +422,7 @@ class LinkCore(
         card(s.card)
         found = s.scanFound
         scanned()
+        s.track?.takeIf { it != playing?.track }?.let { playing = Playing(it, s.title.orEmpty(), s.artist.orEmpty()) }
         last = s
         watches.forEach { it.state(s) }
         settle(true)

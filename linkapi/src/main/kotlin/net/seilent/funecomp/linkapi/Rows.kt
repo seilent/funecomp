@@ -32,6 +32,9 @@ internal sealed interface Src {
 
 internal object Rows {
     private val V = Enums.View
+    private const val ALBUM = "album"
+    private const val SONG = "song"
+    private const val ARTIST = "artist"
     val SEARCH = setOf(V.searchArtists, V.searchAlbums, V.searchSongs)
     private val LETTERS = (0 until Section.count).associateBy { Section.letter(it) }
 
@@ -80,7 +83,7 @@ internal object Rows {
         val count = r.count?.toInt()
         return when (at.view) {
             V.artists, V.searchArtists -> Row(ids.of(Kind.Artist, r.key ?: name), Kind.Artist, name, "", null, count2 = count)
-            V.albums, V.artistAlbums, V.searchAlbums -> r.first?.let { Row(it, Kind.Album, name, r.artist.orEmpty(), null, count = count) }
+            V.albums, V.artistAlbums, V.searchAlbums -> r.first?.let { Row(it, Kind.Album, name, r.artist.orEmpty(), art(core, it, ALBUM, name, r.artist), count = count) }
             V.playlists -> if (at.key.isEmpty()) Row(ids.of(Kind.Playlist, r.key ?: name), Kind.Playlist, name, "", null, count = count, writable = r.writable == true) else song(core, at, r)
             V.genres -> if (at.key.isEmpty()) Row(ids.of(Kind.Genre, r.key ?: name), Kind.Genre, name, "", null, count = count) else song(core, at, r)
             V.folders -> if (r.first?.let { r.key == unsigned(it) } == true) song(core, at, r) else Row(ids.of(Kind.Folder, r.key.orEmpty()), Kind.Folder, name, "", null, count = count)
@@ -104,12 +107,21 @@ internal object Rows {
         val name = q.name.orEmpty()
         val count = q.count?.toInt()
         return when (q.kind) {
-            Enums.QpKind.song -> q.first?.let { Row(it, Kind.Song, name, q.artist.orEmpty(), null) }
-            Enums.QpKind.album -> q.first?.let { Row(it, Kind.Album, name, q.artist.orEmpty(), null, count = count) }
-            Enums.QpKind.artist -> Row(core.ids.of(Kind.Artist, q.key ?: name), Kind.Artist, name, "", null, count2 = count)
+            Enums.QpKind.song -> q.first?.let { Row(it, Kind.Song, name, q.artist.orEmpty(), art(core, it, SONG, name, q.artist)) }
+            Enums.QpKind.album -> q.first?.let { Row(it, Kind.Album, name, q.artist.orEmpty(), art(core, it, ALBUM, name, q.artist), count = count) }
+            Enums.QpKind.artist -> Row(core.ids.of(Kind.Artist, q.key ?: name), Kind.Artist, name, "", q.first?.let { art(core, it, ARTIST, name, null) }, count2 = count)
             else -> null
         }
     }
+
+    private fun named(kind: String, title: String, artist: String): Long = Ids.fnv("$kind\n$title\n$artist") or Long.MIN_VALUE
+
+    fun playing(core: LinkCore, track: Long): ArtRef? {
+        val p = core.playing?.takeIf { it.track == track && core.has(Feature.art) } ?: return null
+        return ArtRef.Track(track, named(SONG, p.title, p.artist))
+    }
+
+    private fun art(core: LinkCore, track: Long, kind: String, title: String, artist: String?): ArtRef? = if (core.has(Feature.art)) ArtRef.Track(track, named(kind, title, artist.orEmpty())) else null
 
     fun sections(runs: List<LibSection>): ByteArray {
         val out = ArrayList<Byte>()

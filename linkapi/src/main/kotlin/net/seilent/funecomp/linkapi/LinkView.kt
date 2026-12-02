@@ -346,7 +346,7 @@ class LinkView internal constructor(private val core: LinkCore, override val gen
 
     override suspend fun artRef(track: Long): ArtRef? {
         fixed()
-        return null
+        return Rows.playing(core, track)
     }
 
     override suspend fun art(ref: ArtRef, maxSide: Int): ByteArray? {
