@@ -163,7 +163,6 @@ fun HubPage(
     headerAlpha: Float = Roles.pageHeader.alpha,
     headerCase: Case = Roles.pageHeader.case,
     headerWeight: FontWeight = Roles.pageHeader.weight,
-    status: String? = null,
     content: @Composable (Int) -> Unit,
 ) {
     val entrance = remember { Entrance() }
@@ -225,12 +224,12 @@ fun HubPage(
             },
         ) {
             CompositionLocalProvider(LocalEntrance provides entrance) {
-                if (status == null) content(shownAt) else RoleText(status, Roles.quickplayHint, Modifier.enter().atBaseline(ui.px(Tok.hubEdge), ui.px(ui.contentTop + Tok.qpHintDrop)).testTag("status"))
+                content(shownAt)
             }
         }
         CroppedHeader(header, onBack = onBack, x = headerX, alpha = headerAlpha, case = headerCase, weight = headerWeight)
         if (pivots.isNotEmpty()) PivotStrip(pivots, active, onPivot, land)
-        if (count != null && status == null) {
+        if (count != null) {
             val x = ui.px(Tok.hubEdge)
             val room = ui.px(ui.w) - 2 * x
             val measurer = rememberTextMeasurer()

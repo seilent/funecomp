@@ -50,7 +50,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -108,14 +107,7 @@ class SheetState {
     private var pick: (Int, Tap) -> Unit = { _, _ -> }
     private var dismiss: () -> Unit = {}
     private var onClosed: () -> Unit = {}
-    private var onPress: ((Int, Float) -> Boolean)? = null
-    private var onHold: ((Int) -> Boolean)? = null
-    private var onScrim: (() -> Boolean)? = null
-    private var accent by mutableStateOf<() -> Int>({ -1 })
     private var marked by mutableStateOf<() -> Int>({ -1 })
-    var holds by mutableStateOf(false)
-        private set
-    val accentItem: Int get() = accent()
     val markItem: Int get() = marked()
     var armed by mutableStateOf(false)
         private set
@@ -156,14 +148,10 @@ class SheetState {
         titleMixed: Boolean = false,
         infoLines: () -> List<String> = { info },
         keep: Keep? = null,
-        accent: () -> Int = { -1 },
-        onPress: ((i: Int, x: Float) -> Boolean)? = null,
-        onHold: ((i: Int) -> Boolean)? = null,
-        onScrim: (() -> Boolean)? = null,
         guard: Long = 0L,
         mark: () -> Int = { -1 },
         pick: (Int) -> Unit,
-    ): Boolean = open(title, items, focus, info, onDismiss, owner, infoValues, itemValues, infoMixed, infoDrop, itemMixed, titleMixed, infoLines, keep, accent, onPress, onHold, onScrim, guard, mark = mark) { i, _ -> pick(i) }
+    ): Boolean = open(title, items, focus, info, onDismiss, owner, infoValues, itemValues, infoMixed, infoDrop, itemMixed, titleMixed, infoLines, keep, guard, mark = mark) { i, _ -> pick(i) }
 
     fun open(
         title: String,
@@ -180,10 +168,6 @@ class SheetState {
         titleMixed: Boolean = false,
         infoLines: () -> List<String> = { info },
         keep: Keep? = null,
-        accent: () -> Int = { -1 },
-        onPress: ((i: Int, x: Float) -> Boolean)? = null,
-        onHold: ((i: Int) -> Boolean)? = null,
-        onScrim: (() -> Boolean)? = null,
         guard: Long = 0L,
         oneLine: Boolean = false,
         mark: () -> Int = { -1 },
@@ -196,12 +180,7 @@ class SheetState {
         openedOn = page()
         stoppedClose = false
         opened++
-        this.accent = accent
         this.marked = mark
-        this.onPress = onPress
-        this.onHold = onHold
-        this.onScrim = onScrim
-        holds = onHold != null
         this.keep = keep
         this.title = title
         this.lines = infoLines
@@ -231,12 +210,7 @@ class SheetState {
         openedOn = page()
         stoppedClose = false
         opened++
-        this.accent = { -1 }
         this.marked = { -1 }
-        this.onPress = null
-        this.onHold = null
-        this.onScrim = null
-        holds = false
         this.keep = keep
         this.title = title
         this.lines = { emptyList() }
@@ -258,13 +232,13 @@ class SheetState {
         return true
     }
 
-    fun press(i: Int, x: Float) {
+    fun press(i: Int) {
         if (!shown || entry != null || armed) return
-        if (onPress?.invoke(i, x) != true && i >= 0) accept(i)
+        accept(i)
     }
 
     fun click(i: Int): Boolean {
-        if (!shown || entry != null || armed || onPress != null) return false
+        if (!shown || entry != null || armed) return false
         accept(i)
         return true
     }
@@ -273,12 +247,8 @@ class SheetState {
         armed = false
     }
 
-    fun hold(i: Int) {
-        if (shown && entry == null) onHold?.invoke(i)
-    }
-
     fun scrim() {
-        if (shown && !armed && onScrim?.invoke() != true) close()
+        if (shown && !armed) close()
     }
 
     fun accept(i: Int) {
@@ -314,9 +284,6 @@ class SheetState {
         owner = null
         keep = null
         pick = { _, _ -> }
-        onPress = null
-        onHold = null
-        onScrim = null
         val d = dismiss
         dismiss = {}
         val c = onClosed
@@ -408,11 +375,11 @@ private fun SheetLine(text: String, value: String, layout: TextLayoutResult, pit
 }
 
 @Composable
-private fun SheetValue(value: String, baseline: Float, alpha: Float, editing: Boolean = false) {
+private fun SheetValue(value: String, baseline: Float, alpha: Float) {
     val ui = LocalUi.current
     val measurer = rememberTextMeasurer()
-    val c by animateColorAsState(if (editing) Accent else white(alpha), tween(Tok.motion_focusAlpha.toInt()), label = "value")
-    val role = if (editing && AccentOff) Roles.settingsValue.copy(weight = FontWeight.Bold) else Roles.settingsValue
+    val c by animateColorAsState(white(alpha), tween(Tok.motion_focusAlpha.toInt()), label = "value")
+    val role = Roles.settingsValue
     val w = measurer.measure(shown(value, role.case), textStyle(role, c)).size.width
     RoleText(value, role, Modifier.atBaseline(ui.px(ui.w) - ui.px(Tok.edge) - w, baseline), color = c)
 }
@@ -517,7 +484,7 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
         Box(Modifier.fillMaxSize().bleed(b).background(Color(Tok.color_bg).copy(alpha = Tok.scrim_sheet_alpha * p)).press({ state.scrim() }))
         Box(
             Modifier.offset { IntOffset(0, panelY.roundToInt()) }.size(w.dp(), panelH.dp()).bleed(Bleed(b.left, 0, b.right, b.bottom))
-                .alpha(p).background(Color(Tok.color_bgElevated)).press({ state.press(-1, 0f) }),
+                .alpha(p).background(Color(Tok.color_bgElevated)).press({}),
         )
         Box(
             Modifier.offset { IntOffset(0, panelY.roundToInt()) }.size(w.dp(), panelH.dp())
@@ -550,10 +517,10 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
                             val press = rememberPress()
                             val step = rememberStep()
                             Box(
-                                Modifier.size(w.dp(), pitch.dp()).press({ o ->
-                                    state.press(i, o.x / w)
+                                Modifier.size(w.dp(), pitch.dp()).press({
+                                    state.press(i)
                                     if (!state.shown) step.keep()
-                                }, if (state.holds) ({ state.hold(i) }) else null, press, step = step).semantics { onClick { state.click(i) } }.testTag("sheet.item.$i"),
+                                }, press = press, step = step).semantics { onClick { state.click(i) } }.testTag("sheet.item.$i"),
                             ) {
                                 val entry = state.entry
                                 if (entry != null) {
@@ -566,7 +533,7 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
                                     RoleText(item, role, Modifier.at(edge, pitch / 2, ay = 0.5f).width(slot(value).dp()).clipToBounds(), color = if (step.on) (if (marked) Accent else white(Tok.alpha_full)) else c, glow = if (marked && !AccentOff) null else press.word)
                                     if (value.isNotEmpty()) {
                                         val t = measurer.measure(shown(item, role.case), itemStyle)
-                                        SheetValue(value, (pitch - t.size.height) / 2 + t.firstBaseline, if (on) Tok.settingsValueFocused else Tok.settingsValueDim, i == state.accentItem)
+                                        SheetValue(value, (pitch - t.size.height) / 2 + t.firstBaseline, if (on) Tok.settingsValueFocused else Tok.settingsValueDim)
                                     }
                                 }
                             }

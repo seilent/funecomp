@@ -54,7 +54,6 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.isOutOfBounds
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
@@ -88,8 +87,6 @@ private const val MS_PER_S = 1000f
 private const val PLACEHOLDER = "type to search"
 private const val ROW_PRIMARY = "primary"
 private const val ROW_SECONDARY = "secondary"
-private const val ROW_NUMBER = "number"
-private const val ROW_TRAILING = "trailing"
 private const val NS_PER_S = 1_000_000_000L
 
 @Composable
@@ -406,56 +403,34 @@ fun ListRow(
     primary: String,
     modifier: Modifier = Modifier,
     secondary: String = "",
-    number: String = "",
-    trailing: String = "",
-    bold: Boolean = false,
-    countLine: Boolean = false,
-    ring: Boolean = false,
-    playing: Boolean = false,
-    libSub: Boolean = false,
     focused: Boolean = false,
-    width: Float? = null,
     onTap: () -> Unit = {},
-    onLong: (() -> Unit)? = null,
 ) {
     val ui = LocalUi.current
-    val rowW = width ?: ui.px(ui.w)
+    val rowW = ui.px(ui.w)
     val rowH = ui.px(Tok.rowHeight)
-    val indented = number.isNotEmpty() || ring
-    val textX = ui.px(Tok.hubEdge + if (indented) Tok.songIndent else 0f)
-    val primaryRole = (if (bold) Roles.listPlaylist else Roles.listPrimary).let { if (playing && AccentOff) it.copy(weight = FontWeight.Bold) else it }
-    val secondaryRole = (if (bold || countLine) Roles.listCount else Roles.listSecondary).let { if (libSub) it.copy(alpha = Tok.type_listLibSecondary_alpha) else it }
+    val textX = ui.px(Tok.hubEdge)
     val c by animateColorAsState(
-        if (playing) Accent else white(if (focused) primaryRole.alpha else primaryRole.dim),
+        white(if (focused) Roles.listPrimary.alpha else Roles.listPrimary.dim),
         tween(Tok.motion_focusAlpha.toInt()),
         label = "row",
     )
     val press = rememberPress()
-    Pressable({ onTap() }, modifier.size(rowW.dp(), rowH.dp()), onLong, press = press) {
-        if (ring) Ring(Tok.rowRing, GlyphName.PLAY, Look.Focus(focused), Modifier.at(ui.px(Tok.hubEdge), rowH / 2, ay = 0.5f))
+    Pressable({ onTap() }, modifier.size(rowW.dp(), rowH.dp()), press = press) {
         Layout(
             content = {
-                RoleText(primary, primaryRole, Modifier.layoutId(ROW_PRIMARY).testTag(ROW_PRIMARY), color = c, glow = if (playing && !AccentOff) null else press.word)
-                if (secondary.isNotEmpty()) RoleText(secondary, secondaryRole, Modifier.layoutId(ROW_SECONDARY))
-                if (number.isNotEmpty()) RoleText(number, Roles.listCount, Modifier.layoutId(ROW_NUMBER))
-                if (trailing.isNotEmpty()) RoleText(trailing, Roles.listCount, Modifier.layoutId(ROW_TRAILING))
+                RoleText(primary, Roles.listPrimary, Modifier.layoutId(ROW_PRIMARY).testTag(ROW_PRIMARY), color = c, glow = press.word)
+                if (secondary.isNotEmpty()) RoleText(secondary, Roles.listSecondary, Modifier.layoutId(ROW_SECONDARY))
             },
             modifier = Modifier.fillMaxSize(),
         ) { m, cons ->
             fun part(id: String) = m.firstOrNull { it.layoutId == id }
-            val trailingP = part(ROW_TRAILING)?.measure(Constraints())
-            val trailingX = rowW - ui.px(Tok.hubEdge) - (trailingP?.width ?: 0)
-            val primaryW = if (trailingP != null) trailingX - ui.px(Tok.gutter) - textX else rowW - ui.px(Tok.hubEdge) - textX
-            val p = part(ROW_PRIMARY)!!.measure(Constraints(maxWidth = primaryW.roundToInt().coerceAtLeast(0)))
+            val p = part(ROW_PRIMARY)!!.measure(Constraints(maxWidth = (rowW - ui.px(Tok.hubEdge) - textX).roundToInt().coerceAtLeast(0)))
             val s = part(ROW_SECONDARY)?.measure(Constraints(maxWidth = (rowW - ui.px(Tok.hubEdge) - textX).roundToInt().coerceAtLeast(0)))
-            val n = part(ROW_NUMBER)?.measure(Constraints())
             layout(cons.maxWidth, cons.maxHeight) {
                 val py = if (s != null) ui.px(Tok.rowTextInset).roundToInt() else ((rowH - p.height) / 2).roundToInt()
-                val baseline = py + p[FirstBaseline]
                 p.place(textX.roundToInt(), py)
                 s?.place(textX.roundToInt(), (rowH - ui.px(Tok.rowTextInset) - s.height).roundToInt())
-                n?.place(ui.px(Tok.hubEdge).roundToInt(), baseline - n[FirstBaseline])
-                trailingP?.place(trailingX.roundToInt(), baseline - trailingP[FirstBaseline])
             }
         }
     }
