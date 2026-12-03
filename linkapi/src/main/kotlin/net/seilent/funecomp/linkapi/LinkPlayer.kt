@@ -142,7 +142,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
         try {
             edit(Msg.PLAY, Req.play(start = index.toLong(), tracks = ids))
         } catch (e: Fail) {
-            throw if (e.code == Err.staleRev) Stale(core.withEpoch(core.revs.value.lib)) else outcome(e)
+            throw if (e.code == Err.staleRev) Stale(core.withEpoch(core.revs.value.lib)) else refused(PLAY, e)
         }
         origin(null)
         if (posMs > 0) start(posMs)
@@ -179,16 +179,22 @@ class LinkPlayer(private val core: LinkCore) : Player {
         try {
             edit(Msg.PLAY, payload(at, lib, snap, start), serial)
         } catch (e: Fail) {
-            if (e.code != Err.staleRev) throw outcome(e)
+            if (e.code != Err.staleRev) throw refused(PLAY, e)
             if (!at.live) {
                 view.probe(at.view, serial)
                 throw Stale(generation)
             }
-            again(view, listing, lib!!, index, serial) { l, i -> edit(Msg.PLAY, payload(at, l, null, i ?: if (draws) random(view, listing) else null), serial) }
+            again(PLAY, view, listing, lib!!, index, serial) { l, i -> edit(Msg.PLAY, payload(at, l, null, i ?: if (draws) random(view, listing) else null), serial) }
         }
     }
 
     private fun outcome(e: Fail): Exception = if (e.code == Err.noLibrary) Busy(e.text.orEmpty()) else LinkCore.outcome(e.code, e.text)
+
+    private fun refused(what: String, e: Fail): Exception {
+        if (e.code != Err.badValue) return outcome(e)
+        core.log("$what: bad value")
+        return Refused(LinkCore.line(e.code, e.text).orEmpty())
+    }
 
     private fun off(listing: Listing): Exception = if (listing is Listing.ArtistTracks) Refused() else UnsupportedOperationException(listing.toString())
 
@@ -197,7 +203,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
         return if (total > 0) Random.nextInt(total).toLong() else null
     }
 
-    private suspend fun <T> again(view: LinkView, listing: Listing, lib: Long, index: Int?, serial: Long, send: suspend (Long, Long?) -> T): T {
+    private suspend fun <T> again(what: String, view: LinkView, listing: Listing, lib: Long, index: Int?, serial: Long, send: suspend (Long, Long?) -> T): T {
         val stale = Stale(core.withEpoch(lib))
         val moved = try {
             view.moved(lib, serial)
@@ -215,7 +221,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
         return try {
             send(now, at?.toLong() ?: index?.takeIf { it >= 0 }?.toLong())
         } catch (e: Fail) {
-            throw if (e.code == Err.staleRev) Stale(core.withEpoch(now)) else outcome(e)
+            throw if (e.code == Err.staleRev) Stale(core.withEpoch(now)) else refused(what, e)
         }
     }
 
@@ -253,9 +259,9 @@ class LinkPlayer(private val core: LinkCore) : Player {
         require(ids.size <= Proto.playMaxTracks) { "over ${Proto.playMaxTracks} tracks" }
         if (ids.isEmpty()) return 0
         try {
-            return adding(cmd, ids.size) { queued(cmd == Enums.QueueCmd.playNext) { rev -> Req.queueOp(cmd, rev = rev, tracks = ids) } }
+            return adding(ids.size) { queued(cmd == Enums.QueueCmd.playNext) { rev -> Req.queueOp(cmd, rev = rev, tracks = ids) } }
         } catch (e: Fail) {
-            throw if (e.code == Err.staleRev) Stale(core.withEpoch(core.revs.value.lib)) else outcome(e)
+            throw if (e.code == Err.staleRev) Stale(core.withEpoch(core.revs.value.lib)) else refused(queue(cmd), e)
         }
     }
 
@@ -279,29 +285,22 @@ class LinkPlayer(private val core: LinkCore) : Player {
         val snap = if (at.live) null else generation and LinkCore.LOW
         val next = cmd == Enums.QueueCmd.playNext
         fun payload(l: Long?, rev: Long?) = Req.queueOp(cmd, rev = rev, view = at.view, parent = at.parent, libRev = l, snapRev = snap)
-        suspend fun send(l: Long?) = adding(cmd, null) { queued(next, serial) { rev -> payload(l, rev) } }
+        suspend fun send(l: Long?) = adding(null) { queued(next, serial) { rev -> payload(l, rev) } }
         return try {
             send(lib)
         } catch (e: Fail) {
-            if (e.code != Err.staleRev) throw outcome(e)
+            if (e.code != Err.staleRev) throw refused(queue(cmd), e)
             if (!at.live) {
                 view.probe(at.view, serial)
                 throw Stale(generation)
             }
-            again(view, listing, lib!!, null, serial) { l, _ -> send(l) }
+            again(queue(cmd), view, listing, lib!!, null, serial) { l, _ -> send(l) }
         }
     }
 
-    private suspend fun adding(cmd: Int, sent: Int?, send: suspend () -> Node): Int {
-        val reply = try {
-            send()
-        } catch (e: Fail) {
-            if (e.code != Err.badValue) throw e
-            core.log("queue ${Enums.QueueCmd.names[cmd]}: bad value")
-            return 0
-        }
-        return QueueOpReply.from(reply).added?.toInt() ?: sent ?: 0
-    }
+    private suspend fun adding(sent: Int?, send: suspend () -> Node): Int = QueueOpReply.from(send()).added?.toInt() ?: sent ?: 0
+
+    private fun queue(cmd: Int) = "queue ${Enums.QueueCmd.names[cmd]}"
 
     private suspend fun queued(revised: Boolean, at: Long? = null, payload: (Long?) -> ByteArray): Node {
         val serial = at ?: core.liveNow()
@@ -371,5 +370,6 @@ class LinkPlayer(private val core: LinkCore) : Player {
         private const val EVENTS = 64
         private const val QUEUE_TRIES = 2
         private const val BLOCK = 100
+        private const val PLAY = "play"
     }
 }
