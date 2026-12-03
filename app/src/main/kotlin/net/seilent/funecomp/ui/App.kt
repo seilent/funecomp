@@ -55,12 +55,14 @@ import net.seilent.funekit.artist.ArtPicks
 import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Toast as KitToast
+import net.seilent.funekit.kit.ToastPlace
 import net.seilent.funekit.kit.home.HomeEntry
 import net.seilent.funekit.kit.hostGround
 import net.seilent.funekit.kit.motion.NpForm
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay as KitOverlay
 import net.seilent.funekit.kit.stack.Phase as StackPhase
+import net.seilent.funekit.kit.toastPlace
 import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.screens.host.MenuHost
 import net.seilent.funekit.screens.host.MusicHost
@@ -340,9 +342,11 @@ fun App(
             }, {
                 InFit(fits.page, bleed) {
                     val sending = sendProgress(firmware)
+                    val up = nav.pages.overlay
+                    val atTop = remember(up, up?.revision) { up != null && toastPlace(up.kind, up.closing, false) == ToastPlace.Top }
                     SendOverlay(shell, sending ?: updateProgress(update)) { if (sending != null) control.firmwareStopSend() else control.updateCancel() }
                     Sheet(shell.sheet, remember(ime, insets) { ime.exclude(insets) })
-                    Toast(shell.toast, held, (nav.pages.overlay?.kind == OverKind.Volume) || (nav.pages.overlay?.kind == OverKind.Dlg) || shell.toast.grid, shell.sheet.shown || (ime.getBottom(density) > 0), nav.pages.top?.let { s -> shell.host?.isNp(s) } == true)
+                    Toast(shell.toast, held, (up?.kind == OverKind.Volume) || (up?.kind == OverKind.Dlg) || shell.toast.grid, shell.sheet.shown || atTop || (ime.getBottom(density) > 0), nav.pages.top?.let { s -> shell.host?.isNp(s) } == true)
                 }
             }) {
                 BackHandler(shell.sheet.shown) {
