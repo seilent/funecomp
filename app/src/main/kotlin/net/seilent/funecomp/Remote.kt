@@ -527,7 +527,10 @@ object Remote : Control, LinkPort {
 
     fun thumbs(context: Context): ThumbWorker = synchronized(lock) {
         val c = context.applicationContext
-        thumbs ?: ThumbWorker(File(c.filesDir, "thumb"), { link?.session }, { device.card }, { device.has("art") }, ::unitScope, { Art.get(c) }) { Log.i(TAG, it) }.also { thumbs = it }
+        thumbs ?: ThumbWorker(File(c.filesDir, "thumb"), { link?.session }, { device.card }, { device.has("art") }, ::unitScope, { Art.get(c) }) { Log.i(TAG, it) }.also {
+            it.onArt = { synchronized(portLock) { port?.onArt() } }
+            thumbs = it
+        }
     }
 
     private fun precache(t: ThumbWorker, c: Context): Precache = synchronized(lock) {
@@ -1944,7 +1947,7 @@ object Remote : Control, LinkPort {
                     Log.i(TAG, "boot changed, thumb index dropped")
                     t.boot(dap)
                 }
-                (hello.snapRev ?: hello.libRev)?.let { t.rev(dap, it) }
+                (hello.snapRev ?: hello.libRev)?.let { t.rev(dap, it, hello = true) }
                 if (boot != null && kept != boot) prefs?.edit()?.putString(BOOT + dap, boot)?.commit()
                 t.session()
             }

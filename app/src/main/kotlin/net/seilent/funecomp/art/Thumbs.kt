@@ -25,8 +25,8 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
 
     val room: Boolean get() = Sweep.Budget(bytes, CAP).room
 
-    fun rev(key: String, libRev: Long) {
-        if (key == dap && libRev == rev) return
+    fun rev(key: String, libRev: Long): Boolean {
+        if (key == dap && libRev == rev) return false
         dap = key
         rev = libRev
         clear()
@@ -43,6 +43,7 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
             val p = l.split('\t')
             if (p.size == 2) p[1].toLongOrNull()?.let { index[p[0]] = it }
         }
+        return true
     }
 
     fun boot(key: String) {
