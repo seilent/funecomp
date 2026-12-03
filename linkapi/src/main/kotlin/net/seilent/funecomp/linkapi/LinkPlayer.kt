@@ -154,8 +154,8 @@ class LinkPlayer(private val core: LinkCore) : Player {
 
     override suspend fun play(listing: Listing, generation: Long, index: Int, posMs: Long, shuffle: Boolean) {
         when (val s = Rows.src(core, listing, plays = true)) {
-            is Src.At -> listed(listing, s, generation, index) { at, lib, snap, start -> Req.play(at.view, at.parent, lib, start, shuffle.takeIf { it }, snapRev = snap) }
-            is Src.Joined -> listed(listing, s.parts.last(), generation, index) { at, lib, snap, start -> Req.play(at.view, at.parent, lib, start, shuffle.takeIf { it }, snapRev = snap) }
+            is Src.At -> listed(listing, s, generation, index, shuffle) { at, lib, snap, start -> Req.play(at.view, at.parent, lib, start, shuffle.takeIf { it }, snapRev = snap) }
+            is Src.Joined -> listed(listing, s.parts.last(), generation, index, shuffle) { at, lib, snap, start -> Req.play(at.view, at.parent, lib, start, shuffle.takeIf { it }, snapRev = snap) }
             Src.Queued -> return playAt(index, _state.value.queueRevision)
             is Src.Quick -> {
                 val ids = LinkView(core, generation).page(listing, 0, Proto.playMaxTracks).rows.filter { it.kind == Kind.Song }.map { it.id }
@@ -168,13 +168,13 @@ class LinkPlayer(private val core: LinkCore) : Player {
         if (posMs > 0) start(posMs)
     }
 
-    private suspend fun listed(listing: Listing, at: Src.At, generation: Long, index: Int, payload: (Src.At, Long?, Long?, Long?) -> ByteArray) {
+    private suspend fun listed(listing: Listing, at: Src.At, generation: Long, index: Int, shuffle: Boolean, payload: (Src.At, Long?, Long?, Long?) -> ByteArray) {
         val view = LinkView(core, generation)
         val serial = core.liveNow()
         if (!at.live) view.fixed()
         val lib = if (at.live) (core.servedRev(listing) ?: core.withEpoch(core.revs.value.lib)) and LinkCore.LOW else null
         val snap = if (at.live) null else generation and LinkCore.LOW
-        val start = if (index >= 0) index.toLong() else if (listing is Listing.FolderTracks) null else random(view, listing)
+        val start = if (index >= 0) index.toLong() else if (listing is Listing.FolderTracks || !(shuffle || _state.value.shuffle)) null else random(view, listing)
         try {
             edit(Msg.PLAY, payload(at, lib, snap, start), serial)
         } catch (e: Fail) {
