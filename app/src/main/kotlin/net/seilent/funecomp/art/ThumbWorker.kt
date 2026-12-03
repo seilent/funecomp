@@ -62,9 +62,7 @@ class ThumbWorker(
 
     private enum class Hold { CARD, REV }
 
-    private class Flight(val want: Want, val gen: Int, val epoch: Int, val session: Session, val scope: String?) {
-        @Volatile var cut = false
-    }
+    private class Flight(val want: Want, val gen: Int, val epoch: Int, val session: Session, val scope: String?)
 
     private sealed class Landed(val gen: Int, val epoch: Int, val scope: String?) {
         class Image(val crc: Long, val bytes: ByteArray, gen: Int, epoch: Int, scope: String?) : Landed(gen, epoch, scope)
@@ -453,7 +451,6 @@ class ThumbWorker(
                     nowWant?.let { lose(it) }
                     nowWant = w
                     w.np = true
-                    flight?.takeIf { it.want === w }?.cut = false
                 }
             }
             Thumbs.MEDIA -> if (mediaWant !== w) {
@@ -472,12 +469,6 @@ class ThumbWorker(
     private fun lose(w: Want) {
         w.np = false
         nowWant = null
-        val f = flight
-        if (f != null && f.want === w) {
-            if (!w.media) f.cut = true
-        } else if (queued(w)) {
-            reply(w, LinkPort.Cover.Again)
-        }
         drop(w)
     }
 
@@ -610,7 +601,7 @@ class ThumbWorker(
 
     private fun get(f: Flight, have: Long?) {
         val w = f.want
-        val g = ArtGet(f.session, { f.cut })
+        val g = ArtGet(f.session)
         var r: ArtGet.Outcome? = null
         var file: File? = null
         try {
@@ -733,7 +724,6 @@ class ThumbWorker(
                 settle(w, Fill.Ended("noLibrary"))
             }
             code == Err.noLibrary -> w.hold = Hold.REV
-            r == ArtGet.Outcome.Cancelled && (w.np || w.media) -> {}
             r == ArtGet.Outcome.Closed && keeps(w) -> if (link().let { it == null || it === f.session }) w.hold = Hold.REV
             else -> {
                 answer(w, LinkPort.Cover.Again)
