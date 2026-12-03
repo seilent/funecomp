@@ -328,6 +328,8 @@ private class HostHooks(private val host: MusicHost<Screen>, private val paint: 
 
     override fun albumOf(s: Screen): Long = host.albumOf(s)
 
+    override fun found(s: Screen): Boolean = host.found(s)
+
     override fun ends(t: Turn<Screen>): MoveEnds {
         val f = fits()
         fun side(s: Screen?, leaving: Boolean): PageSide? = when (s) {

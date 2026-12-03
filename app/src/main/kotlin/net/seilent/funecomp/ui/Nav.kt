@@ -102,6 +102,8 @@ interface NavHooks {
 
     fun albumOf(s: Screen): Long = -1L
 
+    fun found(s: Screen): Boolean = true
+
     fun ends(t: Turn<Screen>): MoveEnds = MoveEnds()
 
     fun popKind(t: Turn<Screen>): MoveKind = MoveKind.T4n
@@ -132,6 +134,7 @@ class Nav(start: List<Page> = listOf(Page.Home), val gate: InputGate = InputGate
         isNp = { hooks.isNp(it) },
         gate = gate,
         albumOf = { hooks.albumOf(it) },
+        found = { hooks.found(it) },
     ) { hooks.ends(it) }
 
     init {
