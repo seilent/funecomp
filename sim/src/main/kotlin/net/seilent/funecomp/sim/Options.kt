@@ -615,7 +615,7 @@ class Options(
     val cardLog: List<PlayEntry> = emptyList(),
     val cardKey: String = CardLog.KEY,
     val bind: Boolean = true,
-    val bootId: Long = BOOT_ID,
+    val bootId: Long = freshBootId(),
     val shuffleSeed: Int? = null,
 ) {
     init {
@@ -646,7 +646,8 @@ class Options(
 
     companion object {
         const val IMG_CAP = 128L shl 20
-        const val BOOT_ID = -0x61c8864680b583ebL
+
+        fun freshBootId(): Long = kotlin.random.Random.nextLong().takeIf { it != 0L } ?: 1L
 
         fun svc(v: String): SvcInfo {
             val p = v.split(':')
