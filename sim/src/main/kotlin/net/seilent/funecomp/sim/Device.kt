@@ -480,6 +480,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private val scrobShown = HashMap<Out, Pair<Long, Int>>()
     private var delWait = false
     private var delGone: Set<Long> = emptySet()
+    private var delGuard: Set<Long> = emptySet()
     private var delRescanAt: Long? = null
     private var runs = 0
     private var qpRev = 1L
@@ -760,6 +761,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         bindCoolUntil = Long.MIN_VALUE
         delWait = false
         delGone = emptySet()
+        delGuard = emptySet()
         delRescanAt = null
         runs++
     }
@@ -1024,6 +1026,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 delRescanAt = null
                 val gone = delGone
                 delGone = emptySet()
+                delGuard = delGuard - gone
                 replace(lib.without(gone), requeue = false)
                 opts.log("lib delete rescan rev=${lib.rev} snapRev=${lib.snapRev}")
                 send(out, Msg.STATE, state(out = out))
@@ -2334,8 +2337,11 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             lib.tracksOf(view, parent) ?: return Answer.Fail(Err.staleRev, "stale rev")
         }
         if (list.isEmpty()) return Answer.Fail(Err.badValue, "nothing to play")
-        val start = n(b.long(Tags.Play.start), 0)
-        if (start !in list.indices) return Answer.Fail(Err.badValue, "bad start")
+        val asked = n(b.long(Tags.Play.start), 0)
+        if (asked !in list.indices) return Answer.Fail(Err.badValue, "bad start")
+        val kept = list.filter { it !in delGuard }
+        if (kept.isEmpty()) return Answer.Fail(Err.badValue, "nothing to play")
+        val start = minOf(list.take(asked).count { it !in delGuard }, kept.size - 1)
         sleepEnd = false
         val named = ids.map { lib.byId[it] }
         val first = named.firstOrNull()?.takeIf { f -> named.all { sameBook(it, f) } }
@@ -2359,8 +2365,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         bookPlay = false
         val sh = first == null && (b.bool(Tags.Play.shuffle) ?: false)
         val at = if (first == null) start else 0
-        val o = if (sh) order(list.size, at, kotlin.random.Random.Default) else null
-        queue = o?.mapTo(ArrayList()) { list[it] } ?: list.toMutableList()
+        val o = if (sh) order(kept.size, at, kotlin.random.Random.Default) else null
+        queue = o?.mapTo(ArrayList()) { kept[it] } ?: kept.toMutableList()
         rowOf = o
         slot = if (sh) 0 else at
         shuffle = sh
@@ -2487,12 +2493,17 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             val parent = b.str(Tags.QueueOp.parent) ?: ""
             openFail(view, parent)?.let { return emptyList<Long>() to it }
             val list = lib.tracksOf(view, parent) ?: return no(Err.staleRev, "stale rev")
-            return if (list.isEmpty()) no(Err.badValue, "no tracks") else list to null
+            return if (list.isEmpty()) no(Err.badValue, "no tracks") else dropDeleting(list)
         }
         if (ids.isEmpty()) return no(Err.badValue, "bad tracks")
         if (ids.size > Proto.playMaxTracks) return no(Err.tooBig, "too many tracks")
         if (ids.any { it !in lib.byId }) return no(Err.staleRev, "stale rev")
-        return ids to null
+        return dropDeleting(ids)
+    }
+
+    private fun dropDeleting(ids: List<Long>): Pair<List<Long>, Answer.Fail?> {
+        val kept = ids.filter { it !in delGuard }
+        return if (kept.isEmpty()) emptyList<Long>() to Answer.Fail(Err.badValue, "bad tracks") else kept to null
     }
 
     private fun add(b: Node, out: Out): Answer {
@@ -2643,9 +2654,11 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (faults.delChanged) return libChanged()
         if (faults.delReadonly) return Answer.Fail(Err.readOnly, "card is read only")
         if (album != null && count != tracks.size.toLong()) return libChanged("count changed")
+        if (tracks.any { it.id in delGuard }) return Answer.Fail(Err.busy, "delete waiting")
         if (tracks.any { it.id == faults.delCue }) return Answer.Fail(Err.refused, "part of a cue image")
         if (faults.delPath || (album != null && album in faults.noDelete)) return Answer.Fail(Err.refused, "refused")
         val ids = tracks.mapTo(HashSet()) { it.id }
+        delGuard = delGuard + ids
         dropQueued(ids)
         send(out, Msg.STATE, state(out = out))
         delWait = true
@@ -2655,6 +2668,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         return Answer.Later(faults.delMs, now() + faults.delMs) {
             if (run != runs) return@Later libChanged()
             delWait = false
+            delGuard = delGuard - tracks.takeLast(failed).map { it.id }
             if (failed == 0 || album != null) {
                 delGone = delGone + tracks.dropLast(failed).map { it.id }
                 delRescanAt = now() + faults.delRescanMs
