@@ -22,6 +22,7 @@ class LinkLibrary(private val core: LinkCore) : Library {
     override val scan: StateFlow<ScanProgress> = core.scan.asStateFlow()
     override val caps: LibraryCaps get() = CAPS
     override val state: StateFlow<LibraryState> = core.cardState.asStateFlow()
+    override val artRevision: StateFlow<Long> = core.artRevision.asStateFlow()
 
     override fun view(): LibraryView = LinkView(core, core.generation.value)
 

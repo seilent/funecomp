@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import net.seilent.funecomp.link.Session
@@ -136,6 +137,7 @@ class LinkCore(
     internal val revs = MutableStateFlow(Revs())
     internal val libRevision = MutableStateFlow(0L)
     internal val qpRevision = MutableStateFlow(0L)
+    internal val artRevision = MutableStateFlow(0L)
     @Volatile internal var qpKept: QpKept? = null
     internal val live = MutableStateFlow(0L)
     internal val cardState = MutableStateFlow(LibraryState())
@@ -394,6 +396,7 @@ class LinkCore(
         revised()
         live.value = serial
         watches.forEach { it.hello(stepped) }
+        artRevision.update { it + 1 }
     }
 
     override fun onPush(serial: Long, type: Int, body: Node) = post {
@@ -416,6 +419,10 @@ class LinkCore(
 
     override fun onStop() = post {
         watches.forEach { it.stopped() }
+    }
+
+    override fun onArt() = post {
+        artRevision.update { it + 1 }
     }
 
     private fun state(s: State) {
