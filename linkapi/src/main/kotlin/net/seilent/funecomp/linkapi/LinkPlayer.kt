@@ -174,7 +174,8 @@ class LinkPlayer(private val core: LinkCore) : Player {
         if (!at.live) view.fixed()
         val lib = if (at.live) (core.servedRev(listing) ?: core.withEpoch(core.revs.value.lib)) and LinkCore.LOW else null
         val snap = if (at.live) null else generation and LinkCore.LOW
-        val start = if (index >= 0) index.toLong() else if (listing is Listing.FolderTracks || !(shuffle || _state.value.shuffle)) null else random(view, listing)
+        val draws = listing !is Listing.FolderTracks && (shuffle || _state.value.shuffle)
+        val start = if (index >= 0) index.toLong() else if (draws) random(view, listing) else null
         try {
             edit(Msg.PLAY, payload(at, lib, snap, start), serial)
         } catch (e: Fail) {
@@ -183,7 +184,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
                 view.probe(at.view, serial)
                 throw Stale(generation)
             }
-            again(view, listing, lib!!, index, serial) { l, i -> edit(Msg.PLAY, payload(at, l, null, i), serial) }
+            again(view, listing, lib!!, index, serial) { l, i -> edit(Msg.PLAY, payload(at, l, null, i ?: if (draws) random(view, listing) else null), serial) }
         }
     }
 
