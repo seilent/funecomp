@@ -517,7 +517,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     class Art(val crc: Long, val w: Int, val h: Int, val bytes: ByteArray)
     private class Cached(val track: Long, val px: Int, val rev: Long, val art: Art)
-    private class Encode(val track: Long, val px: Int, val rev: Long, val end: Long) {
+    private class Encode(val track: Long, val px: Int, val rev: Long, val end: Long, val cover: Boolean) {
         var art: Art? = null
         var done = false
     }
@@ -2363,7 +2363,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             return changed()
         }
         bookPlay = false
-        val sh = first == null && (b.bool(Tags.Play.shuffle) ?: false)
+        val sh = first == null && (b.bool(Tags.Play.shuffle) == true || shuffle)
         val at = if (first == null) start else 0
         val o = if (sh) order(kept.size, at, kotlin.random.Random.Default) else null
         queue = o?.mapTo(ArrayList()) { kept[it] } ?: kept.toMutableList()
@@ -2820,8 +2820,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         bookPlay = false
         sleepEnd = false
         slot = 0
-        shuffle = false
-        rowOf = null
+        rowOf = if (shuffle) mutableListOf(0) else null
         playing = true
         stopped = false
         playFresh = true
@@ -3230,16 +3229,18 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val ms = faults.artMs ?: return encode(track, s)?.let { a ->
             artCache = Cached(track, s, lib.snapRev, a)
             serve(a, track, px, s, offset, have)
-        } ?: Answer.Fail(Err.notFound, "no art")
+        } ?: Answer.Fail(Err.notFound, "not found")
+        val cover = coverFile(track) != null
+        if (!cover && encodes.isEmpty()) return Answer.Fail(Err.notFound, "not found")
         val now = now()
-        val e = Encode(track, s, lib.snapRev, maxOf(now, encodeFree) + ms)
+        val e = Encode(track, s, lib.snapRev, maxOf(now, encodeFree) + if (cover) ms else 0L, cover)
         encodeFree = e.end
         encodes += e
         opts.log("art queued ${java.lang.Long.toUnsignedString(track)} depth ${encodes.size}")
         val at = minOf(e.end, now + Proto.requestTimeoutMs)
         return Answer.Later(at - now, at) {
             encoded()
-            if (!e.done) Answer.Fail(Err.busy, "busy") else e.art?.let { serve(it, track, px, s, offset, have) } ?: Answer.Fail(Err.notFound, "no art")
+            if (!e.done) Answer.Fail(Err.busy, "busy") else e.art?.let { serve(it, track, px, s, offset, have) } ?: Answer.Fail(Err.notFound, "not found")
         }
     }
 
@@ -3247,7 +3248,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val now = now()
         while (encodes.firstOrNull()?.let { it.end <= now } == true) {
             val e = encodes.removeFirst()
-            e.art = encode(e.track, e.px)
+            e.art = if (e.cover) encode(e.track, e.px) else null
             e.done = true
             e.art?.let { artCache = Cached(e.track, e.px, e.rev, it) }
             opts.log("art encoded ${java.lang.Long.toUnsignedString(e.track)}")
@@ -3279,10 +3280,14 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         )
     }
 
-    private fun encode(track: Long, px: Int): Art? {
+    private fun coverFile(track: Long): File? {
         val dir = artDir ?: return null
         val key = lib.albumKey(track) ?: return null
-        val f = File(dir, "$key.jpg").takeIf { it.isFile } ?: return null
+        return File(dir, "$key.jpg").takeIf { it.isFile }
+    }
+
+    private fun encode(track: Long, px: Int): Art? {
+        val f = coverFile(track) ?: return null
         val src = ImageIO.read(ByteArrayInputStream(f.readBytes())) ?: return null
         val side = minOf(src.width, src.height)
         val s = minOf(px, side)
