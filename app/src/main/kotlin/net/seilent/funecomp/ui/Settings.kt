@@ -59,6 +59,7 @@ import net.seilent.funecomp.state.Playing
 import net.seilent.funecomp.state.Rows as RowRules
 import net.seilent.funekit.core.SleepLeft
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.motion.MoveKind
 import net.seilent.funekit.screens.host.TypedAsk
 import net.seilent.funekit.screens.settings.SETTINGS
 import net.seilent.funekit.screens.settings.SettingFlag
@@ -432,7 +433,7 @@ private fun settingOpen(ctx: Ctx, key: String, firmware: () -> FirmwareView) {
     when {
         stage != null -> {
             val slots = d.eqSlots.filter { EqSlots.stage(it) == stage }
-            ctx.nav.push(Page.Eq(d.playingEqSlot(stage)?.let { eqPivots(d, slots).getOrNull(slots.indexOf(it)) }, stage))
+            ctx.nav.push(Page.Eq(d.playingEqSlot(stage)?.let { eqPivots(d, slots).getOrNull(slots.indexOf(it)) }, stage), MoveKind.T3)
         }
         key == CLOCK_KEY -> ctx.sheet.open("date/time", listOf("set from phone")) {
             val now = System.currentTimeMillis()
@@ -440,7 +441,7 @@ private fun settingOpen(ctx: Ctx, key: String, firmware: () -> FirmwareView) {
         }
         key == ABOUT_KEY -> aboutSheet(ctx, ctx.live, firmware)
         key == SLEEP_KEY -> d.schema.rows.firstOrNull { it.key == key }?.let { sleepSheet(ctx, it) }
-        d.rowPage(key) == LED -> ctx.nav.push(Page.Led)
+        d.rowPage(key) == LED -> ctx.nav.push(Page.Led, MoveKind.T3)
     }
 }
 

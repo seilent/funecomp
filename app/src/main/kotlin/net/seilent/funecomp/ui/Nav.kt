@@ -152,10 +152,10 @@ class Nav(start: List<Page> = listOf(Page.Home), val gate: InputGate = InputGate
 
     val top: Page get() = stack.last()
 
-    fun push(p: Page) {
+    fun push(p: Page, kind: MoveKind = MoveKind.T2) {
         if (top == p && !pages.moving) return
         pages.touch()
-        pages.push(screen(p), MoveKind.T2)
+        pages.push(screen(p), kind)
     }
 
     fun pop(): Boolean {
