@@ -111,7 +111,7 @@ fun artistChooser(ctx: Ctx, owner: Any? = null) {
     }
 }
 
-fun pickSheet(ctx: Ctx, target: PickFor) = ctx.sheet.open(target.name, PICKS) { pickAt(ctx, target, it) }
+fun pickSheet(ctx: Ctx, target: PickFor) = ctx.sheet.open(target.name, PICKS, titleMixed = true) { pickAt(ctx, target, it) }
 
 fun pickExtra(ctx: Ctx, target: PickFor) = ExtraSheet(target.name, PICKS) {
     ctx.nav.pages.cut()
@@ -136,7 +136,7 @@ private fun pasteLink(ctx: Ctx, target: PickFor) = ctx.sheet.openEntry(PASTE_LIN
 private fun resolving(ctx: Ctx, target: PickFor, fromBrowse: Boolean = false, start: ((Previewed) -> Unit) -> () -> Unit) {
     val token = Any()
     var cancel: () -> Unit = {}
-    if (!ctx.sheet.open(target.name, listOf(CANCEL), info = listOf(LOADING), onDismiss = { cancel() }, owner = token) { cancel() }) return
+    if (!ctx.sheet.open(target.name, listOf(CANCEL), info = listOf(LOADING), onDismiss = { cancel() }, owner = token, titleMixed = true) { cancel() }) return
     cancel = start { p ->
         if (!ctx.sheet.owns(token)) return@start
         ctx.sheet.closeIf(token)
