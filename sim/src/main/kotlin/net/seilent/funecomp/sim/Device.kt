@@ -790,10 +790,15 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             bindToken = bindIssue(out),
             bootId = bootId.takeIf { delBoth(out) },
             aboutLines = if (both(out, Feature.about)) listOf(AboutLine("fune ${version()}", "", true), AboutLine("seilent", "", true), AboutLine(ABOUT_BINARY, "", true)) else emptyList(),
+            imageBuild = if (devBit(Feature.playerPkg)) imageBuild() else null,
+            imageVersion = if (devBit(Feature.playerPkg)) version() else null,
+            pkgMinSeq = if (devBit(Feature.playerPkg)) minOf(opts.updSeq + 1, 0xffffffffL) else null,
         )
     }
 
     private fun version() = opts.version ?: "sim.${board.name}"
+
+    private fun imageBuild() = MessageDigest.getInstance("MD5").digest("$ABOUT_BINARY ${version()}".toByteArray()).joinToString("") { "%02x".format(it) }
 
     private fun aboutLive(): List<AboutLine> = buildList {
         if (mounted() && opts.cardFreeMiB >= 0 && opts.cardTotalMiB > 0) add(AboutLine("card", "${sizeWord(opts.cardFreeMiB)} free of ${sizeWord(opts.cardTotalMiB)}", false))

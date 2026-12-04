@@ -19,14 +19,15 @@ class Board(
     val backdropH: Int,
     val schema: String,
     val wifi: Boolean,
+    val playerPkg: Boolean,
 ) {
-    fun withBackdrop(w: Int, h: Int) = Board(name, screenW, screenH, w, h, schema, wifi)
+    fun withBackdrop(w: Int, h: Int) = Board(name, screenW, screenH, w, h, schema, wifi, playerPkg)
 
     companion object {
         fun of(name: String) = when (name) {
-            "ap80" -> Board("ap80", 360, 480, 360, 480, "schema-ap80.txt", false)
-            "v1" -> Board("v1", 240, 320, 240, 320, "schema-v1.txt", true)
-            "r1" -> Board("r1", 480, 800, 480, 800, "schema-r1.txt", true)
+            "ap80" -> Board("ap80", 360, 480, 360, 480, "schema-ap80.txt", false, false)
+            "v1" -> Board("v1", 240, 320, 240, 320, "schema-v1.txt", true, true)
+            "r1" -> Board("r1", 480, 800, 480, 800, "schema-r1.txt", true, true)
             else -> throw IllegalArgumentException("board must be ap80, v1 or r1, not $name")
         }
     }
@@ -645,6 +646,7 @@ class Options(
         require(cardEqAuto.none { it in cardEq }) { "card-eq and card-eq-auto name one file" }
         if (receiver && minor >= 15) faults.features = faults.features or Groups.mask("receiver")
         if (faults.imgSource && minor >= 15) faults.features = faults.features or Groups.mask("imgSource")
+        if (board.playerPkg && minor >= 26 && !faults.featuresGiven) faults.features = faults.features or Groups.mask("playerPkg")
     }
 
     companion object {
