@@ -372,6 +372,19 @@ class Main : ComponentActivity() {
 
         override fun firmwareStopSend() = Firmwares.stopSend()
 
+        override fun firmwarePage(url: String) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (_: ActivityNotFoundException) {
+            }
+        }
+
+        override fun playerSend() = Players.send()
+
+        override fun playerDelete() = Players.delete()
+
+        override fun playerCancel() = Players.cancel()
+
         override fun svcOpen(service: String, seq: Long) {
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
             val l = Remote.device.logins.open[service]?.takeIf { it.seq == seq && it.ok } ?: return
@@ -427,7 +440,7 @@ class Main : ComponentActivity() {
                         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(e.credit?.page ?: return@App)))
                     } catch (_: ActivityNotFoundException) {
                     }
-                }, Scrobbles.view, Firmwares.view, Remote.blocked, Remote.picks, galleryMissing = Remote.galleryMissing, svc = Svc.view, apps = Remote.apps.view, liveDevice = { Remote.device }, detected = Remote.boards.prompt, update = Updates.view)
+                }, Scrobbles.view, Firmwares.view, Remote.blocked, Remote.picks, galleryMissing = Remote.galleryMissing, svc = Svc.view, apps = Remote.apps.view, liveDevice = { Remote.device }, detected = Remote.boards.prompt, update = Updates.view, player = Players.view)
             }
         }
     }

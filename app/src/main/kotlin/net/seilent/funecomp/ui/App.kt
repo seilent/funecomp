@@ -162,6 +162,7 @@ fun App(
     detected: Detected? = null,
     apps: AppsView = AppsView(),
     update: UpdateView = UpdateView(),
+    player: PlayerView = PlayerView(),
     volume: VolumeLevel = control.level ?: Links.volume,
     music: MusicSource? = control.music ?: Links.music,
 ) {
@@ -308,7 +309,7 @@ fun App(
             SvcSheets(ctx, shell, svc, ime.getBottom(density) > 0)
             if (link.phase == Phase.LIVE) libList(device, control, Enums.View.playlists, "")
             val usbDac = remember { UsbDacOpen() }
-            val settingRows = rememberSettingsRows(ctx, firmware, liveDevice, usbDac) { shell.host?.typed(it) }
+            val settingRows = rememberSettingsRows(ctx, firmware, player, liveDevice, usbDac) { shell.host?.typed(it) }
             val notificationRows = remember(control) { NotificationRows(control) }
             val usbDacRows = remember(settingRows) { UsbDacRows(settingRows, liveDevice) }
             UsbDacEffects(ctx, usbDac, settingRows)
@@ -318,7 +319,7 @@ fun App(
             MusicFrame(ctx, shell, fits, accent, volume, settingRows, notificationRows, usbDacRows, ledRows, { homeItems(device, link, fit) }, { p, st ->
                 when (p) {
                     Page.Connection -> connectionModel(connectionLines(link, control.bonded(), shell.gated, PHONE_APP_PATH, update), st, device)
-                    Page.Firmware -> firmwareModel(firmwareItems(ctx, firmware) { null }, st)
+                    Page.Firmware -> firmwareModel(firmwareItems(ctx, firmware, player) { null }, st)
                     Page.Apps -> appsModel(appItems(ctx, apps), st)
                     Page.Update -> updateModel(updateItems(ctx, update), st)
                     is Page.Online -> onlineModel(st, p.pivot, device, sources, picks.size, blocked.size, credits.size, link.lyrics, scrobbleItems(device, scrobble, scrobbleLabels))
@@ -363,7 +364,7 @@ fun App(
                             Page.ArtPicked -> ArtPickedPage(ctx, picks, galleryMissing)
                             Page.ArtBlocked -> ArtBlockedPage(ctx, blocked)
                             Page.ArtCredits -> ArtCreditsPage(ctx, credits, onCredit)
-                            Page.Firmware -> FirmwarePage(ctx, firmware)
+                            Page.Firmware -> FirmwarePage(ctx, firmware, player)
                             Page.Apps -> AppsPage(ctx, apps)
                             Page.Update -> UpdatePage(ctx, update)
                             is Page.AutoEq -> AutoEqPage(ctx, page, remember(ime, insets) { ime.exclude(insets) }) { shell.newCards }

@@ -149,6 +149,10 @@ interface Control {
     fun firmwareSettings(checkDaily: Boolean, prereleases: Boolean) {}
     fun firmwareSend(picked: Boolean) {}
     fun firmwareStopSend() {}
+    fun firmwarePage(url: String) {}
+    fun playerSend() {}
+    fun playerDelete() {}
+    fun playerCancel() {}
     fun appFile() {}
     fun appSend() {}
     fun appStop() {}

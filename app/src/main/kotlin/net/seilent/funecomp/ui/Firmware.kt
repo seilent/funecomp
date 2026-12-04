@@ -13,6 +13,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import net.seilent.funecomp.Firmwares
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.PushGate
 import java.util.Locale
@@ -28,7 +29,11 @@ private const val FROM_CARD = "update from the card"
 private const val PICK_HINT = "pick the image and its signature"
 private const val FIRMWARE_SHEET = "firmware.sheet"
 private const val SEND_SHEET = "firmware.send"
+private const val PLAYER_SHEET = "firmware.player"
 internal const val STOP_SENDING = "stop sending"
+private const val PLAYER = "player"
+private const val CANCEL_DOWNLOAD = "cancel download"
+private const val RELEASE_PAGE = "release page"
 
 @Immutable
 data class FirmwareView(
@@ -77,13 +82,16 @@ fun mbText(bytes: Long): String = String.format(Locale.ROOT, "%.1f", bytes / 1_0
 
 fun sizeText(bytes: Long) = if (bytes < 0) "size unknown" else "${mbText(bytes)} mb"
 
-fun firmwareText(v: FirmwareView) = when {
-    v.send.isNotEmpty() -> v.send.removePrefix("firmware ")
+fun firmwareText(v: FirmwareView, p: PlayerView) = when {
+    v.send.isNotEmpty() -> sendValue(v.send, v.kind)
     v.downloading -> v.download
     v.ready -> "downloaded"
     v.tag != null && v.newer == true -> v.tag
-    else -> ""
+    p.title.isNotEmpty() -> p.value
+    else -> p.line
 }
+
+private fun sendValue(send: String, kind: SendKind) = send.removePrefix("${kind.word} ")
 
 internal class FwItem(val title: String, val value: String, val tag: String, val info: Boolean = false, val tap: (Int) -> Unit = {})
 
@@ -100,21 +108,22 @@ private fun pickFile(ctx: Ctx, sending: Boolean) = ctx.control.firmwareFile { p 
     }
 }
 
-internal fun firmwareItems(ctx: Ctx, view: FirmwareView, current: () -> FirmwareView = { view }, keep: (Int) -> Keep?): List<FwItem> {
+internal fun firmwareItems(ctx: Ctx, view: FirmwareView, player: PlayerView, current: () -> FirmwareView = { view }, keep: (Int) -> Keep?): List<FwItem> {
     val board = ctx.device.hello?.board
     val signing = ctx.device.has("updSig")
     val waiting = view.ready && signing && !view.signed && view.sigListed
     val sending = view.send.isNotEmpty()
     return buildList {
         add(FwItem("check", view.status, "check") { ctx.control.firmwareCheck() })
-        val live = view.send.startsWith("firmware ") && PushGate.receiver(ctx.device) && !ctx.device.cardDown
-        val line = view.info.ifEmpty { if (live) DeviceState.RECEIVER else "" }
+        val live = view.send.startsWith("${view.kind.word} ") && PushGate.receiver(ctx.device) && !ctx.device.cardDown
+        val ended = player.title.isEmpty() && (view.info == Firmwares.INSTALLS || view.info == Firmwares.CONFIRM)
+        val line = if (ended) "" else view.info.ifEmpty { if (live) DeviceState.RECEIVER else "" }
         if (line.isNotEmpty()) add(FwItem(line, "", "info", info = true))
         if (view.info == UNSIGNED_RELEASE) add(FwItem(FROM_CARD, "", "card", info = true))
         if (view.info == READY) add(FwItem(PATH, "", "path", info = true))
         if (view.info == CARD_FULL && view.need > 0) add(FwItem("${view.need} mb needed", "", "need", info = true))
-        if (sending) add(FwItem("firmware", view.send.removePrefix("firmware "), "send") {
-            ctx.sheet.open("firmware", listOf(STOP_SENDING, CANCEL), owner = SEND_SHEET, infoLines = { listOf(current().send.removePrefix("firmware ")) }) {
+        if (sending) add(FwItem(view.kind.word, sendValue(view.send, view.kind), "send") {
+            ctx.sheet.open(view.kind.word, listOf(STOP_SENDING, CANCEL), owner = SEND_SHEET, infoLines = { current().let { c -> listOf(sendValue(c.send, c.kind)) } }) {
                 if (it == 0 && current().send.isNotEmpty()) ctx.control.firmwareStopSend()
             }
         })
@@ -131,7 +140,7 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, current: () -> Firmware
             }
             add(FwItem("$tag, ${sizeText(view.size)}", value, "release") {
                 when {
-                    view.downloading -> ctx.sheet.open(tag, listOf("cancel download"), owner = FIRMWARE_SHEET) { ctx.control.firmwareCancel() }
+                    view.downloading -> ctx.sheet.open(tag, listOf(CANCEL_DOWNLOAD), owner = FIRMWARE_SHEET) { ctx.control.firmwareCancel() }
                     waiting -> {
                         val items = listOfNotNull("download", CANCEL, "delete".takeIf { !sending })
                         ctx.sheet.open(tag, items, info = listOf(sizeText(view.size), "board ${board ?: "unknown"}"), owner = FIRMWARE_SHEET) {
@@ -161,6 +170,7 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, current: () -> Firmware
                 }
             })
         }
+        addAll(playerItems(ctx, player, sending))
         add(FwItem("pick file", "", "pick") {
             if (signing) ctx.sheet.open("pick file", listOf("pick", CANCEL), info = listOf(PICK_HINT), owner = FIRMWARE_SHEET) { if (it == 0) pickFile(ctx, sending) } else pickFile(ctx, sending)
         })
@@ -169,10 +179,30 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, current: () -> Firmware
     }
 }
 
+private fun playerItems(ctx: Ctx, p: PlayerView, sending: Boolean): List<FwItem> = buildList {
+    if (p.line.isNotEmpty()) add(FwItem(PLAYER, p.line, "player.line") {
+        if (p.built.isNotEmpty()) ctx.sheet.open(PLAYER, listOf(CANCEL), info = listOf("list built ${p.built.substringBefore('T')}"), owner = PLAYER_SHEET) {}
+    })
+    if (p.title.isNotEmpty()) add(FwItem(p.title, p.value, "player") {
+        if (p.cancelDownload) {
+            ctx.sheet.open(p.version, listOf(CANCEL_DOWNLOAD), owner = PLAYER_SHEET) { ctx.control.playerCancel() }
+        } else {
+            val items = listOfNotNull("send".takeIf { p.send && !sending }, CANCEL, "delete".takeIf { p.delete && !sending }, RELEASE_PAGE.takeIf { p.page.isNotEmpty() })
+            ctx.sheet.open(p.version, items, info = p.info, owner = PLAYER_SHEET) {
+                when (items[it]) {
+                    "send" -> ctx.control.playerSend()
+                    "delete" -> ctx.control.playerDelete()
+                    RELEASE_PAGE -> ctx.control.firmwarePage(p.page)
+                }
+            }
+        }
+    })
+}
+
 internal fun firmwareModel(items: List<FwItem>, st: OwnState) = OwnModel("firmware", items.mapIndexed { i, l -> OwnRow.Setting(l.title, l.value, focused = i == st.focus) })
 
 @Composable
-fun FirmwarePage(ctx: Ctx, view: FirmwareView) {
+fun FirmwarePage(ctx: Ctx, view: FirmwareView, player: PlayerView) {
     val ui = LocalUi.current
     var focus by remember { mutableStateOf("check") }
     val list = rememberLazyListState()
@@ -181,17 +211,19 @@ fun FirmwarePage(ctx: Ctx, view: FirmwareView) {
         if (ctx.device.hello == null || ctx.device.updater != false || ctx.nav.top != Page.Firmware || ctx.nav.pages.moving) return@LaunchedEffect
         ctx.sheet.closeIf(FIRMWARE_SHEET)
         ctx.sheet.closeIf(SEND_SHEET)
+        ctx.sheet.closeIf(PLAYER_SHEET)
         ctx.nav.popPage()
     }
     LaunchedEffect(view.send.isEmpty()) { if (view.send.isEmpty()) ctx.sheet.closeIf(SEND_SHEET) }
+    LaunchedEffect(player.version, player.built, player.cancelDownload, player.send, player.delete, player.page, view.send.isEmpty()) { ctx.sheet.closeIf(PLAYER_SHEET) }
     val now by rememberUpdatedState(view)
     fun keep(i: Int) = Keep(list, i, ui.px(ui.contentTop))
-    val items = firmwareItems(ctx, view, { now }, ::keep)
+    val items = firmwareItems(ctx, view, player, { now }, ::keep)
     val at = items.indexOfFirst { it.tag == focus }.coerceAtLeast(0)
     val own = LocalOwn.current
     SideEffect { own.focus = at }
     OwnList(list)
-    HubPage("firmware", { ctx.nav.pop() }, count = firmwareText(view)) {
+    HubPage("firmware", { ctx.nav.pop() }, count = firmwareText(view, player)) {
         Rows(ui.contentTop, list) {
             itemsIndexed(items, key = { _, l -> l.tag }) { i, l ->
                 SettingsRow(l.title, l.value, Modifier.enter().testTag("fw.${l.tag}"), focused = at == i, info = l.info) {

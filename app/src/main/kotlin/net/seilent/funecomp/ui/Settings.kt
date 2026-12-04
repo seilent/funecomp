@@ -327,8 +327,8 @@ private fun DeviceState.settingRow(r: Row, minutes: Int, off: Boolean): SettingR
 
 private class AboutItem(val title: String, val value: () -> String = { "" }, val act: () -> Unit)
 
-private fun aboutItems(ctx: Ctx, updater: Boolean?, firmware: () -> FirmwareView) = buildList {
-    if (updater != false) add(AboutItem(UPDATE_FIRMWARE, { firmwareText(firmware()) }) { ctx.nav.push(Page.Firmware) })
+private fun aboutItems(ctx: Ctx, updater: Boolean?, firmware: () -> FirmwareView, player: () -> PlayerView) = buildList {
+    if (updater != false) add(AboutItem(UPDATE_FIRMWARE, { firmwareText(firmware(), player()) }) { ctx.nav.push(Page.Firmware) })
 }
 
 private fun aboutLines(d: DeviceState): List<AboutLine> {
@@ -336,8 +336,8 @@ private fun aboutLines(d: DeviceState): List<AboutLine> {
     return if (d.about) d.aboutLines else listOf(AboutLine("fune ${h.version ?: ""}".trim(), "", true), AboutLine(CREDIT, "", true))
 }
 
-fun aboutSheet(ctx: Ctx, device: () -> DeviceState, firmware: () -> FirmwareView) {
-    val items = aboutItems(ctx, device().updater, firmware)
+fun aboutSheet(ctx: Ctx, device: () -> DeviceState, firmware: () -> FirmwareView, player: () -> PlayerView) {
+    val items = aboutItems(ctx, device().updater, firmware, player)
     ctx.sheet.open(
         ABOUT_KEY,
         items.map { it.title },
@@ -427,7 +427,7 @@ private fun balanceAsk(ctx: Ctx, row: SettingRow, side: Int): TypedAsk {
     })
 }
 
-private fun settingOpen(ctx: Ctx, key: String, firmware: () -> FirmwareView) {
+private fun settingOpen(ctx: Ctx, key: String, firmware: () -> FirmwareView, player: () -> PlayerView) {
     val d = ctx.live()
     val stage = d.eqStage(key)
     when {
@@ -439,17 +439,18 @@ private fun settingOpen(ctx: Ctx, key: String, firmware: () -> FirmwareView) {
             val now = System.currentTimeMillis()
             ctx.control.draft(Enums.DraftKind.clock, unixS = now / MILLI, zoneS = java.util.TimeZone.getDefault().getOffset(now) / MILLI)
         }
-        key == ABOUT_KEY -> aboutSheet(ctx, ctx.live, firmware)
+        key == ABOUT_KEY -> aboutSheet(ctx, ctx.live, firmware, player)
         key == SLEEP_KEY -> d.schema.rows.firstOrNull { it.key == key }?.let { sleepSheet(ctx, it) }
         d.rowPage(key) == LED -> ctx.nav.push(Page.Led, MoveKind.T3)
     }
 }
 
 @Composable
-internal fun rememberSettingsRows(ctx: Ctx, firmware: FirmwareView, live: () -> DeviceState, usbDac: UsbDacOpen, typed: (TypedAsk) -> Unit): DeviceRows {
+internal fun rememberSettingsRows(ctx: Ctx, firmware: FirmwareView, player: PlayerView, live: () -> DeviceState, usbDac: UsbDacOpen, typed: (TypedAsk) -> Unit): DeviceRows {
     val now by rememberUpdatedState(ctx)
     val typedNow by rememberUpdatedState(typed)
     val fw by rememberUpdatedState(firmware)
+    val pl by rememberUpdatedState(player)
     val liveNow by rememberUpdatedState(live)
     val minutes = sleepMinutes(ctx.device)
     val minutesNow by rememberUpdatedState(minutes)
@@ -459,9 +460,9 @@ internal fun rememberSettingsRows(ctx: Ctx, firmware: FirmwareView, live: () -> 
         if (r == null || !r.same(o.row)) now.sheet.closeIf(o)
     }
     LaunchedEffect(ctx.device.playback.state.sleepEnd == true) { (now.sheet.owner as? SleepOpen)?.let { now.sheet.closeIf(it) } }
-    LaunchedEffect(ctx.device.updater) { if (now.sheet.items != aboutItems(now, liveNow().updater, { fw }).map { it.title }) now.sheet.closeIf(ABOUT_SHEET) }
+    LaunchedEffect(ctx.device.updater) { if (now.sheet.items != aboutItems(now, liveNow().updater, { fw }, { pl }).map { it.title }) now.sheet.closeIf(ABOUT_SHEET) }
     return remember(ctx.control) {
-        DeviceRows({ liveNow() }, ctx.control, { minutesNow }, opens = { settingOpen(now, it) { fw } }, typed = { r, side -> typedNow(balanceAsk(now, r, side)) }, toast = { a, b -> now.toast.show(a, b) }, picks = { k, from, to, refused -> usbDac.picked(liveNow(), k, from, to, refused) })
+        DeviceRows({ liveNow() }, ctx.control, { minutesNow }, opens = { settingOpen(now, it, { fw }, { pl }) }, typed = { r, side -> typedNow(balanceAsk(now, r, side)) }, toast = { a, b -> now.toast.show(a, b) }, picks = { k, from, to, refused -> usbDac.picked(liveNow(), k, from, to, refused) })
     }
 }
 
