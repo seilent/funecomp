@@ -150,6 +150,7 @@ private const val AUTO_PREAMP_MINOR = 24
 private const val ROWS_FIRST_MINOR = 26
 private const val PHONE_TAG_MINOR = 26
 private const val PLAY_TAG_MINOR = 25
+private const val EMPTY_LIST_MINOR = 25
 private const val LINK_KEY_MAX = 4096
 private const val LIBRARY_ORIGIN = ":library"
 private const val BOOK_ORIGIN = ":book:"
@@ -2925,7 +2926,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val rows = b.long(Tags.PlEdit.row) != null && ids.size == 1 && !view && b.long(Tags.PlEdit.libRev) != null
         val shape = when (op) {
             Enums.PlOp.add -> one && ids.isNotEmpty() != view
-            Enums.PlOp.create -> source == null && !fav && ids.isNotEmpty() != view
+            Enums.PlOp.create -> source == null && !fav && if (opts.minor >= EMPTY_LIST_MINOR) !(ids.isNotEmpty() && view) else ids.isNotEmpty() != view
             Enums.PlOp.remove -> one && rows
             Enums.PlOp.move -> one && rows && (step == 1 || step == -1)
             Enums.PlOp.drop -> source != null && !fav && b.long(Tags.PlEdit.libRev) != null && b.long(Tags.PlEdit.bootId) != null
@@ -2935,7 +2936,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (op == Enums.PlOp.drop && b.long(Tags.PlEdit.bootId) != bootId) return libChanged()
         val add = op == Enums.PlOp.add || op == Enums.PlOp.create
         if (!add && b.long(Tags.PlEdit.libRev) != lib.rev) return Answer.Fail(Err.staleRev, "staleRev")
-        val (tracks, fail) = if (add) editTracks(b, out) else emptyList<Long>() to null
+        val (tracks, fail) = if (add && (ids.isNotEmpty() || view || op == Enums.PlOp.add)) editTracks(b, out) else emptyList<Long>() to null
         if (fail != null) return fail
         if (!fav && op != Enums.PlOp.create) {
             if (lib.playlists.none { it.source == source }) return Answer.Fail(Err.staleRev, "staleRev")
