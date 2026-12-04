@@ -174,8 +174,11 @@ val checkNoCapture = tasks.register("checkNoCapture") {
         check("networkSecurityConfig" !in m && "usesCleartextTraffic" !in m && "ScrobbleCapture" !in m && "UpdateLocal" !in m) { "release manifest permits cleartext or names a debug provider" }
         val leaked = classes.asFileTree.filter { it.name.startsWith("ScrobbleCapture") || it.name.startsWith("UpdateLocal") }.map { it.name }
         check(leaked.isEmpty()) { "release classes hold a debug provider: $leaked" }
-        val setters = classes.asFileTree.filter { it.name.endsWith(".class") && it.name != "Scrobbles.class" && "setCapture" in it.readText(Charsets.ISO_8859_1) }.map { it.name }
+        val texts = classes.asFileTree.filter { it.name.endsWith(".class") }.map { it.name to it.readText(Charsets.ISO_8859_1) }
+        val setters = texts.filter { (n, t) -> n != "Scrobbles.class" && "setCapture" in t }.map { it.first }
         check(setters.isEmpty()) { "release classes set the scrobble capture: $setters" }
+        val prefs = texts.filter { (_, t) -> "updlocal" in t }.map { it.first }
+        check(prefs.isEmpty()) { "release classes read the debug release list prefs: $prefs" }
     }
 }
 

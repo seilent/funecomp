@@ -9,6 +9,7 @@ import android.util.Log
 import net.seilent.funekit.artist.Http
 import net.seilent.funekit.artist.Response
 import net.seilent.funekit.artist.UrlHttp
+import java.io.IOException
 
 class UpdateLocal : ContentProvider() {
     override fun onCreate(): Boolean {
@@ -16,6 +17,10 @@ class UpdateLocal : ContentProvider() {
         base(c)?.let { b ->
             Updates.init(c, Local(b))
             Log.w(Remote.TAG, "update list $b")
+        }
+        base(c, FW_BASE)?.let { b ->
+            Firmwares.init(c, Local(b))
+            Log.w(Remote.TAG, "firmware list $b")
         }
         return true
     }
@@ -32,8 +37,12 @@ class UpdateLocal : ContentProvider() {
 
     class Local(private val base: String) : Http {
         private val http = UrlHttp(timeoutMs = 30_000)
+        private val loopback = Regex("http://(127\\.0\\.0\\.1|localhost):[0-9]{1,5}(/[A-Za-z0-9._-]+)*").matches(base)
 
-        private fun local(url: String) = "$base/${Uri.parse(url).lastPathSegment.orEmpty()}"
+        private fun local(url: String): String {
+            if (!loopback) throw IOException("local list: $base refused")
+            return "$base/${Uri.parse(url).lastPathSegment.orEmpty()}"
+        }
 
         override fun get(url: String, headers: Map<String, String>): Response = http.get(local(url), headers)
 
@@ -43,7 +52,8 @@ class UpdateLocal : ContentProvider() {
     companion object {
         const val PREFS = "updlocal"
         const val BASE = "base"
+        const val FW_BASE = "fwbase"
 
-        fun base(c: Context): String? = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(BASE, null)?.trim()?.removeSuffix("/")?.takeIf { it.isNotEmpty() }
+        fun base(c: Context, key: String = BASE): String? = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key, null)?.trim()?.removeSuffix("/")?.takeIf { it.isNotEmpty() }
     }
 }
