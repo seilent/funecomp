@@ -393,6 +393,7 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
 
         fun load(f: File): Library {
             val no = HashMap<Pair<String, String>, Int>()
+            val paths = HashMap<String, String>()
             val tracks = f.readLines().filter { it.isNotBlank() }.map { line ->
                 val p = line.split('\t')
                 require(p.size >= 4) { "${f.name}: needs artist, album, title, duration ms: $line" }
@@ -403,7 +404,15 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
                 require(service == null || key != null) { "${f.name}: a service row needs a service key: $line" }
                 val path = p.getOrNull(9)?.trim()?.ifEmpty { null }
                 require(path == null || service == null) { "${f.name}: a service row takes no path: $line" }
-                track(p[0], p[1], p[2], n, p[3].toLong(), albumTag, p.getOrNull(5)?.split(';').orEmpty(), p.getOrElse(6) { "" }, service, key, path)
+                track(p[0], p[1], p[2], n, p[3].toLong(), albumTag, p.getOrNull(5)?.split(';').orEmpty(), p.getOrElse(6) { "" }, service, key, path).also { t ->
+                    if (service == null) {
+                        val at = path ?: "${t.folder}/${t.file}"
+                        require(path == null || !path.startsWith('/')) { "${f.name}: the path $path starts with /, a card path is relative to its root: $line" }
+                        require(!t.folder.startsWith('/')) { "${f.name}: with no path the folder is <album artist or artist>/<album>, here ${t.folder}, which starts with /: $line" }
+                        val first = paths.putIfAbsent(at, line)
+                        require(first == null) { "${f.name}: the path $at is also the path of $first: $line" }
+                    }
+                }
             }
             return Library(tracks.filter { it.service == null }, tracks.filter { it.service != null })
         }
