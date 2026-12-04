@@ -79,13 +79,10 @@ import net.seilent.funekit.kit.motion.MoveForms
 import net.seilent.funekit.kit.motion.MoveKind
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay
-import net.seilent.funekit.kit.pageStatus
 import net.seilent.funekit.kit.pxSize
 import net.seilent.funekit.kit.rememberCovers
-import net.seilent.funekit.kit.rememberStatusInk
 import net.seilent.funekit.kit.stack.HomeSide
 import net.seilent.funekit.kit.stack.MovePaint
-import net.seilent.funekit.kit.stack.MoveStatus
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PageLayer
 import net.seilent.funekit.kit.stack.PageSide
@@ -509,10 +506,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
         shell.npDone = t
     }
     val playing = play(ctx.device.playback.state)
-    val status = remember { StatusState("", -1, false, Play.None, false, -1, -1) }
     val npStatus = remember(battery, playing) { StatusState("", battery, false, playing, false, -1, -1) }
-    val homeInk = rememberStatusInk(status, fits.home.scale, pageStatus())
-    val pageInk = rememberStatusInk(status, page, pageStatus())
     val heldTarget by rememberUpdatedState { o: Offset -> host.heldTarget(nav.pages.turn?.from, o) ?: false }
     val heldSlop by rememberUpdatedState(a.slop)
     SideEffect {
@@ -647,7 +641,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
                 host.MusicPages(shown, npStatus)
                 np.seekBand?.let { e -> Box(Modifier.offset { IntOffset(e.x0, e.y0) }.pxSize(e.w, e.h).systemGestureExclusion()) }
             }
-            host.MoveCanvas(painter = !rest && nav.pages.turn != null, status = MoveStatus(homeInk, pageInk, ink, accent.off))
+            host.MoveCanvas(painter = !rest && nav.pages.turn != null)
             host.JumpHost({ null }, { _, _ -> })
             host.MenuOverlayHost()
             host.EntryHost()
