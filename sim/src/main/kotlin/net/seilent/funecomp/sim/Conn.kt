@@ -302,6 +302,7 @@ class Conn(
         if (!f.wantsReply) {
             if (f.type == Msg.IMG_DATA && Groups.allowed(f.type, faults.features)) device.imgData(body, this)
             if (f.type == Msg.UPD_DATA && Groups.allowed(f.type, faults.features)) device.updData(body, this)
+            if (f.type == Msg.PKG_DATA && Groups.allowed(f.type, faults.features)) device.pkgData(body, this)
             if (f.type == Msg.APP_DATA && Groups.allowed(f.type, faults.features)) device.appData(body, this)
             return
         }

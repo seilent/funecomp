@@ -77,7 +77,6 @@ object Groups {
         "cardFiles",
         "libPages",
         "nowState",
-        "playerPkg",
     )
     private val bits: Map<String, Int> = Feature.names.entries.associate { it.value to it.key }
 

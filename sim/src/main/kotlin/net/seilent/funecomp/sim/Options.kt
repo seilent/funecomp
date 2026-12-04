@@ -4,6 +4,7 @@ import net.seilent.funecomp.proto.Groups
 import net.seilent.funecomp.proto.PlayEntry
 import net.seilent.funecomp.proto.SvcInfo
 import net.seilent.funecomp.proto.gen.Enums
+import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.proto.gen.Tags
@@ -208,6 +209,11 @@ class Faults(specs: List<String>) {
     var scanFail = false
     var sigBad: String? = null
     val sigBadLeft = AtomicInteger(0)
+    var pkgRefuse: Pair<Int, String>? = null
+    val pkgRefuseLeft = AtomicInteger(0)
+    var pkgKeep = false
+    var pkgArm = false
+    var pkgInstall = false
     val svcLogins = ArrayList<SvcAt>()
     var svcLoginBare = false
     val svcLoginEnds = ArrayList<SvcEndAt>()
@@ -265,7 +271,7 @@ class Faults(specs: List<String>) {
     var stateHold = false
 
     init {
-        val tokens = specs.flatMap { it.split(',') }.map { it.trim() }.filter { it.isNotEmpty() }.fold(ArrayList<String>()) { acc, t ->
+        val tokens = specs.flatMap { if (it.trim().startsWith("pkg-refuse=")) listOf(it) else it.split(',') }.map { it.trim() }.filter { it.isNotEmpty() }.fold(ArrayList<String>()) { acc, t ->
             val step = '=' !in t && t.substringBefore(':') in Enums.Card.names.values
             if (step && acc.lastOrNull()?.startsWith("card-seq=") == true) acc[acc.lastIndex] = acc.last() + "," + t else acc += t
             acc
@@ -442,6 +448,15 @@ class Faults(specs: List<String>) {
                     sigBad = v.substringBefore(':').ifEmpty { throw IllegalArgumentException("sig-bad: text missing in $v") }
                     sigBadLeft.set(if (':' in v) v.substringAfter(':').toIntOrNull() ?: throw IllegalArgumentException("sig-bad: bad count in $v") else 1)
                 }
+                "pkg-refuse" -> {
+                    val p = v.split(':', limit = 3)
+                    val code = p[0].toIntOrNull() ?: Err.names.entries.firstOrNull { it.value == p[0] }?.key ?: throw IllegalArgumentException("pkg-refuse: unknown error in $v")
+                    pkgRefuse = code to p.getOrNull(1).orEmpty().ifEmpty { throw IllegalArgumentException("pkg-refuse: text missing in $v") }
+                    pkgRefuseLeft.set(p.getOrNull(2)?.let { it.toIntOrNull() ?: throw IllegalArgumentException("pkg-refuse: bad count in $v") } ?: 1)
+                }
+                "pkg-keep" -> pkgKeep = true
+                "pkg-arm" -> pkgArm = true
+                "pkg-install" -> pkgInstall = true
                 "svc-login" -> {
                     val (seq, rest) = svcSeq(k, v)
                     svcLogins += SvcAt(seq, rest.substringBefore(':'), rest.substringAfter(':', "").ifEmpty { throw IllegalArgumentException("svc-login: code missing in $v") }, svcMs(k, v))
@@ -620,9 +635,13 @@ class Options(
     val bootId: Long = freshBootId(),
     val shuffleSeed: Int? = null,
     val artists: String? = null,
+    val imageBuild: String? = null,
+    val imageVersion: String? = null,
+    val pkgMinSeq: Long? = null,
 ) {
     init {
         if (!board.wifi && !faults.featuresGiven) faults.features = faults.features and Groups.mask("scrobWifi", "appPkg").inv()
+        if (!board.playerPkg && !faults.featuresGiven) faults.features = faults.features and Groups.mask("playerPkg").inv()
         if (minor < 2) faults.features = faults.features and Groups.mask("art", "lyrics", "update", "clockAuto").inv()
         if (minor < 5) faults.features = faults.features and Groups.mask("eqPresets").inv()
         if (minor < 6) faults.features = faults.features and Groups.mask("artBlock").inv()
@@ -641,17 +660,20 @@ class Options(
         if (minor < 21 || faults.noBooks) faults.features = faults.features and Groups.mask("books").inv()
         if (minor < 22) faults.features = faults.features and Groups.mask("web", "cardFiles", "libPages", "nowState", "rowPages").inv()
         if (minor < 23) faults.features = faults.features and Groups.mask("about").inv()
+        if (minor < 26) faults.features = faults.features and Groups.mask("playerPkg").inv()
         require(minor < 23 || !faults.oldBind) { "bind, bind-window and bind-ms model a unit below minor 23" }
         require(minor >= 23 || faults.bindPendingMs == 0L) { "bind-pending needs minor 23" }
         require(cardEqAuto.none { it in cardEq }) { "card-eq and card-eq-auto name one file" }
         require(artists == null || minor >= 26) { "--artists models a unit from minor 26" }
+        require(imageBuild == null || HEX32.matches(imageBuild)) { "--image-build is 32 lowercase hex, not $imageBuild" }
+        require(pkgMinSeq == null || pkgMinSeq in updSeq + 1..0xFFFFFFFFL) { "--pkg-min-seq is above --upd-seq and at most 4294967295, not $pkgMinSeq" }
         if (receiver && minor >= 15) faults.features = faults.features or Groups.mask("receiver")
         if (faults.imgSource && minor >= 15) faults.features = faults.features or Groups.mask("imgSource")
-        if (board.playerPkg && minor >= 26 && !faults.featuresGiven) faults.features = faults.features or Groups.mask("playerPkg")
     }
 
     companion object {
         const val IMG_CAP = 128L shl 20
+        private val HEX32 = Regex("[0-9a-f]{32}")
 
         fun freshBootId(): Long = kotlin.random.Random.nextLong().takeIf { it != 0L } ?: 1L
 

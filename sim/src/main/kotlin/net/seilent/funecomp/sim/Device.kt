@@ -27,7 +27,10 @@ import net.seilent.funecomp.proto.LyrLine
 import net.seilent.funecomp.proto.LyrOffsetReply
 import net.seilent.funecomp.proto.Node
 import net.seilent.funecomp.proto.PageInfo
+import net.seilent.funecomp.proto.PkgAbort
+import net.seilent.funecomp.proto.PkgBeginReply
 import net.seilent.funecomp.proto.PlEditReply
+import net.seilent.funecomp.proto.PlStatement
 import net.seilent.funecomp.proto.PlayEntry
 import net.seilent.funecomp.proto.Profile
 import net.seilent.funecomp.proto.QpGetReply
@@ -73,6 +76,7 @@ import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.zip.CRC32
 import javax.imageio.IIOImage
@@ -144,7 +148,9 @@ private const val SKIP_MAX_MS = 3_600_000
 private const val BOOK_SLOT = 2
 private const val BOOK_AT_MS = 900_000L
 private const val ABOUT_BINARY = "/usr/bin/funeos"
+private const val ABOUT_PACKAGE = "/data/funeos/player/funeos"
 private const val ABOUT_OUTPUT = "44100 S16_LE"
+private const val DAMAGED = "file damaged"
 private const val BOOK_SPEED = 150
 private val BOOK_SPEEDS = setOf(75, 100, 125, 150, 175, 200)
 private val DAC_TRANSPORT = setOf(Enums.TransportCmd.toggle, Enums.TransportCmd.play, Enums.TransportCmd.next, Enums.TransportCmd.prev, Enums.TransportCmd.seek, Enums.TransportCmd.skip, Enums.TransportCmd.speed)
@@ -194,6 +200,7 @@ class Lyr(val kind: Int, val lines: List<LyrLine>) {
     }
 }
 private val MD5 = Regex("^[0-9a-f]{32}$")
+private val PKG_NAME = Regex("[A-Za-z0-9_+][A-Za-z0-9._+-]*")
 private const val EQ_DIR = "/data/funeos/eq/"
 private const val GRAPHIC_DIR = "/data/funeos/eq/graphic/"
 private val LED_SLOTS = listOf(
@@ -464,6 +471,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private val encodes = ArrayDeque<Encode>()
     private var encodeFree = 0L
     private var upd: Upd? = null
+    private var pkg: Pkg? = null
+    private var pkgOut: Out? = null
+    private var running: PlStatement? = null
+    private var armed: String? = null
     private var favsBusy = faults.favsBusy
     private var libAnswers = 0
     private var libBusied = 0
@@ -549,6 +560,9 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         var done = false
     }
     class Upd(val board: String, val size: Long, val md5: String, val part: File, val sha256: String?, val sig: String?)
+    class Pkg(val size: Long, val sha256: String, val st: PlStatement, val sig: ByteArray, val part: File, val dest: File, val stored: Boolean) {
+        val at: Long get() = if (stored) size else part.length()
+    }
     @Volatile var btRole = opts.btRole
 
     private fun cardArt(a: CardArt) {
@@ -680,7 +694,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (faults.cardOld && edgeAt(now())?.mounted == true) return
         val p = push
         val o = pushOut
-        if (cardAbort() == Enums.AbortCode.noCard && ((p != null && !pushDropped && o != null) || (upd != null && updOut != null))) forceCard()
+        if (cardAbort() == Enums.AbortCode.noCard && ((p != null && !pushDropped && o != null) || (upd != null && updOut != null) || (pkg != null && pkgOut != null))) forceCard()
         if (p != null && !pushDropped && o != null) {
             cardPush(o)
             opts.log("card stop img name=${p.name} at=${p.data.size()}")
@@ -693,6 +707,14 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             opts.log("card stop upd at=${u.part.length()}")
             send(uo, Msg.UPD_ABORT, UpdAbort(u.part.length(), cardAbort()).encode())
             upd = null
+        }
+        val k = pkg
+        val ko = pkgOut
+        if (k != null && ko != null) {
+            cardPush(ko)
+            opts.log("card stop pkg at=${k.at}")
+            send(ko, Msg.PKG_ABORT, PkgAbort(k.at, cardAbort()).encode())
+            pkg = null
         }
     }
 
@@ -748,7 +770,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun landedRefusal(type: Int, b: Node, artHeld: Boolean): Answer.Fail? = when (type) {
         Msg.LYR_GET -> if (b.long(Tags.LyrGet.track) == cardLyrics) null else noCard()
-        Msg.PLAY, Msg.ACTION, Msg.LRC_PUT, Msg.LRC_DEL, Msg.LYR_OFFSET, Msg.IMG_BEGIN, Msg.IMG_END, Msg.IMG_DEL, Msg.IMG_TAG, Msg.UPD_BEGIN, Msg.UPD_END, Msg.APP_BEGIN, Msg.APP_END, Msg.QP_PIN, Msg.PL_EDIT -> noCard()
+        Msg.PLAY, Msg.ACTION, Msg.LRC_PUT, Msg.LRC_DEL, Msg.LYR_OFFSET, Msg.IMG_BEGIN, Msg.IMG_END, Msg.IMG_DEL, Msg.IMG_TAG, Msg.UPD_BEGIN, Msg.UPD_END, Msg.PKG_BEGIN, Msg.PKG_END, Msg.APP_BEGIN, Msg.APP_END, Msg.QP_PIN, Msg.PL_EDIT -> noCard()
         Msg.QUEUE_OP -> if (b.int(Tags.QueueOp.cmd) == Enums.QueueCmd.page && !faults.cardPage) null else noCard()
         Msg.TRANSPORT -> if (transportRefused(b.int(Tags.Transport.cmd))) noCard() else null
         Msg.IMG_LIST -> if (artHeld) noCard() else null
@@ -759,7 +781,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val busy = Answer.Fail(Err.busy, "busy")
         return when (type) {
             Msg.PLAY, Msg.QUEUE_OP, Msg.IMG_BEGIN, Msg.IMG_LIST, Msg.IMG_DEL, Msg.IMG_TAG, Msg.LRC_PUT -> if (hold) busy else null
-            Msg.UPD_BEGIN -> busy
+            Msg.UPD_BEGIN, Msg.PKG_BEGIN -> busy
             Msg.LYR_GET -> if (hold && b.long(Tags.LyrGet.track) != queue.getOrNull(slot)) busy else null
             Msg.ACTION -> when (b.int(Tags.Action.cmd)) {
                 Enums.ActionCmd.shuffleLibrary -> if (lib.tracks.isEmpty() || !hold) null else Answer.Fail(Err.busy, CardView.REFUSED)
@@ -806,16 +828,28 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             bandTypes = if (devBit(Feature.eqSlots)) DAP_BAND_TYPES else emptyList(),
             bindToken = bindIssue(out),
             bootId = bootId.takeIf { delBoth(out) },
-            aboutLines = if (both(out, Feature.about)) listOf(AboutLine("fune ${version()}", "", true), AboutLine("seilent", "", true), AboutLine(ABOUT_BINARY, "", true)) else emptyList(),
+            aboutLines = if (both(out, Feature.about)) aboutFixed() else emptyList(),
             imageBuild = if (devBit(Feature.playerPkg)) imageBuild() else null,
-            imageVersion = if (devBit(Feature.playerPkg)) version() else null,
-            pkgMinSeq = if (devBit(Feature.playerPkg)) minOf(opts.updSeq + 1, 0xffffffffL) else null,
+            imageVersion = if (devBit(Feature.playerPkg)) imageVersion() else null,
+            pkgMinSeq = if (devBit(Feature.playerPkg)) pkgMinSeq() else null,
+            pkgArmed = armed?.takeIf { devBit(Feature.playerPkg) && prefs[MINOR_UPDATES] == "on" },
         )
     }
 
-    private fun version() = opts.version ?: "sim.${board.name}"
+    private fun aboutFixed(): List<AboutLine> {
+        val head = listOf(AboutLine("fune ${version()}", "", true), AboutLine("seilent", "", true))
+        return if (running == null) head + AboutLine(ABOUT_BINARY, "", true) else head + AboutLine("firmware", imageVersion()) + AboutLine(ABOUT_PACKAGE, "", true)
+    }
 
-    private fun imageBuild() = MessageDigest.getInstance("MD5").digest("$ABOUT_BINARY ${version()}".toByteArray()).joinToString("") { "%02x".format(it) }
+    private fun version() = running?.version ?: opts.version ?: "sim.${board.name}"
+
+    private fun imageVersion() = opts.imageVersion ?: opts.version ?: "sim.${board.name}"
+
+    private fun imageBuild() = opts.imageBuild ?: MessageDigest.getInstance("MD5").digest("$ABOUT_BINARY ${imageVersion()}".toByteArray()).joinToString("") { "%02x".format(it) }
+
+    private fun runningSeq() = running?.seq ?: opts.updSeq
+
+    private fun pkgMinSeq() = minOf(maxOf(runningSeq() + 1, opts.pkgMinSeq ?: 0L), 0xffffffffL)
 
     private fun aboutLive(): List<AboutLine> = buildList {
         if (mounted() && opts.cardFreeMiB >= 0 && opts.cardTotalMiB > 0) add(AboutLine("card", "${sizeWord(opts.cardFreeMiB)} free of ${sizeWord(opts.cardTotalMiB)}", false))
@@ -1163,6 +1197,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         peerApp.remove(out)
         if (pushOut === out) pushOut = null
         if (updOut === out) updOut = null
+        if (pkgOut === out) pkgOut = null
         apps.unlinked(out)
         if (cardRead.remove(out) && cardRead.isEmpty()) scrobLogs.values.filter { it.served > 0 }.forEach { it.until = now() + SCROB_LEASE_MS }
         scrobTry()
@@ -1335,7 +1370,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     fun streamingOff(): Boolean = prefs["streaming"] == "off"
 
     private fun liveWord(r: Row): String? = if (r.words.isNotEmpty() || r.kind == Enums.RowKind.range) null else when (r.key) {
-        "about" -> opts.version ?: "sim.${board.name}"
+        "about" -> version()
         "rescan" -> if (scanning()) "SCANNING" else if (lib.tracks.size == 1) "1 SONG" else "${lib.tracks.size} SONGS"
         "dateTime" -> wallClock()
         "sampleRate" -> "AUTO"
@@ -1503,8 +1538,12 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         follow()
         if (type == Msg.QUEUE_OP && body.int(Tags.QueueOp.cmd) == Enums.QueueCmd.page && faults.cardRun?.start == CardRun.Start.Queue && cardArmed) cardStart(now())
         if ((faults.cardRun?.start as? CardRun.Start.Request)?.type == type && cardArmed) cardStart(now())
-        if ((type == Msg.IMG_END || type == Msg.UPD_END) && faults.cardRun?.start == CardRun.Start.End && cardArmed) {
-            if (type == Msg.IMG_END) push = null else upd = null
+        if ((type == Msg.IMG_END || type == Msg.UPD_END || type == Msg.PKG_END) && faults.cardRun?.start == CardRun.Start.End && cardArmed) {
+            when (type) {
+                Msg.IMG_END -> push = null
+                Msg.UPD_END -> upd = null
+                else -> pkg = null
+            }
             cardStart(now())
         }
         cardEdge()
@@ -1541,6 +1580,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             Msg.LYR_OFFSET -> lyrOffset(body)
             Msg.UPD_BEGIN -> updBegin(body, out)
             Msg.UPD_END -> updEnd(body)
+            Msg.PKG_BEGIN -> pkgBegin(body, out)
+            Msg.PKG_END -> pkgEnd(body)
             Msg.APP_BEGIN -> apps.begin(body, out)
             Msg.APP_END -> apps.end(body, out)
             Msg.PLAYLOG_GET -> if (body.bool(Tags.PlaylogGet.card) == true && devBit(Feature.cardLog)) cardRoute(out) { cardLogGet(body, out) } else playLogGet(body)
@@ -2149,6 +2190,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (differs) {
             val regrouped = next[ARTISTS] != prefs[ARTISTS]
             prefs.putAll(next)
+            if (prefs[MINOR_UPDATES] == "off") armed?.let { v ->
+                armed = null
+                opts.log("pkg disarmed $v")
+            }
             settingsRev++
             volume = volume.coerceAtMost(maxVolume)
             if (regrouped) {
@@ -2824,6 +2869,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             Msg.QP_GET, Msg.QP_PIN -> Feature.quickplay
             Msg.PL_EDIT -> Feature.playlistEdit
             Msg.TRACK_INFO -> Feature.trackInfo
+            Msg.PKG_BEGIN, Msg.PKG_END -> Feature.playerPkg
             else -> return null
         }
         if (!both(out, bit)) return Answer.Fail(Err.unknown, "unknown")
@@ -3586,6 +3632,140 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         File(u.part.parentFile, "${updName()}.inf").delete()
         opts.log("stored upd file=${f.path} bytes=${f.length()} md5=$got sig=${u.sig?.take(8) ?: "none"}")
         return Answer.Ok()
+    }
+
+    private fun pkgStage() = "${board.name}-player.fnpl"
+
+    private fun pkgDrop(p: Pkg) {
+        p.part.delete()
+        File(p.part.parentFile, "${pkgStage()}.inf").delete()
+    }
+
+    private fun pkgRefused(size: Long?, code: Int, text: String): Answer {
+        pkg = null
+        opts.log("pkg begin size=${size ?: "none"} refused ${Err.names[code] ?: code} $text")
+        return Answer.Fail(code, text)
+    }
+
+    private fun pkgHolds(f: File, size: Long, sig: ByteArray): Boolean {
+        if (!f.isFile || f.length() != size) return false
+        val n = sig.size + PlStatement.TAIL
+        val tail = ByteArray(n)
+        RandomAccessFile(f, "r").use {
+            it.seek(size - n)
+            it.readFully(tail)
+        }
+        return tail.copyOf(sig.size).contentEquals(sig) && PlStatement.tail(tail.copyOfRange(sig.size, n)) == sig.size.toLong()
+    }
+
+    private fun pkgBegin(b: Node, out: Out): Answer {
+        val size = b.long(Tags.PkgBegin.size)
+        val dir = opts.updDir ?: return pkgRefused(size, Err.refused, "no update dir")
+        val sha = b.bytes(Tags.PkgBegin.sha)?.takeIf { it.size == 32 }?.joinToString("") { "%02x".format(it) }
+        if (sha == null || b.str(Tags.PkgBegin.board) != board.name || size == null || size == 0L || size > 0xFFFFFFFFL) return pkgRefused(size, Err.badValue, "bad value")
+        val sig = b.bytes(Tags.PkgBegin.sig)?.takeIf { it.size <= FwStatement.MAX } ?: return pkgRefused(size, Err.badSignature, DAMAGED)
+        if (battery() < UPDATE_BATTERY_MIN && !opts.battery.charging) return pkgRefused(size, Err.refused, "refused")
+        val st = PlStatement.parse(sig) ?: return pkgRefused(size, Err.badSignature, DAMAGED)
+        val trailer = sig.size + PlStatement.TAIL + st.notesSize
+        val on = prefs[MINOR_UPDATES] == "on"
+        val why = when {
+            size < trailer -> DAMAGED
+            opts.updKeys?.contains(st.keyId) == false -> "signed with an unknown key"
+            st.board != board.name -> "not for this player"
+            size - trailer != st.size || !PKG_NAME.matches(st.version) || ".." in st.version -> DAMAGED
+            st.pin != imageBuild() -> "for fune ${st.pinVersion}"
+            st.seq < runningSeq() || (on && st.seq < pkgMinSeq()) -> "older"
+            else -> null
+        }
+        if (why != null) return pkgRefused(size, Err.badSignature, why)
+        faults.pkgRefuse?.let { (code, text) -> if (faults.pkgRefuseLeft.getAndUpdate { if (it > 0) it - 1 else 0 } > 0) return pkgRefused(size, code, text) }
+        val part = File(File(dir, ".funeos/player").apply { mkdirs() }, "${pkgStage()}.part")
+        val dest = File(dir, "funeos-player/${board.name}-player-${st.version}.fnpl")
+        if (pkgHolds(dest, size, sig)) {
+            pkg = Pkg(size, sha, st, sig, part, dest, true)
+            pkgOut = out
+            opts.log("pkg begin size=$size offset=$size")
+            return Answer.Ok(PkgBeginReply(size).encode())
+        }
+        val inf = File(part.parentFile, "${pkgStage()}.inf")
+        val want = "$size $sha ${sha256(sig)}"
+        val resume = part.isFile && inf.isFile && inf.readText() == want && part.length() <= size
+        if (!resume) {
+            part.delete()
+            inf.delete()
+        }
+        if (size - part.length() > opts.cardFreeMiB * MIB - UPDATE_RESERVE) return pkgRefused(size, Err.noSpace, "no space")
+        if (!resume) inf.writeText(want)
+        pkg = Pkg(size, sha, st, sig, part, dest, false)
+        pkgOut = out
+        opts.log("pkg begin size=$size offset=${part.length()}")
+        return Answer.Ok(PkgBeginReply(part.length()).encode())
+    }
+
+    fun pkgData(b: Node, out: Out) = synchronized(lock) {
+        cardEdge()
+        val p = pkg?.takeIf { pkgOut === out } ?: return@synchronized
+        val off = b.long(Tags.PkgData.offset) ?: return@synchronized
+        val data = b.bytes(Tags.PkgData.`data`) ?: return@synchronized
+        if (p.stored || off != p.part.length() || off + data.size > p.size) {
+            send(out, Msg.PKG_ABORT, PkgAbort(p.at, Enums.AbortCode.offsetMismatch).encode())
+            pkg = null
+            return@synchronized
+        }
+        p.part.appendBytes(data)
+        cardEdge()
+        if (pkg == null) return@synchronized
+        val at = faults.updAbortAt
+        if (at != null && !updAbortFired && p.part.length() >= at) {
+            updAbortFired = true
+            send(out, Msg.PKG_ABORT, PkgAbort(p.part.length(), faults.updAbortCode).encode())
+            pkg = null
+        }
+    }
+
+    private fun pkgCheck(p: Pkg, f: File): Answer.Fail? {
+        if (f.length() != p.size) return Answer.Fail(Err.crc, "crc")
+        val bytes = f.readBytes()
+        if (sha256(bytes) != p.sha256) return Answer.Fail(Err.crc, "crc")
+        val n = p.sig.size
+        val elf = p.st.size.toInt()
+        val tail = bytes.copyOfRange(bytes.size - n - PlStatement.TAIL, bytes.size)
+        val whole = tail.copyOf(n).contentEquals(p.sig) && PlStatement.tail(tail.copyOfRange(n, tail.size)) == n.toLong() &&
+            sha256(bytes.copyOf(elf)) == p.st.sha256 && sha256(bytes.copyOfRange(elf, elf + p.st.notesSize)) == p.st.notesSha256
+        return if (whole) null else Answer.Fail(Err.badSignature, DAMAGED)
+    }
+
+    private fun pkgEnd(b: Node): Answer {
+        val p = pkg ?: return Answer.Fail(Err.badValue, "no transfer")
+        pkg = null
+        if (!p.stored && p.part.length() != p.size) return Answer.Fail(Err.badValue, "short")
+        val sha = b.bytes(Tags.PkgEnd.sha)?.joinToString("") { "%02x".format(it) }
+        val bad = if (sha != p.sha256) Answer.Fail(Err.crc, "crc") else pkgCheck(p, if (p.stored) p.dest else p.part)
+        if (bad != null) {
+            if (!p.stored) pkgDrop(p)
+            return bad
+        }
+        if (!p.stored) {
+            p.dest.parentFile.mkdirs()
+            p.dest.delete()
+            p.part.renameTo(p.dest)
+            pkgDrop(p)
+            opts.log("stored pkg file=${p.dest.path} sha256=${p.sha256}")
+        }
+        val on = prefs[MINOR_UPDATES] == "on"
+        if (on) armed = p.st.version
+        opts.log("pkg ${if (on) "armed" else "prompt"} ${p.st.version}")
+        if (faults.pkgInstall) {
+            running = p.st
+            armed = null
+        }
+        val relink = when {
+            faults.pkgInstall -> "pkg-install"
+            on && faults.pkgArm -> "pkg-arm"
+            !on && faults.pkgKeep -> "pkg-keep"
+            else -> null
+        }
+        return Answer.Ok(then = relink?.let { r -> { o: Out -> o.drop(r) } })
     }
 }
 

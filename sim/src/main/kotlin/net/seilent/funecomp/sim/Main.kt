@@ -9,7 +9,7 @@ import kotlin.system.exitProcess
 private const val USAGE = "usage: sim --board ap80|v1|r1 (--listen <port> | --connect <host:port>) [--lib <file>] " +
     "[--fault <spec>]... [--idle-ms <n>] [--busy-ms <n>] [--img-dir <dir>] [--minor <n>] [--img-cap <bytes>] " +
     "[--art-dir <dir>] [--lrc-dir <dir>] [--upd-dir <dir>] [--upd-keys <hex>,...] [--upd-seq <n>] [--battery <from>:<to>@<ms>] [--card <freeMiB>:<totalMiB>] " +
-    "[--curve v1|linear] [--max-pct <n>] [--card-eq <name>,...] [--card-eq-auto <name>,...] [--through <name>] [--source local|phone] [--artists album|track] [--eq-headset <name>] [--rescan-lib <file>] [--rescan-art-dir <dir>] [--version <s>] [--backdrop <w>x<h>] [--lyr-offset <id>:<ms>]... " +
+    "[--curve v1|linear] [--max-pct <n>] [--card-eq <name>,...] [--card-eq-auto <name>,...] [--through <name>] [--source local|phone] [--artists album|track] [--eq-headset <name>] [--rescan-lib <file>] [--rescan-art-dir <dir>] [--version <s>] [--image-build <hex>] [--image-version <s>] [--pkg-min-seq <n>] [--backdrop <w>x<h>] [--lyr-offset <id>:<ms>]... " +
     "[--playlog <file>] [--playlog-id <hex>] [--playlog-cap <n>] [--cardlog <file>] [--card-key <key>] [--boot-id <n>] [--no-bind] [--receiver] [--phone <file>] [--headset] [--bt-role receiver|headphones] [--companion] [--svc <id>:<name>:<secret>+...[:pkce]]... [--svc-state <id>:<in|out|unknown>[:<account>[:<downloads>]]]... [--quiet]"
 
 fun main(args: Array<String>) {
@@ -42,6 +42,9 @@ fun main(args: Array<String>) {
     var rescanLib: String? = null
     var rescanArtDir: String? = null
     var version: String? = null
+    var imageBuild: String? = null
+    var imageVersion: String? = null
+    var pkgMinSeq: Long? = null
     val lyrOffsets = HashMap<Long, Int>()
     var playLog: String? = null
     var playLogId: String? = null
@@ -94,6 +97,9 @@ fun main(args: Array<String>) {
             "--rescan-lib" -> rescanLib = value()
             "--rescan-art-dir" -> rescanArtDir = value()
             "--version" -> version = value()
+            "--image-build" -> imageBuild = value().lowercase()
+            "--image-version" -> imageVersion = value()
+            "--pkg-min-seq" -> pkgMinSeq = value().toLong()
             "--lyr-offset" -> value().let { lyrOffsets[it.substringBefore(':').toULong().toLong()] = it.substringAfter(':').toInt() }
             "--playlog" -> playLog = value()
             "--playlog-id" -> playLogId = value()
@@ -175,6 +181,9 @@ fun main(args: Array<String>) {
         through = through,
         cardEqAuto = cardEqAuto,
         artists = artists,
+        imageBuild = imageBuild,
+        imageVersion = imageVersion,
+        pkgMinSeq = pkgMinSeq,
     )
     val sim = Sim(opts, lib?.let { Library.load(File(it)) } ?: Library.synthetic())
     listen?.let {
