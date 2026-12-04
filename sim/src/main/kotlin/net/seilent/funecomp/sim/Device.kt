@@ -148,6 +148,7 @@ private const val BIND_COOL_MAX_MS = 3_600_000L
 private const val BOND_MINOR = 23
 private const val AUTO_PREAMP_MINOR = 24
 private const val ROWS_FIRST_MINOR = 26
+private const val PHONE_TAG_MINOR = 26
 private const val QP_PIN_MAX = 4096
 private const val SCROB_SERVICES = 2
 private const val SCROB_STOPPED = "on (stopped)"
@@ -3240,11 +3241,14 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private fun imgTag(b: Node): Answer {
         val name = b.str(Tags.ImgTag.name)?.takeIf { it.isNotEmpty() }
         if (name == null || b.int(Tags.ImgTag.origin) == null) return Answer.Fail(Err.badValue, "bad value")
+        if (opts.minor >= PHONE_TAG_MINOR && originBit(b, Tags.ImgTag.origin) == PHONE && fold(name) in heldNames()) return Answer.Fail(Err.refused, "refused").also { opts.log("tag refused name=$name") }
         val s = images[fold(name)] ?: return Answer.Fail(Err.notFound, "not found").also { opts.log("tag absent name=$name") }
         s.origins = s.origins or originBit(b, Tags.ImgTag.origin)
         opts.log("tag name=$name origin=${Enums.ImgOrigin.names[b.int(Tags.ImgTag.origin)]}")
         return Answer.Ok()
     }
+
+    private fun heldNames(): Set<String> = lib.rows(Enums.View.artists, "").orEmpty().mapTo(HashSet()) { fold(it.name ?: "") }
 
     private fun artGet(b: Node): Answer {
         val track = b.long(Tags.ArtGet.track) ?: return Answer.Fail(Err.badValue, "no track")
