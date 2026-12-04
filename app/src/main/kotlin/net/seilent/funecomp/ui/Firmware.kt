@@ -42,7 +42,7 @@ data class FirmwareView(
     val ready: Boolean = false,
     val signed: Boolean = false,
     val sigListed: Boolean = false,
-    val checkDaily: Boolean = false,
+    val checkDaily: Boolean = true,
     val prereleases: Boolean = true,
     val send: String = "",
     val pickedName: String = "",
@@ -164,7 +164,7 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, current: () -> Firmware
         add(FwItem("pick file", "", "pick") {
             if (signing) ctx.sheet.open("pick file", listOf("pick", CANCEL), info = listOf(PICK_HINT), owner = FIRMWARE_SHEET) { if (it == 0) pickFile(ctx, sending) } else pickFile(ctx, sending)
         })
-        add(FwItem("auto check", if (view.checkDaily) ON else OFF, "daily") { i -> onOffSheet(ctx, "auto check", view.checkDaily, keep(i), FIRMWARE_SHEET) { ctx.control.firmwareSettings(it, view.prereleases) } })
+        add(FwItem("auto check", if (view.checkDaily) ON else OFF, "auto") { i -> onOffSheet(ctx, "auto check", view.checkDaily, keep(i), FIRMWARE_SHEET) { ctx.control.firmwareSettings(it, view.prereleases) } })
         add(FwItem("prereleases", if (view.prereleases) ON else OFF, "pre") { i -> onOffSheet(ctx, "prereleases", view.prereleases, keep(i), FIRMWARE_SHEET) { ctx.control.firmwareSettings(view.checkDaily, it) } })
     }
 }
