@@ -55,7 +55,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 object Firmwares {
     private const val PREFS = "firmware"
-    private const val DAILY = "checkDaily"
+    private const val AUTO = "autoCheck"
     private const val PRE = "prereleases"
     private const val NOTIFIED = "firmwareNotified."
     private const val DAP_MIN = 50
@@ -156,7 +156,7 @@ object Firmwares {
         context = app
         val v = app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "0"
         firmware = Firmware(File(app.filesDir, "firmware"), http, v)
-        view = FirmwareView(checkDaily = prefs(app).getBoolean(DAILY, true), prereleases = prefs(app).getBoolean(PRE, true))
+        view = FirmwareView(checkDaily = prefs(app).getBoolean(AUTO, true), prereleases = prefs(app).getBoolean(PRE, true))
     }
 
     fun hello(board: String?, version: String?, updSig: Boolean = false, updater: Boolean = true, unit: String? = null) {
@@ -203,7 +203,7 @@ object Firmwares {
 
     fun due() {
         val c = context ?: return
-        if (updater != true || !Remote.device.has("update") || checking.get() || view.downloading || checked.let { it != null && it != board } || !prefs(c).getBoolean(DAILY, true)) return
+        if (updater != true || !Remote.device.has("update") || checking.get() || view.downloading || checked.let { it != null && it != board } || !prefs(c).getBoolean(AUTO, true)) return
         if (Checks.take(c, Checks.FIRMWARE)) check(background = true)
     }
 
@@ -630,7 +630,7 @@ object Firmwares {
         val c = context ?: return
         val was = view
         val e = prefs(c).edit()
-        if (checkDaily != was.checkDaily) e.putBoolean(DAILY, checkDaily)
+        if (checkDaily != was.checkDaily) e.putBoolean(AUTO, checkDaily)
         if (prereleases != was.prereleases) e.putBoolean(PRE, prereleases)
         e.apply()
         set { it.copy(checkDaily = checkDaily, prereleases = prereleases) }
