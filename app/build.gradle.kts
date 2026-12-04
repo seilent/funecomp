@@ -171,14 +171,16 @@ val checkNoCapture = tasks.register("checkNoCapture") {
     doLast {
         val m = manifests.asFileTree.filter { it.name == "AndroidManifest.xml" }.joinToString("\n") { it.readText() }
         check(m.isNotEmpty()) { "no merged release manifest" }
-        check("networkSecurityConfig" !in m && "usesCleartextTraffic" !in m && "ScrobbleCapture" !in m && "UpdateLocal" !in m) { "release manifest permits cleartext or names a debug provider" }
-        val leaked = classes.asFileTree.filter { it.name.startsWith("ScrobbleCapture") || it.name.startsWith("UpdateLocal") }.map { it.name }
+        check("networkSecurityConfig" !in m && "usesCleartextTraffic" !in m && "ScrobbleCapture" !in m && "UpdateLocal" !in m && "PlayerSite" !in m) { "release manifest permits cleartext or names a debug provider" }
+        val leaked = classes.asFileTree.filter { it.name.startsWith("ScrobbleCapture") || it.name.startsWith("UpdateLocal") || it.name.startsWith("PlayerSite") }.map { it.name }
         check(leaked.isEmpty()) { "release classes hold a debug provider: $leaked" }
         val texts = classes.asFileTree.filter { it.name.endsWith(".class") }.map { it.name to it.readText(Charsets.ISO_8859_1) }
         val setters = texts.filter { (n, t) -> n != "Scrobbles.class" && "setCapture" in t }.map { it.first }
         check(setters.isEmpty()) { "release classes set the scrobble capture: $setters" }
-        val prefs = texts.filter { (_, t) -> "updlocal" in t }.map { it.first }
-        check(prefs.isEmpty()) { "release classes read the debug release list prefs: $prefs" }
+        val prefs = texts.filter { (_, t) -> "updlocal" in t || "plsite" in t }.map { it.first }
+        check(prefs.isEmpty()) { "release classes read the debug list prefs: $prefs" }
+        val seams = texts.filter { (n, t) -> (n == "PlayerSeam.class" || n.startsWith("PlayerSeam$")) && Regex("\\x01\\x00[\\x03-\\xff]set").containsMatchIn(t) }.map { it.first }
+        check(seams.isEmpty()) { "release classes set the player seam: $seams" }
     }
 }
 

@@ -10,5 +10,9 @@
             android:name=".UpdateLocal"
             android:authorities="${applicationId}.updlocal"
             android:exported="false" />
+        <provider
+            android:name=".PlayerSite"
+            android:authorities="${applicationId}.plsite"
+            android:exported="false" />
     </application>
 </manifest>
