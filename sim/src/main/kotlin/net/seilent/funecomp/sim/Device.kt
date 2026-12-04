@@ -156,6 +156,7 @@ private const val ROWS_FIRST_MINOR = 26
 private const val PHONE_TAG_MINOR = 26
 private const val PLAY_TAG_MINOR = 25
 private const val EMPTY_LIST_MINOR = 25
+private const val AUDIBLE_MINOR = 26
 private const val LINK_KEY_MAX = 4096
 private const val LIBRARY_ORIGIN = ":library"
 private const val BOOK_ORIGIN = ":book:"
@@ -1170,7 +1171,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private fun follow() {
         if (chapter() && !stopped) lib.byId[queue[slot]]?.let { t -> spots[t.album to t.albumArtist] = bookOf(t).indexOfFirst { it.id == t.id } to position() }
         val now = now()
-        if (playing) played += now - playAt
+        if (playing && (opts.minor < AUDIBLE_MINOR || volume > 0)) played += now - playAt
         playAt = now
         val t = lib.byId[queue.getOrNull(slot)]
         val pt = lib.byId[playTrack]
