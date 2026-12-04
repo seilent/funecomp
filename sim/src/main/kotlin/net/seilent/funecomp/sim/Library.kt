@@ -97,11 +97,18 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
 
     private val albumPos: Map<Long, Int> by lazy { albums.withIndex().flatMap { (i, a) -> a.map { it.id to i } }.toMap() }
 
+    private val albumOrder: List<List<Track>> by lazy { keyOrder(albums, false, { it[0].album }) }
+
+    private val songs: List<Track> by lazy { keyOrder(tracks, false, { it.title }) }
+
     private val byArtist: Map<String, List<Track>> by lazy {
         val m = LinkedHashMap<String, MutableList<Track>>()
         for (t in tracks) for (a in t.artists) m.getOrPut(a) { ArrayList() } += t
+        m.values.forEach { ts -> ts.sortBy { albumPos.getValue(it.id) } }
         m
     }
+
+    private val artistOrder: List<String> by lazy { keyOrder(byArtist.keys.toList(), true, { it }) }
 
     private fun albumOf(key: String): List<Track>? = key.toULongOrNull()?.toLong()?.let { albumPos[it] }?.let { albums[it] }
 
@@ -134,9 +141,9 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
     private fun artistRow(a: String, ts: List<Track>) = LibRow(a, ts.size.toLong(), ts[0].id, a, ts[0].mbidOf(a))
 
     fun rows(view: Int, parent: String, artist: Boolean = false, album: Boolean = false): List<LibRow>? = when (view) {
-        Enums.View.artists -> byArtist.map { (a, ts) -> artistRow(a, ts) }
-        Enums.View.albums -> albums.map { albumRow(it) }
-        Enums.View.songs -> tracks.map { trackRow(it, artist, album) }
+        Enums.View.artists -> artistOrder.map { artistRow(it, byArtist.getValue(it)) }
+        Enums.View.albums -> albumOrder.map { albumRow(it) }
+        Enums.View.songs -> songs.map { trackRow(it, artist, album) }
         Enums.View.artistAlbums -> albums.filter { a -> a.any { parent in it.artists } }.map { albumRow(it) }
             .takeIf { parent in byArtist }
         Enums.View.artistSongs -> byArtist[parent]?.map { trackRow(it, artist, album) }
@@ -148,19 +155,18 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
                 null
             } else {
                 subfolders(parent).map { path ->
-                    val ts = under(path)
-                    LibRow(path.substringAfterLast('/'), ts.size.toLong(), ts[0].id, path)
+                    LibRow(path.substringAfterLast('/'), under(path).size.toLong(), own(leaf(path))[0].id, path)
                 } + own(parent).map { trackRow(it, artist, album) }
             }
         }
         Enums.View.favorites -> favorites.toList().reversed().mapNotNull { byId[it] }.map { trackRow(it, artist, album) }
         Enums.View.genres -> if (parent.isEmpty()) {
             genres().map { g ->
-                val ts = tracks.filter { it.genre == g }
+                val ts = songs.filter { it.genre == g }
                 LibRow(g, ts.size.toLong(), ts[0].id, g)
             }
         } else {
-            tracks.filter { it.genre == parent }.map { trackRow(it, artist, album) }.takeIf { it.isNotEmpty() }
+            songs.filter { it.genre == parent }.map { trackRow(it, artist, album) }.takeIf { it.isNotEmpty() }
         }
         Enums.View.searchArtists -> search(parent).artists.map { artistRow(it, byArtist.getValue(it)) }
         Enums.View.searchAlbums -> search(parent).albums.map { albumRow(it) }
@@ -176,20 +182,20 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
         fun on(text: String) = searchFold(text).let { f -> terms.map { found(f, it) } }
         val artistOn = byArtist.keys.associateWith { on(it) }
         val albumOn = albums.map { a -> on(a[0].album).zip(on(a[0].albumArtist)) { x, y -> x || y } }
-        val songs = tracks.filter { t ->
+        val hits = songs.filter { t ->
             val title = on(t.title)
             val al = albumPos[t.id]?.let { albumOn[it] }
             val ar = t.artists.map { artistOn.getValue(it) }
             terms.indices.all { i -> title[i] || al?.get(i) == true || ar.any { it[i] } }
         }
-        return Hits(artistOn.filterValues { v -> v.all { it } }.keys.toList(), albums.filterIndexed { i, _ -> albumOn[i].all { it } }, songs)
+        return Hits(artistOrder.filter { a -> artistOn.getValue(a).all { it } }, albumOrder.filter { a -> albumOn[albumPos.getValue(a[0].id)].all { it } }, hits)
     }
 
     fun sections(view: Int, parent: String): List<LibSection>? {
         val names = when (view) {
-            Enums.View.artists -> byArtist.keys.toList()
-            Enums.View.albums -> albums.map { it[0].album }
-            Enums.View.songs -> tracks.map { it.title }
+            Enums.View.artists -> artistOrder
+            Enums.View.albums -> albumOrder.map { it[0].album }
+            Enums.View.songs -> songs.map { it.title }
             Enums.View.folders -> subfolders(parent).map { it.substringAfterLast('/') }
             Enums.View.searchArtists -> search(parent).artists
             Enums.View.searchAlbums -> search(parent).albums.map { it[0].album }
@@ -206,7 +212,7 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
         return runs.takeIf { it.size <= Section.count }
     }
 
-    private fun genres(): List<String> = tracks.map { it.genre }.filter { it.isNotEmpty() }.distinct().sortedWith { a, b -> folderCompare(a, b) }
+    private fun genres(): List<String> = keyOrder(tracks.map { it.genre }.filter { it.isNotEmpty() }.distinct(), false, { it }) { a, b -> Section.compare(a, b) }
 
     private fun under(parent: String): List<Track> {
         val prefix = if (parent.isEmpty()) "" else "$parent/"
@@ -215,23 +221,26 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
 
     private fun subfolders(parent: String): List<String> {
         val prefix = if (parent.isEmpty()) "" else "$parent/"
-        return under(parent).filter { it.folder != parent }.map { prefix + it.folder.removePrefix(prefix).substringBefore('/') }
-            .distinct().sortedWith { a, b -> folderCompare(a.substringAfterLast('/'), b.substringAfterLast('/')) }
+        val paths = under(parent).filter { it.folder != parent }.map { prefix + it.folder.removePrefix(prefix).substringBefore('/') }.distinct()
+        return keyOrder(paths, false, { it.substringAfterLast('/') }) { a, b -> folderCompare(a.substringAfterLast('/'), b.substringAfterLast('/')) }
     }
 
     private fun own(parent: String) = tracks.filter { it.folder == parent }.sortedWith { a, b -> folderCompare(a.file, b.file) }
 
+    private fun leaf(path: String): String = subfolders(path).firstOrNull()?.let { leaf(it) } ?: path
+
     private fun folderOrder(parent: String): List<Track> = subfolders(parent).flatMap { folderOrder(it) } + own(parent)
 
     fun tracksOf(view: Int, parent: String): List<Long>? = when (view) {
-        Enums.View.artists -> tracks.map { it.id }
-        Enums.View.albums, Enums.View.songs -> tracks.map { it.id }
+        Enums.View.artists -> artistOrder.flatMap { a -> byArtist.getValue(a).map { it.id } }
+        Enums.View.albums -> albumOrder.flatMap { a -> a.map { it.id } }
+        Enums.View.songs -> songs.map { it.id }
         Enums.View.artistAlbums, Enums.View.artistSongs -> byArtist[parent]?.map { it.id }
         Enums.View.albumTracks -> albumOf(parent)?.map { it.id }
         Enums.View.folders -> folderOrder(parent).map { it.id }.takeIf { parent.isEmpty() || it.isNotEmpty() }
         Enums.View.favorites -> favorites.toList().reversed()
         Enums.View.playlists -> if (parent.isEmpty()) emptyList() else listTracks(parent)
-        Enums.View.genres -> if (parent.isEmpty()) emptyList() else tracks.filter { it.genre == parent }.map { it.id }.takeIf { it.isNotEmpty() }
+        Enums.View.genres -> if (parent.isEmpty()) emptyList() else songs.filter { it.genre == parent }.map { it.id }.takeIf { it.isNotEmpty() }
         Enums.View.searchArtists -> search(parent).artists.flatMap { a -> byArtist.getValue(a).map { it.id } }
         Enums.View.searchAlbums -> search(parent).albums.flatMap { a -> a.map { it.id } }
         Enums.View.searchSongs -> search(parent).songs.map { it.id }
@@ -246,6 +255,11 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
         fun listFold(s: String) = buildString { for (c in s) append(if (c in 'A'..'Z') c + 32 else c) }
 
         private val LIST_ORDER = Comparator<Playlist> { a, b -> bytes(listFold(a.name), listFold(b.name)).takeIf { it != 0 } ?: bytes(a.source, b.source) }
+
+        private fun <T> keyOrder(items: List<T>, the: Boolean, name: (T) -> String, tie: (T, T) -> Int = { _, _ -> 0 }): List<T> {
+            val keys = items.map { Section.key(name(it), the).sort }
+            return items.indices.sortedWith { a, b -> Section.compare(keys[a], keys[b]).takeIf { it != 0 } ?: tie(items[a], items[b]) }.map { items[it] }
+        }
 
         private fun alnum(c: Char) = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9'
 
