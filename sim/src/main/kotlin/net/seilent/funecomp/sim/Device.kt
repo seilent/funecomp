@@ -149,6 +149,10 @@ private const val BOND_MINOR = 23
 private const val AUTO_PREAMP_MINOR = 24
 private const val ROWS_FIRST_MINOR = 26
 private const val PHONE_TAG_MINOR = 26
+private const val PLAY_TAG_MINOR = 25
+private const val LINK_KEY_MAX = 4096
+private const val LIBRARY_ORIGIN = ":library"
+private const val BOOK_ORIGIN = ":book:"
 private const val QP_PIN_MAX = 4096
 private const val SCROB_SERVICES = 2
 private const val SCROB_STOPPED = "on (stopped)"
@@ -2357,9 +2361,11 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         dacRefuse()?.let { return it }
         if (both(out, Feature.quickplay) && (b.str(Tags.Play.service) != null || b.long(Tags.Play.serviceKey) != null)) return playService(b, out)
         val ids = b.longs(Tags.Play.track)
+        val tagged = opts.minor >= PLAY_TAG_MINOR
+        val drop = tagged && ids.isNotEmpty() && b.bool(Tags.Play.dropMissing) == true
         val list: List<Long> = if (ids.isNotEmpty()) {
             if (ids.size > Proto.playMaxTracks) return Answer.Fail(Err.tooBig, "too many tracks")
-            if (ids.any { it !in lib.byId }) return Answer.Fail(Err.staleRev, "stale rev")
+            if (!drop && ids.any { it !in lib.byId }) return Answer.Fail(Err.staleRev, "stale rev")
             ids
         } else {
             val view = b.int(Tags.Play.view) ?: return Answer.Fail(Err.badValue, "no view")
@@ -2372,12 +2378,15 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (list.isEmpty()) return Answer.Fail(Err.badValue, "nothing to play")
         val asked = n(b.long(Tags.Play.start), 0)
         if (asked !in list.indices) return Answer.Fail(Err.badValue, "bad start")
-        val kept = list.filter { it !in delGuard }
-        if (kept.isEmpty()) return Answer.Fail(Err.badValue, "nothing to play")
-        val start = minOf(list.take(asked).count { it !in delGuard }, kept.size - 1)
-        sleepEnd = false
-        val named = ids.map { lib.byId[it] }
+        if (drop && list[asked] !in lib.byId) return Answer.Fail(Err.staleRev, "staleRev")
+        val named = ids.mapNotNull { lib.byId[it] }
         val first = named.firstOrNull()?.takeIf { f -> named.all { sameBook(it, f) } }
+        if (tagged && first == null) playTagFail(b, list, asked)?.let { return it }
+        val keep = list.map { it in lib.byId && it !in delGuard }
+        val kept = list.filterIndexed { i, _ -> keep[i] }
+        if (kept.isEmpty()) return Answer.Fail(Err.badValue, "nothing to play")
+        val start = minOf((0 until asked).count { keep[it] }, kept.size - 1)
+        sleepEnd = false
         if (first != null && devBit(Feature.books)) {
             val book = bookOf(first)
             val (at, ms) = if (ids.toSet() == book.map { it.id }.toSet()) spots[first.album to first.albumArtist] ?: (0 to 0L) else book.indexOfFirst { it.id == first.id } to 0L
@@ -2396,20 +2405,38 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             return changed()
         }
         bookPlay = false
-        val sh = first == null && (b.bool(Tags.Play.shuffle) == true || shuffle)
+        val exact = tagged && first == null && b.long(Tags.Play.startMs) != null
+        val sh = first == null && (b.bool(Tags.Play.shuffle) == true || (shuffle && !exact))
         val at = if (first == null) start else 0
-        val o = if (sh) order(kept.size, at, kotlin.random.Random.Default) else null
+        val rows = IntArray(list.size).also { r -> var k = 0; for (i in list.indices) r[i] = if (keep[i]) k++ else -1 }
+        val given = if (sh && tagged) b.ints(Tags.Play.order).map { rows[it] }.filter { it >= 0 }.takeIf { it.isNotEmpty() } else null
+        val o = given?.toMutableList() ?: if (sh) order(kept.size, at, kotlin.random.Random.Default) else null
         queue = o?.mapTo(ArrayList()) { kept[it] } ?: kept.toMutableList()
         rowOf = o
-        slot = if (sh) 0 else at
+        slot = if (given != null) given.indexOf(at) else if (sh) 0 else at
         shuffle = sh
-        playing = true
+        playing = !(tagged && first == null && b.bool(Tags.Play.paused) == true)
         stopped = false
         playFresh = true
-        positionMs = 0
+        positionMs = if (exact && keep[asked]) b.long(Tags.Play.startMs)!! else 0
         positionAt = now()
         queueRev++
         return changed()
+    }
+
+    private fun playTagFail(b: Node, list: List<Long>, start: Int): Answer.Fail? {
+        val bad = Answer.Fail(Err.badValue, "badValue")
+        val n = list.size
+        val order = b.ints(Tags.Play.order)
+        if (order.isNotEmpty() && (order.size != n || order.any { it !in 0 until n } || order.toSet().size != n)) return bad
+        val origins = b.strs(Tags.Play.origins)
+        if (origins.size > Proto.playOriginsMax) return bad
+        if (origins.any { o -> o.toByteArray().size > LINK_KEY_MAX || o.startsWith(BOOK_ORIGIN) || !(o.isEmpty() || o == LIBRARY_ORIGIN || o == FAVORITES || lib.playlists.any { it.source == o }) }) return bad
+        val entries = b.ints(Tags.Play.entryOrigin)
+        if ((origins.isNotEmpty() || entries.isNotEmpty()) && (entries.size != n || entries.any { it !in origins.indices })) return bad
+        val ms = b.long(Tags.Play.startMs) ?: return null
+        val dur = lib.byId[list[start]]?.durationMs ?: 0L
+        return if (ms != 0L && dur > 0L && ms >= dur) bad else null
     }
 
     private fun queuePage(out: Out, offset: Int, count: Int) {
@@ -2452,10 +2479,15 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             Enums.QueueCmd.playAt -> {
                 stream.refuse()?.let { return it }
                 dacRefuse()?.let { return it }
+                val tagged = opts.minor >= PLAY_TAG_MINOR
+                val ms = if (tagged) b.long(Tags.QueueOp.startMs) else null
+                val item = at?.let { queue.getOrNull(it) }?.let { lib.byId[it] }
+                if (item?.book == true && (ms != null || (tagged && b.bool(Tags.QueueOp.paused) != null))) return Answer.Fail(Err.badValue, "badValue")
+                if (ms != null && ms != 0L && item != null && item.durationMs > 0L && ms >= item.durationMs) return Answer.Fail(Err.badValue, "badValue")
                 if (!inQueue(at)) return Answer.Fail(Err.badValue, "bad slot")
                 slot = at!!
-                positionMs = 0
-                playing = true
+                positionMs = ms ?: 0
+                playing = !(tagged && b.bool(Tags.QueueOp.paused) == true)
                 stopped = false
                 playFresh = true
                 positionAt = now()
