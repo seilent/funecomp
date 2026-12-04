@@ -1964,6 +1964,7 @@ object Remote : Control, LinkPort {
             Scrobbles.session(hello.has("stateClock"))
             link?.session?.let { Scrobbles.linked(it, hello.has("playLog"), hello.board, hello.has("cardLog"), raw.bindToken == null) }
             Firmwares.hello(hello.board, hello.version, hello.has("updSig"), hello.has("update"), spec)
+            Checks.due()
             Lyrics.session()
             Svc.hello(hello, spec)
             if (synchronized(clockSync) { clockSync.hello(hello) }) sendClock("hello")

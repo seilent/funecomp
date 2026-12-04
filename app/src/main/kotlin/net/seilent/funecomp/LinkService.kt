@@ -21,6 +21,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import net.seilent.funecomp.proto.State
@@ -55,11 +56,15 @@ class LinkService : Service() {
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     Remote.kick("screen")
-                    Updates.due()
+                    Checks.due()
                 }
                 Intent.ACTION_TIME_CHANGED -> Remote.clockChanged("time")
                 Intent.ACTION_TIMEZONE_CHANGED -> Remote.clockChanged("zone")
                 ACTION_ALARM -> Remote.kick("alarm")
+                ACTION_CHECK -> {
+                    Checks.due()
+                    timer()
+                }
                 BluetoothA2dp.ACTION_PLAYING_STATE_CHANGED -> Remote.phoneAudio(intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1) == BluetoothA2dp.STATE_PLAYING)
                 BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED -> {
                     val d = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -89,6 +94,7 @@ class LinkService : Service() {
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(ACTION_ALARM)
+            addAction(ACTION_CHECK)
             addAction(Intent.ACTION_TIME_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
         }
@@ -145,7 +151,7 @@ class LinkService : Service() {
             return START_NOT_STICKY
         }
         Main.init(this)
-        Updates.due(chance = true)
+        Checks.due()
         val spec = intent?.getStringExtra(Main.EXTRA_LINK)
         address = spec?.takeIf { it.startsWith(RFCOMM) }?.removePrefix(RFCOMM)
         address?.let { sink(it) }
@@ -156,6 +162,7 @@ class LinkService : Service() {
             return START_NOT_STICKY
         }
         prefs().edit().putBoolean(Main.WANTED, true).apply()
+        timer()
         if (getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == false) Remote.bluetooth(false)
         posted = null
         post()
@@ -176,6 +183,7 @@ class LinkService : Service() {
         a2dpProxy?.let { getSystemService(BluetoothManager::class.java)?.adapter?.closeProfileProxy(BluetoothProfile.A2DP, it) }
         a2dpProxy = null
         getSystemService(AlarmManager::class.java)?.cancel(alarm())
+        getSystemService(AlarmManager::class.java)?.cancel(checkAlarm())
         Remote.stop()
         super.onDestroy()
     }
@@ -308,6 +316,16 @@ class LinkService : Service() {
         getSystemService(AlarmManager::class.java)?.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, alarm())
     }
 
+    private fun checkAlarm() = PendingIntent.getBroadcast(
+        this, 0,
+        Intent(ACTION_CHECK).setPackage(packageName),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun timer() {
+        getSystemService(AlarmManager::class.java)?.set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + Checks.TIMER_MS, checkAlarm())
+    }
+
     companion object {
         const val ACTION_STOP = "net.seilent.funecomp.STOP"
         const val ACTION_MEDIA = "net.seilent.funecomp.MEDIA"
@@ -317,6 +335,7 @@ class LinkService : Service() {
         private const val ALERT_ID = 2
         private const val RFCOMM = "rfcomm:"
         private const val ACTION_ALARM = "net.seilent.funecomp.ALARM"
+        private const val ACTION_CHECK = "net.seilent.funecomp.CHECK"
         const val CHANNEL = "link"
         private const val HIDDEN_CHANNEL = "link_hidden"
         private const val ID = 1

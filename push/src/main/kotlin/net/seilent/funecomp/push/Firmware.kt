@@ -9,6 +9,8 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 
 class Asset(
     val name: String,
@@ -102,7 +104,7 @@ class Firmware(
         data object NoAsset : Check
         data object OnlyPre : Check
         data object NoPublic : Check
-        data object RateLimited : Check
+        data class RateLimited(val until: Long) : Check
         data object Unsigned : Check
     }
 
@@ -122,7 +124,7 @@ class Firmware(
             }
             r.code == 304 && body.isFile -> body.readText()
             r.code == 404 -> refused(Check.NoPublic)
-            r.code == 403 || r.code == 429 -> refused(Check.RateLimited)
+            r.code == 403 || r.code == 429 -> refused(Check.RateLimited(reset(r.headers)))
             else -> throw IOException("http ${r.code}: $url")
         }
         return try {
@@ -130,6 +132,15 @@ class Firmware(
         } catch (e: IllegalArgumentException) {
             throw IOException("${e.message}: $url")
         }
+    }
+
+    private fun reset(h: Map<String, String>): Long {
+        val now = System.currentTimeMillis()
+        val wait = h["retry-after"]?.trim()?.toLongOrNull() ?: h["x-ratelimit-reset"]?.trim()?.toLongOrNull()?.let { at ->
+            val server = h["date"]?.let { d -> runCatching { ZonedDateTime.parse(d, DateTimeFormatter.RFC_1123_DATE_TIME).toEpochSecond() }.getOrNull() }
+            at - (server ?: (now / 1000))
+        } ?: return now + HOUR_MS
+        return now + wait.coerceIn(0, HOUR_MS / 1000) * 1000
     }
 
     @Synchronized
@@ -301,6 +312,7 @@ class Firmware(
         const val PART = ".part"
         const val MAX_LIST = 2 shl 20
         const val BAD_SIG = "bad signature file"
+        const val HOUR_MS = 60L * 60 * 1000
 
         private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
 

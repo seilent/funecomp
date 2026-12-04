@@ -481,7 +481,7 @@ class Main : ComponentActivity() {
         scanAsk = checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED && !prefs().getBoolean(SCAN_ASKED, false)
         if (scanAsk) prefs().edit().putBoolean(SCAN_ASKED, true).apply()
         launched()
-        Updates.due(chance = true)
+        Checks.due()
         if (deferred) startLink()
         if (scanAsk) {
             scanAsk = false

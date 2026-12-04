@@ -57,8 +57,6 @@ object Firmwares {
     private const val PREFS = "firmware"
     private const val DAILY = "checkDaily"
     private const val PRE = "prereleases"
-    private const val LAST = "lastCheck"
-    private const val DAY_MS = 24L * 3600 * 1000
     private const val DAP_MIN = 50
     private const val PHONE_MIN = 20
     private const val WAKE = "firmware"
@@ -85,6 +83,8 @@ object Firmwares {
     @Volatile private var release: Release? = null
     @Volatile private var checked: String? = null
     private val checking = AtomicBoolean(false)
+    @Volatile private var quiet = false
+    private val replay = AtomicBoolean(false)
     private var run: HttpRun? = null
     @Volatile private var board: String? = null
     @Volatile private var version: String? = null
@@ -182,11 +182,14 @@ object Firmwares {
             return
         }
         if (moved) versioned(version)
-        val c = context ?: return
         if (!updater) return
-        val p = prefs(c)
         if (checkedSig.let { it != null && it != updSig }) check()
-        else if (p.getBoolean(DAILY, false) && System.currentTimeMillis() - p.getLong(LAST, 0) >= DAY_MS) check()
+    }
+
+    fun due() {
+        val c = context ?: return
+        if (updater != true || !Remote.device.has("update") || checking.get() || view.downloading || checked.let { it != null && it != board } || !prefs(c).getBoolean(DAILY, false)) return
+        if (Checks.take(c, Checks.FIRMWARE)) check(background = true)
     }
 
     private fun other() {
@@ -217,10 +220,7 @@ object Firmwares {
     }
 
     fun state() {
-        val c = context ?: return
-        if (updater == false) return
-        val p = prefs(c)
-        if (Remote.phase == Phase.LIVE && p.getBoolean(DAILY, false) && System.currentTimeMillis() - p.getLong(LAST, 0) >= DAY_MS) check()
+        if (context == null || updater == false) return
         if (pending == null || sending || Remote.device.playback.state.battery == null) return
         cardWait?.let { if (Remote.device.card.epoch <= it) return }
         cardWait = null
@@ -491,28 +491,40 @@ object Firmwares {
         }
     }
 
-    fun check() {
-        if (context == null || firmware == null || !checking.compareAndSet(false, true)) return
-        set { it.copy(status = "checking", info = if (it.info == OTHER_DAP || it.send.isNotEmpty()) it.info else "") }
+    fun check(background: Boolean = false) {
+        if (context == null || firmware == null) return
+        if (!checking.compareAndSet(false, true)) {
+            if (!background && quiet) {
+                replay.set(true)
+                set { it.copy(status = "checking") }
+                if (!checking.get() && replay.getAndSet(false)) check()
+            }
+            return
+        }
+        quiet = background
+        if (!background) set { it.copy(status = "checking", info = if (it.info == OTHER_DAP || it.send.isNotEmpty()) it.info else "") }
         exec.execute {
             val again = try {
-                checkNow()
+                checkNow(background)
             } finally {
                 checking.set(false)
             }
-            if (again && updater != false) check() else if (again) set { it.copy(status = "") }
+            if (again && updater != false) check(background) else if (again) set { it.copy(status = "") }
+            if (replay.getAndSet(false)) {
+                if (updater != false) check() else set { it.copy(status = "") }
+            }
         }
     }
 
-    private fun checkNow(): Boolean {
+    private fun checkNow(background: Boolean): Boolean {
         val c = context ?: return false
         val f = firmware ?: return false
         val b = board
         val ver = version
         val sig = updSig
         val v: (FirmwareView) -> FirmwareView = try {
-            prefs(c).edit().putLong(LAST, System.currentTimeMillis()).apply()
-            val r = f.check(b, ver, prefs(c).getBoolean(PRE, true), sig)
+            val r = Checks.request(c, Checks.FIRMWARE) { f.check(b, ver, prefs(c).getBoolean(PRE, true), sig) }
+            if (background && r is Firmware.Check.RateLimited) return false
             checkedSig = sig
             if (b != board || ver != version) return true
             checked = b
@@ -522,17 +534,23 @@ object Firmwares {
                     release = r.release
                     val ready = f.complete(r.release)
                     val signed = ready && f.signature(r.release) != null
-                    upd { it.copy(status = "", info = when { it.send.isNotEmpty() -> it.info; r.newer == null -> DEV_BUILD; else -> it.info.takeIf { i -> i == OTHER_DAP }.orEmpty() }, tag = r.release.tag, size = r.release.asset.size, newer = r.newer, ready = ready, signed = signed, sigListed = r.release.asset.sigUrl != null, download = "") }
+                    upd {
+                        if (background && it.tag == r.release.tag) {
+                            it.copy(status = "", info = if (it.info == Checks.RATE_LIMITED) "" else it.info, size = r.release.asset.size, newer = r.newer, ready = ready, signed = signed, sigListed = r.release.asset.sigUrl != null)
+                        } else {
+                            it.copy(status = "", info = when { it.send.isNotEmpty() -> it.info; r.newer == null -> DEV_BUILD; else -> it.info.takeIf { i -> i == OTHER_DAP }.orEmpty() }, tag = r.release.tag, size = r.release.asset.size, newer = r.newer, ready = ready, signed = signed, sigListed = r.release.asset.sigUrl != null, download = "")
+                        }
+                    }
                 }
                 Firmware.Check.Unsigned -> upd { it.copy(status = "", info = line(it, UNSIGNED_RELEASE), tag = null) }
                 Firmware.Check.NoAsset -> upd { it.copy(status = "", info = line(it, if (b == null) "not connected" else "no release for $b"), tag = null) }
                 Firmware.Check.OnlyPre -> upd { it.copy(status = "", info = line(it, "only prereleases"), tag = null) }
                 Firmware.Check.NoPublic -> upd { it.copy(status = "", info = line(it, "no public releases"), tag = null) }
-                Firmware.Check.RateLimited -> upd { it.copy(status = "", info = line(it, "rate limited, try later")) }
+                is Firmware.Check.RateLimited -> upd { it.copy(status = "", info = line(it, Checks.RATE_LIMITED)) }
             }
         } catch (e: IOException) {
             Log.w(Remote.TAG, "firmware check: $e")
-            if (full(e)) upd { it.copy(status = "", info = line(it, PHONE_FULL)) } else upd { it.copy(status = "offline") }
+            if (background) upd { it } else if (full(e)) upd { it.copy(status = "", info = line(it, PHONE_FULL)) } else upd { it.copy(status = "offline") }
         }
         set(v)
         return sig != updSig
@@ -551,7 +569,7 @@ object Firmwares {
                 r.on {
                     f.downloadSigned(rel) { have, size ->
                         val t = percent(have, size)
-                        if (release === rel && t != view.download) set { it.copy(download = t) }
+                        if (current(rel) && t != view.download) set { it.copy(download = t) }
                     }
                 }
                 val signed = f.signature(rel) != null
@@ -563,7 +581,7 @@ object Firmwares {
                 Log.w(Remote.TAG, "firmware download: $e")
                 val why = PHONE_FULL.takeIf { full(e) }
                 if (r.cancelled) {
-                    if (release === rel) f.clear(rel)
+                    if (current(rel)) f.clear(rel)
                     upd { it.copy(downloading = false, download = "", ready = false, signed = false) }
                 } else if (f.complete(rel)) {
                     upd { it.copy(downloading = false, ready = true, signed = false, download = "paused 100%", info = why ?: it.info) }
@@ -573,9 +591,11 @@ object Firmwares {
                 }
             }
             if (run === r) run = null
-            if (release === rel) set(v)
+            if (current(rel)) set(v)
         }
     }
+
+    private fun current(rel: Release) = release.let { it === rel || (it != null && it.tag == rel.tag && it.asset.name == rel.asset.name && it.asset.size == rel.asset.size) }
 
     fun cancel() {
         val r = run

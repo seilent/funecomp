@@ -34,9 +34,7 @@ class UpdateStatus : BroadcastReceiver() {
 }
 
 object Updates {
-    internal const val LAST = "updateCheck"
     private const val NOTIFIED = "updateNotified"
-    private const val DAY_MS = 24L * 3600 * 1000
     private const val DIR = "update"
     private const val APK = "funecomp.apk"
     private const val REQUEST = 1
@@ -51,7 +49,6 @@ object Updates {
     private var installed = ""
     @Volatile private var feed: Firmware? = null
     @Volatile private var release: Release? = null
-    @Volatile private var failed = false
     private var run: HttpRun? = null
     @Volatile private var session = -1
     private var confirm: Intent? = null
@@ -119,7 +116,6 @@ object Updates {
         this.installed = installed
         feed = Firmware(File(app.cacheDir, DIR), http ?: UrlHttp(timeoutMs = 30_000), installed, Firmware.APP_URL)
         release = null
-        failed = false
         run = null
         session = -1
         confirm = null
@@ -138,14 +134,11 @@ object Updates {
         exec.submit {}.get()
     }
 
-    fun due(chance: Boolean = false) {
+    fun due() {
         val c = context ?: return
         val f = feed ?: return
         exec.execute {
-            if (chance) failed = false
-            val now = System.currentTimeMillis()
-            val last = prefs(c).getLong(LAST, 0)
-            if (f !== feed || failed || view.busy || (now >= last && now - last < DAY_MS)) return@execute
+            if (f !== feed || view.busy || !Checks.take(c, Checks.APP)) return@execute
             check(c, f, background = true)
         }
     }
@@ -158,27 +151,27 @@ object Updates {
 
     private fun check(c: Context, f: Firmware, background: Boolean) {
         if (f !== feed) return
-        set { it.copy(status = "checking", info = "") }
+        if (!background) set { it.copy(status = "checking", info = "") }
         val r = try {
-            f.app(installed)
+            Checks.request(c, Checks.APP) { f.app(installed) }
         } catch (e: Exception) {
             Log.w(Remote.TAG, "update check: $e")
             null
         }
         if (f !== feed) return
-        failed = r == null || r == Firmware.Check.RateLimited
-        if (!failed) prefs(c).edit().putLong(LAST, System.currentTimeMillis()).apply()
+        val failed = r == null || r is Firmware.Check.RateLimited
         if (r is Firmware.Check.Found) {
             release = r.release
             if (r.newer != true) UpdateNotice.clear(c) else if (background) notice(c, r.release.tag)
         } else if (!failed) {
             release = null
         }
+        if (failed && background) return
         set {
             when (r) {
                 null -> it.copy(status = "offline")
-                is Firmware.Check.Found -> it.copy(status = "", tag = r.release.tag, size = r.release.asset.size, newer = r.newer)
-                Firmware.Check.RateLimited -> it.copy(status = "", info = "rate limited, try later")
+                is Firmware.Check.Found -> it.copy(status = "", info = if (it.info == Checks.RATE_LIMITED) "" else it.info, tag = r.release.tag, size = r.release.asset.size, newer = r.newer)
+                is Firmware.Check.RateLimited -> it.copy(status = "", info = Checks.RATE_LIMITED)
                 Firmware.Check.NoPublic -> it.copy(status = "", info = "no public releases", tag = null, newer = null)
                 else -> it.copy(status = "", info = "no app release", tag = null, newer = null)
             }
