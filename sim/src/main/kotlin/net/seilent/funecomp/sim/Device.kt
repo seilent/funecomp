@@ -147,6 +147,7 @@ private const val BIND_COOL_MS = 60_000L
 private const val BIND_COOL_MAX_MS = 3_600_000L
 private const val BOND_MINOR = 23
 private const val AUTO_PREAMP_MINOR = 24
+private const val ROWS_FIRST_MINOR = 26
 private const val QP_PIN_MAX = 4096
 private const val SCROB_SERVICES = 2
 private const val SCROB_STOPPED = "on (stopped)"
@@ -891,12 +892,12 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (faults.cardSeq.isNotEmpty()) cardStart(now())
         cardEdge()
         cardSent[out] = cardKey()
+        val rowsFirst = opts.minor >= ROWS_FIRST_MINOR
+        if (rowsFirst) pushRows(out)
         send(out, Msg.STATE, state(receipt, out))
         greeted += out
         (faults.cardRun?.start as? CardRun.Start.Delay)?.let { cardStart(now() + it.ms) }
-        pushForms(out, forms(), null)
-        pushSettings(out)
-        pushEqAll(out)
+        if (!rowsFirst) pushRows(out)
         if (svcBoth(linked[out] ?: 0L)) svc.reask(out)
         if (svcAccountPeer(out)) svc.push(out, cardOk())
     }
@@ -1347,6 +1348,12 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         null -> null
         "off" -> "0"
         else -> Tok.settings_saverSteps.split(',').first { it.toInt() > 0 }
+    }
+
+    private fun pushRows(out: Out) {
+        pushForms(out, forms(), null)
+        pushSettings(out)
+        pushEqAll(out)
     }
 
     private fun pushSettings(out: Out) = send(out, Msg.SETTINGS, Settings(settingsRev, settingsText(richPeer(out))).encode())
