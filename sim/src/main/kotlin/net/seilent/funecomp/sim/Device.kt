@@ -129,6 +129,8 @@ private const val BY_ALBUM = "album"
 private const val POWER_MENU = "powerMenu"
 private const val NEW_ROWS_MINOR = 26
 private val NEW_ROWS = setOf(ARTISTS, POWER_MENU)
+private const val MINOR_UPDATES = "minorUpdates"
+private const val FIRMWARE = "firmware"
 private const val CARD_ART_W = 720
 private const val CARD_ART_H = 1280
 private const val CARD_ART_RGB = 0x203040
@@ -217,6 +219,8 @@ private val LED_BOARDS = mapOf(
     ),
 )
 
+private val UPDATE_ROW = Row("update", "UPDATE FIRMWARE", "system", Enums.RowKind.action, flags = listOf(Enums.RowFlag.readOnly, Enums.RowFlag.boardOnly), page = FIRMWARE)
+private val AUTO_UPDATE_ROW = Row(MINOR_UPDATES, "AUTO UPDATE", FIRMWARE, Enums.RowKind.toggle, listOf("off", "on"), words = listOf("OFF", "ON"), flags = listOf(Enums.RowFlag.boardOnly))
 private val BT_AUDIO_ROW = Row("btAudio", "BLUETOOTH", "bluetooth", Enums.RowKind.toggle, listOf("off", "on"), words = listOf("OFF", "ON"))
 private val BT_CODEC_HEADPHONES_ROW = Row(
     "btCodecHeadphones", "CODEC", "bluetooth", Enums.RowKind.draft, listOf("auto", "ldac", "aptx", "aac", "sbc"),
@@ -280,6 +284,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private val subs = HashMap<String, String>()
     val rows: List<Row> = loadRows().filter { opts.minor >= NEW_ROWS_MINOR || it.key !in NEW_ROWS }
     private val pivots = rows.mapNotNull { it.pivot }.distinct()
+    private val pkgRows = board.playerPkg && opts.minor >= NEW_ROWS_MINOR
     private val led = LED_BOARDS[board.name]?.takeIf { rows.any { it.key == "led" } }
     private val ledRows: List<Row> = led?.let { l ->
         LED_SLOTS.flatMap { (key, title) ->
@@ -334,6 +339,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         }
         val steps = tok.settings_maxVolumeSteps.split(',').map { it.toInt() }
         opts.maxPct?.let { n -> put("maxVolume", steps.minBy { kotlin.math.abs(it - n) }.toString()) }
+        if (pkgRows) put(MINOR_UPDATES, "off")
         opts.artists?.let { put(ARTISTS, it) }
     }
     private val byAlbum: Boolean get() = prefs[ARTISTS] == BY_ALBUM
@@ -1262,8 +1268,11 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun rich(rows: List<Row>): List<Row> {
         val page = led != null && rows.any { it.key == "led" }
-        val base = rows.map { r -> r.copy(sub = subs[r.key], page = faults.rowPage[r.key] ?: "led".takeIf { page && r.key == "led" }) }
-        return if (page) base + ledRows.filter { it.key !in faults.rowsOff } else base
+        val base = rows.flatMap { r ->
+            listOf(r.copy(sub = subs[r.key], page = faults.rowPage[r.key] ?: "led".takeIf { page && r.key == "led" })) + listOfNotNull(UPDATE_ROW.takeIf { pkgRows && r.key == "about" && it.key !in faults.rowsOff })
+        }
+        val lit = if (page) base + ledRows.filter { it.key !in faults.rowsOff } else base
+        return if (pkgRows && MINOR_UPDATES !in faults.rowsOff) lit + AUTO_UPDATE_ROW else lit
     }
 
     private fun richPeer(out: Out?) = out != null && livePeer(out) && both(out, Feature.rowPages)
@@ -1295,7 +1304,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private fun pushForms(out: Out, f: Forms, sent: Sent?) {
         if (livePeer(out)) {
             if (sent?.live != liveRev) send(out, Msg.LIVE, Live(liveRev, f.live).encode())
-            if (sent?.schema != schemaRev) if (richPeer(out)) pushSchema(out, schemaRev, f.rich, pivots + listOfNotNull("led".takeIf { f.rich.any { it.pivot == "led" } })) else pushSchema(out, schemaRev, f.rows, pivots)
+            if (sent?.schema != schemaRev) if (richPeer(out)) pushSchema(out, schemaRev, f.rich, pivots + listOf("led", FIRMWARE).filter { p -> f.rich.any { it.pivot == p } }) else pushSchema(out, schemaRev, f.rows, pivots)
         } else if (sent?.legacy != legacyRev) {
             pushSchema(out, legacyRev, f.legacy, pivots)
         }
@@ -2076,6 +2085,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         }
         val r = structureRows().let { if (paged) rich(it) else it }.firstOrNull { it.key == key } ?: return null
         if (Enums.RowFlag.readOnly in r.flags || key in readOnlyToSet) return null
+        if (key == MINOR_UPDATES) return value.takeIf { it in r.values } ?: prefs[key]
         return when (r.kind) {
             Enums.RowKind.choice, Enums.RowKind.toggle -> value.takeIf { it in r.values }
             Enums.RowKind.steps -> nearest(r.values, value)
