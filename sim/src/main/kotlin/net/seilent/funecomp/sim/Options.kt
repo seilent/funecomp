@@ -644,6 +644,7 @@ class Options(
         require(minor < 23 || !faults.oldBind) { "bind, bind-window and bind-ms model a unit below minor 23" }
         require(minor >= 23 || faults.bindPendingMs == 0L) { "bind-pending needs minor 23" }
         require(cardEqAuto.none { it in cardEq }) { "card-eq and card-eq-auto name one file" }
+        require(artists == null || minor >= 26) { "--artists models a unit from minor 26" }
         if (receiver && minor >= 15) faults.features = faults.features or Groups.mask("receiver")
         if (faults.imgSource && minor >= 15) faults.features = faults.features or Groups.mask("imgSource")
         if (board.playerPkg && minor >= 26 && !faults.featuresGiven) faults.features = faults.features or Groups.mask("playerPkg")

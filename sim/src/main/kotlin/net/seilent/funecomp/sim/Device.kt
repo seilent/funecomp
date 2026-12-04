@@ -126,6 +126,9 @@ private const val LIBRARY = 1
 private const val PHONE = 2
 private const val ARTISTS = "artists"
 private const val BY_ALBUM = "album"
+private const val POWER_MENU = "powerMenu"
+private const val NEW_ROWS_MINOR = 26
+private val NEW_ROWS = setOf(ARTISTS, POWER_MENU)
 private const val CARD_ART_W = 720
 private const val CARD_ART_H = 1280
 private const val CARD_ART_RGB = 0x203040
@@ -214,7 +217,6 @@ private val LED_BOARDS = mapOf(
     ),
 )
 
-private val ARTISTS_ROW = Row(ARTISTS, "ARTISTS", "library", Enums.RowKind.choice, listOf(BY_ALBUM, "track"), words = listOf("ALBUM ARTIST", "TRACK ARTIST"))
 private val BT_AUDIO_ROW = Row("btAudio", "BLUETOOTH", "bluetooth", Enums.RowKind.toggle, listOf("off", "on"), words = listOf("OFF", "ON"))
 private val BT_CODEC_HEADPHONES_ROW = Row(
     "btCodecHeadphones", "CODEC", "bluetooth", Enums.RowKind.draft, listOf("auto", "ldac", "aptx", "aac", "sbc"),
@@ -276,7 +278,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private val conditions = HashMap<String, List<Triple<String, String, Boolean>>>()
     private val subs = HashMap<String, String>()
-    val rows: List<Row> = loadRows().let { r -> if (opts.artists == null) r else r.toMutableList().apply { add(indexOfLast { it.pivot == ARTISTS_ROW.pivot } + 1, ARTISTS_ROW) } }
+    val rows: List<Row> = loadRows().filter { opts.minor >= NEW_ROWS_MINOR || it.key !in NEW_ROWS }
     private val pivots = rows.mapNotNull { it.pivot }.distinct()
     private val led = LED_BOARDS[board.name]?.takeIf { rows.any { it.key == "led" } }
     private val ledRows: List<Row> = led?.let { l ->
@@ -306,7 +308,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private val tok = SimTok.of(board.name)
     private val prefs = linkedMapOf(
         "volumeStep" to whole(Tok.volume_stepDefault),
-        "accentHue" to whole(Tok.accent_hueDefault), "accentOff" to "off", "saverMode" to "on",
+        "accentHue" to whole(Tok.accent_hueDefault), "accentOff" to if (opts.minor >= NEW_ROWS_MINOR) "on" else "off", "saverMode" to "on",
         "screenOffSeconds" to whole(Tok.settings_screenOffDefault),
         "idleShutdownMinutes" to whole(Tok.settings_idleDefault), "lockKnob" to "off", "screenOffKeys" to "all",
         "inlineRemote" to "on", "clock" to "24h", "batteryPercent" to "off", "playThrough" to "off",
@@ -316,10 +318,11 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         "crossfade" to whole(Tok.settings_crossfadeDefault), "crossfeed" to "off", "artistPhoto" to "on",
         "brightness" to whole(tok.settings_brightnessDefault),
         "outputPriority" to "headphones", "outputGain" to "high", "dsdOutput" to "dop", "tube" to "off", "stereoWidth" to "off",
-        "led" to "high", "background" to "gray", "screenLock" to "off", "saverLyricsScene" to "off", "saverBlur" to "off", "statusVolume" to "off", "navBar" to "off", "navOrder" to "backLeft",
+        "led" to "high", "background" to if (opts.minor >= NEW_ROWS_MINOR) "black" else "gray", "screenLock" to "off", "saverLyricsScene" to "off", "saverBlur" to "off", "statusVolume" to "off", "navBar" to "off", "navOrder" to "backLeft",
         "navButton" to "play", "gestures" to "off", "lyricsStyle" to "text", "noSyncedLyrics" to "saver", "chargeLimit" to "off", "chargeSpeed" to "normal", "fourthKey" to "play", "usbFeedback" to "on", "usbOutput" to "headphones",
         "companion" to if (opts.companion) "on" else "off", "scrobble" to "on", "usbDebug" to "off",
         "bootLogo" to "fune", "streaming" to if (opts.services.isNotEmpty()) "on" else "off", "btAudio" to "on",
+        ARTISTS to BY_ALBUM, POWER_MENU to "on",
     ).apply {
         if (board.name == "r1") put("outputGain", "low")
         keys.retainAll(rows.mapNotNull { it.key }.toSet() + setOf("btCodec", "btCodecHeadphones", "btAudio"))
