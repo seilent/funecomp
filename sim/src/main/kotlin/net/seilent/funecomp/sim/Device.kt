@@ -2138,6 +2138,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 if ("saverMode" !in kept) kept += "saverMode"
             }
         }
+        if (opts.minor >= NEW_ROWS_MINOR && "accentHue" in kept && "accentOff" !in kept && "accentOff" !in refused) {
+            next["accentOff"] = "off"
+            kept += "accentOff"
+        }
         if ("powerOnScale" !in kept) powerOnKeep(next)
         gainRaise(next)
         val differs = next != prefs
