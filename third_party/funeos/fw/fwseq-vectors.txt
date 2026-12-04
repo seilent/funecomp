@@ -1,0 +1,72 @@
+fwseq v0.0.0 0
+fwseq v0.0.1 1
+fwseq v0.4.3 4003
+fwseq v0.4.4 4004
+fwseq v0.4.5 4005
+fwseq v0.4.6 4006000
+fwseq v0.4.7 4007000
+fwseq v0.4.8 4008000
+fwseq v0.5.0 5000000
+fwseq v0.5.1 5001000
+fwseq v0.5.10 5010000
+fwseq v0.6.0 6000000
+fwseq v0.6.1 6001000
+fwseq v1.0.0 1000000000
+fwseq v4.294.967 4294967000
+fwseq v4.294.968 0
+fwseq v9.999.999 0
+fwseq v4294.967.295 0
+fwseq v4294.967.296 0
+fwseq v4295.0.0 0
+fwseq v9999.999.999 0
+fwseq v10000.0.0 0
+fwseq v0.1000.0 0
+fwseq v0.0.1000 0
+fwseq v01.0.0 0
+fwseq v0.05.0 0
+fwseq v0.5.00 0
+fwseq v0.5 0
+fwseq v0.5.0.1 5000001
+fwseq v0.4.4.1 0
+fwseq v0.4.5.1 4005001
+fwseq v0.4.5.2 0
+fwseq v0.4.5.999 0
+fwseq v0.4.6.1 4006001
+fwseq v0.4.6.999 4006999
+fwseq v0.4.6.0 0
+fwseq v0.4.6.01 0
+fwseq v0.4.6.1000 0
+fwseq v0.4.6.1.1 0
+fwseq v0.4.7.1 4007001
+fwseq v0.4.8.1 4008001
+fwseq v0.6.0.1 6000001
+fwseq v0.6.1.1 6001001
+fwseq v4.294.967.295 4294967295
+fwseq v4.294.967.296 0
+fwseq 0.5.0 0
+fwseq V0.5.0 0
+fwseq v0.5.0-12-g1f01f1fc65 0
+fwseq v0.4.3-testkey 0
+fwseq v0.4.6.1-testkey 0
+fwseq dev 0
+device v0.4.5 4005 exact
+device v0.4.5.1 4005001 exact
+device v0.4.6 4006000 exact
+device v0.4.6.1 4006001 exact
+device v0.4.6.1-3-g0123456789 4006001 suffixed
+device v0.4.8.1 4008001 exact
+device v0.5.0 5000000 exact
+device v0.5.0-12-g1f01f1fc65 5000000 suffixed
+device v0.5.0-12-g1f01f1fc65-dirty 5000000 suffixed
+device v0.5.1 5001000 exact
+device v0.5.10-3-g0123456789 5010000 suffixed
+device v0.6.1.1 6001001 exact
+device v0.4.3-testkey 4003 suffixed
+device v0.4.3.2-testkey 0 none
+device v0.4.5.1-testkey 4005001 suffixed
+device v0.0.0 0 none
+device dev 0 none
+device v01.0.0 0 none
+device v4294.967.295 0 none
+device v4.294.967.295 4294967295 exact
+device v4294.967.296 0 none

@@ -1,0 +1,7 @@
+funeos-firmware fb3096b0c8747260 firmware sign
+funeos-firmware-next c2b7ab2ca5a66a2f firmware next
+funeos-svc f7650d8050614f1e svc sign
+funeos-svc-next ff7143ce569d964f svc next
+funeos-svc-index 0d061b0a4d295867 svc-index retired
+funeos-svc-index-next acddfd14a3ec484a svc-index retired
+funeos-feed-1 5844f441fe307d54 feed sign
