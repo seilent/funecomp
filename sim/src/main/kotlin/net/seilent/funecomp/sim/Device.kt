@@ -2828,14 +2828,14 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         return when (kind) {
             Enums.QpKind.song -> lib.byId[key.toULong().toLong()]?.let { songItem(Enums.QpSection.pins, it) }
             Enums.QpKind.album -> lib.albumNamed(key.substringBefore('\u0000'), key.substringAfter('\u0000'))?.let { albumItem(Enums.QpSection.pins, it) }
-            else -> lib.artistTracks(key)?.let { QpItem(Enums.QpSection.pins, kind, key, key, it[0].id, it.size.toLong()) }
+            else -> lib.artistTracks(key, byAlbum)?.let { QpItem(Enums.QpSection.pins, kind, key, key, it[0].id, it.size.toLong()) }
         }
     }
 
     private fun pinKey(kind: Int, key: String): Pair<Int, String>? = when (kind) {
         Enums.QpKind.song -> key.toULongOrNull()?.toLong()?.takeIf { lib.byId[it]?.service == null && it in lib.byId }?.let { kind to java.lang.Long.toUnsignedString(it) }
         Enums.QpKind.album -> key.toULongOrNull()?.toLong()?.let { lib.albumAt(it) }?.let { kind to "${it[0].album}\u0000${it[0].albumArtist}" }
-        Enums.QpKind.artist -> if (lib.artistTracks(key) != null) kind to key else null
+        Enums.QpKind.artist -> if (lib.artistTracks(key, byAlbum) != null) kind to key else null
         else -> null
     }
 
@@ -3039,7 +3039,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     }
 
     private fun prune() {
-        val keep = (lib.rows(Enums.View.artists, "").orEmpty() + if (opts.artists == null) emptyList() else lib.rows(Enums.View.artists, "", byAlbum = true).orEmpty()).mapTo(HashSet()) { fold(it.name ?: "") }
+        val keep = lib.rows(Enums.View.artists, "").orEmpty().mapTo(HashSet()) { fold(it.name ?: "") }
         val joined = lib.tracks.filter { it.artists.size > 1 && it.albumArtist.isBlank() }.mapTo(HashSet()) { fold(it.artist) }
         val gone = images.entries.filter { (k, v) -> v.name.isNotBlank() && k !in keep && (v.origins == LIBRARY || (v.origins == 0 && k in joined)) }
         for ((k, v) in gone) {
