@@ -2847,14 +2847,14 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         return when (kind) {
             Enums.QpKind.song -> lib.byId[key.toULong().toLong()]?.let { songItem(Enums.QpSection.pins, it) }
             Enums.QpKind.album -> lib.albumNamed(key.substringBefore('\u0000'), key.substringAfter('\u0000'))?.let { albumItem(Enums.QpSection.pins, it) }
-            else -> lib.artistTracks(key, byAlbum)?.let { QpItem(Enums.QpSection.pins, kind, key, key, it[0].id, it.size.toLong()) }
+            else -> lib.artistTracks(key, byAlbum)?.takeIf { lib.artistName(key, byAlbum) == key }?.let { QpItem(Enums.QpSection.pins, kind, key, key, it[0].id, it.size.toLong()) }
         }
     }
 
     private fun pinKey(kind: Int, key: String): Pair<Int, String>? = when (kind) {
         Enums.QpKind.song -> key.toULongOrNull()?.toLong()?.takeIf { lib.byId[it]?.service == null && it in lib.byId }?.let { kind to java.lang.Long.toUnsignedString(it) }
         Enums.QpKind.album -> key.toULongOrNull()?.toLong()?.let { lib.albumAt(it) }?.let { kind to "${it[0].album}\u0000${it[0].albumArtist}" }
-        Enums.QpKind.artist -> if (lib.artistTracks(key, byAlbum) != null) kind to key else null
+        Enums.QpKind.artist -> lib.artistName(key, byAlbum)?.let { kind to it }
         else -> null
     }
 

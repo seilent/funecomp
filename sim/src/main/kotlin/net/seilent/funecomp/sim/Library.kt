@@ -172,6 +172,8 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
 
     fun artistTracks(name: String, byAlbum: Boolean = false): List<Track>? = artistOf(name, byAlbum)?.tracks
 
+    fun artistName(name: String, byAlbum: Boolean = false): String? = artistOf(name, byAlbum)?.name
+
     fun without(gone: Set<Long>): Library = Library(tracks.filter { it.id !in gone }, services, lists.toList(), books).also { it.hidden += hidden }
 
     private fun albumRow(a: List<Track>) = LibRow(a[0].album, a.size.toLong(), a[0].id, java.lang.Long.toUnsignedString(a[0].id), artist = a[0].albumArtist.ifEmpty { null })
