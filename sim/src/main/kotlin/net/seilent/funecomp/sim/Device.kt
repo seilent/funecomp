@@ -352,7 +352,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private val cards: List<EqName> = ((1..198).map { EqName("autoeq/oratory1990/Headphone Model %03d.txt".format(it), "Headphone Model %03d".format(it)) } +
         opts.cardEq.map { EqName("autoeq/$it.txt", it) }).sortedWith { a, b -> eqNameOrder(a.key.substringAfterLast('/'), b.key.substringAfterLast('/')) }
     private var eqNames: List<EqName> = listEq()
-    private val eqUnits = linkedMapOf(EqSlots.HEADPHONES to EqUnit(true), EqSlots.BLUETOOTH to EqUnit(true), EqSlots.EAR_HEADPHONES to EqUnit(false), EqSlots.EAR_BLUETOOTH to EqUnit(false))
+    private val eqUnits = linkedMapOf(EqSlots.HEADPHONES to EqUnit(true), EqSlots.BLUETOOTH to EqUnit(true), EqSlots.EAR_HEADPHONES to EqUnit(true), EqSlots.EAR_BLUETOOTH to EqUnit(true))
     private val eqTargets = HashMap<String, Long>().apply { eqUnits.keys.forEach { put(it, 1L) } }
     private var eqHeadset: String? = opts.eqHeadset
     private val headsetPicks = HashMap<String, EqUnit>()
