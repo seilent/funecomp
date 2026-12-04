@@ -138,6 +138,10 @@ data class HelloReply(
     val webId: ByteArray? = null,
     val webAccount: Boolean? = null,
     val aboutLines: List<AboutLine> = emptyList(),
+    val imageBuild: String? = null,
+    val imageVersion: String? = null,
+    val pkgMinSeq: Long? = null,
+    val pkgArmed: String? = null,
 ) {
     fun has(group: String) = Groups.bit(group)?.let { (features ushr it) and 1L == 1L } ?: false
 
@@ -170,6 +174,10 @@ data class HelloReply(
         bytes(Tags.HelloReply.webId, webId)
         bool(Tags.HelloReply.webAccount, webAccount)
         aboutLines.forEach { a -> rec(Tags.HelloReply.aboutLine) { a.write(this) } }
+        str(Tags.HelloReply.imageBuild, imageBuild)
+        str(Tags.HelloReply.imageVersion, imageVersion)
+        u32(Tags.HelloReply.pkgMinSeq, pkgMinSeq)
+        str(Tags.HelloReply.pkgArmed, pkgArmed)
     }
 
     companion object {
@@ -201,6 +209,10 @@ data class HelloReply(
             n.bytes(Tags.HelloReply.webId),
             n.bool(Tags.HelloReply.webAccount),
             n.nodes(Tags.HelloReply.aboutLine).map { AboutLine.from(it) },
+            n.str(Tags.HelloReply.imageBuild),
+            n.str(Tags.HelloReply.imageVersion),
+            n.long(Tags.HelloReply.pkgMinSeq),
+            n.str(Tags.HelloReply.pkgArmed),
         )
     }
 }
