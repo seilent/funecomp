@@ -178,11 +178,11 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
         Enums.View.favorites -> favorites.toList().reversed().mapNotNull { byId[it] }.map { trackRow(it, artist, album) }
         Enums.View.genres -> if (parent.isEmpty()) {
             genres().map { g ->
-                val ts = songs.filter { it.genre == g }
+                val ts = byGenre.getValue(ArtKey.fold(g))
                 LibRow(g, ts.size.toLong(), ts[0].id, g)
             }
         } else {
-            songs.filter { it.genre == parent }.map { trackRow(it, artist, album) }.takeIf { it.isNotEmpty() }
+            byGenre[ArtKey.fold(parent)]?.map { trackRow(it, artist, album) }
         }
         Enums.View.searchArtists -> search(parent).artists.map { artistRow(it) }
         Enums.View.searchAlbums -> search(parent).albums.map { albumRow(it) }
@@ -228,7 +228,9 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
         return runs.takeIf { it.size <= Section.count }
     }
 
-    private fun genres(): List<String> = keyOrder(tracks.map { it.genre }.filter { it.isNotEmpty() }.distinct(), false, { it }) { a, b -> Section.compare(a, b) }
+    private val byGenre: Map<String, List<Track>> by lazy { songs.filter { it.genre.isNotEmpty() }.groupBy { ArtKey.fold(it.genre) } }
+
+    private fun genres(): List<String> = keyOrder(byGenre.values.map { ts -> held(ts.groupingBy { it.genre }.eachCount()) }, false, { it }) { a, b -> Section.compare(a, b) }
 
     private fun under(parent: String): List<Track> {
         val prefix = if (parent.isEmpty()) "" else "$parent/"
@@ -256,7 +258,7 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
         Enums.View.folders -> folderOrder(parent).map { it.id }.takeIf { parent.isEmpty() || it.isNotEmpty() }
         Enums.View.favorites -> favorites.toList().reversed()
         Enums.View.playlists -> if (parent.isEmpty()) emptyList() else listTracks(parent)
-        Enums.View.genres -> if (parent.isEmpty()) emptyList() else songs.filter { it.genre == parent }.map { it.id }.takeIf { it.isNotEmpty() }
+        Enums.View.genres -> if (parent.isEmpty()) emptyList() else byGenre[ArtKey.fold(parent)]?.map { it.id }
         Enums.View.searchArtists -> search(parent).artists.flatMap { a -> a.tracks.map { it.id } }
         Enums.View.searchAlbums -> search(parent).albums.flatMap { a -> a.map { it.id } }
         Enums.View.searchSongs -> search(parent).songs.map { it.id }
