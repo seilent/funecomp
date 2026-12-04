@@ -385,6 +385,12 @@ class Main : ComponentActivity() {
 
         override fun playerCancel() = Players.cancel()
 
+        override fun autoUpdateDue() = AutoUpdate.due(this@Main, Remote.device)
+
+        override fun autoUpdateOpened(unit: String) = AutoUpdate.opened(this@Main, unit)
+
+        override fun autoUpdateAsking(on: Boolean) = AutoUpdate.asking(on)
+
         override fun svcOpen(service: String, seq: Long) {
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
             val l = Remote.device.logins.open[service]?.takeIf { it.seq == seq && it.ok } ?: return

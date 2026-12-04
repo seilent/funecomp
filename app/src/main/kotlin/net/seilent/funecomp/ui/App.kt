@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import net.seilent.funecomp.Links
 import net.seilent.funecomp.Lyrics
+import net.seilent.funecomp.proto.HelloReply
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.sources.ArtSources
 import net.seilent.funecomp.state.DeviceState
@@ -306,6 +307,22 @@ fun App(
                     if (it == 0) control.pairBoard(d.address) else control.cancelBoard(d.address)
                 }
             }
+            val sendIdle = firmware.send.isEmpty() && updateProgress(update) == null
+            var askedIn by remember { mutableStateOf<HelloReply?>(null) }
+            LaunchedEffect(link.phase, device.settings, device.schema.rows, shell.front, shell.gated, shell.sheet.shown, nav.pages.overlay, nav.pages.taken, shell.pick, nav.turning, sendIdle) {
+                if (link.phase != Phase.LIVE || !shell.front || shell.gated || shell.sheet.shown || nav.pages.overlay != null || nav.pages.taken || shell.pick != null || nav.turning || !sendIdle) return@LaunchedEffect
+                val unit = control.autoUpdateDue() ?: return@LaunchedEffect
+                control.autoUpdateAsking(true)
+                if (autoUpdateAsk(ctx)) {
+                    askedIn = device.hello
+                    control.autoUpdateOpened(unit)
+                } else {
+                    control.autoUpdateAsking(false)
+                }
+            }
+            LaunchedEffect(link.phase, device.hello) { if (link.phase != Phase.LIVE || device.hello !== askedIn) autoUpdateEnd(ctx) }
+            LaunchedEffect(shell.sheet.shown, shell.sheet.opened) { control.autoUpdateAsking(autoUpdateAsking(ctx)) }
+            DisposableEffect(control) { onDispose { control.autoUpdateAsking(false) } }
             SvcSheets(ctx, shell, svc, ime.getBottom(density) > 0)
             if (link.phase == Phase.LIVE) libList(device, control, Enums.View.playlists, "")
             val usbDac = remember { UsbDacOpen() }

@@ -153,6 +153,9 @@ interface Control {
     fun playerSend() {}
     fun playerDelete() {}
     fun playerCancel() {}
+    fun autoUpdateDue(): String? = null
+    fun autoUpdateOpened(unit: String) {}
+    fun autoUpdateAsking(on: Boolean) {}
     fun appFile() {}
     fun appSend() {}
     fun appStop() {}

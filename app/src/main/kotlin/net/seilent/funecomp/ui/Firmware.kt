@@ -34,6 +34,13 @@ internal const val STOP_SENDING = "stop sending"
 private const val PLAYER = "player"
 private const val CANCEL_DOWNLOAD = "cancel download"
 private const val RELEASE_PAGE = "release page"
+private const val AUTO_ASK = "firmware.ask"
+private const val AUTO_SHEET = "firmware.auto"
+private const val AUTO_TITLE = "auto update"
+private const val AUTO_INFO = "player updates can install by themselves at idle"
+private const val AUTO_PATH = "$PATH > $UPDATE_FIRMWARE"
+private const val TURN_ON = "turn on"
+private const val NOT_NOW = "not now"
 
 @Immutable
 data class FirmwareView(
@@ -171,6 +178,14 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, player: PlayerView, cur
             })
         }
         addAll(playerItems(ctx, player, sending))
+        val auto = ctx.device.schema.rows.firstOrNull { it.key == Firmwares.AUTO_UPDATE }?.takeIf { ctx.device.hello != null }
+        val autoValue = ctx.device.settings.values[Firmwares.AUTO_UPDATE]
+        if (auto != null && autoValue != null) {
+            val title = (auto.label ?: Firmwares.AUTO_UPDATE).lowercase()
+            add(FwItem(title, auto.word(autoValue).lowercase(), "autoupdate") { i ->
+                onOffSheet(ctx, title, autoValue == ON, keep(i), AUTO_SHEET) { autoUpdate(ctx, if (it) ON else OFF) }
+            })
+        }
         add(FwItem("pick file", "", "pick") {
             if (signing) ctx.sheet.open("pick file", listOf("pick", CANCEL), info = listOf(PICK_HINT), owner = FIRMWARE_SHEET) { if (it == 0) pickFile(ctx, sending) } else pickFile(ctx, sending)
         })
@@ -199,6 +214,16 @@ private fun playerItems(ctx: Ctx, p: PlayerView, sending: Boolean): List<FwItem>
     })
 }
 
+private fun autoUpdate(ctx: Ctx, value: String) = ctx.control.set(Firmwares.AUTO_UPDATE, value) { code ->
+    ctx.live().schema.rows.firstOrNull { it.key == Firmwares.AUTO_UPDATE }?.refused(code)?.let { ctx.toast.show(it.field, it.range) }
+}
+
+internal fun autoUpdateAsk(ctx: Ctx) = ctx.sheet.open(AUTO_TITLE, listOf(TURN_ON, NOT_NOW), info = listOf(AUTO_INFO, AUTO_PATH), owner = AUTO_ASK, guard = PROMPT_GUARD_MS) { if (it == 0) autoUpdate(ctx, ON) }
+
+internal fun autoUpdateAsking(ctx: Ctx) = ctx.sheet.owns(AUTO_ASK)
+
+internal fun autoUpdateEnd(ctx: Ctx) = ctx.sheet.closeIf(AUTO_ASK)
+
 internal fun firmwareModel(items: List<FwItem>, st: OwnState) = OwnModel("firmware", items.mapIndexed { i, l -> OwnRow.Setting(l.title, l.value, focused = i == st.focus) })
 
 @Composable
@@ -212,10 +237,12 @@ fun FirmwarePage(ctx: Ctx, view: FirmwareView, player: PlayerView) {
         ctx.sheet.closeIf(FIRMWARE_SHEET)
         ctx.sheet.closeIf(SEND_SHEET)
         ctx.sheet.closeIf(PLAYER_SHEET)
+        ctx.sheet.closeIf(AUTO_SHEET)
         ctx.nav.popPage()
     }
     LaunchedEffect(view.send.isEmpty()) { if (view.send.isEmpty()) ctx.sheet.closeIf(SEND_SHEET) }
     LaunchedEffect(player.version, player.built, player.cancelDownload, player.send, player.delete, player.page, view.send.isEmpty()) { ctx.sheet.closeIf(PLAYER_SHEET) }
+    LaunchedEffect(ctx.device.hello != null, ctx.device.schema.rows.any { it.key == Firmwares.AUTO_UPDATE }, ctx.device.settings.values[Firmwares.AUTO_UPDATE]) { ctx.sheet.closeIf(AUTO_SHEET) }
     val now by rememberUpdatedState(view)
     fun keep(i: Int) = Keep(list, i, ui.px(ui.contentTop))
     val items = firmwareItems(ctx, view, player, { now }, ::keep)
