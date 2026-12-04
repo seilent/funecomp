@@ -341,7 +341,7 @@ class LinkView internal constructor(private val core: LinkCore, override val gen
         val parts = info.path.split("/").dropLast(1)
         val folders = parts.indices.map { core.ids.of(Kind.Folder, parts.take(it + 1).joinToString("/")) }
         val names = core.artistsOf(track)?.split(", ", " / ").orEmpty() + listOfNotNull(core.albumArtistOf(track)?.takeIf { core.port.albumArtists })
-        val artists = names.filter { it.isNotEmpty() }.map { core.ids.of(Kind.Artist, it) }.distinct()
+        val artists = names.filter { it.isNotEmpty() }.map { Ids.id(Kind.Artist, it) }.distinct()
         return TrackIds(artists, core.albumOf(track), null, folders)
     }
 

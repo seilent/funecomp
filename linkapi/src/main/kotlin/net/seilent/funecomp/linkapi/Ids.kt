@@ -1,6 +1,7 @@
 package net.seilent.funecomp.linkapi
 
 import net.seilent.funekit.api.Kind
+import net.seilent.funekit.core.ArtKey
 import net.seilent.funekit.core.Tsv
 import java.io.File
 import java.nio.file.Files
@@ -89,7 +90,7 @@ class Ids(private val dir: File?, private val later: (Long, () -> Unit) -> Unit,
         private val LETTERS = mapOf(Kind.Artist to "a", Kind.Genre to "g", Kind.Playlist to "p", Kind.Folder to "f")
         private val KINDS = LETTERS.entries.associate { it.value to it.key }
 
-        fun id(kind: Kind, key: String): Long = if (kind == Kind.Folder && key.isEmpty()) 0L else fnv("${LETTERS.getValue(kind)}:$key")
+        fun id(kind: Kind, key: String): Long = if (kind == Kind.Folder && key.isEmpty()) 0L else fnv("${LETTERS.getValue(kind)}:${if (kind == Kind.Artist) ArtKey.fold(key) else key}")
 
         fun fnv(s: String): Long {
             var h = OFFSET

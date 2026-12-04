@@ -42,7 +42,7 @@ class LinkLibrary(private val core: LinkCore) : Library {
 
     fun row(generation: Long, kind: Kind, id: Long): LibRow? = core.listedRow(generation, kind, id)
 
-    fun albumArtist(generation: Long, album: Long): Long? = row(generation, Kind.Album, album)?.artist?.let { core.ids.of(Kind.Artist, it) }
+    fun albumArtist(generation: Long, album: Long): Long? = row(generation, Kind.Album, album)?.artist?.let { Ids.id(Kind.Artist, it) }
 
     companion object {
         val CAPS = LibraryCaps(genreAlbums = false, folderTracks = false, trackSetIds = false, unindexed = setOf(Listing.Songs::class, Listing.Search::class))
