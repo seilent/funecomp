@@ -125,7 +125,7 @@ object Updates {
         view = UpdateView(installed = installed)
         exec.execute {
             UpdateNotice.clearProgress(app)
-            val tag = prefs(app).getString(NOTIFIED, null) ?: return@execute
+            val tag = Checks.noticed(app, NOTIFIED) ?: return@execute
             if (Releases.newer(tag, Releases.appVersion(installed)) == false) UpdateNotice.clear(app)
         }
     }
@@ -179,9 +179,8 @@ object Updates {
     }
 
     private fun notice(c: Context, tag: String) {
-        val p = prefs(c)
-        if (p.getString(NOTIFIED, null) == tag) return
-        if (UpdateNotice.post(c, tag)) p.edit().putString(NOTIFIED, tag).apply()
+        if (Checks.noticed(c, NOTIFIED) == tag) return
+        if (UpdateNotice.post(c, tag)) Checks.notified(c, NOTIFIED, tag)
     }
 
     fun allow() = set { it.copy(info = ALLOW) }
@@ -312,6 +311,4 @@ object Updates {
         asked = true
         f(i)
     }
-
-    private fun prefs(c: Context) = c.getSharedPreferences(Main.DEVICE_PREFS, Context.MODE_PRIVATE)
 }

@@ -32,6 +32,10 @@ object Checks {
         return get().also { if (it is Firmware.Check.RateLimited) limit(c, it.until) }
     }
 
+    fun noticed(c: Context, key: String): String? = prefs(c).getString(key, null)
+
+    fun notified(c: Context, key: String, tag: String) = prefs(c).edit().putString(key, tag).apply()
+
     private fun ran(c: Context, feed: String) = prefs(c).edit().putLong(last(feed), System.currentTimeMillis()).apply()
 
     private fun held(c: Context): Firmware.Check.RateLimited? {

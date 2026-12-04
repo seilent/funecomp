@@ -413,6 +413,7 @@ class Main : ComponentActivity() {
             pickFrom(intent)
             svcFrom(intent)
             updateFrom(intent)
+            firmwareFrom(intent)
         }
         setContent {
             Box(Modifier.fillMaxSize().hostGround()) {
@@ -447,7 +448,7 @@ class Main : ComponentActivity() {
                 shell.offsetEnd?.invoke()
                 val np = Page.Kit(MusicPage.NowPlaying)
                 when {
-                    intent.action == ACTION_UPDATE -> shell.nav.reset(listOf(Page.Home))
+                    intent.action == ACTION_UPDATE || intent.action == ACTION_FIRMWARE -> shell.nav.reset(listOf(Page.Home))
                     np in shell.nav.stack -> shell.nav.reset(listOf(Page.Home, np))
                     else -> {
                         shell.nav.reset(listOf(Page.Home))
@@ -459,6 +460,7 @@ class Main : ComponentActivity() {
         pickFrom(intent)
         svcFrom(intent)
         updateFrom(intent)
+        firmwareFrom(intent)
         launch = true
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) launched()
     }
@@ -648,6 +650,13 @@ class Main : ComponentActivity() {
         shell.nav.push(Page.Update)
     }
 
+    private fun firmwareFrom(intent: Intent?) {
+        if (intent?.action != ACTION_FIRMWARE || Remote.phase != Phase.LIVE || Remote.device.updater == false || Firmwares.view.send.isNotEmpty() || Updates.view.holds) return
+        if (shell.gated) shell.sheet.close(dismissed = false)
+        shell.nav.reset(listOf(if (shell.gated) Page.Connection else Page.Home, Page.Settings))
+        shell.nav.push(Page.Firmware)
+    }
+
     private fun svcFrom(intent: Intent?) {
         if (intent?.action != ACTION_SIGN_IN || !SvcNotice.take(this, intent.getStringExtra(EXTRA_SIGN_IN_NONCE))) return
         Remote.svcUnseen()
@@ -712,6 +721,7 @@ class Main : ComponentActivity() {
         const val ACTION_SIGN_IN = "net.seilent.funecomp.SIGN_IN"
         const val EXTRA_SIGN_IN_NONCE = "signInNonce"
         const val ACTION_UPDATE = "net.seilent.funecomp.UPDATE"
+        const val ACTION_FIRMWARE = "net.seilent.funecomp.FIRMWARE"
         private const val BATTERY_ASKED = "batteryAsked"
         const val PREFS = "link"
         const val DEVICE_PREFS = "device"
@@ -751,7 +761,7 @@ class Main : ComponentActivity() {
 
         fun opens(intent: Intent?, debuggable: Boolean, linked: Boolean = false): Boolean {
             if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return false
-            return intent.action == Intent.ACTION_MAIN || intent.action == ACTION_OPEN || intent.action == ACTION_UPDATE || (linked && (intent.action == ACTION_PICK_ART || intent.action == ACTION_SIGN_IN)) || (debuggable && intent.hasExtra(EXTRA_LINK))
+            return intent.action == Intent.ACTION_MAIN || intent.action == ACTION_OPEN || intent.action == ACTION_UPDATE || intent.action == ACTION_FIRMWARE || (linked && (intent.action == ACTION_PICK_ART || intent.action == ACTION_SIGN_IN)) || (debuggable && intent.hasExtra(EXTRA_LINK))
         }
 
         internal fun writeSources(context: Context, was: Sources, s: Sources) {

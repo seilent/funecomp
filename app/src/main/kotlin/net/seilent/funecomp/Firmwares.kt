@@ -57,6 +57,7 @@ object Firmwares {
     private const val PREFS = "firmware"
     private const val DAILY = "checkDaily"
     private const val PRE = "prereleases"
+    private const val NOTIFIED = "firmwareNotified."
     private const val DAP_MIN = 50
     private const val PHONE_MIN = 20
     private const val WAKE = "firmware"
@@ -164,6 +165,7 @@ object Firmwares {
         this.version = version
         this.updSig = updSig
         this.updater = updater
+        seen(board, version)
         cardWait = null
         val swapped = linked != null && unit != linked
         linked = unit
@@ -184,6 +186,19 @@ object Firmwares {
         if (moved) versioned(version)
         if (!updater) return
         if (checkedSig.let { it != null && it != updSig }) check()
+    }
+
+    private fun seen(board: String?, version: String?) {
+        val c = context ?: return
+        val b = board ?: return
+        val tag = Checks.noticed(c, NOTIFIED + b) ?: return
+        if (Releases.newer(tag, version) == false) UpdateNotice.clearFirmware(c, b)
+    }
+
+    private fun found(c: Context, board: String, tag: String, newer: Boolean?, background: Boolean) {
+        if (newer == false) UpdateNotice.clearFirmware(c, board)
+        if (newer != true || !background || view.send.isNotEmpty() || Checks.noticed(c, NOTIFIED + board) == tag) return
+        if (UpdateNotice.firmware(c, board, tag)) Checks.notified(c, NOTIFIED + board, tag)
     }
 
     fun due() {
@@ -532,6 +547,7 @@ object Firmwares {
             when (r) {
                 is Firmware.Check.Found -> {
                     release = r.release
+                    if (b != null) found(c, b, r.release.tag, r.newer, background)
                     val ready = f.complete(r.release)
                     val signed = ready && f.signature(r.release) != null
                     upd {

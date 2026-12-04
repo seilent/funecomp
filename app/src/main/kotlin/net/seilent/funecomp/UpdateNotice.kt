@@ -7,25 +7,39 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import net.seilent.funecomp.ui.UPDATE_APP
+import net.seilent.funecomp.ui.UPDATE_FIRMWARE
 
 object UpdateNotice {
     const val CHANNEL = "update"
     const val ID = 5
     private const val REQUEST = 3
+    private const val FIRMWARE_CHANNEL = "firmware"
+    private const val FIRMWARE_ID = 7
+    private const val FIRMWARE_REQUEST = 4
 
     fun post(c: Context, version: String): Boolean {
         val nm = manager(c) ?: return false
-        nm.notify(ID, notice(c, version, UPDATE_APP).build())
+        nm.notify(ID, notice(c, "funeCOMP $version", UPDATE_APP).build())
+        return true
+    }
+
+    fun firmware(c: Context, board: String, tag: String): Boolean {
+        val nm = manager(c, FIRMWARE_CHANNEL, "Firmware update") ?: return false
+        nm.notify(board, FIRMWARE_ID, notice(c, "funeOS $tag for ${board.uppercase()}", UPDATE_FIRMWARE, FIRMWARE_CHANNEL, Main.ACTION_FIRMWARE, FIRMWARE_REQUEST).build())
         return true
     }
 
     fun progress(c: Context, version: String, text: String) {
         val nm = manager(c) ?: return
-        nm.notify(ID, notice(c, version, text).setGroup(CHANNEL).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY).build())
+        nm.notify(ID, notice(c, "funeCOMP $version", text).setGroup(CHANNEL).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY).build())
     }
 
     fun clear(c: Context) {
         c.getSystemService(NotificationManager::class.java)?.cancel(ID)
+    }
+
+    fun clearFirmware(c: Context, board: String) {
+        c.getSystemService(NotificationManager::class.java)?.cancel(board, FIRMWARE_ID)
     }
 
     fun clearProgress(c: Context) {
@@ -33,19 +47,19 @@ object UpdateNotice {
         if (nm.activeNotifications.any { it.id == ID && it.notification.group == CHANNEL }) nm.cancel(ID)
     }
 
-    private fun manager(c: Context): NotificationManager? {
+    private fun manager(c: Context, channel: String = CHANNEL, name: String = "App update"): NotificationManager? {
         val nm = c.getSystemService(NotificationManager::class.java) ?: return null
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "App update", NotificationManager.IMPORTANCE_DEFAULT))
-        if (!nm.areNotificationsEnabled() || nm.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return null
+        nm.createNotificationChannel(NotificationChannel(channel, name, NotificationManager.IMPORTANCE_DEFAULT))
+        if (!nm.areNotificationsEnabled() || nm.getNotificationChannel(channel)?.importance == NotificationManager.IMPORTANCE_NONE) return null
         return nm
     }
 
-    private fun notice(c: Context, version: String, text: String): Notification.Builder {
-        val intent = Intent(c, Main::class.java).setAction(Main.ACTION_UPDATE)
-        val open = PendingIntent.getActivity(c, REQUEST, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        return Notification.Builder(c, CHANNEL)
+    private fun notice(c: Context, title: String, text: String, channel: String = CHANNEL, action: String = Main.ACTION_UPDATE, request: Int = REQUEST): Notification.Builder {
+        val intent = Intent(c, Main::class.java).setAction(action)
+        val open = PendingIntent.getActivity(c, request, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return Notification.Builder(c, channel)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("funeCOMP $version")
+            .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(open)
             .setAutoCancel(true)

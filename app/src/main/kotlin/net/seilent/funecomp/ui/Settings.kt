@@ -94,7 +94,7 @@ private const val RESCAN_KEY = "rescan"
 private const val CHECK_CARD_KEY = "checkCard"
 private const val SYSTEM = "system"
 private const val CREDIT = "seilent"
-private const val UPDATE_FIRMWARE = "update firmware"
+const val UPDATE_FIRMWARE = "update firmware"
 private const val ABOUT_SHEET = "about.sheet"
 
 fun Row.word(v: String?): String {
