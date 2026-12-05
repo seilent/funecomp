@@ -54,6 +54,7 @@ import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.push.ArtPusher
 import net.seilent.funecomp.sources.YouTubeArt
 import net.seilent.funekit.Roles as KitRoles
+import net.seilent.funekit.Scale
 import net.seilent.funekit.artist.BrowseFeed
 import net.seilent.funekit.artist.Crop
 import net.seilent.funekit.artist.Names
@@ -63,6 +64,7 @@ import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.tileGlow
+import net.seilent.funekit.screens.music.hub.HubGrid
 import net.seilent.funekit.screens.music.overlay.ExtraSheet
 
 const val PICK_IMAGE = "pick image"
@@ -95,7 +97,7 @@ private const val STATE_TAG = "pick.state"
 private const val IME_KEY = "ime"
 private const val YOUTUBE_SEARCH = YouTubeArt.SEARCH
 
-internal var browseCols: (Float) -> Int = { Tok.gridCols.toInt() }
+internal var browseCols: (Scale) -> Int = { HubGrid(it).cols }
 
 internal object ArtSheet
 
@@ -440,7 +442,8 @@ private fun browseSearch(ctx: Ctx, key: String, target: PickFor, begin: (BrowseS
 @Composable
 fun BrowsePage(ctx: Ctx, page: Page.Browse, ime: WindowInsets) {
     val ui = LocalUi.current
-    val cols = browseCols(ui.w)
+    val grid = remember(ui.scale) { HubGrid(ui.scale) }
+    val cols = browseCols(ui.scale)
     val target = page.target
     val key = LocalEntry.current
     val runs = BrowseSessions.runs(ctx.nav.stack, key.substringBefore('/').toIntOrNull() ?: -1)
@@ -502,7 +505,7 @@ fun BrowsePage(ctx: Ctx, page: Page.Browse, ime: WindowInsets) {
                                 item.tiles.forEachIndexed { c, b ->
                                     val n = item.row * cols + c
                                     val at = item.section to n
-                                    ArtTile(b, s.focus == at, Modifier.at(ui.px(Tok.gridX + c * (Tok.gridTile + Tok.gridGap)), 0f).testTag("pick.tile.${item.section}.$n")) {
+                                    ArtTile(b, s.focus == at, Modifier.at(grid.x(c).toFloat(), 0f).testTag("pick.tile.${item.section}.$n")) {
                                         s.focus = at
                                         resolving(ctx, target, fromBrowse = true) { done -> ctx.control.takeTile(b.tile, done) }
                                     }

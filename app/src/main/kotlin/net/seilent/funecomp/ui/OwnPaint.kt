@@ -38,6 +38,7 @@ import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PagePaint
 import net.seilent.funekit.kit.stack.shifted
 import net.seilent.funekit.kit.word
+import net.seilent.funekit.screens.music.hub.HubGrid
 import kotlin.math.roundToInt
 import net.seilent.funekit.Role as KitRole
 import net.seilent.funekit.Roles as KitRoles
@@ -162,6 +163,7 @@ internal class OwnPaint(
     private val lit: Int,
 ) : PagePaint {
     val rows = model.rows
+    private val grid = HubGrid(ui.scale)
     private val tops = IntArray(rows.size + 1).also { t -> for (i in rows.indices) t[i + 1] = t[i] + ink.height(rows[i]) }
     private val settings = HashMap<Int, SettingInk>()
     private val words = HashMap<Int, Word>()
@@ -223,7 +225,7 @@ internal class OwnPaint(
         val band = ui.px(ui.board.tileCaptionBand)
         val edge = ui.px(Tok.focus_border)
         r.tiles.forEachIndexed { c, b ->
-            val x = ui.px(Tok.gridX + c * (Tok.gridTile + Tok.gridGap))
+            val x = grid.x(c).toFloat()
             drawRect(Color(Tok.color_tile), Offset(x, 0f), Size(side, side))
             val img = b.image
             val k = maxOf(side / img.width, side / img.height)
