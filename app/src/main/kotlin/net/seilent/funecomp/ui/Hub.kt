@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -217,31 +218,34 @@ fun HubPage(
     val current by rememberUpdatedState(active)
     val slots = LocalPressSlots.current
     val swipe = if (pivots.size > 1) Modifier.pivotSwipe(ui.px(Tok.touchSlop), ui.px(Tok.gesture_swipe), pivots.size, { current }, slots, pane, onPivot) else Modifier
-    Box(Modifier.fillMaxSize().then(swipe).testTag("hub.$header")) {
-        PageSurface()
-        Box(
-            Modifier.fillMaxSize().graphicsLayer {
-                translationX = pane.offset - dir * ui.px(Tok.motion_pivotPaneSpeed * Tok.motion_pivotOut / MS_PER_S) * out.value
-                alpha = 1f - out.value
-            },
-        ) {
-            CompositionLocalProvider(LocalEntrance provides entrance) {
-                content(shownAt)
-            }
-        }
-        val end = if (count.isNullOrEmpty()) headerEnd else min(headerEnd, ui.headerEndAbove(Roles.listCount))
-        CroppedHeader(header, onBack = onBack, x = headerX, alpha = headerAlpha, case = headerCase, weight = headerWeight, end = end)
-        if (pivots.isNotEmpty()) PivotStrip(pivots, active, onPivot, land)
-        if (count != null) {
-            val x = ui.px(Tok.hubEdge)
-            val room = ui.px(ui.w) - 2 * x
-            val measurer = rememberTextMeasurer()
-            if (keepEnd && measurer.measure(shown(count, Roles.listCount.case), textStyle(Roles.listCount, white(Roles.listCount.alpha))).size.width > room) {
-                Box(Modifier.at(x, 0f).size(room.dp(), ui.px(ui.h).dp()).clipToBounds()) {
-                    RoleText(count, Roles.listCount, Modifier.atBaseline(room, ui.px(ui.pivotBaseline), ax = 1f).testTag("count"))
+    val drop = ui.scale.headerDrop
+    Box(Modifier.fillMaxSize().bleed(Bleed(top = drop)).then(swipe).testTag("hub.$header")) {
+        Box(Modifier.fillMaxSize().padding(top = drop.toFloat().dp())) {
+            PageSurface()
+            Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    translationX = pane.offset - dir * ui.px(Tok.motion_pivotPaneSpeed * Tok.motion_pivotOut / MS_PER_S) * out.value
+                    alpha = 1f - out.value
+                },
+            ) {
+                CompositionLocalProvider(LocalEntrance provides entrance) {
+                    content(shownAt)
                 }
-            } else {
-                RoleText(count, Roles.listCount, Modifier.atBaseline(x, ui.px(ui.pivotBaseline)).testTag("count"))
+            }
+            val end = if (count.isNullOrEmpty()) headerEnd else min(headerEnd, ui.headerEndAbove(Roles.listCount))
+            CroppedHeader(header, onBack = onBack, x = headerX, alpha = headerAlpha, case = headerCase, weight = headerWeight, end = end)
+            if (pivots.isNotEmpty()) PivotStrip(pivots, active, onPivot, land)
+            if (count != null) {
+                val x = ui.px(Tok.hubEdge)
+                val room = ui.px(ui.w) - 2 * x
+                val measurer = rememberTextMeasurer()
+                if (keepEnd && measurer.measure(shown(count, Roles.listCount.case), textStyle(Roles.listCount, white(Roles.listCount.alpha))).size.width > room) {
+                    Box(Modifier.at(x, 0f).size(room.dp(), ui.px(ui.h).dp()).clipToBounds()) {
+                        RoleText(count, Roles.listCount, Modifier.atBaseline(room, ui.px(ui.pivotBaseline), ax = 1f).testTag("count"))
+                    }
+                } else {
+                    RoleText(count, Roles.listCount, Modifier.atBaseline(x, ui.px(ui.pivotBaseline)).testTag("count"))
+                }
             }
         }
     }
