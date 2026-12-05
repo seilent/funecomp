@@ -508,7 +508,10 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, accent
     }
     val playing = play(ctx.device.playback.state)
     val npStatus = remember(battery, playing) { StatusState("", battery, false, playing, false, -1, -1) }
-    val heldTarget by rememberUpdatedState { o: Offset -> host.heldTarget(nav.pages.turn?.from, o) ?: false }
+    val heldTarget by rememberUpdatedState { o: Offset ->
+        val from = nav.pages.turn?.from
+        host.heldTarget(from, o) ?: ((from as? Screen.Own)?.let { shell.own.of(it).back }?.contains(Offset(o.x, o.y - page.headerDrop)) == true)
+    }
     val heldSlop by rememberUpdatedState(a.slop)
     SideEffect {
         val left = bleed.left + page.left

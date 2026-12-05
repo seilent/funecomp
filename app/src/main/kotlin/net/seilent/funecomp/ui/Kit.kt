@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -209,6 +210,9 @@ fun HeaderWord(text: String, role: Role, x: Float, tracking: Float, tag: String 
     val right = min(ui.px(ui.w), x + advance)
     val step = rememberStep()
     val drop = ui.scale.headerDrop.toFloat()
+    val tapEnd = ui.px(max(Tok.headerBand, end))
+    val own = LocalOwn.current
+    SideEffect { if (onBack != null) own.back = Rect(left, -drop, right, tapEnd) }
     Box(Modifier.at(0f, -drop).fillMaxWidth().height((drop + ui.px(end)).dp()).clipToBounds().testTag("$tag.clip")) {
         RoleText(text, role, Modifier.atBaseline(x, drop + ui.px(Tok.page_headerBaseline)).testTag("$tag.word"), color = white(if (step.on) Tok.alpha_full else role.alpha), tracking = tracking)
     }
@@ -220,7 +224,7 @@ fun HeaderWord(text: String, role: Role, x: Float, tracking: Float, tag: String 
             onBack()
         }, step = step)
     }
-    Box(Modifier.at(left, -drop).size(max(0f, right - left).dp(), (drop + ui.px(max(Tok.headerBand, end))).dp()).then(tap).testTag(tag))
+    Box(Modifier.at(left, -drop).size(max(0f, right - left).dp(), (drop + tapEnd).dp()).then(tap).testTag(tag))
 }
 
 @Composable

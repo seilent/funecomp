@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -82,6 +83,7 @@ internal class OwnState {
     var offset = 0
     var note = ""
     var rows: (() -> List<OwnRow>)? = null
+    var back: Rect? = null
 }
 
 internal class OwnStates {
