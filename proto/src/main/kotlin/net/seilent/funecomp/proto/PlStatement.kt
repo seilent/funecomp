@@ -11,11 +11,20 @@ class PlStatement(
     val sha256: String,
     val notesSize: Int,
     val notesSha256: String,
+    val helperSize: Long,
+    val helperSha256: String,
 ) {
+    val gl: Boolean get() = helperSize > 0
+
+    fun formFor(board: String) = gl == (board in GL_BOARDS)
+
     companion object {
         const val MAGIC = "FNPLSIG1"
+        const val GL_MAGIC = "FNPLSIG2"
         const val END = "FNPLEND1"
         const val TAIL = 12
+        private const val HELPER_MAX = 4194304L
+        private val GL_BOARDS = setOf("a105")
         private const val ID = 8
         private const val PIN = 16
         private const val SHA = 32
@@ -30,7 +39,8 @@ class PlStatement(
             if (bytes.size > FwStatement.MAX) return null
             val r = FwStatement.Reader(bytes)
             val magic = r.take(MAGIC.length) ?: return null
-            if (!magic.contentEquals(MAGIC.toByteArray(Charsets.ISO_8859_1))) return null
+            val gl = magic.contentEquals(GL_MAGIC.toByteArray(Charsets.ISO_8859_1))
+            if (!gl && !magic.contentEquals(MAGIC.toByteArray(Charsets.ISO_8859_1))) return null
             val id = r.take(ID) ?: return null
             val board = r.text() ?: return null
             val version = r.text() ?: return null
@@ -41,10 +51,13 @@ class PlStatement(
             val sha = r.take(SHA) ?: return null
             val notesSize = r.le(2) ?: return null
             val notesSha = r.take(SHA) ?: return null
+            val helperSize = if (gl) r.le(8) ?: return null else 0UL
+            val helperSha = if (gl) r.take(SHA) ?: return null else ByteArray(0)
             r.take(SIG) ?: return null
             if (r.at != bytes.size) return null
             if (!text(board, BOARD_MAX) || !text(version, TEXT_MAX) || !text(pinVersion, TEXT_MAX) || size > 0xFFFFFFFFUL || notesSize !in 1UL..NOTES_MAX.toULong()) return null
-            return PlStatement(FwStatement.hex(id), board, version, seq.toLong(), FwStatement.hex(pin), pinVersion, size.toLong(), FwStatement.hex(sha), notesSize.toInt(), FwStatement.hex(notesSha))
+            if (gl && helperSize !in 1UL..HELPER_MAX.toULong()) return null
+            return PlStatement(FwStatement.hex(id), board, version, seq.toLong(), FwStatement.hex(pin), pinVersion, size.toLong(), FwStatement.hex(sha), notesSize.toInt(), FwStatement.hex(notesSha), helperSize.toLong(), FwStatement.hex(helperSha))
         }
 
         fun tail(last12: ByteArray): Long? {
