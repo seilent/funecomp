@@ -17,6 +17,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -29,6 +30,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Ink
+import net.seilent.funekit.kit.dialogPivot
 import net.seilent.funekit.kit.motion.Modal
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay as KitOverlay
@@ -55,7 +57,7 @@ fun sendProgress(v: FirmwareView): ProgressView? {
 }
 
 @Composable
-fun SendOverlay(shell: Shell, view: ProgressView?, stop: () -> Unit) {
+fun SendOverlay(shell: Shell, view: ProgressView?, page: Fit, bleed: Bleed, stop: () -> Unit) {
     val nav = shell.nav
     val wanted by rememberUpdatedState(view != null)
     var held by remember { mutableStateOf<KitOverlay?>(null) }
@@ -96,7 +98,7 @@ fun SendOverlay(shell: Shell, view: ProgressView?, stop: () -> Unit) {
     val o = held
     BackHandler(o != null) {}
     if (o == null || o.revision == 0) return
-    SendLayer(o, view, still && !o.closing, { uptime() - guardAt >= PROMPT_GUARD_MS && !o.closing }, stop, { nav.pages.clock })
+    SendLayer(o, view, still && !o.closing, { uptime() - guardAt >= PROMPT_GUARD_MS && !o.closing }, stop, { nav.pages.clock }, page, bleed)
 }
 
 @Composable
@@ -129,8 +131,8 @@ private fun TrackWait(shell: Shell, up: Boolean) {
 }
 
 @Composable
-private fun SendLayer(o: KitOverlay, view: ProgressView?, rest: Boolean, armed: () -> Boolean, stop: () -> Unit, now: () -> Long) {
-    val ui = LocalUi.current
+private fun SendLayer(o: KitOverlay, view: ProgressView?, rest: Boolean, armed: () -> Boolean, stop: () -> Unit, now: () -> Long, page: Fit, bleed: Bleed) {
+    val ui = page.ui
     val live by rememberUpdatedState(view)
     var drawn by remember { mutableStateOf(view) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -168,20 +170,24 @@ private fun SendLayer(o: KitOverlay, view: ProgressView?, rest: Boolean, armed: 
         },
     ) {
         Box(Modifier.fillMaxSize().bleed(LocalBleed.current).background(Ink.bg.copy(alpha = md.scrim)))
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = md.alpha; scaleX = md.scale; scaleY = md.scale }) {
-            PageSurface()
-            CroppedHeader(v.word, end = ui.headerEndAbove(role))
-            RoleText(v.state, role, Modifier.atBaseline(edge, base, room).testTag("send.state"))
-            if (v.line.isNotEmpty()) RoleText(v.line, role, Modifier.atBaseline(edge, base + pitch, room).testTag("send.line"))
-            if (v.bar) {
-                ProgressBar(edge, top, room, ui.px(Tok.npProgressThick), fill, "send")
-                val step = top + ui.px(Tok.npTimeDrop)
-                RoleText("${sendPercent(v.sent, v.total)}%", role, Modifier.atBaseline(edge, step).testTag("send.pct"))
-                RoleText("${mbText(v.sent)} / ${sizeText(v.total)}", role, Modifier.atBaseline(ui.px(ui.w) - edge, step, ax = 1f).testTag("send.mb"))
-            }
-            v.stop?.let { word ->
-                SettingsRow(word, "", Modifier.at(0f, top + ui.px(Tok.settingsPitch)).testTag("send.stop"), focused = true) {
-                    if (armed()) stop()
+        val pivot = dialogPivot(page.scale.widthPx, page.scale.heightPx)
+        val drop = page.scale.headerDrop
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = md.alpha; scaleX = md.scale; scaleY = md.scale; transformOrigin = TransformOrigin(pivot.x / size.width, (drop + pivot.y) / size.height) }) {
+            InFit(page, bleed) {
+                PageSurface()
+                CroppedHeader(v.word, end = ui.headerEndAbove(role))
+                RoleText(v.state, role, Modifier.atBaseline(edge, base, room).testTag("send.state"))
+                if (v.line.isNotEmpty()) RoleText(v.line, role, Modifier.atBaseline(edge, base + pitch, room).testTag("send.line"))
+                if (v.bar) {
+                    ProgressBar(edge, top, room, ui.px(Tok.npProgressThick), fill, "send")
+                    val step = top + ui.px(Tok.npTimeDrop)
+                    RoleText("${sendPercent(v.sent, v.total)}%", role, Modifier.atBaseline(edge, step).testTag("send.pct"))
+                    RoleText("${mbText(v.sent)} / ${sizeText(v.total)}", role, Modifier.atBaseline(ui.px(ui.w) - edge, step, ax = 1f).testTag("send.mb"))
+                }
+                v.stop?.let { word ->
+                    SettingsRow(word, "", Modifier.at(0f, top + ui.px(Tok.settingsPitch)).testTag("send.stop"), focused = true) {
+                        if (armed()) stop()
+                    }
                 }
             }
         }

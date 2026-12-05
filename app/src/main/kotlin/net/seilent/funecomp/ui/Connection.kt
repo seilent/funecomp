@@ -135,7 +135,7 @@ internal fun ConnectionPage(ctx: Ctx, link: LinkView, gated: Boolean = false, ph
     LaunchedEffect(Unit) { ctx.control.connectionShown() }
     val tryAgain: (Int) -> Unit = { if (link.permission) ctx.control.retry() else ctx.control.askPermission() }
     val scroll = rememberLazyListState()
-    fun keep(i: Int) = Keep(scroll, i, ui.px(ui.contentTop))
+    fun keep(i: Int) = ui.keep(scroll, i)
     var shownAt by remember { mutableStateOf(emptyList<String?>()) }
     var shownRow by remember { mutableIntStateOf(0) }
     fun choices(): List<Choice> {
@@ -231,7 +231,7 @@ private fun UnitRows(ctx: Ctx, scope: CoroutineScope) {
     var focus by rememberSaveable { mutableStateOf<String?>(null) }
     val at = rows.indexOfFirst { it.key == focus }.coerceAtLeast(0)
     val list = rememberLazyListState()
-    fun keep(i: Int) = Keep(list, i, ui.px(ui.contentTop))
+    fun keep(i: Int) = ui.keep(list, i)
     val send = remember(ctx.control) { DeviceRows({ live }, ctx.control, toast = { a, b -> ctx.toast.show(a, b) }) }
     val own = LocalOwn.current
     SideEffect { own.focus = at }

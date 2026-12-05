@@ -181,7 +181,7 @@ private fun ArtRows(ctx: Ctx, sources: Sources, onSources: (Sources) -> Unit, cr
     OwnList(list)
     Rows(ui.contentTop, list) {
         itemsIndexed(sources.order, key = { _, id -> "src $id" }) { i, id ->
-            val keep = Keep(list, i, ui.px(ui.contentTop))
+            val keep = ui.keep(list, i)
             SettingsRow(Sources.label(id), sourceValue(sources, id), Modifier.enter().testTag("art.src.$id"), focused = at == i, onLong = {
                 own.focus = i
                 focus = tags[i]
@@ -219,7 +219,7 @@ private fun ArtRows(ctx: Ctx, sources: Sources, onSources: (Sources) -> Unit, cr
             SettingsRow(CLEAR_CACHE, total?.let { sizeText(it.bytes) } ?: "", Modifier.enter().testTag("art.clear"), focused = at == i) {
                 focus = CLEAR_CACHE
                 val u = total ?: return@SettingsRow
-                val keep = Keep(list, i, ui.px(ui.contentTop))
+                val keep = ui.keep(list, i)
                 if (u.bytes == 0L) {
                     ctx.sheet.open("$CLEAR_CACHE?", listOf(KEEP_CACHE), info = listOf(NO_PHOTOS), keep = keep) {}
                 } else {
@@ -246,7 +246,7 @@ fun LyricsRows(ctx: Ctx, sources: LyricSources) {
             SettingsRow(id, if (on) ON else OFF, Modifier.enter().testTag("lyr.src.$id"), focused = at == i) {
                 own.focus = i
                 focus = id
-                sourceSheet(ctx, id, on, i, ids.size, null, Keep(list, i, ui.px(ui.contentTop)), { ctx.control.lyricSource(id, it) }, { ctx.control.lyricMove(id, it) })
+                sourceSheet(ctx, id, on, i, ids.size, null, ui.keep(list, i), { ctx.control.lyricSource(id, it) }, { ctx.control.lyricMove(id, it) })
             }
         }
         item(key = COPYRIGHT) { SettingsRow(COPYRIGHT, "", Modifier.enter().testTag("lyrics.copyright"), info = true) }

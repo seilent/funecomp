@@ -210,8 +210,9 @@ fun HeaderWord(text: String, role: Role, x: Float, tracking: Float, tag: String 
     val left = max(0f, x)
     val right = min(ui.px(ui.w), x + advance)
     val step = rememberStep()
-    Box(Modifier.fillMaxWidth().height(ui.px(end).dp()).clipToBounds().testTag("$tag.clip")) {
-        RoleText(text, scaled, Modifier.atBaseline(x, ui.px(ui.headerBaseline)).testTag("$tag.word"), color = white(if (step.on) Tok.alpha_full else role.alpha), tracking = tracking * s)
+    val drop = ui.scale.headerDrop.toFloat()
+    Box(Modifier.at(0f, -drop).fillMaxWidth().height((drop + ui.px(end)).dp()).clipToBounds().testTag("$tag.clip")) {
+        RoleText(text, scaled, Modifier.atBaseline(x, drop + ui.px(ui.headerBaseline)).testTag("$tag.word"), color = white(if (step.on) Tok.alpha_full else role.alpha), tracking = tracking * s)
     }
     val tap = if (onBack == null) {
         Modifier
@@ -221,7 +222,7 @@ fun HeaderWord(text: String, role: Role, x: Float, tracking: Float, tag: String 
             onBack()
         }, step = step)
     }
-    Box(Modifier.at(left, 0f).size(max(0f, right - left).dp(), ui.px(Tok.headerBand).dp()).then(tap).testTag(tag))
+    Box(Modifier.at(left, -drop).size(max(0f, right - left).dp(), (drop + ui.px(Tok.headerBand)).dp()).then(tap).testTag(tag))
 }
 
 @Composable

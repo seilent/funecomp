@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -374,7 +375,8 @@ internal fun previewRow(ui: Ui, page: Page.PickPreview, at: Int, window: Offset?
     val top = if (two) baseline - ui.px(Tok.settingsPitch) else baseline
     val photoH = (top - pick.firstBaseline - ui.px(Tok.edge)).coerceAtLeast(0f)
     val frameW = ui.px(ui.w)
-    drawRect(Black)
+    val drop = ui.scale.headerDrop.toFloat()
+    drawRect(Black, Offset(0f, -drop), Size(size.width, size.height + drop))
     val src = shown.source
     val win = shown.window
     if (src != null && win != null) {

@@ -31,6 +31,7 @@ import net.seilent.funekit.Platform
 import net.seilent.funekit.Scale
 import net.seilent.funekit.Surface
 import net.seilent.funekit.Window
+import net.seilent.funekit.dropped
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.gen.TokBoard
 import net.seilent.funekit.gen.TokFit
@@ -42,7 +43,7 @@ import kotlin.math.roundToInt
 enum class Shape { P, SN, SW, L }
 
 @Immutable
-class Ui(val u: Float, val w: Float, val h: Float, val shape: Shape, val board: TokBoard.Board = TokFit.at(h, u), val scale: Scale = canvasScale(u, w, h, board)) {
+class Ui(val u: Float, val w: Float, val h: Float, val shape: Shape, val board: TokBoard.Board = TokFit.at(h, u), val scale: Scale = canvasScale(u, w, h, board), val boxH: Float = h) {
     fun px(v: Float) = v * u
 
     fun fontPx(v: Float) = max(board.minTextPx, v * u).roundToInt().toFloat()
@@ -54,7 +55,7 @@ class Ui(val u: Float, val w: Float, val h: Float, val shape: Shape, val board: 
         const val LANDSCAPE_H = 272f
         val SHORT_SIDE = TokBoard.v1.canvasH
 
-        fun of(s: Scale) = Ui(s.ppu, s.w, s.h, shapeOf(s.w, s.h), s.board, s)
+        fun of(s: Scale, box: Scale = s) = Ui(s.ppu, s.w, s.h, shapeOf(box.w, box.h), s.board, s, box.h)
 
         fun of(widthPx: Float, heightPx: Float) = of(leftEdge(canvas(widthPx.roundToInt(), heightPx.roundToInt(), null), Surface.Page))
 
@@ -81,10 +82,10 @@ private fun canvasScale(u: Float, w: Float, h: Float, board: TokBoard.Board) =
 private fun canvas(widthPx: Int, heightPx: Int, dpi: Dpi?) = Window(widthPx, heightPx, NO_SDK, NONE, NONE, NONE, NONE, NONE, dpi)
 
 @Immutable
-class Fit(val scale: Scale, private val canvasW: Int) {
-    val ui = Ui.of(scale)
+class Fit(val scale: Scale, private val canvasW: Int, box: Scale = scale) {
+    val ui = Ui.of(scale, box)
 
-    fun bleed(b: Bleed) = Bleed(b.left + scale.left, b.top, b.right + canvasW - scale.left - scale.widthPx, b.bottom)
+    fun bleed(b: Bleed) = Bleed(b.left + scale.left, b.top + scale.headerDrop, b.right + canvasW - scale.left - scale.widthPx, b.bottom)
 }
 
 private fun leftEdge(w: Window, surface: Surface): Scale {
@@ -116,27 +117,31 @@ private fun leftEdge(w: Window, surface: Surface): Scale {
 }
 
 @Immutable
-class Fits(widthPx: Int, heightPx: Int, dpi: Dpi?) {
+class Fits(widthPx: Int, heightPx: Int, dpi: Dpi?, headerDrop: Int) {
     private val window = canvas(widthPx, heightPx, dpi)
     val home = Fit(leftEdge(window, Surface.Home), widthPx)
-    val page = Fit(leftEdge(window, Surface.Page), widthPx)
+    val boxPage = Fit(leftEdge(window, Surface.Page), widthPx)
+    val page = Fit(boxPage.scale.dropped(headerDrop), widthPx, boxPage.scale)
     val np = Fit(leftEdge(window, Surface.NowPlaying), widthPx)
 }
 
 @Composable
-fun rememberFits(widthPx: Int, heightPx: Int): Fits {
+fun rememberFits(widthPx: Int, heightPx: Int, headerDrop: Int): Fits {
     val activity = LocalActivity.current
     val config = LocalConfiguration.current
     val dpi = remember(activity, config) { activity?.let { Platform.dpi(it) } }
-    return remember(widthPx, heightPx, dpi) { Fits(widthPx, heightPx, dpi) }
+    return remember(widthPx, heightPx, dpi, headerDrop) { Fits(widthPx, heightPx, dpi, headerDrop) }
 }
 
 @Composable
 fun InFit(f: Fit, bleed: Bleed, content: @Composable () -> Unit) {
+    val outer = LocalUi.current.scale
+    val x = f.scale.left - outer.left
+    val y = f.scale.headerDrop - outer.headerDrop
     Box(
         Modifier.fillMaxSize().layout { m, c ->
             val p = m.measure(Constraints.fixed(f.scale.widthPx, f.scale.heightPx))
-            layout(c.maxWidth, c.maxHeight) { p.place(f.scale.left, 0) }
+            layout(c.maxWidth, c.maxHeight) { p.place(x, y) }
         },
     ) {
         CompositionLocalProvider(LocalUi provides f.ui, LocalBleed provides f.bleed(bleed), content = content)

@@ -11,7 +11,7 @@ private const val PIVOT_BASELINE_DROP = 21f
 private const val CONTENT_TOP = 128f
 private const val NP_ART_TOP = 155f
 
-private fun Ui.shortK(anchor: Float): Float = ((Ui.PORTRAIT_H / Ui.SHORT_SIDE * w - h) / ((NP_ART_TOP - anchor) * w / Ui.SHORT_SIDE)).coerceIn(0f, 1f)
+private fun Ui.shortK(anchor: Float): Float = ((Ui.PORTRAIT_H / Ui.SHORT_SIDE * w - boxH) / ((NP_ART_TOP - anchor) * w / Ui.SHORT_SIDE)).coerceIn(0f, 1f)
 private fun Ui.byK(tall: Float, short: Float, anchor: Float) = tall + (short - tall) * shortK(anchor)
 
 val Ui.pivotTop: Float get() = when (shape) {

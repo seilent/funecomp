@@ -76,6 +76,8 @@ private const val LINE_MAX = 2
 
 class Keep(val list: LazyListState, val index: Int, val top: Float)
 
+fun Ui.keep(list: LazyListState, index: Int) = Keep(list, index, px(contentTop) + scale.headerDrop)
+
 val LocalSheet = staticCompositionLocalOf<SheetState?> { null }
 
 @Stable

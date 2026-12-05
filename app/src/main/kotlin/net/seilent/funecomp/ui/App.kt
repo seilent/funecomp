@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -182,8 +183,8 @@ fun App(
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().then(root).hostGround().windowInsetsPadding(insets)) {
-        val fits = rememberFits(constraints.maxWidth, constraints.maxHeight)
-        val ui = fits.page.ui
+        val fits = rememberFits(constraints.maxWidth, constraints.maxHeight, WindowInsets.statusBars.getTop(density))
+        val ui = fits.boxPage.ui
         val base = LocalViewConfiguration.current
         val touch = remember(base, ui.u) { Touch(base, ui.px(Tok.touchSlop)) }
         val accent = device.settings.values.let { v -> AccentState(accentFor(v[ACCENT_KEY]?.toIntOrNull()), v[ACCENT_OFF_KEY]?.let { it == "on" } ?: (ACCENT_KEY !in v)) }
@@ -194,7 +195,7 @@ fun App(
             LocalStripRoom provides if (held != null) ui.px(Tok.toastHeight) else 0f,
             LocalPressSlots provides slots,
             LocalUi provides ui,
-            LocalBleed provides fits.page.bleed(bleed),
+            LocalBleed provides fits.boxPage.bleed(bleed),
             LocalAccent provides accent,
             LocalViewConfiguration provides touch,
             LocalOverscrollFactory provides null,
@@ -368,11 +369,11 @@ fun App(
                     if (host?.playOpen(NpForm.Ring) { s -> ringPlay(s) } != true) control.action(Enums.ActionCmd.shuffleLibrary)
                 }
             }, {
-                InFit(fits.page, bleed) {
+                InFit(fits.boxPage, bleed) {
                     val sending = sendProgress(firmware)
                     val up = nav.pages.overlay
                     val atTop = remember(up, up?.revision) { up != null && toastPlace(up.kind, up.closing, false) == ToastPlace.Top }
-                    SendOverlay(shell, sending ?: updateProgress(update)) { if (sending != null) control.firmwareStopSend() else control.updateCancel() }
+                    SendOverlay(shell, sending ?: updateProgress(update), fits.page, bleed) { if (sending != null) control.firmwareStopSend() else control.updateCancel() }
                     Sheet(shell.sheet, remember(ime, insets) { ime.exclude(insets) })
                     Toast(shell.toast, held, (up?.kind == OverKind.Volume) || (up?.kind == OverKind.Dlg) || shell.toast.grid, shell.sheet.shown || atTop || (ime.getBottom(density) > 0), nav.pages.top?.let { s -> shell.host?.isNp(s) } == true)
                 }
@@ -394,7 +395,7 @@ fun App(
                             Page.Firmware -> FirmwarePage(ctx, firmware, player)
                             Page.Apps -> AppsPage(ctx, apps)
                             Page.Update -> UpdatePage(ctx, update)
-                            is Page.AutoEq -> AutoEqPage(ctx, page, remember(ime, insets) { ime.exclude(insets) }) { shell.newCards }
+                            is Page.AutoEq -> AutoEqPage(ctx, page, remember(ime, insets) { ime.exclude(insets) }, fits.boxPage, bleed) { shell.newCards }
                             is Page.Browse -> BrowsePage(ctx, page, remember(ime, insets) { ime.exclude(insets) })
                             is Page.PickPreview -> PickPreviewPage(ctx, page)
                         }

@@ -168,6 +168,7 @@ internal class OwnPaint(
     override val header: Word = chrome.header
     override val grounded: Boolean = true
     override val top: Int = ui.px(model.top ?: ui.contentTop).roundToInt()
+    override val above: Int = if (model.top == 0f) ui.scale.headerDrop else 0
     override val bottom: Int = ui.scale.heightPx
     override val count: Int = rows.size
     override val scroll: Int = tops[at.coerceIn(0, rows.size)] + offset

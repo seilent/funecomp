@@ -97,7 +97,7 @@ fun autoEqImport(ctx: Ctx, slot: String, newCards: () -> Int) = ctx.sheet.open(T
 }
 
 @Composable
-fun AutoEqPage(ctx: Ctx, page: Page.AutoEq, ime: WindowInsets, newCards: () -> Int) {
+fun AutoEqPage(ctx: Ctx, page: Page.AutoEq, ime: WindowInsets, box: Fit, bleed: Bleed, newCards: () -> Int) {
     val ui = LocalUi.current
     val query = rememberSaveable { mutableStateOf("") }
     var focus by rememberSaveable { mutableStateOf("") }
@@ -171,7 +171,7 @@ fun AutoEqPage(ctx: Ctx, page: Page.AutoEq, ime: WindowInsets, newCards: () -> I
                                 keyboard?.hide()
                                 focusManager.clearFocus()
                                 letters = shown.letters
-                                jump.dispatchRawDelta(ui.px(JumpLayout.of(ui).offsetFor(JumpLayout.slot(item.letter), ui.h)) - jump.value)
+                                jump.dispatchRawDelta(ui.px(JumpLayout.of(box.ui).offsetFor(JumpLayout.slot(item.letter), box.ui.h)) - jump.value)
                                 grid = item.letter
                             }
                             is AutoEqList.Hit -> {
@@ -195,14 +195,16 @@ fun AutoEqPage(ctx: Ctx, page: Page.AutoEq, ime: WindowInsets, newCards: () -> I
             onDispose { ctx.toast.grid = false }
         }
         if (list != null) {
-            JumpGrid(letters, grid ?: JUMP_NONE, grid != null, jump, { letter ->
-                view?.index?.get(AutoEqList.Divider(letter).key)?.let { scope.launch { state.scrollToItem(it) } }
-                grid = null
-            }, {
-                grid = null
-                field.requestFocus()
-                keyboard?.show()
-            }) { grid = null }
+            InFit(box, bleed) {
+                JumpGrid(letters, grid ?: JUMP_NONE, grid != null, jump, { letter ->
+                    view?.index?.get(AutoEqList.Divider(letter).key)?.let { scope.launch { state.scrollToItem(it) } }
+                    grid = null
+                }, {
+                    grid = null
+                    field.requestFocus()
+                    keyboard?.show()
+                }) { grid = null }
+            }
         }
     }
 }

@@ -371,9 +371,10 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, accent
     val density = LocalDensity.current
     val covers = rememberCovers()
     val page = fits.page.scale
+    val box = fits.boxPage.scale
     val a = remember(page.touchPpu) { Arbiter(page) }
-    val bands = remember(page.heightPx, accent.off) { groundBands(page.heightPx, accent.off) }
-    val grid = remember(page) { page.kept() }
+    val bands = remember(page.heightPx, page.headerDrop, accent.off) { groundBands(page.heightPx, accent.off, page.headerDrop) }
+    val grid = remember(box) { box.kept() }
     val scope = currentRecomposeScope
     val now = LocalUptime.current
     val poke = remember(scope) { { scope.invalidate() } }
@@ -459,7 +460,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, accent
         shell.arbiter = a
     }
     val ink = if (accent.off) Ink.white else accent.hue
-    val env = MusicEnv(page, fits.np.scale, measurer, fonts, density, covers, bands, ink, accent.off, a, now, poke, grid)
+    val env = MusicEnv(page, fits.np.scale, measurer, fonts, density, covers, bands, ink, accent.off, a, now, poke, grid, box)
     val host = rememberMusicHost(app, shell.music, shell.models, env, src, null, volume, toast, jump, menuHost, paint)
     val fitsNow by rememberUpdatedState(fits)
     remember(nav, host, own) {
@@ -628,7 +629,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, accent
         PageLayer(visible = rest, frozen = !rest) { pages() }
         Box(Modifier.offset { IntOffset(page.left, 0) }.then(if (nav.pages.top.let { it == null || it is Screen.Settings || it is Screen.Eq || it is Screen.Music }) Modifier.arbiter(a, swipes) else Modifier)) {
             Box(Modifier.placedAt { nav.pages.top !is Screen.Own }) {
-                HomeLayer(home, host, shell.music, src, page, a, onEntry = { e ->
+                HomeLayer(home, host, shell.music, src, box, a, onEntry = { e ->
                     home.land()
                     nav.push((e as HomeItem).page)
                 }, onRing = onRing)
@@ -637,7 +638,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, accent
             val modal = nav.pages.overlay?.let { it.kind == OverKind.Sheet || it.kind == OverKind.Dlg || it.kind == OverKind.Keyboard } == true
             val turn = nav.pages.turn
             val shown = listOfNotNull(kit.lastOrNull(), turn?.from, turn?.to).distinct().filter { it !is Screen.Own }.associateWith { s -> (rest && s === kit.lastOrNull() && !nav.pages.jumpSettled).let { Shown(it, !it || modal) } }
-            Box(Modifier.graphicsLayer { alpha = if (nav.pages.overlay === jump && !nav.pages.jumpSettled) jump.jumpLook(nav.pages.clock).page else 1f }) {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (nav.pages.overlay === jump && !nav.pages.jumpSettled) jump.jumpLook(nav.pages.clock).page else 1f }) {
                 host.SettingsPages(shown)
                 host.EqPages(shown)
                 host.MusicPages(shown, npStatus)

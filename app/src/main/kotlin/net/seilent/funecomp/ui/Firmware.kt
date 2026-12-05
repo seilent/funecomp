@@ -244,7 +244,7 @@ fun FirmwarePage(ctx: Ctx, view: FirmwareView, player: PlayerView) {
     LaunchedEffect(player.version, player.built, player.cancelDownload, player.send, player.delete, player.page, view.send.isEmpty()) { ctx.sheet.closeIf(PLAYER_SHEET) }
     LaunchedEffect(ctx.device.hello != null, ctx.device.schema.rows.any { it.key == Firmwares.AUTO_UPDATE }, ctx.device.settings.values[Firmwares.AUTO_UPDATE]) { ctx.sheet.closeIf(AUTO_SHEET) }
     val now by rememberUpdatedState(view)
-    fun keep(i: Int) = Keep(list, i, ui.px(ui.contentTop))
+    fun keep(i: Int) = ui.keep(list, i)
     val items = firmwareItems(ctx, view, player, { now }, ::keep)
     val at = items.indexOfFirst { it.tag == focus }.coerceAtLeast(0)
     val own = LocalOwn.current

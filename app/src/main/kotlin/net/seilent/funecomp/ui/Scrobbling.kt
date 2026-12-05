@@ -111,7 +111,7 @@ fun ScrobbleRows(ctx: Ctx, view: ScrobbleView, labels: Boolean = true) {
         }
     }
     val list = rememberLazyListState()
-    fun keep(i: Int) = Keep(list, i, ui.px(ui.contentTop))
+    fun keep(i: Int) = ui.keep(list, i)
     val live by rememberUpdatedState(ctx.device)
     val sheet = remember { Any() }
     LaunchedEffect(row) { if (row == null) ctx.sheet.closeIf(sheet) }

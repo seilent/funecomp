@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -34,7 +35,7 @@ fun LoginPage(
     val dir = LocalLayoutDirection.current
     val bleed = Bleed(insets.getLeft(density, dir), insets.getTop(density), insets.getRight(density, dir), insets.getBottom(density))
     BoxWithConstraints(Modifier.fillMaxSize().hostGround().windowInsetsPadding(insets)) {
-        val fits = rememberFits(constraints.maxWidth, constraints.maxHeight)
+        val fits = rememberFits(constraints.maxWidth, constraints.maxHeight, WindowInsets.statusBars.getTop(density))
         CompositionLocalProvider(LocalOverscrollFactory provides null) {
             InFit(fits.page, bleed) {
                 val ui = LocalUi.current
