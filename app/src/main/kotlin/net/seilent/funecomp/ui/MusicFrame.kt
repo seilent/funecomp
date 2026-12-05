@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -654,6 +655,6 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, accent
             host.VolumeHost()
         }
         over()
-        Box(Modifier.offset { IntOffset(page.left, 0) }) { host.ToastHost(hidden = nav.pages.overlay?.kind == OverKind.Volume) }
+        Box(Modifier.offset { IntOffset(page.left, 0) }.clipToBounds()) { host.ToastHost(hidden = nav.pages.overlay?.kind == OverKind.Volume) }
     }
 }

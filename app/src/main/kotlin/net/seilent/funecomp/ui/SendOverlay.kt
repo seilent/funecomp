@@ -17,6 +17,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -172,21 +173,23 @@ private fun SendLayer(o: KitOverlay, view: ProgressView?, rest: Boolean, armed: 
         Box(Modifier.fillMaxSize().bleed(LocalBleed.current).background(Ink.bg.copy(alpha = md.scrim)))
         val pivot = dialogPivot(page.scale.widthPx, page.scale.heightPx)
         val drop = page.scale.headerDrop
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = md.alpha; scaleX = md.scale; scaleY = md.scale; transformOrigin = TransformOrigin(pivot.x / size.width, (drop + pivot.y) / size.height) }) {
-            InFit(page, bleed) {
-                PageSurface()
-                CroppedHeader(v.word, end = ui.headerEndAbove(role))
-                RoleText(v.state, role, Modifier.atBaseline(edge, base, room).testTag("send.state"))
-                if (v.line.isNotEmpty()) RoleText(v.line, role, Modifier.atBaseline(edge, base + pitch, room).testTag("send.line"))
-                if (v.bar) {
-                    ProgressBar(edge, top, room, ui.px(Tok.npProgressThick), fill, "send")
-                    val step = top + ui.px(Tok.npTimeDrop)
-                    RoleText("${sendPercent(v.sent, v.total)}%", role, Modifier.atBaseline(edge, step).testTag("send.pct"))
-                    RoleText("${mbText(v.sent)} / ${sizeText(v.total)}", role, Modifier.atBaseline(ui.px(ui.w) - edge, step, ax = 1f).testTag("send.mb"))
-                }
-                v.stop?.let { word ->
-                    SettingsRow(word, "", Modifier.at(0f, top + ui.px(Tok.settingsPitch)).testTag("send.stop"), focused = true) {
-                        if (armed()) stop()
+        Box(Modifier.fillMaxSize().then(if (md.scale == 1f) Modifier else Modifier.clipToBounds())) {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = md.alpha; scaleX = md.scale; scaleY = md.scale; transformOrigin = TransformOrigin(pivot.x / size.width, (drop + pivot.y) / size.height) }) {
+                InFit(page, bleed) {
+                    PageSurface()
+                    CroppedHeader(v.word, end = ui.headerEndAbove(role))
+                    RoleText(v.state, role, Modifier.atBaseline(edge, base, room).testTag("send.state"))
+                    if (v.line.isNotEmpty()) RoleText(v.line, role, Modifier.atBaseline(edge, base + pitch, room).testTag("send.line"))
+                    if (v.bar) {
+                        ProgressBar(edge, top, room, ui.px(Tok.npProgressThick), fill, "send")
+                        val step = top + ui.px(Tok.npTimeDrop)
+                        RoleText("${sendPercent(v.sent, v.total)}%", role, Modifier.atBaseline(edge, step).testTag("send.pct"))
+                        RoleText("${mbText(v.sent)} / ${sizeText(v.total)}", role, Modifier.atBaseline(ui.px(ui.w) - edge, step, ax = 1f).testTag("send.mb"))
+                    }
+                    v.stop?.let { word ->
+                        SettingsRow(word, "", Modifier.at(0f, top + ui.px(Tok.settingsPitch)).testTag("send.stop"), focused = true) {
+                            if (armed()) stop()
+                        }
                     }
                 }
             }

@@ -718,13 +718,15 @@ fun Toast(state: ToastState, held: Pair<String, String>? = null, covered: Boolea
     val y = if (top) -travel * (1f - e) else ui.px(ui.h) - h + travel * (1f - e)
     val strip = if (top) h else (ui.px(ui.h) - y).coerceIn(0f, h)
     val edge = ui.px(Tok.edge)
-    Box(
-        Modifier.offset { IntOffset(0, y.roundToInt()) }.size(ui.px(ui.w).dp(), strip.dp())
-            .alpha(a).background(Black).testTag("toast"),
-    ) {
-        Box(Modifier.at(edge, 0f).size((ui.px(ui.w) - 2 * edge).dp(), h.dp()).clipToBounds()) {
-            RoleText(artist, Roles.toastArtist, Modifier.atBaseline(0f, ui.px(Tok.toastArtistBaseline)))
-            RoleText(title, Roles.toastTitle, Modifier.atBaseline(0f, ui.px(Tok.toastTitleBaseline)).testTag("toast.title"))
+    Box(Modifier.fillMaxSize().clipToBounds()) {
+        Box(
+            Modifier.offset { IntOffset(0, y.roundToInt()) }.size(ui.px(ui.w).dp(), strip.dp())
+                .alpha(a).background(Black).testTag("toast"),
+        ) {
+            Box(Modifier.at(edge, 0f).size((ui.px(ui.w) - 2 * edge).dp(), h.dp()).clipToBounds()) {
+                RoleText(artist, Roles.toastArtist, Modifier.atBaseline(0f, ui.px(Tok.toastArtistBaseline)))
+                RoleText(title, Roles.toastTitle, Modifier.atBaseline(0f, ui.px(Tok.toastTitleBaseline)).testTag("toast.title"))
+            }
         }
     }
 }
