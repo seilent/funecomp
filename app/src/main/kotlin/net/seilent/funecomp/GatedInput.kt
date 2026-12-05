@@ -20,9 +20,9 @@ internal fun gated(cb: Window.Callback, gate: InputGate): Window.Callback = obje
     override fun onPointerCaptureChanged(hasCapture: Boolean) = cb.onPointerCaptureChanged(hasCapture)
 }
 
-internal fun windowCarry(left: Int, m: Matrix?): Matrix? = m?.let {
+internal fun windowCarry(left: Int, top: Int, m: Matrix?): Matrix? = m?.let {
     Matrix(it).apply {
-        preTranslate(-left.toFloat(), 0f)
-        postTranslate(left.toFloat(), 0f)
+        preTranslate(-left.toFloat(), -top.toFloat())
+        postTranslate(left.toFloat(), top.toFloat())
     }
 }

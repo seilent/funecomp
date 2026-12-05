@@ -343,7 +343,7 @@ fun App(
             RowEdits(shell)
             val ledRows = rememberLedRows(ctx, settingRows, liveDevice)
             val fit = rememberSubFit(fits.home.scale)
-            MusicFrame(ctx, shell, fits, accent, volume, settingRows, notificationRows, usbDacRows, ledRows, { homeItems(device, link, fit) }, { p, st ->
+            MusicFrame(ctx, shell, fits, bleed, accent, volume, settingRows, notificationRows, usbDacRows, ledRows, { homeItems(device, link, fit) }, { p, st ->
                 when (p) {
                     Page.Connection -> connectionModel(connectionLines(link, control.bonded(), shell.gated, PHONE_APP_PATH, update), st, device)
                     Page.Firmware -> firmwareModel(firmwareItems(ctx, firmware, player) { null }, st)

@@ -364,7 +364,7 @@ internal class OwnSides(private val measurer: TextMeasurer, private val fonts: F
 }
 
 @Composable
-internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState, volume: VolumeLevel, settings: SettingsRows, notification: SettingsRows, usbDac: SettingsRows, led: SettingsRows, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, src: MusicSource?, art: BackdropArt?, picks: List<ArtPicks.Pick>, cancel: () -> Unit, onRing: () -> Unit, over: @Composable () -> Unit, pages: @Composable () -> Unit) {
+internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, accent: AccentState, volume: VolumeLevel, settings: SettingsRows, notification: SettingsRows, usbDac: SettingsRows, led: SettingsRows, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, src: MusicSource?, art: BackdropArt?, picks: List<ArtPicks.Pick>, cancel: () -> Unit, onRing: () -> Unit, over: @Composable () -> Unit, pages: @Composable () -> Unit) {
     val nav = ctx.nav
     val measurer = rememberTextMeasurer()
     val fonts = LocalFontFamilyResolver.current
@@ -510,8 +510,10 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, accent: AccentState,
     val heldTarget by rememberUpdatedState { o: Offset -> host.heldTarget(nav.pages.turn?.from, o) ?: false }
     val heldSlop by rememberUpdatedState(a.slop)
     SideEffect {
-        nav.gate.carry = { x, y -> windowCarry(page.left, paint.carry(x - page.left, y, nav.pages.clock)) }
-        nav.gate.holds = { ev -> nav.pages.hold(ev.eventTime, heldTarget(Offset(ev.x - page.left, ev.y)), Gesture.Edge.None) }
+        val left = bleed.left + page.left
+        val top = bleed.top
+        nav.gate.carry = { x, y -> windowCarry(left, top, paint.carry(x - left, y - top, nav.pages.clock)) }
+        nav.gate.holds = { ev -> nav.pages.hold(ev.eventTime, heldTarget(Offset(ev.x - left, ev.y - top)), Gesture.Edge.None) }
         shell.volumeKey = { d ->
             if (!host.fieldKey(d) && !shell.sheet.shown) {
                 shell.plateShows++
