@@ -139,7 +139,8 @@ class Player(
         if (!FwKeys.verify(point, sig, FwKeys.PLAYER_TAG)) return FirmwareRefused(Firmware.BAD_ENTRY, "ecdsa")
         val e = o.entry
         if (st.board != o.board || st.version != e.version || st.seq != e.seq || st.pin != o.file.pin || st.pinVersion != o.file.image) return FirmwareRefused(Firmware.BAD_ENTRY, "fields")
-        if (o.file.size != st.size + st.notesSize + o.file.sigSize + PlStatement.TAIL) return FirmwareRefused(Firmware.BAD_ENTRY, "size")
+        if (!st.formFor(o.board)) return FirmwareRefused(Firmware.BAD_ENTRY, "form")
+        if (o.file.size != st.size + st.notesSize + st.helperSize + o.file.sigSize + PlStatement.TAIL) return FirmwareRefused(Firmware.BAD_ENTRY, "size")
         return null
     }
 
@@ -151,7 +152,7 @@ class Player(
         } else {
             RandomAccessFile(part, "r").use { f ->
                 val last = ByteArray(n)
-                val whole = f.length() == st.size + st.notesSize + n
+                val whole = f.length() == st.size + st.notesSize + st.helperSize + n
                 if (whole) {
                     f.seek(f.length() - n)
                     f.readFully(last)
@@ -165,6 +166,7 @@ class Player(
                         f.readFully(notes)
                         when {
                             Firmware.sha256(notes) != st.notesSha256 -> "notes"
+                            st.gl && hash(f, st.size + st.notesSize, st.helperSize) != st.helperSha256 -> "helper"
                             !form(notes, st) -> "notes form"
                             own(notes, st.version) != o.entry.notes -> "notes lines"
                             else -> null
@@ -336,14 +338,14 @@ class Player(
 
     fun bound(sig: ByteArray, board: String, imageBuild: String?): Boolean {
         val st = PlStatement.parse(sig)
-        if (st != null && st.board == board && st.pin == imageBuild) return true
+        if (st != null && st.board == board && st.formFor(board) && st.pin == imageBuild) return true
         log("player refused ${st?.version ?: "-"} $board bound")
         return false
     }
 
     fun sendable(sig: ByteArray, size: Long, sha256: String, entrySha256: String): Boolean {
         val st = PlStatement.parse(sig)
-        if (st != null && size == st.size + st.notesSize + sig.size + PlStatement.TAIL && size <= 0xFFFFFFFFL && sha256 == entrySha256) return true
+        if (st != null && size == st.size + st.notesSize + st.helperSize + sig.size + PlStatement.TAIL && size <= 0xFFFFFFFFL && sha256 == entrySha256) return true
         log("player refused ${st?.version ?: "-"} ${st?.board ?: "-"} sha")
         return false
     }
