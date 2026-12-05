@@ -1,6 +1,9 @@
 package net.seilent.funecomp.ui
 
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.Metrics
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 private const val PIVOT_TOP = 74f
 private const val PIVOT_BOTTOM = 106f
@@ -35,3 +38,6 @@ val Ui.headerScale: Float get() = when (shape) {
     Shape.SW, Shape.L -> 1f
 }
 val Ui.headerBaseline get() = Tok.page_headerBaseline * headerScale
+val Ui.headerEnd get() = headerBaseline + (board.pivotTop - Tok.page_headerBaseline) * headerScale
+
+fun Ui.headerEndAbove(line: Role) = min(headerEnd, Metrics.capTop(px(pivotBaseline).roundToInt(), fontPx(line.size).roundToInt()) / u)

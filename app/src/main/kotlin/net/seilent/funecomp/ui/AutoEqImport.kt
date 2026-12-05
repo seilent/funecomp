@@ -155,7 +155,7 @@ fun AutoEqPage(ctx: Ctx, page: Page.AutoEq, ime: WindowInsets, newCards: () -> I
     }
     OwnList(state)
     Box(Modifier.fillMaxSize()) {
-        HubPage(HEADER, { ctx.nav.pop() }) {
+        HubPage(HEADER, { ctx.nav.pop() }, headerEnd = ui.headerEndAbove(Roles.listPrimary)) {
             val shown = view
             when {
                 failed -> StateLine(FAILED, STATE_TAG) {

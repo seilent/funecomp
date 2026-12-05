@@ -455,7 +455,7 @@ fun BrowsePage(ctx: Ctx, page: Page.Browse, ime: WindowInsets) {
     val own = LocalOwn.current
     SideEffect { own.rows = { browseRows(s, cols) } }
     s?.let { OwnList(it.list) }
-    HubPage(target.name, { ctx.nav.pop() }) {
+    HubPage(target.name, { ctx.nav.pop() }, headerEnd = ui.headerEndAbove(Roles.listPrimary)) {
         val items = s?.let { browseItems(it, cols) } ?: emptyList()
         if (s == null || items.none { it is BrowseItem.Row }) {
             StateLine(

@@ -170,7 +170,7 @@ private fun SendLayer(o: KitOverlay, view: ProgressView?, rest: Boolean, armed: 
         Box(Modifier.fillMaxSize().bleed(LocalBleed.current).background(Ink.bg.copy(alpha = md.scrim)))
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = md.alpha; scaleX = md.scale; scaleY = md.scale }) {
             PageSurface()
-            CroppedHeader(v.word)
+            CroppedHeader(v.word, end = ui.headerEndAbove(role))
             RoleText(v.state, role, Modifier.atBaseline(edge, base, room).testTag("send.state"))
             if (v.line.isNotEmpty()) RoleText(v.line, role, Modifier.atBaseline(edge, base + pitch, room).testTag("send.line"))
             if (v.bar) {

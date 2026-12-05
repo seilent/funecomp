@@ -46,6 +46,7 @@ import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.textWidth
 import net.seilent.funekit.px
 import kotlin.math.abs
+import kotlin.math.min
 import net.seilent.funekit.Roles as KitRoles
 
 private const val MS_PER_S = 1000f
@@ -163,6 +164,7 @@ fun HubPage(
     headerAlpha: Float = Roles.pageHeader.alpha,
     headerCase: Case = Roles.pageHeader.case,
     headerWeight: FontWeight = Roles.pageHeader.weight,
+    headerEnd: Float = LocalUi.current.headerEnd,
     content: @Composable (Int) -> Unit,
 ) {
     val entrance = remember { Entrance() }
@@ -227,7 +229,12 @@ fun HubPage(
                 content(shownAt)
             }
         }
-        CroppedHeader(header, onBack = onBack, x = headerX, alpha = headerAlpha, case = headerCase, weight = headerWeight)
+        val end = when {
+            pivots.isNotEmpty() -> ui.pivotTop
+            count.isNullOrEmpty() -> headerEnd
+            else -> min(headerEnd, ui.headerEndAbove(Roles.listCount))
+        }
+        CroppedHeader(header, onBack = onBack, x = headerX, alpha = headerAlpha, case = headerCase, weight = headerWeight, end = end)
         if (pivots.isNotEmpty()) PivotStrip(pivots, active, onPivot, land)
         if (count != null) {
             val x = ui.px(Tok.hubEdge)
