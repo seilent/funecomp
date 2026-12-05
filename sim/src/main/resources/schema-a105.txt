@@ -1,0 +1,59 @@
+output	outputPriority	choice	PRIORITY	newest,headphones,bluetooth	NEWEST,JACK,BLUETOOTH	-	-	-	jack or headset when both connect
+output	volumeStep	steps	VOLUME STEP	2,5,10	2%,5%,10%	-	-	-	-
+output	maxVolume	steps	MAX VOLUME	5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100	5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100	-	-	-	-
+output	powerOnScale	steps	POWER ON VOLUME	0,1,5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100	LAST,1,5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100	-	-	-	-
+output	balance	range	BALANCE	-	-	-20,20,1	-	-	-
+output	digitalFilter	choice	DIGITAL FILTER	0,1,2,3	FAST,FAST PHASE,SLOW,SLOW PHASE	-	-	-	-
+output	sampleRate	info	SAMPLE RATE	-	-	-	readOnly	-	-
+effects	eqEar	info	CORRECTION EQ	-	-	-	readOnly	-	headphone correction before EQ
+effects	eq	info	EQ	-	-	-	readOnly	-	-
+effects	crossfeed	choice	CROSSFEED	off,default,chuMoy,janMeier	OFF,DEFAULT,CHU MOY,JAN MEIER	-	-	-	blends left and right on the jack
+effects	tube	choice	TUBE	off,low,mid,high	OFF,LOW,MID,HIGH	-	-	-	adds tube harmonics on the jack
+effects	stereoWidth	choice	STEREO WIDTH	off,50,75,125,150,200	OFF,50%,75%,125%,150%,200%	-	-	-	widens or narrows stereo on the jack
+effects	replaygain	choice	REPLAYGAIN	off,track,album	OFF,TRACK,ALBUM	-	-	-	plays at the ReplayGain tag level
+effects	crossfade	steps	CROSSFADE	0,1,2,3,5	OFF,1 S,2 S,3 S,5 S	-	-	-	-
+library	folders	info	LIBRARY FOLDERS	-	-	-	readOnly	-	-
+library	rescan	action	RESCAN LIBRARY	-	-	-	-	-	-
+library	checkCard	action	CHECK CARD	-	-	-	readOnly	-	-
+library	format	action	FORMAT CARD	-	-	-	readOnly	-	erases everything on the card
+library	artists	choice	ARTISTS	album,track	ALBUM ARTIST,TRACK ARTIST	-	-	-	who the artists list shows
+library	playThrough	choice	PLAY THROUGH	off,folders,albums,playlist,library	OFF,FOLDERS,ALBUMS,PLAYLIST,LIBRARY	-	-	-	what plays when the queue ends
+library	resume	choice	RESUME	off,track,position	OFF,TRACK,POSITION	-	-	-	restores the queue at power on
+display	brightness	steps	BRIGHTNESS	10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100	10%,15%,20%,25%,30%,35%,40%,45%,50%,55%,60%,65%,70%,75%,80%,85%,90%,95%,100%	-	-	-	-
+display	background	choice	BACKGROUND	gray,black	GRAY,BLACK	-	boardOnly	-	-
+display	accentHue	range	ACCENT	-	-	0,350,10	-	-	-
+display	accentOff	toggle	ACCENT OFF	off,on	OFF,ON	-	-	-	-
+display	clock	choice	CLOCK	24h,12h,off	24H,12H,OFF	-	-	-	-
+display	batteryPercent	toggle	BATTERY PERCENT	off,on	OFF,ON	-	-	-	-
+display	statusVolume	toggle	STATUS VOLUME	off,on	OFF,ON	-	-	-	-
+screens	saverMode	choice	SAVER	off,on,charge	OFF,ON,CHARGE	-	-	-	CHARGE shows it on external power
+screens	screenLock	toggle	LOCKSCREEN	off,on	OFF,ON	-	-	-	-
+screens	saverLyricsScene	toggle	LYRICS SCENE	off,on	OFF,ON	-	-	-	lyrics as the saver text
+screens	saverBlur	toggle	SAVER BLUR	off,on	OFF,ON	-	-	-	blurs the photo behind the saver
+screens	quickplay	toggle	QUICKPLAY	off,on	OFF,ON	-	-	-	the tile panel left of home
+screens	artistPhoto	toggle	ARTIST PHOTO	off,on	OFF,ON	-	-	-	drawn behind now playing
+screens	navBar	toggle	NAV BAR	off,on	OFF,ON	-	-	-	-
+screens	navOrder	choice	NAV ORDER	backLeft,backRight	BACK LEFT,BACK RIGHT	-	-	navBar=on	-
+screens	navButton	choice	NAV BUTTON	play,np,bt,next,shuffle,search,settings	PLAY/PAUSE,NOW PLAYING,BLUETOOTH,NEXT,SHUFFLE ALL,SEARCH,SETTINGS	-	-	navBar=on	assignable button on the nav bar
+screens	gestures	toggle	GESTURES	off,on	OFF,ON	-	-	-	-
+screens	lyricsStyle	choice	LYRICS STYLE	text,mv	TEXT,STATIC MV	-	-	-	the look of lyrics mode
+screens	noSyncedLyrics	choice	NO SYNCED LYRICS	saver,text	SAVER,TEXT	-	-	lyricsStyle=mv	lyrics mode with no synced lyrics
+power	screenOffSeconds	steps	SCREEN OFF AFTER	0,10,30,60,120,300,600,1800	OFF,10 S,30 S,1 MIN,2 MIN,5 MIN,10 MIN,30 MIN	-	-	-	-
+power	sleep	draft	SLEEP TIMER	0,15,30,45,60,90,120	OFF,15 MIN,30 MIN,45 MIN,60 MIN,90 MIN,120 MIN	0,999	-	-	-
+power	idleShutdownMinutes	steps	IDLE SHUTDOWN	0,5,10,30,60	OFF,5 MIN,10 MIN,30 MIN,60 MIN	-	-	-	-
+power	lockKnob	toggle	LOCK VOLUME	off,on	OFF,ON	-	-	-	volume holds with the screen off
+power	hold	choice	HOLD	screen,keys,both	SCREEN ONLY,KEYS ONLY,BOTH	-	boardOnly	-	locked while the hold switch is on
+power	swapTrackKeys	toggle	SWAP PREV/NEXT	off,on	OFF,ON	-	boardOnly	-	-
+power	powerMenu	toggle	POWER MENU	off,on	OFF,ON	-	-	-	OFF powers off on a power hold
+connect	usbMode	draft	USB MODE	prompt,storage,dock,mtp	PROMPT,STORAGE,DOCK,MTP	-	-	-	mode when a USB cable plugs in
+connect	usbStorage	action	USB STORAGE	-	-	-	readOnly	-	-
+connect	usbDebug	toggle	USB DEBUGGING	off,on	OFF,ON	-	readOnly,boardOnly	-	adb shell over the USB cable
+connect	wifi	info	WI-FI	-	-	-	readOnly,boardOnly	-	-
+connect	webui	action	WEB UI	-	-	-	readOnly	-	-
+connect	streaming	toggle	STREAMING	off,on	OFF,ON	-	boardOnly	-	-
+system	dateTime	draft	DATE/TIME	-	-	-	-	-	-
+system	companion	toggle	PHONE APP	off,on	OFF,ON	-	readOnly,boardOnly	-	keeps Bluetooth on for funeCOMP
+system	companionPair	action	PAIR PHONE APP	-	-	-	readOnly	companion=on	-
+system	scrobble	toggle	SCROBBLE	off,on	OFF,ON	-	-	-	sends plays to scrobble services
+system	about	info	ABOUT	-	-	-	readOnly	-	-
+bluetooth	btCodec	draft	CODEC	auto,aptx,aac,sbc	AUTO,APTX,AAC,SBC	-	restart	-	-

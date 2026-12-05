@@ -323,7 +323,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         "volumeStep" to whole(Tok.volume_stepDefault),
         "accentHue" to whole(Tok.accent_hueDefault), "accentOff" to if (opts.minor >= NEW_ROWS_MINOR) "on" else "off", "saverMode" to "on",
         "screenOffSeconds" to whole(Tok.settings_screenOffDefault),
-        "idleShutdownMinutes" to whole(Tok.settings_idleDefault), "lockKnob" to "off", "screenOffKeys" to "all",
+        "idleShutdownMinutes" to whole(Tok.settings_idleDefault), "lockKnob" to "off", "screenOffKeys" to "all", "hold" to "screen", "swapTrackKeys" to "off",
         "inlineRemote" to "on", "clock" to "24h", "batteryPercent" to "off", "playThrough" to "off",
         "usbMode" to "prompt", "btCodec" to "auto", "btCodecHeadphones" to "auto", "digitalFilter" to "0",
         "balance" to "0", "maxVolume" to whole(Tok.settings_maxVolumeDefault), "powerOnScale" to "0", "replaygain" to "off",
@@ -3539,6 +3539,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private fun updName() = when (board.name) {
         "v1" -> "v1.upt"
         "r1" -> "r1.upt"
+        "a105" -> "a105.upt"
         else -> "update.upt"
     }
 
@@ -3666,12 +3667,12 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val sig = b.bytes(Tags.PkgBegin.sig)?.takeIf { it.size <= FwStatement.MAX } ?: return pkgRefused(size, Err.badSignature, DAMAGED)
         if (battery() < UPDATE_BATTERY_MIN && !opts.battery.charging) return pkgRefused(size, Err.refused, "refused")
         val st = PlStatement.parse(sig) ?: return pkgRefused(size, Err.badSignature, DAMAGED)
-        val trailer = sig.size + PlStatement.TAIL + st.notesSize
+        val trailer = sig.size + PlStatement.TAIL + st.notesSize + st.helperSize
         val on = prefs[MINOR_UPDATES] == "on"
         val why = when {
             size < trailer -> DAMAGED
             opts.updKeys?.contains(st.keyId) == false -> "signed with an unknown key"
-            st.board != board.name -> "not for this player"
+            st.board != board.name || !st.formFor(board.name) -> "not for this player"
             size - trailer != st.size || !PKG_NAME.matches(st.version) || ".." in st.version -> DAMAGED
             st.pin != imageBuild() -> "for fune ${st.pinVersion}"
             st.seq < runningSeq() || (on && st.seq < pkgMinSeq()) -> "older"
@@ -3729,9 +3730,11 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (sha256(bytes) != p.sha256) return Answer.Fail(Err.crc, "crc")
         val n = p.sig.size
         val elf = p.st.size.toInt()
+        val helper = elf + p.st.notesSize
         val tail = bytes.copyOfRange(bytes.size - n - PlStatement.TAIL, bytes.size)
         val whole = tail.copyOf(n).contentEquals(p.sig) && PlStatement.tail(tail.copyOfRange(n, tail.size)) == n.toLong() &&
-            sha256(bytes.copyOf(elf)) == p.st.sha256 && sha256(bytes.copyOfRange(elf, elf + p.st.notesSize)) == p.st.notesSha256
+            sha256(bytes.copyOf(elf)) == p.st.sha256 && sha256(bytes.copyOfRange(elf, helper)) == p.st.notesSha256 &&
+            (!p.st.gl || sha256(bytes.copyOfRange(helper, helper + p.st.helperSize.toInt())) == p.st.helperSha256)
         return if (whole) null else Answer.Fail(Err.badSignature, DAMAGED)
     }
 

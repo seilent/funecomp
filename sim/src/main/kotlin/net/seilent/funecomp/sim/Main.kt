@@ -6,7 +6,7 @@ import java.io.File
 import java.time.LocalTime
 import kotlin.system.exitProcess
 
-private const val USAGE = "usage: sim --board ap80|v1|r1 (--listen <port> | --connect <host:port>) [--lib <file>] " +
+private const val USAGE = "usage: sim --board ap80|v1|r1|a105 (--listen <port> | --connect <host:port>) [--lib <file>] " +
     "[--fault <spec>]... [--idle-ms <n>] [--busy-ms <n>] [--img-dir <dir>] [--minor <n>] [--img-cap <bytes>] " +
     "[--art-dir <dir>] [--lrc-dir <dir>] [--upd-dir <dir>] [--upd-keys <hex>,...] [--upd-seq <n>] [--battery <from>:<to>@<ms>] [--card <freeMiB>:<totalMiB>] " +
     "[--curve v1|linear] [--max-pct <n>] [--card-eq <name>,...] [--card-eq-auto <name>,...] [--through <name>] [--source local|phone] [--artists album|track] [--eq-headset <name>] [--rescan-lib <file>] [--rescan-art-dir <dir>] [--version <s>] [--image-build <hex>] [--image-version <s>] [--pkg-min-seq <n>] [--backdrop <w>x<h>] [--lyr-offset <id>:<ms>]... " +
@@ -140,7 +140,7 @@ fun main(args: Array<String>) {
     val opts = Options(
         b,
         Faults(faults),
-        idle ?: base.idleMs,
+        idle ?: if (b.name == "a105") Options.RIDE_IDLE_MS else base.idleMs,
         busy ?: base.busyMs,
         base.helloTimeoutMs,
         if (quiet) ({}) else ({ s -> println("${LocalTime.now()} $s") }),
@@ -153,7 +153,7 @@ fun main(args: Array<String>) {
         battery?.let { Battery.parse(it) } ?: base.battery,
         card?.substringBefore(':')?.toLong() ?: base.cardFreeMiB,
         card?.substringAfter(':')?.toLong() ?: base.cardTotalMiB,
-        curve?.let { it == "v1" } ?: (b.name == "v1" || b.name == "r1"),
+        curve?.let { it == "v1" } ?: (b.name != "ap80"),
         maxPct?.toInt(),
         cardEq,
         source?.let { v -> Enums.Source.names.entries.firstOrNull { it.value == v }?.key ?: throw IllegalArgumentException("source must be local or phone, not $v") } ?: base.source,

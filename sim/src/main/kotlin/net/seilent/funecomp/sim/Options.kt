@@ -29,7 +29,8 @@ class Board(
             "ap80" -> Board("ap80", 360, 480, 360, 480, "schema-ap80.txt", false, false)
             "v1" -> Board("v1", 240, 320, 240, 320, "schema-v1.txt", true, true)
             "r1" -> Board("r1", 480, 800, 480, 800, "schema-r1.txt", true, true)
-            else -> throw IllegalArgumentException("board must be ap80, v1 or r1, not $name")
+            "a105" -> Board("a105", 720, 1280, 720, 1280, "schema-a105.txt", true, true)
+            else -> throw IllegalArgumentException("board must be ap80, v1, r1 or a105, not $name")
         }
     }
 }
@@ -590,7 +591,7 @@ class Faults(specs: List<String>) {
 class Options(
     val board: Board = Board.of("ap80"),
     val faults: Faults = Faults(emptyList()),
-    val idleMs: Long = Proto.keepaliveIdleMs.toLong(),
+    val idleMs: Long = if (board.name == "a105") RIDE_IDLE_MS else Proto.keepaliveIdleMs.toLong(),
     val busyMs: Long = Proto.keepaliveBusyMs.toLong(),
     val helloTimeoutMs: Long = Proto.helloTimeoutMs.toLong(),
     val log: (String) -> Unit = {},
@@ -603,7 +604,7 @@ class Options(
     val battery: Battery = Battery(87, 87, 0),
     val cardFreeMiB: Long = 158_234,
     val cardTotalMiB: Long = 233_440,
-    val curve: Boolean = board.name == "v1" || board.name == "r1",
+    val curve: Boolean = board.name != "ap80",
     val maxPct: Int? = null,
     val cardEq: List<String> = emptyList(),
     val source: Int = Enums.Source.local,
@@ -673,6 +674,7 @@ class Options(
 
     companion object {
         const val IMG_CAP = 128L shl 20
+        const val RIDE_IDLE_MS = 120_000L
         private val HEX32 = Regex("[0-9a-f]{32}")
 
         fun freshBootId(): Long = kotlin.random.Random.nextLong().takeIf { it != 0L } ?: 1L

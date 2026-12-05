@@ -7,7 +7,7 @@ class GenException(message: String) : Exception(message)
 
 object Gen {
     val pinned = listOf("proto.txt", "vectors.txt")
-    private val boards = listOf("ap80" to "tokens.txt", "v1" to "tokens-v1.txt", "r1" to "tokens-r1.txt")
+    private val boards = listOf("ap80" to "tokens.txt", "v1" to "tokens-v1.txt", "r1" to "tokens-r1.txt", "a105" to "tokens-a105.txt")
     private val keywords = setOf(
         "as", "break", "class", "continue", "do", "else", "false", "for", "fun", "if", "in", "interface", "is",
         "null", "object", "package", "return", "super", "this", "throw", "true", "try", "typealias", "typeof",
