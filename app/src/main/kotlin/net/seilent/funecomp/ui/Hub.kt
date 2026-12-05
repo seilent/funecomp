@@ -229,11 +229,7 @@ fun HubPage(
                 content(shownAt)
             }
         }
-        val end = when {
-            pivots.isNotEmpty() -> ui.pivotTop
-            count.isNullOrEmpty() -> headerEnd
-            else -> min(headerEnd, ui.headerEndAbove(Roles.listCount))
-        }
+        val end = if (count.isNullOrEmpty()) headerEnd else min(headerEnd, ui.headerEndAbove(Roles.listCount))
         CroppedHeader(header, onBack = onBack, x = headerX, alpha = headerAlpha, case = headerCase, weight = headerWeight, end = end)
         if (pivots.isNotEmpty()) PivotStrip(pivots, active, onPivot, land)
         if (count != null) {

@@ -32,12 +32,6 @@ val Ui.contentTop: Float get() = when (shape) {
     Shape.SW, Shape.L -> Tok.contentTop
 }
 
-val Ui.headerScale: Float get() = when (shape) {
-    Shape.P -> w / Tok.canvasW
-    Shape.SN -> byK(w / Tok.canvasW, 1f, Tok.albumArtTop)
-    Shape.SW, Shape.L -> 1f
-}
-val Ui.headerBaseline get() = Tok.page_headerBaseline * headerScale
-val Ui.headerEnd get() = headerBaseline + (board.pivotTop - Tok.page_headerBaseline) * headerScale
+val Ui.headerEnd get() = board.pivotTop
 
 fun Ui.headerEndAbove(line: Role) = min(headerEnd, Metrics.capTop(px(pivotBaseline).roundToInt(), fontPx(line.size).roundToInt()) / u)

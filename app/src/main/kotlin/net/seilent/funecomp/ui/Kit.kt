@@ -204,15 +204,13 @@ fun PageSurface() {
 @Composable
 fun HeaderWord(text: String, role: Role, x: Float, tracking: Float, tag: String = "header", onBack: (() -> Unit)? = null, end: Float = LocalUi.current.headerEnd) {
     val ui = LocalUi.current
-    val s = ui.headerScale
-    val scaled = role.copy(size = role.size * s)
-    val advance = rememberTextMeasurer().measure(shown(text, role.case), textStyle(scaled, white(role.alpha), tracking * s)).size.width.toFloat()
+    val advance = rememberTextMeasurer().measure(shown(text, role.case), textStyle(role, white(role.alpha), tracking)).size.width.toFloat()
     val left = max(0f, x)
     val right = min(ui.px(ui.w), x + advance)
     val step = rememberStep()
     val drop = ui.scale.headerDrop.toFloat()
     Box(Modifier.at(0f, -drop).fillMaxWidth().height((drop + ui.px(end)).dp()).clipToBounds().testTag("$tag.clip")) {
-        RoleText(text, scaled, Modifier.atBaseline(x, drop + ui.px(ui.headerBaseline)).testTag("$tag.word"), color = white(if (step.on) Tok.alpha_full else role.alpha), tracking = tracking * s)
+        RoleText(text, role, Modifier.atBaseline(x, drop + ui.px(Tok.page_headerBaseline)).testTag("$tag.word"), color = white(if (step.on) Tok.alpha_full else role.alpha), tracking = tracking)
     }
     val tap = if (onBack == null) {
         Modifier
@@ -228,7 +226,7 @@ fun HeaderWord(text: String, role: Role, x: Float, tracking: Float, tag: String 
 @Composable
 fun CroppedHeader(text: String, onBack: (() -> Unit)? = null, x: Float = Tok.page_headerX, alpha: Float = Roles.pageHeader.alpha, case: Case = Roles.pageHeader.case, weight: FontWeight = Roles.pageHeader.weight, end: Float = LocalUi.current.headerEnd) {
     val ui = LocalUi.current
-    HeaderWord(text, Roles.pageHeader.copy(weight = weight, alpha = alpha, case = case), ui.px(x * ui.headerScale), Tok.trackingHeader, onBack = onBack, end = end)
+    HeaderWord(text, Roles.pageHeader.copy(weight = weight, alpha = alpha, case = case), ui.px(x), Tok.trackingHeader, onBack = onBack, end = end)
 }
 
 @Composable
