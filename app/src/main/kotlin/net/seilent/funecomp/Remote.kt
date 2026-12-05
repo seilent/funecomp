@@ -541,7 +541,7 @@ object Remote : Control, LinkPort {
             { link?.session != null && device.has("art") },
             { device.has("quickplay") },
             ::refetchData,
-            { Firmwares.lowBattery(c, device.playback.state) },
+            { device.playback.state.let { if (it.charging == true) Firmwares.lowBattery(c, it) else "dap not charging" } },
             { link?.session?.pushActive == true || art?.busy == true },
             ::fillUnit,
         ) { Log.i(TAG, it) }.also {
