@@ -16,7 +16,7 @@ show() { git -C "$funeos" show "$1:$2" > "$dst/$3"; }
 
 lrc_check() {
     local rc=0
-    FUNEOS="$(cd "$funeos" && pwd)" "$root/kit/tools/funeos-sync.sh" lrc "$1" --source "$root/kit/core/src/test/resources/lrc/SOURCE" || rc=$?
+    FUNEOS="$(cd "$funeos" && pwd)" "$root/kit/tools/funeos-sync.sh" lrc "$1" --source "$root/kit/core/lrc/SOURCE" || rc=$?
     case $rc in
         0) ;;
         1)
