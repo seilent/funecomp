@@ -27,6 +27,7 @@ import net.seilent.funekit.screens.eq.EqPivot
 import net.seilent.funekit.screens.eq.EqRow
 import net.seilent.funekit.screens.eq.EqRows
 import net.seilent.funekit.screens.eq.EqSaved
+import net.seilent.funekit.screens.eq.EqSnap
 import net.seilent.funekit.screens.eq.eqGridOf
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
@@ -46,6 +47,8 @@ private val KIT_TYPES = listOf(
 )
 
 private class Laid(val slot: String, val target: Long?, val lay: (EqMirror) -> EqMirror)
+
+private class Snap(val m: EqMirror?) : EqSnap
 
 private fun kitType(t: Int): EqBandType = KIT_TYPES.firstOrNull { it.first == t }?.second ?: EqBandType.Off
 
@@ -171,7 +174,7 @@ class DeviceEq(
         return opens(e)
     }
 
-    private suspend fun set(slot: String, lay: (EqMirror) -> EqMirror, send: (done: (Int?) -> Unit) -> Unit): EqOutcome {
+    private suspend fun set(slot: String, lay: (EqMirror) -> EqMirror, noSpace: Boolean = false, send: (done: (Int?) -> Unit) -> Unit): EqOutcome {
         val l = Laid(slot, device().eq[slot]?.target, lay)
         laid += l
         val code = try {
@@ -182,6 +185,7 @@ class DeviceEq(
         return when (code) {
             null -> EqOutcome.Done
             Err.staleRev -> EqOutcome.Stale
+            Err.noSpace -> if (noSpace) EqOutcome.NoSpace else EqOutcome.Refused
             else -> EqOutcome.Refused
         }
     }
@@ -257,4 +261,30 @@ class DeviceEq(
     override suspend fun add(slot: String, band: EqBand): EqOutcome = profile(slot) { it.copy(bands = it.bands + band.band()) }
 
     override suspend fun remove(slot: String): EqOutcome = profile(slot) { it.copy(bands = it.bands.dropLast(1)) }
+
+    override fun snapshot(slot: String): EqSnap = Snap(view(slot))
+
+    override suspend fun restore(slot: String, snap: EqSnap): EqOutcome {
+        val m = (snap as Snap).m ?: return EqOutcome.Refused
+        val now = device().eq[slot] ?: return EqOutcome.Refused
+        if (now.target != m.target) return EqOutcome.Stale
+        val sent = laid.any { it.slot == slot }
+        val para = sent || now.key != m.key || now.ints != m.ints
+        val graph = sent || now.graphicKey != m.graphicKey || now.gains != m.gains
+        if (!para && !graph && now.mode == m.mode && now.on == m.on) return EqOutcome.Done
+        val lay = { e: EqMirror -> e.copy(key = m.key, ints = m.ints, mode = m.mode, graphicKey = m.graphicKey, gains = m.gains, on = m.on) }
+        if (m.key == EqSlots.DEFAULT || m.graphicKey == EqSlots.DEFAULT) return set(slot, lay, true) { done -> control.eqSet(slot, key = EqSlots.DEFAULT, done = done) }
+        return set(slot, lay, true) { done ->
+            control.eqSet(
+                slot,
+                key = m.key.takeIf { para },
+                ints = m.ints.takeIf { para && m.key == CUSTOM },
+                mode = m.mode,
+                graphicKey = m.graphicKey.takeIf { graph },
+                gains = m.gains?.bands.takeIf { graph && m.graphicKey == CUSTOM },
+                on = m.on,
+                done = done,
+            )
+        }
+    }
 }
