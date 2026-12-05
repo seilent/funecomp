@@ -34,4 +34,4 @@ val Ui.contentTop: Float get() = when (shape) {
 
 val Ui.headerEnd get() = board.pivotTop
 
-fun Ui.headerEndAbove(line: Role) = min(headerEnd, Metrics.capTop(px(pivotBaseline).roundToInt(), fontPx(line.size).roundToInt()) / u)
+fun Ui.headerEndAbove(line: Role) = min(headerEnd, (px(pivotBaseline).roundToInt() - Metrics.ascent(fontPx(line.size).roundToInt())) / u)
