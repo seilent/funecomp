@@ -220,7 +220,7 @@ fun HeaderWord(text: String, role: Role, x: Float, tracking: Float, tag: String 
             onBack()
         }, step = step)
     }
-    Box(Modifier.at(left, -drop).size(max(0f, right - left).dp(), (drop + ui.px(Tok.headerBand)).dp()).then(tap).testTag(tag))
+    Box(Modifier.at(left, -drop).size(max(0f, right - left).dp(), (drop + ui.px(max(Tok.headerBand, end))).dp()).then(tap).testTag(tag))
 }
 
 @Composable
