@@ -40,6 +40,7 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -91,6 +92,7 @@ class Main : ComponentActivity() {
     private var lyricsMode by mutableStateOf(false)
     private var spec by mutableStateOf<String?>(null)
     private var sources by mutableStateOf(ArtSources.DEFAULT)
+    private var bar by mutableIntStateOf(0)
     private val gate = InputGate()
     internal var shell by mutableStateOf(Shell(Nav(listOf(Page.Connection), gate), gated = true, front = false))
         private set
@@ -422,6 +424,7 @@ class Main : ComponentActivity() {
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         window.callback = gated(window.callback, gate)
+        bar = statusBar()
         sources = sources(this)
         init(this)
         windowManager.maximumWindowMetrics.bounds.let { Remote.window(this, it.width(), it.height()) }
@@ -448,13 +451,14 @@ class Main : ComponentActivity() {
                         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(e.credit?.page ?: return@App)))
                     } catch (_: ActivityNotFoundException) {
                     }
-                }, Scrobbles.view, Firmwares.view, Remote.blocked, Remote.picks, galleryMissing = Remote.galleryMissing, svc = Svc.view, apps = Remote.apps.view, liveDevice = { Remote.device }, detected = Remote.boards.prompt, update = Updates.view, player = Players.view)
+                }, Scrobbles.view, Firmwares.view, Remote.blocked, Remote.picks, galleryMissing = Remote.galleryMissing, svc = Svc.view, apps = Remote.apps.view, headerDrop = bar, liveDevice = { Remote.device }, detected = Remote.boards.prompt, update = Updates.view, player = Players.view)
             }
         }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        bar = statusBar()
         windowManager.maximumWindowMetrics.bounds.let { Remote.window(this, it.width(), it.height()) }
     }
 

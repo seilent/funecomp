@@ -1,11 +1,13 @@
 package net.seilent.funecomp
 
+import android.app.Activity
 import android.graphics.Matrix
 import android.view.KeyEvent
 import android.view.KeyboardShortcutGroup
 import android.view.Menu
 import android.view.MotionEvent
 import android.view.Window
+import android.view.WindowInsets
 import net.seilent.funekit.kit.stack.InputGate
 
 internal fun gated(cb: Window.Callback, gate: InputGate): Window.Callback = object : Window.Callback by cb {
@@ -26,3 +28,5 @@ internal fun windowCarry(left: Int, top: Int, m: Matrix?): Matrix? = m?.let {
         postTranslate(left.toFloat(), top.toFloat())
     }
 }
+
+internal fun Activity.statusBar(): Int = windowManager.currentWindowMetrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top

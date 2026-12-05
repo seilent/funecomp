@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -161,6 +160,7 @@ fun App(
     scrobbleLabels: Boolean = true,
     svc: SvcView = SvcView(),
     insets: WindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
+    headerDrop: Int = 0,
     ime: WindowInsets = WindowInsets.ime,
     liveDevice: () -> DeviceState = { device },
     detected: Detected? = null,
@@ -183,7 +183,7 @@ fun App(
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().then(root).hostGround().windowInsetsPadding(insets)) {
-        val fits = rememberFits(constraints.maxWidth, constraints.maxHeight, WindowInsets.statusBars.getTop(density))
+        val fits = rememberFits(constraints.maxWidth, constraints.maxHeight, headerDrop)
         val ui = fits.boxPage.ui
         val base = LocalViewConfiguration.current
         val touch = remember(base, ui.u) { Touch(base, ui.px(Tok.touchSlop)) }

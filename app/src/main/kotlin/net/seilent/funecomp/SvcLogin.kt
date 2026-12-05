@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
@@ -22,6 +23,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -43,6 +45,7 @@ class SvcLogin : ComponentActivity() {
     private var counted = false
     private var name by mutableStateOf("")
     private var at by mutableStateOf("")
+    private var bar by mutableIntStateOf(0)
     private var ready by mutableStateOf(false)
 
     private val self = object : ISvcLoginPage.Stub() {
@@ -88,6 +91,7 @@ class SvcLogin : ComponentActivity() {
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        bar = statusBar()
         token = intent.getStringExtra(Svc.EXTRA_TOKEN)
         bound = token != null && bindService(Intent(this, SvcLoginHost::class.java), conn, BIND_AUTO_CREATE)
         if (!bound) {
@@ -98,8 +102,13 @@ class SvcLogin : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this) { cancel() }
         Grounds.take(intent)
         setContent {
-            LoginPage(name, at, { cancel() }, web = if (ready) ({ AndroidView({ c -> view(c) }, Modifier.fillMaxSize()) }) else null)
+            LoginPage(name, at, { cancel() }, headerDrop = bar, web = if (ready) ({ AndroidView({ c -> view(c) }, Modifier.fillMaxSize()) }) else null)
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        bar = statusBar()
     }
 
     private fun begin(authorizeUrl: String, host: String, redirectPrefix: String, title: String) {
