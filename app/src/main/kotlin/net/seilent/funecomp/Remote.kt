@@ -2014,6 +2014,7 @@ object Remote : Control, LinkPort {
             if (type == Msg.SVC_STATE) Svc.state(device.accounts)
             if (type == Msg.APP_STATE) apps.state(AppState.from(body))
             if (type == Msg.SETTINGS) Players.settings()
+            if (type == Msg.SETTINGS) app?.let { Grounds.store(it, dap, device.settings) }
             if (mode == null && device.albumArtists != null) art?.want()
             if (type == Msg.STATE || type == Msg.QUEUE) Lyrics.poke()
             if (type != Msg.STATE) return

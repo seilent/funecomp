@@ -96,6 +96,7 @@ class SvcLogin : ComponentActivity() {
             return
         }
         onBackPressedDispatcher.addCallback(this) { cancel() }
+        Grounds.take(intent)
         setContent {
             LoginPage(name, at, { cancel() }, web = if (ready) ({ AndroidView({ c -> view(c) }, Modifier.fillMaxSize()) }) else null)
         }

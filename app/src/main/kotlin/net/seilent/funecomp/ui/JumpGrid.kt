@@ -19,7 +19,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
@@ -36,6 +35,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.testTag
 import net.seilent.funekit.core.Section
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.Ink
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -188,7 +188,7 @@ fun JumpGrid(avail: Set<Int>, focus: Int, open: Boolean, scroll: ScrollState, on
             layout(p.width, p.height) { if (shown.value) p.place(0, 0) }
         }.then(if (open) Modifier else Modifier.clearAndSetSemantics {}),
     ) {
-        Box(Modifier.fillMaxSize().bleed(LocalBleed.current).background(Color(Tok.color_bg)).press({}))
+        Box(Modifier.fillMaxSize().bleed(LocalBleed.current).background(Ink.bg).press({}))
         Box(
             Modifier.fillMaxSize().pointerInput(scroll) {
                 awaitEachGesture {

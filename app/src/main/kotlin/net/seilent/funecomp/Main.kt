@@ -70,6 +70,7 @@ import net.seilent.funekit.artist.AutoEqIndex
 import net.seilent.funekit.artist.AutoEqList
 import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.artist.Wikimedia
+import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.hostGround
 import net.seilent.funekit.kit.stack.InputGate
 import net.seilent.funekit.screens.music.MusicPage
@@ -400,7 +401,7 @@ class Main : ComponentActivity() {
         override fun svcContinue() {
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
             val t = Svc.begin() ?: return
-            startActivity(Intent(this@Main, SvcLogin::class.java).putExtra(Svc.EXTRA_TOKEN, t))
+            startActivity(Grounds.pass(Intent(this@Main, SvcLogin::class.java).putExtra(Svc.EXTRA_TOKEN, t)))
         }
 
         override fun secure(on: Boolean) {
@@ -430,6 +431,7 @@ class Main : ComponentActivity() {
         notifyLevel = LinkNotice.level(this)
         lyricsMode = LyricsMode.on(this)
         remember(intent)
+        Ink.scheme = Grounds.wanted(Remote.device.settings)
         launch = opens(intent, Remote.debuggable(this), Remote.phase != Phase.NONE)
         if (launch) {
             pickFrom(intent)
@@ -500,7 +502,7 @@ class Main : ComponentActivity() {
         Firmwares.onToast = { title, line -> runOnUiThread { if (shell.front) shell.toast.show(title, line, holds = true) } }
         Firmwares.shown()
         Updates.shown { title, line -> runOnUiThread { shell.toast.show(title, line, holds = true) } }
-        Remote.svcFront = { startActivity(Intent(this, SvcLogin::class.java).putExtra(Svc.EXTRA_TOKEN, it).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) }
+        Remote.svcFront = { startActivity(Grounds.pass(Intent(this, SvcLogin::class.java).putExtra(Svc.EXTRA_TOKEN, it).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))) }
         Scrobbles.opener = { browse(it) }
         scanAsk = checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED && !prefs().getBoolean(SCAN_ASKED, false)
         if (scanAsk) prefs().edit().putBoolean(SCAN_ASKED, true).apply()
@@ -642,11 +644,13 @@ class Main : ComponentActivity() {
         prefs().edit().putString(EXTRA_LINK, value).apply()
         spec = value
         name = deviceName(value)
+        Grounds.load(this, value)
     }
 
     private fun remember(intent: Intent?): Boolean {
         spec = prefs().getString(EXTRA_LINK, null)
         name = deviceName(spec)
+        Grounds.load(this, spec)
         if (!Remote.debuggable(this)) return false
         intent?.getStringExtra(EXTRA_LINK)?.let { store(it) }
         val pages = intent?.getStringExtra(EXTRA_PAGE)?.let { debugPages(it) } ?: return false

@@ -42,6 +42,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import net.seilent.funecomp.Grounds
 import net.seilent.funecomp.Links
 import net.seilent.funecomp.Lyrics
 import net.seilent.funecomp.proto.HelloReply
@@ -55,6 +56,7 @@ import net.seilent.funekit.artist.ArtCache
 import net.seilent.funekit.artist.ArtPicks
 import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.Toast as KitToast
 import net.seilent.funekit.kit.ToastPlace
 import net.seilent.funekit.kit.home.HomeEntry
@@ -199,6 +201,14 @@ fun App(
             LocalSheet provides shell.sheet,
         ) {
             val nav = shell.nav
+            val ground = Grounds.wanted(device.settings)
+            val still = nav.pages.phase == StackPhase.Rest && !nav.pages.taken && !nav.pages.armed && !shell.sheet.shown
+            LaunchedEffect(ground, still) {
+                if (still) {
+                    while (nav.pages.moving) withFrameMillis {}
+                    if (nav.pages.phase == StackPhase.Rest && !nav.pages.taken) Ink.scheme = ground
+                }
+            }
             val cutAsk = remember(nav) { intArrayOf(-1) }
             SideEffect {
                 shell.sheet.page = { if (nav.pages.moving && nav.pages.asked != cutAsk[0]) PENDING else nav.top }

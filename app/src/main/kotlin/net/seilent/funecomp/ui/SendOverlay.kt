@@ -17,7 +17,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -29,6 +28,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.motion.Modal
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay as KitOverlay
@@ -167,7 +167,7 @@ private fun SendLayer(o: KitOverlay, view: ProgressView?, rest: Boolean, armed: 
             }
         },
     ) {
-        Box(Modifier.fillMaxSize().bleed(LocalBleed.current).background(Color(Tok.color_bg).copy(alpha = md.scrim)))
+        Box(Modifier.fillMaxSize().bleed(LocalBleed.current).background(Ink.bg.copy(alpha = md.scrim)))
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = md.alpha; scaleX = md.scale; scaleY = md.scale }) {
             PageSurface()
             CroppedHeader(v.word)

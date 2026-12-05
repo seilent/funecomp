@@ -62,6 +62,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import net.seilent.funecomp.Tap
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.Ink
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -481,7 +482,7 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
     val list = remember(state.title, state.items, state.shown) { LazyListState(firstRow(state.focus + scrolled, scrolled + state.items.size, state.items.size, listRows)) }
     Box(Modifier.fillMaxSize().testTag("sheet").pointerInput(state) { awaitEachGesture { held(state) } }) {
         val b = LocalBleed.current
-        Box(Modifier.fillMaxSize().bleed(b).background(Color(Tok.color_bg).copy(alpha = Tok.scrim_sheet_alpha * p)).press({ state.scrim() }))
+        Box(Modifier.fillMaxSize().bleed(b).background(Ink.bg.copy(alpha = Tok.scrim_sheet_alpha * p)).press({ state.scrim() }))
         Box(
             Modifier.offset { IntOffset(0, panelY.roundToInt()) }.size(w.dp(), panelH.dp()).bleed(Bleed(b.left, 0, b.right, b.bottom))
                 .alpha(p).background(Color(Tok.color_bgElevated)).press({}),
