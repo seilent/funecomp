@@ -298,6 +298,7 @@ class ThumbWorker(
         val ref = ArtRef.Track(w.track, w.named ?: return)
         val a = covers() ?: return
         a.keys().filter { it is ArtKey.Cover && it.ref == ref }.forEach(a::remove)
+        onArt?.invoke()
     }
 
     private fun hadIn(key: String): Fill? = when {
@@ -635,6 +636,7 @@ class ThumbWorker(
             if (r is ArtGet.Outcome.Image && file != null && w.named != null) {
                 thumbs.putNamed(w.key, r.crc, r.jpeg.size.toLong(), f.scope)
                 landed(w.key)
+                if (w.check != null) stale(w)
             }
             if (f.gen == gen && wants[w.key] === w) outcome(f, w, r, file, sent, end) else if (wants[w.key] === w) drop(w)
         } catch (e: RuntimeException) {
@@ -679,7 +681,6 @@ class ThumbWorker(
                     landed(w.key)
                 }
                 if (w.owned) log("${if (w.check != null) "check" else "fill"} ${w.key} ${r.jpeg.size} bytes ${end - sent} ms")
-                if (w.check != null && file != null) stale(w)
                 served(w, r.jpeg)
                 settle(w, if (file != null) Fill.Got else Fill.Unsaved)
                 land(f, w, r.crc, r.jpeg)
