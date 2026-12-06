@@ -15,7 +15,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,7 +35,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -83,35 +81,10 @@ fun Modifier.enter(): Modifier {
 }
 
 @Stable
-class PaneDrag(private val scope: CoroutineScope) {
-    var x by mutableFloatStateOf(0f)
-        private set
-    private val back = Animatable(0f)
+class PaneDrag {
     internal var land: () -> Unit = {}
 
-    val offset: Float get() = x + back.value
-
-    fun follow(dx: Float) {
-        x = dx
-    }
-
-    fun release() {
-        val from = x
-        x = 0f
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            back.snapTo(from)
-            back.animateTo(0f, tween(Tok.motion_pivotStrip.toInt(), easing = ExpOut6))
-        }
-    }
-
-    fun down() {
-        if (back.isRunning) scope.launch(start = CoroutineStart.UNDISPATCHED) { back.snapTo(0f) }
-        land()
-    }
-
-    fun settle() {
-        x = 0f
-    }
+    fun down() = land()
 }
 
 fun Modifier.pivotSwipe(slop: Float, swipe: Float, count: Int, active: () -> Int, slots: PressSlots?, pane: PaneDrag, onPivot: (Int) -> Unit) = pointerInput(count, slots, pane) {
@@ -121,16 +94,14 @@ fun Modifier.pivotSwipe(slop: Float, swipe: Float, count: Int, active: () -> Int
         var dx = 0f
         var dy = 0f
         var decided = false
-        var lifted = false
         while (true) {
             val e = awaitPointerEvent(PointerEventPass.Initial)
             val c = e.changes.firstOrNull { it.id == down.id } ?: break
             if (!c.pressed) {
-                lifted = true
                 if (decided) {
                     val t = c.position - down.position
                     val next = active() + if (t.x < 0) 1 else -1
-                    if (abs(t.x) > swipe && abs(t.x) * SWIPE_DX > abs(t.y) * SWIPE_DY && next in 0 until count) onPivot(next) else pane.release()
+                    if (abs(t.x) > swipe && abs(t.x) * SWIPE_DX > abs(t.y) * SWIPE_DY && next in 0 until count) onPivot(next)
                     c.consume()
                 }
                 break
@@ -142,13 +113,9 @@ fun Modifier.pivotSwipe(slop: Float, swipe: Float, count: Int, active: () -> Int
                 decided = true
                 slots?.cut()
             }
-            if (decided) {
-                pane.follow(dx)
-                c.consume()
-            }
+            if (decided) c.consume()
             if (!decided && abs(dy) > slop) break
         }
-        if (decided && !lifted) pane.release()
     }
 }
 
@@ -175,7 +142,7 @@ fun HubPage(
     val out = remember { Animatable(0f) }
     var dir by remember { mutableIntStateOf(1) }
     val scope = rememberCoroutineScope()
-    val pane = remember { PaneDrag(scope) }
+    val pane = remember { PaneDrag() }
     val landed = remember { booleanArrayOf(false) }
     var land by remember { mutableIntStateOf(0) }
     pane.land = {
@@ -198,7 +165,6 @@ fun HubPage(
             shownPivot = active
             shownName = target
             out.snapTo(0f)
-            pane.settle()
             entrance.settle()
             return@LaunchedEffect
         }
@@ -212,7 +178,6 @@ fun HubPage(
         shownPivot = active
         shownName = target
         out.snapTo(0f)
-        pane.settle()
         if (landed[0]) entrance.settle() else launch { entrance.run(dir) }
     }
     val ui = LocalUi.current
@@ -225,7 +190,7 @@ fun HubPage(
             PageSurface()
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
-                    translationX = pane.offset - dir * ui.px(Tok.motion_pivotPaneSpeed * Tok.motion_pivotOut / MS_PER_S) * out.value
+                    translationX = -dir * ui.px(Tok.motion_pivotPaneSpeed * Tok.motion_pivotOut / MS_PER_S) * out.value
                     alpha = 1f - out.value
                 },
             ) {
