@@ -374,15 +374,15 @@ object Firmwares {
         checked = null
         run?.cancel()
         run = null
-        set { it.copy(tag = null, size = 0, newer = null, downloading = false, download = "", ready = false, signed = false, sigListed = false, info = if (it.note == FwNote.OtherDap) it.info else "") }
+        set { it.copy(tag = null, size = 0, order = null, downloading = false, download = "", ready = false, signed = false, sigListed = false, info = if (it.note == FwNote.OtherDap) it.info else "") }
         if (updater != false) check()
     }
 
     private fun versioned(version: String?) = set { v ->
         val info = if (sent(v) || v.note == FwNote.DevBuild) "" else v.info
         val tag = v.tag ?: return@set v.copy(info = info)
-        val n = Releases.newer(tag, version)
-        if (n == null && info.isEmpty()) v.copy(newer = n, info = DEV_BUILD, note = FwNote.DevBuild) else v.copy(newer = n, info = info)
+        val n = Releases.order(tag, version)
+        if (n == null && info.isEmpty()) v.copy(order = n, info = DEV_BUILD, note = FwNote.DevBuild) else v.copy(order = n, info = info)
     }
 
     fun dropped() {
@@ -414,7 +414,7 @@ object Firmwares {
             send(Source(view.pickedName, size, pickedSig, kept = "$PICKED $size $sig $uri") { off -> (c.contentResolver.openInputStream(uri) ?: throw IOException("no stream")).also { skip(it, off) } })
         } else {
             val fw = firmware ?: return
-            val rel = release ?: return
+            val rel = release?.takeIf { (Releases.order(it.tag, version) ?: 0) >= 0 } ?: return
             val asked = stops
             retry.execute {
                 val f = fw.file(rel).takeIf { it.isFile } ?: return@execute
@@ -528,6 +528,12 @@ object Firmwares {
                 val why = beginRefusal(src)
                 set { if (it.send.isNotEmpty() && it.auto == src.silent) it else it.of(src).let { v -> why?.let { w -> v.hold(w) } ?: v.copy(send = if (src.restoring) v.send else "${src.kind.word} 0%", info = "", paused = src.restoring) } }
             }
+            return
+        }
+        if (src.kept?.split(' ', limit = 4)?.let { it.size == 4 && it[0] == RELEASE && (Releases.order(it[1], version) ?: 0) < 0 } == true) {
+            Log.i(Remote.TAG, "firmware send ${src.name} -> dropped, older")
+            pending = null
+            set { it.copy(send = "", info = "", paused = false) }
             return
         }
         beginRefusal(src)?.let { why ->
@@ -820,9 +826,9 @@ object Firmwares {
                     val signed = ready && f.signature(r.release) != null
                     upd {
                         if (background && it.tag == r.release.tag) {
-                            it.copy(status = "", info = if (it.note == FwNote.RateLimited) "" else it.info, size = r.release.asset.size, newer = r.newer, ready = ready, signed = signed, sigListed = r.release.asset.sigUrl != null)
+                            it.copy(status = "", info = if (it.note == FwNote.RateLimited) "" else it.info, size = r.release.asset.size, order = r.order, ready = ready, signed = signed, sigListed = r.release.asset.sigUrl != null)
                         } else {
-                            it.copy(status = "", info = when { it.send.isNotEmpty() -> it.info; r.newer == null -> DEV_BUILD; else -> if (it.note == FwNote.OtherDap) it.info else "" }, note = if (it.send.isEmpty() && r.newer == null) FwNote.DevBuild else it.note, tag = r.release.tag, size = r.release.asset.size, newer = r.newer, ready = ready, signed = signed, sigListed = r.release.asset.sigUrl != null, download = "")
+                            it.copy(status = "", info = when { it.send.isNotEmpty() -> it.info; r.newer == null -> DEV_BUILD; else -> if (it.note == FwNote.OtherDap) it.info else "" }, note = if (it.send.isEmpty() && r.newer == null) FwNote.DevBuild else it.note, tag = r.release.tag, size = r.release.asset.size, order = r.order, ready = ready, signed = signed, sigListed = r.release.asset.sigUrl != null, download = "")
                         }
                     }
                 }

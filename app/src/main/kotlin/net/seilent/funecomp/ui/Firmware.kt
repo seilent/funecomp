@@ -49,7 +49,7 @@ data class FirmwareView(
     val note: FwNote? = null,
     val tag: String? = null,
     val size: Long = 0,
-    val newer: Boolean? = null,
+    val order: Int? = null,
     val downloading: Boolean = false,
     val download: String = "",
     val ready: Boolean = false,
@@ -68,6 +68,8 @@ data class FirmwareView(
     val auto: Boolean = false,
 ) {
     val holds get() = send.isNotEmpty() && !auto
+    val newer get() = order?.let { it > 0 }
+    val older get() = order?.let { it < 0 } == true
 }
 
 enum class FwNote { Ready, Installs, Confirm, DevBuild, OtherDap, RateLimited, Unsigned, BadSig }
@@ -98,7 +100,7 @@ fun sizeText(bytes: Long) = if (bytes < 0) "size unknown" else "${mbText(bytes)}
 fun firmwareText(v: FirmwareView, p: PlayerView) = when {
     v.send.isNotEmpty() -> sendValue(v.send, v.kind)
     v.downloading -> v.download
-    v.ready -> "downloaded"
+    v.ready && !v.older -> "downloaded"
     v.tag != null && v.newer == true -> v.tag
     p.title.isNotEmpty() -> p.value
     else -> p.line
@@ -124,7 +126,8 @@ private fun pickFile(ctx: Ctx, sending: Boolean) = ctx.control.firmwareFile { p 
 internal fun firmwareItems(ctx: Ctx, view: FirmwareView, player: PlayerView, current: () -> FirmwareView = { view }, keep: (Int) -> Keep?): List<FwItem> {
     val board = ctx.device.hello?.board
     val signing = ctx.device.has("updSig")
-    val waiting = view.ready && signing && !view.signed && view.sigListed
+    val old = view.ready && view.older
+    val waiting = !old && view.ready && signing && !view.signed && view.sigListed
     val sending = view.send.isNotEmpty()
     return buildList {
         add(FwItem("check", view.status, "check") { ctx.control.firmwareCheck() })
@@ -144,6 +147,7 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, player: PlayerView, cur
         if (tag != null) {
             val value = when {
                 view.downloading -> view.download
+                old -> "up to date"
                 waiting && view.download.isNotEmpty() -> view.download
                 view.ready -> "downloaded"
                 view.download.isNotEmpty() -> view.download
@@ -163,14 +167,14 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, player: PlayerView, cur
                             }
                         }
                     }
-                    view.ready && signing && !view.signed -> {
+                    view.ready && signing && !view.signed && !old -> {
                         val items = listOfNotNull(CANCEL, "delete".takeIf { !sending })
                         ctx.sheet.open(tag, items, info = listOf(sizeText(view.size), "board ${board ?: "unknown"}", UNSIGNED_RELEASE, AUTO_PATH), owner = FIRMWARE_SHEET) {
                             if (items[it] == "delete") ctx.control.firmwareCancel()
                         }
                     }
                     view.ready -> {
-                        val send = ctx.device.has("update") && !sending
+                        val send = ctx.device.has("update") && !sending && !old
                         val items = listOfNotNull("send".takeIf { send }, CANCEL, "delete".takeIf { !sending })
                         ctx.sheet.open(tag, items, info = listOf(sizeText(view.size), "board ${board ?: "unknown"}"), owner = FIRMWARE_SHEET) {
                             when (items[it]) {

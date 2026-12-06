@@ -88,12 +88,14 @@ object Releases {
 
     fun appVersion(name: String?): String? = APP_VERSION.find(name?.trim() ?: return null)?.value
 
-    fun newer(tag: String, device: String?): Boolean? {
+    fun order(tag: String, device: String?): Int? {
         val t = version(tag) ?: return null
         val d = version(device) ?: return null
-        for (i in t.indices) if (t[i] != d[i]) return t[i] > d[i]
-        return false
+        for (i in t.indices) if (t[i] != d[i]) return t[i].compareTo(d[i])
+        return 0
     }
+
+    fun newer(tag: String, device: String?): Boolean? = order(tag, device)?.let { it > 0 }
 
     fun sha256Line(text: String): String? = HEX64.find(text)?.value?.lowercase()
 }
@@ -105,7 +107,9 @@ class Firmware(
     private val url: String = URL,
 ) {
     sealed interface Check {
-        data class Found(val release: Release, val newer: Boolean?) : Check
+        data class Found(val release: Release, val order: Int?) : Check {
+            val newer get() = order?.let { it > 0 }
+        }
         data object NoAsset : Check
         data object OnlyPre : Check
         data object NoPublic : Check
@@ -170,14 +174,14 @@ class Firmware(
             !prereleases && Releases.pick(json, board, true) != null -> Check.OnlyPre
             else -> Check.NoAsset
         }
-        return Check.Found(rel, Releases.newer(rel.tag, device))
+        return Check.Found(rel, Releases.order(rel.tag, device))
     }
 
     @Synchronized
     fun app(installed: String?): Check {
         val json = releases { return it }
         val rel = Releases.app(json) ?: return Check.NoAsset
-        return Check.Found(rel, Releases.newer(rel.tag, Releases.appVersion(installed)))
+        return Check.Found(rel, Releases.order(rel.tag, Releases.appVersion(installed)))
     }
 
     private fun fetchList(u: String, max: Int, step: String): ByteArray {
