@@ -96,6 +96,8 @@ interface NavHooks {
 
     fun dropped(s: Screen, at: Long) {}
 
+    fun landed() {}
+
     fun ready(s: Screen): Boolean = true
 
     fun isNp(s: Screen): Boolean = false
@@ -130,6 +132,7 @@ class Nav(start: List<Page> = listOf(Page.Home), val gate: InputGate = InputGate
         swapped = { s, at -> hooks.swapped(s, at) },
         closing = { o, at -> hooks.closing(o, at) },
         dropped = { s, at -> hooks.dropped(s, at) },
+        landed = { hooks.landed() },
         ready = { hooks.ready(it) },
         isNp = { hooks.isNp(it) },
         gate = gate,

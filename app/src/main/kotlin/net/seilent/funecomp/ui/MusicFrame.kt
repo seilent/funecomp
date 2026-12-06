@@ -320,6 +320,8 @@ private class HostHooks(private val host: MusicHost<Screen>, private val paint: 
 
     override fun dropped(s: Screen, at: Long) = host.dropped(s, at)
 
+    override fun landed() = paint.landed()
+
     override fun ready(s: Screen): Boolean = host.ready(s) ?: true
 
     override fun isNp(s: Screen): Boolean = host.isNp(s)
@@ -495,7 +497,6 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, accent
         host.applied()
     }
     host.StackClock { MoveKind.T4n }
-    LaunchedEffect(nav.pages.turn) { if (nav.pages.turn == null) paint.landed() }
     LaunchedEffect(host, shell.npOpens, shell.npDone) {
         if (!shell.npDue) return@LaunchedEffect
         val t = shell.npOpens
