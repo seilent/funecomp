@@ -19,6 +19,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
@@ -43,13 +45,14 @@ const val JUMP_EXIT = -1
 const val JUMP_NONE = -2
 const val JUMP_SEARCH = -3
 private const val SLOT_EXIT = 0
-private const val SLOT_SEARCH = 28
-private const val EXIT_CELLS = 2
+private const val EXIT_CELLS = 1
 
 class JumpLayout(val cols: Int, val tile: Float, val left: Float) {
     val pitch = tile + Tok.jumpGap
     val rows = (SLOTS + cols - 1) / cols
-    val content = Tok.jumpTop + (rows - 1) * pitch + tile + Tok.edge
+    val content = Tok.jumpTop + (rows - 1) * pitch + tile + Tok.jumpGap + Tok.jumpSearchH + Tok.edge
+
+    fun clip(h: Float) = h - Tok.edge - Tok.jumpSearchH - Tok.jumpGap
 
     fun limit(h: Float) = max(0f, content - h)
 
@@ -61,23 +64,23 @@ class JumpLayout(val cols: Int, val tile: Float, val left: Float) {
         val top = y(slot)
         val off = when {
             top < Tok.edge -> top - Tok.edge
-            top + tile > h - Tok.edge -> top + tile - (h - Tok.edge)
+            top + tile > clip(h) -> top + tile - clip(h)
             else -> 0f
         }
         return off.coerceIn(0f, limit(h))
     }
 
-    fun hit(x: Float, y: Float, offset: Float, avail: Set<Int>): Int {
+    fun hit(x: Float, y: Float, offset: Float, h: Float, avail: Set<Int>): Int {
         val cx = x - (left - Tok.jumpGap / 2)
+        if (y >= clip(h)) return if (y < h && cx >= 0 && cx < cols * pitch) JUMP_SEARCH else JUMP_NONE
         val cy = y + offset - (Tok.jumpTop - Tok.jumpGap / 2)
         if (cx < 0 || cy < 0) return JUMP_NONE
         val col = (cx / pitch).toInt()
         val slot = (cy / pitch).toInt() * cols + col
-        val letter = if (slot < SLOT_SEARCH) slot - 1 else slot - EXIT_CELLS
+        val letter = slot - EXIT_CELLS
         return when {
             col >= cols || slot >= SLOTS -> JUMP_NONE
             slot == SLOT_EXIT -> JUMP_EXIT
-            slot == SLOT_SEARCH -> JUMP_SEARCH
             letter in avail -> letter
             else -> JUMP_NONE
         }
@@ -87,7 +90,7 @@ class JumpLayout(val cols: Int, val tile: Float, val left: Float) {
         val SLOTS = Tok.jumpCells.toInt() + EXIT_CELLS
         private val MARGIN = (Tok.canvasW - Tok.jumpCols * Tok.tileS - (Tok.jumpCols - 1) * Tok.jumpGap) / 2
 
-        fun slot(letter: Int) = if (letter < SLOT_SEARCH - 1) letter + 1 else letter + EXIT_CELLS
+        fun slot(letter: Int) = letter + EXIT_CELLS
 
         fun of(ui: Ui): JumpLayout {
             val span = ui.w - 2 * MARGIN
@@ -181,7 +184,9 @@ fun JumpGrid(avail: Set<Int>, focus: Int, open: Boolean, scroll: ScrollState, on
             i in avail -> onJump(i)
         }
     }
-    val hit by rememberUpdatedState { x: Float, y: Float -> g.hit(x / ui.u, y / ui.u, scroll.value / ui.u, avail) }
+    val hit by rememberUpdatedState { x: Float, y: Float -> g.hit(x / ui.u, y / ui.u, scroll.value / ui.u, ui.h, avail) }
+    val cut = ui.px(g.clip(ui.h)).roundToInt()
+    val feed = remember { FlingFeed() }
     Box(
         Modifier.fillMaxSize().layout { m, c ->
             val p = m.measure(c)
@@ -190,7 +195,7 @@ fun JumpGrid(avail: Set<Int>, focus: Int, open: Boolean, scroll: ScrollState, on
     ) {
         Box(Modifier.fillMaxSize().bleed(LocalBleed.current).background(Ink.bg).press({}))
         Box(
-            Modifier.fillMaxSize().pointerInput(scroll) {
+            Modifier.fillMaxSize().drawWithContent { clipRect(bottom = cut + 1f) { this@drawWithContent.drawContent() } }.flingFeed(feed).pointerInput(scroll) {
                 awaitEachGesture {
                     val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     var live = if (scroll.isScrollInProgress) JUMP_NONE else hit(first.position.x, first.position.y)
@@ -212,7 +217,7 @@ fun JumpGrid(avail: Set<Int>, focus: Int, open: Boolean, scroll: ScrollState, on
                         }
                     }
                 }
-            }.verticalScroll(scroll, flingBehavior = rememberFling()).then(if (open) Modifier.testTag("jump") else Modifier),
+            }.verticalScroll(scroll, flingBehavior = rememberFling(feed = feed)).then(if (open) Modifier.testTag("jump") else Modifier),
         ) {
             Box(Modifier.size(ui.px(ui.w).dp(), ui.px(g.content).dp())) {
                 RoleText(
@@ -221,31 +226,36 @@ fun JumpGrid(avail: Set<Int>, focus: Int, open: Boolean, scroll: ScrollState, on
                     Modifier.at(ui.px(Tok.edge), ui.px(g.y(SLOT_EXIT)) + tile / 2, ay = 0.5f)
                         .semanticsWhile(shown) { onClick("exit") { act.value(JUMP_EXIT); true }; testTag = "jump.exit" },
                 )
-                JumpSearch(ui.px(g.x(SLOT_SEARCH)), ui.px(g.y(SLOT_SEARCH)), tile, press, act, shown)
                 for (i in 0 until Tok.jumpCells.toInt()) {
                     val slot = JumpLayout.slot(i)
                     JumpLetter(i, ui.px(g.x(slot)), ui.px(g.y(slot)), tile, i == focus, i in avail, press, act, shown)
                 }
             }
         }
+        JumpSearch(g, press, act, shown)
         ScrollThumb(open, { scroll.isScrollInProgress }, {
-            val view = scroll.viewportSize
-            if (!shown.value || view <= 0) null else ThumbSpan(ui.px(Tok.edge).roundToInt(), (view - ui.px(Tok.edge)).roundToInt(), view.toLong(), scroll.maxValue.toLong() + view, scroll.value.toLong())
+            if (!shown.value || scroll.viewportSize <= 0) null else ThumbSpan(ui.px(Tok.edge).roundToInt(), cut, cut.toLong(), scroll.maxValue.toLong() + cut, scroll.value.toLong())
         })
     }
 }
 
 @Composable
-private fun JumpSearch(x: Float, y: Float, tile: Float, press: JumpPress, act: State<(Int) -> Unit>, shown: State<Boolean>) {
+private fun JumpSearch(g: JumpLayout, press: JumpPress, act: State<(Int) -> Unit>, shown: State<Boolean>) {
     val ui = LocalUi.current
+    val word = remember { GlowWord() }
+    val w = ui.px(g.x(g.cols - 1) + g.tile - g.left)
+    val h = ui.px(Tok.jumpSearchH)
     Box(
-        Modifier.at(x, y).size(tile.dp())
-            .border(ui.px(Tok.letterTileBorder).dp(), white(Tok.alpha_low))
-            .clipToBounds().semanticsWhile(shown) { onClick("search") { act.value(JUMP_SEARCH); true }; testTag = "jump.search" },
+        Modifier.at(ui.px(g.left), ui.px(ui.h - Tok.edge - Tok.jumpSearchH)).size(w.dp(), h.dp()).clipToBounds()
+            .pressGlow(ui, word) { press.of(JUMP_SEARCH) }.semanticsWhile(shown) { onClick("search") { act.value(JUMP_SEARCH); true }; testTag = "jump.search" },
     ) {
-        val at = Modifier.at(tile / 2, tile / 2, 0.5f, 0.5f)
-        Glyph(GlyphName.SEARCH_RING, Tok.jumpSearchGlyph, white(Roles.letterGlyph.alpha), at, glow = { press.of(JUMP_SEARCH) })
-        Glyph(GlyphName.SEARCH_HANDLE, Tok.jumpSearchGlyph, white(Roles.letterGlyph.alpha), at, glow = { press.of(JUMP_SEARCH) })
+        RoleText(
+            "search",
+            Roles.letterGlyph,
+            Modifier.atBaseline(w - ui.px(Tok.letterInsetX), h - ui.px(Tok.letterInsetBaseline), ax = 1f),
+            alpha = Roles.jumpExit.alpha,
+            glow = word,
+        )
     }
 }
 
