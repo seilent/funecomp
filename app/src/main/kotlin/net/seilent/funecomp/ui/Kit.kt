@@ -75,12 +75,15 @@ import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sign
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.hostGround
 import net.seilent.funekit.kit.rememberCovers
 import net.seilent.funekit.kit.settingMeasure
 import net.seilent.funekit.kit.titleLines
+import net.seilent.funekit.kit.touch.Velocity
 import net.seilent.funekit.kit.valueLines
 import net.seilent.funekit.kit.wideLine
 
@@ -315,28 +318,81 @@ class MicroFling(private val k: Float, private val threshold: Float) : FloatDeca
     override fun getVelocityFromNanos(playTimeNanos: Long, initialValue: Float, initialVelocity: Float) =
         initialVelocity * exp(-k * t(playTimeNanos))
 
-    override fun getTargetValue(initialValue: Float, initialVelocity: Float) = initialValue + initialVelocity / k
+    override fun getTargetValue(initialValue: Float, initialVelocity: Float) =
+        if (abs(initialVelocity) <= threshold) initialValue else initialValue + (initialVelocity - threshold * sign(initialVelocity)) / k
+}
+
+class FlingFeed {
+    private var vel = Velocity(Tok.motion_flingWindow.toLong())
+    private var lifted = false
+
+    fun begin(t: Long, y: Float) {
+        vel = Velocity(Tok.motion_flingWindow.toLong())
+        lifted = false
+        vel.add(t, y)
+    }
+
+    fun add(t: Long, y: Float) = vel.add(t, y)
+
+    fun lift() {
+        lifted = true
+    }
+
+    fun take(): Velocity? = vel.takeIf { lifted }.also { lifted = false }
+}
+
+fun Modifier.flingFeed(feed: FlingFeed) = pointerInput(feed) {
+    awaitEachGesture {
+        val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        feed.begin(first.uptimeMillis, first.position.y)
+        var id = first.id
+        while (true) {
+            val e = awaitPointerEvent(PointerEventPass.Initial)
+            val c = e.changes.firstOrNull { it.id == id } ?: break
+            c.historical.forEach { feed.add(it.uptimeMillis, it.position.y) }
+            feed.add(c.uptimeMillis, c.position.y)
+            if (c.pressed) continue
+            val next = e.changes.firstOrNull { it.pressed }
+            if (next == null) {
+                if (!c.isConsumed) feed.lift()
+                break
+            }
+            id = next.id
+            feed.begin(next.uptimeMillis, next.position.y)
+        }
+    }
 }
 
 @Composable
-fun rememberFling(retention: Float = Tok.motion_flingRetention): FlingBehavior {
+fun rememberFling(retention: Float = Tok.motion_flingRetention, stop: Float = Tok.flingStop, feed: FlingFeed? = null): FlingBehavior {
     val ui = LocalUi.current
-    return remember(ui.u, retention) {
+    return remember(ui.u, retention, stop, feed) {
         val k = MS_PER_S / Tok.motion_flingTick * -ln(retention)
-        val decay = MicroFling(k, ui.px(Tok.flingStop)).generateDecayAnimationSpec<Float>()
+        val decay = MicroFling(k, ui.px(stop)).generateDecayAnimationSpec<Float>()
         val cap = ui.px(Tok.flingCap)
-        val min = ui.px(Tok.flingMin)
+        val gate = max(ui.px(Tok.flingMin), ui.px(stop))
+        val window = Tok.motion_flingWindow.toLong()
         object : FlingBehavior {
             override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
-                val v0 = initialVelocity.coerceIn(-cap, cap)
-                if (abs(v0) < min) return 0f
+                val vel = feed?.take()
+                var v0 = (if (vel != null) -vel.perS() else initialVelocity).coerceIn(-cap, cap)
+                if (abs(v0) < gate) return 0f
+                if (vel != null && !vel.stilled() && vel.lastAt() - vel.movedAt() <= window) {
+                    val keep = retention.pow((vel.lastAt() - vel.movedAt()) / Tok.motion_flingTick)
+                    val glide = v0 * (1 - keep) / k
+                    if (abs(glide - scrollBy(glide)) > 0.5f) return v0
+                    v0 *= keep
+                }
                 var last = 0f
-                var left = v0
+                var left = 0f
                 AnimationState(0f, v0).animateDecay(decay) {
                     val delta = value - last
                     val used = scrollBy(delta)
                     last = value
-                    if (abs(delta - used) > 0.5f) cancelAnimation() else left = velocity
+                    if (abs(delta - used) > 0.5f) {
+                        left = velocity
+                        cancelAnimation()
+                    }
                 }
                 return left
             }
@@ -368,11 +424,12 @@ fun Rows(
         val bottom = past + LocalStripRoom.current
         val scrolling = remember(state) { { state.isScrollInProgress } }
         CompositionLocalProvider(LocalScrolling provides scrolling) {
+            val feed = remember { FlingFeed() }
             LazyColumn(
-                Modifier.fillMaxSize().testTag("rows"),
+                Modifier.fillMaxSize().flingFeed(feed).testTag("rows"),
                 state = state,
                 contentPadding = PaddingValues(bottom = bottom.dp()),
-                flingBehavior = rememberFling(Tok.motion_listFlingRetention),
+                flingBehavior = rememberFling(Tok.motion_listFlingRetention, Tok.motion_listFlingStop, feed),
                 userScrollEnabled = scroll,
                 content = content,
             )

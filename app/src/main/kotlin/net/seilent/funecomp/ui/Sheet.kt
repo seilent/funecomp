@@ -505,10 +505,11 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
             Box(Modifier.offset { IntOffset(0, (edge + titleH + fixedH - shift).roundToInt()) }.size(w.dp(), listH.dp())) {
                 val scrolling = remember(list) { { list.isScrollInProgress } }
                 CompositionLocalProvider(LocalScrolling provides scrolling) {
+                    val feed = remember { FlingFeed() }
                     LazyColumn(
-                        Modifier.fillMaxSize().testTag("sheet.list"),
+                        Modifier.fillMaxSize().flingFeed(feed).testTag("sheet.list"),
                         state = list,
-                        flingBehavior = rememberFling(Tok.motion_listFlingRetention),
+                        flingBehavior = rememberFling(Tok.motion_listFlingRetention, Tok.motion_listFlingStop, feed),
                     ) {
                         items(scrolled, key = { "info${fixed + it}" }) { j ->
                             val i = fixed + j
