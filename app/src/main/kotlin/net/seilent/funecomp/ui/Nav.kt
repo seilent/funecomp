@@ -19,6 +19,7 @@ import net.seilent.funekit.kit.motion.MoveKind
 import net.seilent.funekit.kit.motion.Overlay
 import net.seilent.funekit.kit.motion.PageMove
 import net.seilent.funekit.kit.stack.InputGate
+import net.seilent.funekit.kit.stack.NO_ALBUM
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PageStack
 import net.seilent.funekit.kit.stack.Phase
@@ -102,7 +103,7 @@ interface NavHooks {
 
     fun isNp(s: Screen): Boolean = false
 
-    fun albumOf(s: Screen): Long = -1L
+    fun albumOf(s: Screen): Long = NO_ALBUM
 
     fun found(s: Screen): Boolean = true
 
