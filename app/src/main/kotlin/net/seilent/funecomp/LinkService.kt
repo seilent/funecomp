@@ -57,8 +57,12 @@ class LinkService : Service() {
                 Intent.ACTION_SCREEN_ON -> {
                     Remote.kick("screen")
                     Checks.due()
+                    Players.clock()
                 }
-                Intent.ACTION_TIME_CHANGED -> Remote.clockChanged("time")
+                Intent.ACTION_TIME_CHANGED -> {
+                    Remote.clockChanged("time")
+                    Players.clock()
+                }
                 Intent.ACTION_TIMEZONE_CHANGED -> Remote.clockChanged("zone")
                 ACTION_ALARM -> Remote.kick("alarm")
                 ACTION_CHECK -> {

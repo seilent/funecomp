@@ -1,6 +1,7 @@
 package net.seilent.funecomp
 
 import android.content.Context
+import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -58,6 +59,8 @@ object Players {
     @Volatile private var cur: Cur? = null
     private val declined = HashSet<String>()
     private val waits = HashMap<String, String>()
+    private val main = Handler(Looper.getMainLooper())
+    private val floorEnd = Runnable { clock() }
 
     @Volatile var asking = false
         set(v) {
@@ -131,6 +134,7 @@ object Players {
                 null
             }
             if (l != null) taken(app, p, l.index)
+            floor(app)
             pick()
         }
     }
@@ -204,6 +208,7 @@ object Players {
                     val e = pr.edit().putLong(FETCHED, System.currentTimeMillis())
                     if (got.index.builtAt > pr.getLong(BUILT + got.keyId, Long.MIN_VALUE)) e.putLong(BUILT + got.keyId, got.index.builtAt)
                     e.apply()
+                    floor(c)
                     listLine = ""
                     listOffline = false
                     taken(c, p, got.index)
@@ -245,6 +250,20 @@ object Players {
     }
 
     private fun aim() = target?.let { if (it === disarmed) Player.target(true, it.board, it.imageBuild, it.version, it.minSeq, null) else it }
+
+    fun clock() {
+        val c = context ?: return
+        on(exec, "player") {
+            floor(c)
+            pick()
+        }
+    }
+
+    private fun floor(c: Context) {
+        val left = prefs(c).getLong(FETCHED, 0) + Checks.FLOOR_MS - System.currentTimeMillis()
+        main.removeCallbacks(floorEnd)
+        if (left in 1..Checks.FLOOR_MS) main.postDelayed(floorEnd, left)
+    }
 
     private fun fresh(c: Context): Boolean {
         val at = prefs(c).getLong(FETCHED, 0)
