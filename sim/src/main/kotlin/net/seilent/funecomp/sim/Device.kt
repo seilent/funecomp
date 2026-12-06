@@ -1519,13 +1519,13 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val slot = b.str(slotTag)
         val o = b.int(outputTag)
         if (!slotsFor(out)) {
-            if (slot != null) return null to Answer.Fail(Err.badValue, "slot on an output session")
-            val s = EqSlots.ofOutput(o) ?: return null to Answer.Fail(Err.badValue, "no output")
+            if (slot != null) return null to Answer.Fail(Err.badValue, "bad value")
+            val s = EqSlots.ofOutput(o) ?: return null to Answer.Fail(Err.badValue, "bad value")
             return s to null
         }
-        if (o != null || slot == null || slot !in slotKeys(out)) return null to Answer.Fail(Err.badValue, "bad slot")
+        if (o != null || slot == null || slot !in slotKeys(out)) return null to Answer.Fail(Err.badValue, "bad value")
         val t = if (stagesFor(out)) b.long(targetTag) else null
-        if (t != null && t != eqTargets[slot]) return null to Answer.Fail(Err.staleRev, "stale target")
+        if (t != null && t != eqTargets[slot]) return null to Answer.Fail(Err.staleRev, "stale rev")
         return slot to null
     }
 
@@ -2268,22 +2268,22 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val gains = b.node(Tags.EqSet.gains)?.let { Graphic.from(it) }
         val param = key != null || ints != null
         val graph = gkey != null || gains != null
-        if (mode == null && param && graph) return Answer.Fail(Err.badValue, "mixed")
-        if (on == null && mode == null && !param && !graph) return Answer.Fail(Err.badValue, "no key or ints")
-        if ((graph || mode != null) && !devBit(Feature.eqGraphic)) return Answer.Fail(Err.badValue, "no graphic")
-        if (mode != null && mode !in Enums.EqMode.names) return Answer.Fail(Err.badValue, "bad mode")
+        if (mode == null && param && graph) return Answer.Fail(Err.badValue, "bad value")
+        if (on == null && mode == null && !param && !graph) return Answer.Fail(Err.badValue, "bad value")
+        if ((graph || mode != null) && !devBit(Feature.eqGraphic)) return Answer.Fail(Err.badValue, "bad value")
+        if (mode != null && mode !in Enums.EqMode.names) return Answer.Fail(Err.badValue, "bad value")
         val ear = slot == EqSlots.EAR_BLUETOOTH && eqHeadset != null && stages
         if (key == EqSlots.DEFAULT || gkey == EqSlots.DEFAULT) {
-            if (!ear) return Answer.Fail(Err.badValue, "no default")
-            if (on != null || ints != null || gains != null) return Answer.Fail(Err.badValue, "default with edits")
+            if (!ear) return Answer.Fail(Err.badValue, "bad value")
+            if (on != null || ints != null || gains != null) return Answer.Fail(Err.badValue, "bad value")
             headsetPicks.remove(eqHeadset)
             pushEq(out, slot)
             return Answer.Ok()
         }
-        if (key != null && eqNames.none { it.key == key }) return Answer.Fail(Err.badValue, "unknown profile")
-        if (ints != null && !valid(ints)) return Answer.Fail(Err.badValue, "profile out of range")
-        if (gkey != null && graphicList().none { it.key == gkey }) return Answer.Fail(Err.badValue, "unknown preset")
-        if (gains != null && (gains.bands.size != GRAPHIC_BANDS || gains.bands.any { it.gain10 !in -240..120 })) return Answer.Fail(Err.badValue, "gains out of range")
+        if (key != null && eqNames.none { it.key == key }) return Answer.Fail(Err.badValue, "bad value")
+        if (ints != null && !valid(ints)) return Answer.Fail(Err.badValue, "bad value")
+        if (gkey != null && graphicList().none { it.key == gkey }) return Answer.Fail(Err.badValue, "bad value")
+        if (gains != null && (gains.bands.size != GRAPHIC_BANDS || gains.bands.any { it.gain10 !in -240..120 })) return Answer.Fail(Err.badValue, "bad value")
         val following = ear && following(slot)
         val u = if (following) eqUnits.getValue(slot).copy() else if (ear) editUnit(slot) else eqUnits.getValue(slot)
         if (on != null) u.on = on else if (!stages) u.on = true
@@ -2331,20 +2331,20 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private fun allUnits() = eqUnits.values + headsetPicks.values
 
     private fun eqPreset(b: Node, out: Out): Answer {
-        val op = b.int(Tags.EqPreset.op) ?: return Answer.Fail(Err.badValue, "no op")
+        val op = b.int(Tags.EqPreset.op) ?: return Answer.Fail(Err.badValue, "bad value")
         val name = b.str(Tags.EqPreset.name)
         val path = b.str(Tags.EqPreset.key)
         val replace = b.bool(Tags.EqPreset.replace) == true
         if (op == Enums.EqPresetOp.save) {
-            if (b.int(Tags.EqPreset.output)?.let { it !in Enums.EqOutput.names } == true) return Answer.Fail(Err.badValue, "no output")
+            if (b.int(Tags.EqPreset.output)?.let { it !in Enums.EqOutput.names } == true) return Answer.Fail(Err.badValue, "bad value")
             val (slot, fail) = eqSlotOf(b, out, Tags.EqPreset.output, Tags.EqPreset.slot, Tags.EqPreset.target)
             if (slot == null) return fail!!
             val unit = editUnit(slot)
             if (b.int(Tags.EqPreset.mode) == Enums.EqMode.graphic) return graphicSave(b, out, unit, name, replace)
             val sent = b.node(Tags.EqPreset.ints)?.let { sentProfile(it) }
-            if (sent != null && (sent.bands.isEmpty() || !valid(sent))) return Answer.Fail(Err.badValue, "profile out of range")
+            if (sent != null && (sent.bands.isEmpty() || !valid(sent))) return Answer.Fail(Err.badValue, "bad value")
             val n = name ?: eqNext()
-            if (!AutoEq.validName(n)) return Answer.Fail(Err.badValue, "invalid name")
+            if (!AutoEq.validName(n)) return Answer.Fail(Err.badValue, "bad value")
             val clash = eqTaken(n, null)
             if (clash != null && (!replace || clash !in presets)) return Answer.Fail(Err.exists, "exists")
             if (clash == null && presets.size >= Tok.eq_profilesMax.toInt()) return Answer.Fail(Err.noSpace, "no space")
@@ -2354,8 +2354,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             unit.mode = Enums.EqMode.parametric
             return eqStored(out, to)
         }
-        if (op != Enums.EqPresetOp.remove && op != Enums.EqPresetOp.rename) return Answer.Fail(Err.badValue, "bad op")
-        if (path == null || (op == Enums.EqPresetOp.rename && name == null)) return Answer.Fail(Err.badValue, "missing tag")
+        if (op != Enums.EqPresetOp.remove && op != Enums.EqPresetOp.rename) return Answer.Fail(Err.badValue, "bad value")
+        if (path == null || (op == Enums.EqPresetOp.rename && name == null)) return Answer.Fail(Err.badValue, "bad value")
         if (path == "off" || path == "custom" || path == "flat") return Answer.Fail(Err.readOnly, "read only")
         if (path in graphicPresets) return graphicEdit(out, op, path, name, replace)
         if (eqNames.none { it.key == path }) return Answer.Fail(Err.notFound, "not found")
@@ -2365,9 +2365,9 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             allUnits().filter { it.key == path }.forEach { it.key = "off" }
             return eqStored(out, null)
         }
-        val n = name ?: return Answer.Fail(Err.badValue, "missing tag")
+        val n = name ?: return Answer.Fail(Err.badValue, "bad value")
         if (n == was.name) return eqStored(out, path)
-        if (!AutoEq.validName(n)) return Answer.Fail(Err.badValue, "invalid name")
+        if (!AutoEq.validName(n)) return Answer.Fail(Err.badValue, "bad value")
         val clash = eqTaken(n, path)
         if (clash != null && (!replace || clash !in presets)) return Answer.Fail(Err.exists, "exists")
         val to = clash ?: (EQ_DIR + n + ".txt")
@@ -2379,9 +2379,9 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun graphicSave(b: Node, out: Out, unit: EqUnit, name: String?, replace: Boolean): Answer {
         val sent = b.node(Tags.EqPreset.gains)?.let { Graphic.from(it) }
-        if (sent != null && sent.bands.size != GRAPHIC_BANDS) return Answer.Fail(Err.badValue, "gains out of range")
+        if (sent != null && sent.bands.size != GRAPHIC_BANDS) return Answer.Fail(Err.badValue, "bad value")
         val n = name ?: graphicNext()
-        if (!AutoEq.validName(n)) return Answer.Fail(Err.badValue, "invalid name")
+        if (!AutoEq.validName(n)) return Answer.Fail(Err.badValue, "bad value")
         val clash = graphicPresets.entries.firstOrNull { AutoEq.foldKey(it.value.name) == AutoEq.foldKey(n) }?.key
         if (clash != null && !replace) return Answer.Fail(Err.exists, "exists")
         val to = clash ?: (GRAPHIC_DIR + n + ".ini")
@@ -2402,9 +2402,9 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             allUnits().filter { it.graphicKey == path }.forEach { it.graphicKey = "off" }
             return eqStored(out, null)
         }
-        val n = name ?: return Answer.Fail(Err.badValue, "missing tag")
+        val n = name ?: return Answer.Fail(Err.badValue, "bad value")
         if (n == was.name) return eqStored(out, path)
-        if (!AutoEq.validName(n)) return Answer.Fail(Err.badValue, "invalid name")
+        if (!AutoEq.validName(n)) return Answer.Fail(Err.badValue, "bad value")
         val clash = graphicPresets.entries.firstOrNull { it.key != path && AutoEq.foldKey(it.value.name) == AutoEq.foldKey(n) }?.key
         if (clash != null && !replace) return Answer.Fail(Err.exists, "exists")
         val to = clash ?: (GRAPHIC_DIR + n + ".ini")
