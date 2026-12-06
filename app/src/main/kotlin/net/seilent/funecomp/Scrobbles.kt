@@ -485,7 +485,7 @@ object Scrobbles {
                 }
             } catch (e: IOException) {
                 Log.w(Remote.TAG, "listenbrainz token: $e")
-                "offline"
+                SignIn.OFFLINE.row
             }
             refresh(listenBrainz = status)
         }
