@@ -19,7 +19,7 @@ import net.seilent.funecomp.state.PushGate
 import java.util.Locale
 
 private const val CANCEL = "cancel"
-private const val READY = "ready on the dap"
+private const val READY = "firmware ready"
 internal const val PATH = "settings > system > about"
 const val UNSIGNED_RELEASE = "unsigned release"
 const val UNSIGNED_FIRMWARE = "unsigned firmware"

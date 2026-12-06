@@ -413,7 +413,7 @@ class Firmware(
         const val BAD_ENTRY = "bad release entry"
         const val MISSING = "release list missing"
         const val LATER = "try later"
-        const val OFFLINE = "offline"
+        const val OFFLINE = "no network"
 
         private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
 

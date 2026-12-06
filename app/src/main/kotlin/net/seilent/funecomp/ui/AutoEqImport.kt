@@ -84,7 +84,7 @@ fun autoEqLines(r: AutoEqResult, presets: Boolean): List<String> = when (r) {
         add("preamp ${signed(eq.preamp.toFloat(), false)} db")
         add(if (eq.filters.size == 1) "1 band" else "${eq.filters.size} bands")
         eq.clamps.forEach { add(clampText(it)) }
-        if (!AutoEqName.validName(eq.name)) add("invalid name")
+        if (!AutoEqName.validName(eq.name)) add(NAME_NOT_ALLOWED)
         if (!presets) add(NO_PRESETS)
     }
 }

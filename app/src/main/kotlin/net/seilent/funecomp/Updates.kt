@@ -169,7 +169,7 @@ object Updates {
         if (failed && background) return
         set {
             when (r) {
-                null -> it.copy(status = "offline")
+                null -> it.copy(status = Firmware.OFFLINE)
                 is Firmware.Check.Found -> it.copy(status = "", info = if (it.info == Checks.RATE_LIMITED) "" else it.info, tag = r.release.tag, size = r.release.asset.size, newer = r.newer)
                 is Firmware.Check.RateLimited -> it.copy(status = "", info = Checks.RATE_LIMITED)
                 Firmware.Check.NoPublic -> it.copy(status = "", info = "no public releases", tag = null, newer = null)

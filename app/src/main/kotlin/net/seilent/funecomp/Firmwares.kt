@@ -66,14 +66,13 @@ object Firmwares {
     private const val WAKE_MS = 60_000L
     internal const val BUSY_RETRY_MS = 5_000L
     private const val WRITE_ERROR = "write error"
-    private const val READY = "ready on the dap"
+    private const val READY = "firmware ready"
     private const val DEV_BUILD = "device runs a dev build"
     private const val STOPPED = "send stopped"
     private const val OTHER_LINKED = "another dap linked"
     private const val OTHER_DAP = "$STOPPED, $OTHER_LINKED"
     private const val NOT_FOR_PLAYER = "not for this player"
-    private const val NO_MATCH = "the file does not match its signature"
-    private const val DAMAGED = "damaged in transfer, send again"
+    private const val DAMAGED = "file damaged"
     private const val DAP_REFUSED = "dap refused"
     private const val SEND_AGAIN = "send again"
     private const val SEND_FAILED = "send failed"
@@ -377,7 +376,7 @@ object Firmwares {
     }
 
     fun lowBattery(c: Context, st: State): String? {
-        if ((st.battery ?: 0) < DAP_MIN && st.charging != true) return "dap battery under $DAP_MIN%"
+        if ((st.battery ?: 0) < DAP_MIN && st.charging != true) return "$BATTERY$DAP_MIN%"
         val bm = c.getSystemService(BatteryManager::class.java)
         if (bm != null && bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) < PHONE_MIN && !bm.isCharging) return "phone battery under $PHONE_MIN%"
         return null
@@ -590,7 +589,7 @@ object Firmwares {
         val st = FwStatement.parse(sig) ?: return UNSIGNED_FIRMWARE
         return when {
             st.board != board -> NOT_FOR_PLAYER
-            st.size != src.size || src.size > 0xFFFFFFFFL || st.sha256 != sums.sha256 -> NO_MATCH
+            st.size != src.size || src.size > 0xFFFFFFFFL || st.sha256 != sums.sha256 -> DAMAGED
             else -> null
         }
     }
@@ -599,7 +598,7 @@ object Firmwares {
         "older" -> src.sig?.let { FwStatement.parse(it) }?.let { "older ${it.version}" } ?: UNSIGNED_FIRMWARE
         "key" -> "unknown signing key"
         "board" -> NOT_FOR_PLAYER
-        "size" -> NO_MATCH
+        "size" -> DAMAGED
         else -> UNSIGNED_FIRMWARE
     }
 
@@ -676,7 +675,7 @@ object Firmwares {
             }
         } catch (e: IOException) {
             Log.w(Remote.TAG, "firmware check: $e")
-            if (background) upd { it } else if (full(e)) upd { it.copy(status = "", info = line(it, PHONE_FULL)) } else upd { it.copy(status = "offline") }
+            if (background) upd { it } else if (full(e)) upd { it.copy(status = "", info = line(it, PHONE_FULL)) } else upd { it.copy(status = Firmware.OFFLINE) }
         }
         set(v)
         return sig != updSig
@@ -800,7 +799,7 @@ object Firmwares {
             val why = when {
                 st == null || match -> null
                 st.board != board -> NOT_FOR_PLAYER
-                else -> NO_MATCH
+                else -> DAMAGED
             }
             pickedSig = sig
             set { it.copy(pickedName = name, pickedSize = size, info = line(it, "")) }

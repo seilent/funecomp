@@ -428,9 +428,9 @@ class Apps(
         const val INSTALLED = "installed"
         const val DECLINED = "declined on the dap"
         const val EXPIRED = "not confirmed in time"
-        const val PENDING = "installs after this track"
+        const val PENDING = "update pending"
         const val NO_ANSWER = "no answer from the dap"
-        const val SIGNATURE = "signature not accepted"
+        const val SIGNATURE = "bad signature"
         const val OLDER = "older than installed"
         const val NO_ROOM = "no room"
         const val BOARD = "wrong board"
@@ -460,7 +460,7 @@ class Apps(
         }
 
         fun word(text: String?) = when (text) {
-            "signature" -> SIGNATURE
+            "signature", "statement" -> SIGNATURE
             "older" -> OLDER
             "no room" -> NO_ROOM
             "board" -> BOARD
