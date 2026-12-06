@@ -466,21 +466,6 @@ object Firmwares {
         exec.submit {}.get()
     }
 
-    internal fun reset() {
-        synchronized(retry) { retryNext?.cancel(false) }
-        pending?.let { p -> if (p !== current) sendExec.execute { p.close() } }
-        pending = null
-        busy = false
-        cardWait = null
-        updSig = false
-        updater = null
-        checkedSig = null
-        unsigned = false
-        pkgInfo = null
-        pkgVersion = null
-        view = FirmwareView()
-    }
-
     private fun open() = PushGate.bulk(Remote.device, SystemClock.elapsedRealtime())
 
     private fun bare(send: String) = SendKind.entries.fold(send.removePrefix("paused ")) { s, k -> s.removePrefix("${k.word} ") }

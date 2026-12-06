@@ -28,13 +28,13 @@ object UpdateNotice {
 
     fun firmware(c: Context, board: String, tag: String): Boolean {
         val nm = manager(c, FIRMWARE_CHANNEL, "Firmware update") ?: return false
-        nm.notify(board, FIRMWARE_ID, notice(c, "funeOS $tag for ${board.uppercase()}", UPDATE_FIRMWARE, FIRMWARE_CHANNEL, Main.ACTION_FIRMWARE, FIRMWARE_REQUEST).build())
+        nm.notify(board, FIRMWARE_ID, notice(c, "funeOS $tag for ${board.uppercase()}", UPDATE_FIRMWARE, FIRMWARE_CHANNEL, Main.firmware(c, board = board), FIRMWARE_REQUEST).build())
         return true
     }
 
     fun player(c: Context, unit: String, version: String, board: String): Boolean {
         val nm = manager(c, FIRMWARE_CHANNEL, "Firmware update") ?: return false
-        nm.notify(unit, PLAYER_ID, notice(c, "funeOS $version for ${board.uppercase()}", PLAYER_UPDATE, FIRMWARE_CHANNEL, Main.ACTION_FIRMWARE, PLAYER_REQUEST).build())
+        nm.notify(unit, PLAYER_ID, notice(c, "funeOS $version for ${board.uppercase()}", PLAYER_UPDATE, FIRMWARE_CHANNEL, Main.firmware(c, unit = unit), PLAYER_REQUEST).build())
         return true
     }
 
@@ -67,8 +67,7 @@ object UpdateNotice {
         return nm
     }
 
-    private fun notice(c: Context, title: String, text: String, channel: String = CHANNEL, action: String = Main.ACTION_UPDATE, request: Int = REQUEST): Notification.Builder {
-        val intent = Intent(c, Main::class.java).setAction(action)
+    private fun notice(c: Context, title: String, text: String, channel: String = CHANNEL, intent: Intent = Intent(c, Main::class.java).setAction(Main.ACTION_UPDATE), request: Int = REQUEST): Notification.Builder {
         val open = PendingIntent.getActivity(c, request, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return Notification.Builder(c, channel)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)

@@ -289,8 +289,14 @@ class LinkService : Service() {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
+    private fun firmware() = PendingIntent.getActivity(
+        this, 0,
+        Main.firmware(this, unit = Remote.linkSpec),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
     private fun notification(text: String): Notification {
-        val open = open()
+        val open = if (Firmwares.clause(Remote.phase == Phase.LIVE) == null) open() else firmware()
         val stop = PendingIntent.getService(
             this, 0,
             Intent(this, LinkService::class.java).setAction(ACTION_STOP),

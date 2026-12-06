@@ -39,6 +39,7 @@ import androidx.core.content.IntentCompat
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -97,6 +98,7 @@ class Main : ComponentActivity() {
     internal var shell by mutableStateOf(Shell(Nav(listOf(Page.Connection), gate), gated = true, front = false))
         private set
     private var name by mutableStateOf<String?>(null)
+    private var firmwareTap by mutableStateOf<FirmwareTap?>(null)
     private val companionUuid = UUID.fromString(Proto.uuid)
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         granted = linkAllowed()
@@ -443,6 +445,12 @@ class Main : ComponentActivity() {
             firmwareFrom(intent)
         }
         setContent {
+            val tap = firmwareTap
+            LaunchedEffect(tap, Remote.phase, Remote.device.hello, Firmwares.view.send.isEmpty(), Updates.view.holds, shell.sheet.shown, shell.nav.pages.taken) {
+                if (tap?.linked() != true || Firmwares.view.send.isNotEmpty() || Updates.view.holds || shell.sheet.shown || shell.nav.pages.taken) return@LaunchedEffect
+                firmwareTap = null
+                openFirmware()
+            }
             Box(Modifier.fillMaxSize().hostGround()) {
                 val b = battery
                 val link = LinkView(Remote.phase, name, Remote.bye, granted, Remote.everLive, Remote.board, b, askBattery(), mediaControls, Lyrics.sources, reconnect, reconnectAsk, Remote.bluetoothOff)
@@ -476,6 +484,7 @@ class Main : ComponentActivity() {
                 shell.offsetEnd?.invoke()
                 val np = Page.Kit(MusicPage.NowPlaying)
                 when {
+                    intent.action == ACTION_FIRMWARE && shell.nav.top == Page.Firmware && tapped(intent).linked() -> {}
                     intent.action == ACTION_UPDATE || intent.action == ACTION_FIRMWARE -> shell.nav.reset(listOf(Page.Home))
                     np in shell.nav.stack -> shell.nav.reset(listOf(Page.Home, np))
                     else -> {
@@ -551,6 +560,7 @@ class Main : ComponentActivity() {
         Scrobbles.opener = null
         scan.stop()
         if (!isChangingConfigurations) {
+            if (getSystemService(PowerManager::class.java)?.isInteractive != false) firmwareTap = null
             Remote.boards.away()
             shell.offsetEnd?.invoke()
             Remote.shown(false)
@@ -681,8 +691,17 @@ class Main : ComponentActivity() {
     }
 
     private fun firmwareFrom(intent: Intent?) {
-        if (intent?.action != ACTION_FIRMWARE || Remote.phase != Phase.LIVE || Remote.device.updater == false || Firmwares.view.send.isNotEmpty() || Updates.view.holds) return
-        if (shell.gated) shell.sheet.close(dismissed = false)
+        firmwareTap = null
+        if (intent?.action != ACTION_FIRMWARE || Firmwares.view.send.isNotEmpty() || Updates.view.holds) return
+        val t = tapped(intent)
+        if (t.linked()) openFirmware() else firmwareTap = t
+    }
+
+    private fun tapped(intent: Intent) = FirmwareTap(intent.getStringExtra(EXTRA_FIRMWARE_BOARD), intent.getStringExtra(EXTRA_FIRMWARE_UNIT))
+
+    private fun openFirmware() {
+        if (Remote.device.updater == false || shell.nav.top == Page.Firmware) return
+        shell.sheet.close(dismissed = false)
         shell.nav.reset(listOf(if (shell.gated) Page.Connection else Page.Home, Page.Settings))
         shell.nav.push(Page.Firmware)
     }
@@ -733,6 +752,13 @@ class Main : ComponentActivity() {
         }
     }
 
+    private class FirmwareTap(val board: String?, val unit: String?) {
+        fun linked(): Boolean {
+            val h = Remote.device.hello ?: return false
+            return Remote.phase == Phase.LIVE && (board == null || h.board == board) && (unit == null || unit == Remote.linkSpec)
+        }
+    }
+
     companion object {
         internal val FOREGROUND: (Context, Intent) -> Unit = { c, i -> c.startForegroundService(i) }
         internal var linkStart = FOREGROUND
@@ -752,6 +778,8 @@ class Main : ComponentActivity() {
         const val EXTRA_SIGN_IN_NONCE = "signInNonce"
         const val ACTION_UPDATE = "net.seilent.funecomp.UPDATE"
         const val ACTION_FIRMWARE = "net.seilent.funecomp.FIRMWARE"
+        const val EXTRA_FIRMWARE_BOARD = "firmwareBoard"
+        const val EXTRA_FIRMWARE_UNIT = "firmwareUnit"
         private const val BATTERY_ASKED = "batteryAsked"
         const val PREFS = "link"
         const val DEVICE_PREFS = "device"
@@ -764,6 +792,9 @@ class Main : ComponentActivity() {
         private val upgrade = Any()
 
         fun mainProcess(c: Context) = Application.getProcessName() == c.packageName
+
+        fun firmware(c: Context, board: String? = null, unit: String? = null): Intent =
+            Intent(c, Main::class.java).setAction(ACTION_FIRMWARE).setIdentifier(unit ?: board).putExtra(EXTRA_FIRMWARE_BOARD, board).putExtra(EXTRA_FIRMWARE_UNIT, unit)
 
         fun init(c: Context) {
             if (!mainProcess(c)) return
