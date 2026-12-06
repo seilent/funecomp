@@ -65,6 +65,7 @@ import kotlinx.coroutines.launch
 import net.seilent.funecomp.Tap
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Ink
+import net.seilent.funekit.kit.wrapAt
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -351,15 +352,11 @@ private fun LazyListState.pastEnd(): Float {
 }
 
 private fun TextMeasurer.wrapped(text: String, style: TextStyle, width: Int): String {
-    val l = measure(text, style, softWrap = true, maxLines = LINE_MAX, constraints = Constraints(maxWidth = width))
-    if (!l.didOverflowHeight || l.lineCount < LINE_MAX) return text
-    var k = l.getLineEnd(0)
-    while (k < text.length) {
-        val next = text.offsetByCodePoints(k, 1)
-        if (measure(text.substring(0, next), style, softWrap = false).size.width > width) break
-        k = next
-    }
-    return text.substring(0, k) + "\n" + text.substring(k)
+    val w = { s: String -> measure(s, style, softWrap = false).size.width }
+    if (w(text) <= width) return text
+    val k = wrapAt(text, width, w)
+    if (k <= 0) return text
+    return text.substring(0, k) + "\n" + text.substring(k).trimStart(' ')
 }
 
 @Composable
@@ -457,9 +454,11 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
     val lineValues = keep.map { state.infoValues.getOrElse(it) { "" } }
     val mixed = keep.map { state.infoMixed.getOrElse(it) { false } }
     val widths = lines.indices.map { slot(lineValues.getOrElse(it) { "" }).roundToInt() }
-    val texts = lines.mapIndexed { i, line ->
-        val t = shown(line, if (mixed.getOrElse(i) { false }) Case.MIXED else Roles.dialogItem.case)
-        if (state.oneLine) t else measurer.wrapped(t, itemStyle, widths[i])
+    val texts = remember(measurer, itemStyle, lines, mixed, widths, state.oneLine) {
+        lines.mapIndexed { i, line ->
+            val t = shown(line, if (mixed.getOrElse(i) { false }) Case.MIXED else Roles.dialogItem.case)
+            if (state.oneLine) t else measurer.wrapped(t, itemStyle, widths[i])
+        }
     }
     val layouts = texts.mapIndexed { i, t -> measurer.measure(t, itemStyle, overflow = TextOverflow.Clip, softWrap = !state.oneLine, maxLines = if (state.oneLine) 1 else LINE_MAX, constraints = Constraints(maxWidth = widths[i])) }
     val heights = layouts.map { pitch + (it.getLineBottom(it.lineCount - 1) - it.getLineBottom(0)).roundToInt() }
