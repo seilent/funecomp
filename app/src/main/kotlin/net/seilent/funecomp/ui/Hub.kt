@@ -166,6 +166,7 @@ fun HubPage(
     headerCase: Case = Roles.pageHeader.case,
     headerWeight: FontWeight = Roles.pageHeader.weight,
     headerEnd: Float = LocalUi.current.headerEnd,
+    headerWins: Boolean = false,
     content: @Composable (Int) -> Unit,
 ) {
     val entrance = remember { Entrance() }
@@ -233,8 +234,9 @@ fun HubPage(
                 }
             }
             val end = if (count.isNullOrEmpty()) headerEnd else min(headerEnd, ui.headerEndAbove(Roles.listCount))
+            if (headerWins && pivots.isNotEmpty()) PivotStrip(pivots, active, onPivot, land)
             CroppedHeader(header, onBack = onBack, x = headerX, alpha = headerAlpha, case = headerCase, weight = headerWeight, end = end)
-            if (pivots.isNotEmpty()) PivotStrip(pivots, active, onPivot, land)
+            if (!headerWins && pivots.isNotEmpty()) PivotStrip(pivots, active, onPivot, land)
             if (count != null) {
                 val x = ui.px(Tok.hubEdge)
                 val room = ui.px(ui.w) - 2 * x

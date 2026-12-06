@@ -201,7 +201,7 @@ internal fun ConnectionPage(ctx: Ctx, link: LinkView, gated: Boolean = false, ph
     val held = rememberSaveableStateHolder()
     SideEffect { own.pivot = pivots.getOrNull(shownPivot) }
     key(pivots.isEmpty()) {
-        HubPage("connection", { ctx.nav.pop() }, pivots, shownPivot, { pivot = it }) { shown ->
+        HubPage("connection", { ctx.nav.pop() }, pivots, shownPivot, { pivot = it }, headerWins = true) { shown ->
             held.SaveableStateProvider(pivots.getOrNull(shown) ?: CONNECTION_DAP) {
                 if (pivots.getOrNull(shown) == CONNECTION_SETTINGS) {
                     UnitRows(ctx, scope)
