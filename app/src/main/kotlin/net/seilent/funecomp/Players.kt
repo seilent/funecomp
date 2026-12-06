@@ -36,7 +36,7 @@ object Players {
     private const val RELEASED = "released"
     private const val NEWER = "newer"
     private const val DOWNLOADED = "downloaded"
-    private const val NOT_TAKEN = "not taken by the dap"
+    private const val SKIPPED = "skipped"
     private val exec = Executors.newSingleThreadExecutor { Thread(it, "player").apply { isDaemon = true } }
     private val net = Executors.newSingleThreadExecutor { Thread(it, "player-net").apply { isDaemon = true } }
     private val checking = AtomicBoolean()
@@ -238,10 +238,11 @@ object Players {
         val pr = prefs(c)
         Record.parse(pr.getString(PUSHED + u, null))?.let { r ->
             val seq = FwSeq.seq(r.version)
-            if (running >= seq || t.minSeq > seq || t.imageBuild != r.build) pr.edit().remove(PUSHED + u).apply()
+            if (running >= seq || (t.minSeq > seq && r.state != Firmwares.Pushed.Failed.word) || t.imageBuild != r.build) pr.edit().remove(PUSHED + u).apply()
         }
         Checks.noticed(c, NOTIFIED + u)?.let { v ->
-            if (running >= FwSeq.seq(v)) {
+            val seq = FwSeq.seq(v)
+            if (running >= seq || t.minSeq > seq) {
                 UpdateNotice.clearPlayer(c, u)
                 Checks.notified(c, NOTIFIED + u, "")
             }
@@ -274,7 +275,13 @@ object Players {
                 val e = p.entry(i, k.version)
                 show(row(e, k.version, t.board, Firmwares.INSTALLS, built, page = e?.let { "${PlayerSeam.base}/player/${it.version}/" }.orEmpty()))
             }
-            is Player.Pick.Under -> show(row(k.offer.entry, k.offer.entry.version, t.board, NOT_TAKEN, built, page = k.offer.page))
+            is Player.Pick.Under -> {
+                val o = k.offer
+                val pr = prefs(c)
+                val refusal = Refused.parse(pr.getString(REFUSED + o.entry.version + "." + o.board, null))?.takeIf { it.sha256 == o.file.sha256 && it.sigSha256 == o.file.sigSha256 }
+                val failed = u?.let { Record.parse(pr.getString(PUSHED + it, null)) }?.takeIf { it.version == o.entry.version && it.sha256 == o.file.sha256 && it.state == Firmwares.Pushed.Failed.word }
+                show(row(o.entry, o.entry.version, t.board, refusal?.line ?: failed?.line ?: SKIPPED, built, page = o.page))
+            }
             is Player.Pick.Found -> {
                 val o = k.offer
                 val pr = prefs(c)
