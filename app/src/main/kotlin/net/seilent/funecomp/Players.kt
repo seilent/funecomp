@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import net.seilent.funecomp.proto.HelloReply
 import net.seilent.funecomp.push.Firmware
+import net.seilent.funecomp.push.FirmwareOffline
 import net.seilent.funecomp.push.FirmwareRefused
 import net.seilent.funecomp.push.FwSeq
 import net.seilent.funecomp.push.PlEntry
@@ -51,6 +52,7 @@ object Players {
     @Volatile private var run: Run? = null
     private var index: PlIndex? = null
     private var listLine = ""
+    private var listOffline = false
     @Volatile private var cur: Cur? = null
     private val declined = HashSet<String>()
     private val waits = HashMap<String, String>()
@@ -185,17 +187,18 @@ object Players {
                     http.on { p.check({ id -> prefs(c).getLong(BUILT + id, Long.MIN_VALUE) }) }
                 } catch (e: FirmwareRefused) {
                     Log.i(Remote.TAG, "player list refused ${e.step}")
-                    on(exec, "player") { refused(e.message ?: Firmware.BAD_LIST) }
+                    on(exec, "player") { refused(e.message ?: Firmware.CHECK_FAILED) }
                     null
                 } catch (e: IOException) {
                     Log.w(Remote.TAG, "player net: $e")
-                    if (!background) on(exec, "player") { refused(Firmware.OFFLINE) }
+                    if (!background) on(exec, "player") { refused(Firmware.failure(e), e is FirmwareOffline) }
                     null
                 }
                 if (got != null) on(exec, "player") {
                     val pr = prefs(c)
                     if (got.index.builtAt > pr.getLong(BUILT + got.keyId, Long.MIN_VALUE)) pr.edit().putLong(BUILT + got.keyId, got.index.builtAt).apply()
                     listLine = ""
+                    listOffline = false
                     taken(c, p, got.index)
                     pick(background)
                 }
@@ -205,8 +208,9 @@ object Players {
         }
     }
 
-    private fun refused(line: String) {
+    private fun refused(line: String, offline: Boolean = false) {
         listLine = line
+        listOffline = offline
         pick()
     }
 
@@ -329,7 +333,7 @@ object Players {
     private fun row(e: PlEntry?, version: String, board: String, value: String, built: String, page: String = "") = PlayerView(
         version = version,
         title = e?.boards?.get(board)?.let { "$version, player for ${it.image}" } ?: "$version, player",
-        line = listLine.takeIf { it != Firmware.OFFLINE }.orEmpty(),
+        line = listLine.takeIf { !listOffline }.orEmpty(),
         value = value,
         info = e?.let { listOf(if (it.early) "early release" else "release", sizeText(it.boards[board]?.size ?: -1), "board $board") + it.notes }.orEmpty(),
         page = page,

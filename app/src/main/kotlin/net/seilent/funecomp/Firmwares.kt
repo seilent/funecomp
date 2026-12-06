@@ -38,6 +38,7 @@ import net.seilent.funecomp.ui.PATH
 import net.seilent.funecomp.ui.PICK_NO_IMAGE
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.PickedFile
+import net.seilent.funecomp.ui.READY
 import net.seilent.funecomp.ui.SendKind
 import net.seilent.funecomp.ui.SendState
 import net.seilent.funecomp.ui.TOO_MANY_FILES
@@ -68,7 +69,6 @@ object Firmwares {
     private const val WAKE_MS = 60_000L
     internal const val BUSY_RETRY_MS = 5_000L
     private const val WRITE_ERROR = "write error"
-    private const val READY = "firmware ready"
     private const val DEV_BUILD = Player.DEV_BUILD
     private const val STOPPED = "send stopped"
     private const val NOT_FOR_PLAYER = "not for this player"
@@ -682,8 +682,8 @@ object Firmwares {
                 is Firmware.Check.RateLimited -> upd { it.copy(status = "", info = line(it, Checks.RATE_LIMITED), note = note(it, FwNote.RateLimited)) }
             }
         } catch (e: IOException) {
-            Log.w(Remote.TAG, "firmware check: $e")
-            if (background) upd { it } else if (full(e)) upd { it.copy(status = "", info = line(it, PHONE_FULL)) } else upd { it.copy(status = Firmware.OFFLINE) }
+            Log.w(Remote.TAG, "firmware check: $e ${(e as? FirmwareRefused)?.step.orEmpty()}")
+            if (background) upd { it } else if (full(e)) upd { it.copy(status = "", info = line(it, PHONE_FULL)) } else upd { it.copy(status = Firmware.failure(e)) }
         }
         set(v)
         return sig != updSig

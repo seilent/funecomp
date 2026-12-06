@@ -153,10 +153,12 @@ object Updates {
     private fun check(c: Context, f: Firmware, background: Boolean) {
         if (f !== feed) return
         if (!background) set { it.copy(status = "checking", info = "") }
+        var why = ""
         val r = try {
             Checks.request(c, Checks.APP) { f.app(installed) }
         } catch (e: Exception) {
-            Log.w(Remote.TAG, "update check: $e")
+            Log.w(Remote.TAG, "update check: $e ${(e as? FirmwareRefused)?.step.orEmpty()}")
+            why = Firmware.failure(e)
             null
         }
         if (f !== feed) return
@@ -170,7 +172,7 @@ object Updates {
         if (failed && background) return
         set {
             when (r) {
-                null -> it.copy(status = Firmware.OFFLINE)
+                null -> it.copy(status = why)
                 is Firmware.Check.Found -> it.copy(status = "", info = if (it.note == UpdateNote.RateLimited) "" else it.info, tag = r.release.tag, size = r.release.asset.size, newer = r.newer)
                 is Firmware.Check.RateLimited -> it.copy(status = "", info = Checks.RATE_LIMITED, note = UpdateNote.RateLimited)
                 else -> it.copy(status = "", info = "no release", tag = null, newer = null)

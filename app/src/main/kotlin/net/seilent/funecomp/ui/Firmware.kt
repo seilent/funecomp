@@ -19,7 +19,7 @@ import net.seilent.funecomp.state.PushGate
 import java.util.Locale
 
 private const val CANCEL = "cancel"
-private const val READY = "firmware ready"
+internal const val READY = "firmware ready"
 internal const val PATH = "settings > system > about"
 const val UNSIGNED_RELEASE = "unsigned"
 const val UNSIGNED_FIRMWARE = "unsigned firmware"
@@ -130,7 +130,7 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, player: PlayerView, cur
         val line = if (ended) "" else view.info.ifEmpty { if (live) DeviceState.RECEIVER else "" }
         if (line.isNotEmpty()) add(FwItem(line, "", "info", info = true))
         if (view.note == FwNote.Unsigned) add(FwItem(AUTO_PATH, "", "card", info = true))
-        if (view.info == READY) add(FwItem(PATH, "", "path", info = true))
+        if (view.note == FwNote.Ready) add(FwItem(PATH, "", "path", info = true))
         if (view.info == CARD_FULL && view.need > 0) add(FwItem("${view.need} mb needed", "", "need", info = true))
         if (sending) add(FwItem(view.kind.word, sendValue(view.send, view.kind), "send") {
             ctx.sheet.open(view.kind.word, listOf(STOP_SENDING, CANCEL), owner = SEND_SHEET, infoLines = { current().let { c -> listOf(sendValue(c.send, c.kind)) } }) {

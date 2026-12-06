@@ -31,7 +31,7 @@ class PlIndex(val built: String, val builtAt: Long, val release: List<PlEntry>, 
         private val STAMP_FORM = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss'Z'").withResolverStyle(ResolverStyle.STRICT)
         private val FORM = Regex("v[0-9]+\\.[0-9]+\\.([0-9]+)(\\.[0-9]+)?")
 
-        private fun bad(step: String): Nothing = throw FirmwareRefused(Firmware.BAD_LIST, step)
+        private fun bad(step: String): Nothing = throw FirmwareRefused(Firmware.CHECK_FAILED, step)
 
         fun parse(bytes: ByteArray): PlIndex {
             val text = String(bytes, Charsets.UTF_8)

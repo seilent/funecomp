@@ -92,9 +92,9 @@ class Player(
     }
 
     private fun feed(list: ByteArray, sig: ByteArray): FirmwareRefused? {
-        if (sig.size != FEED_SIG_SIZE) return FirmwareRefused(Firmware.BAD_LIST, FEED_SIG)
+        if (sig.size != FEED_SIG_SIZE) return FirmwareRefused(Firmware.CHECK_FAILED, FEED_SIG)
         val point = feedKeys.point(hex(sig.copyOf(ID))) ?: return FirmwareRefused(UNKNOWN_KEY, "feed key")
-        if (!FwKeys.verify(point, list, sig.copyOfRange(ID, FEED_SIG_SIZE), FwKeys.FEED_TAG)) return FirmwareRefused(Firmware.BAD_LIST, FEED_SIG)
+        if (!FwKeys.verify(point, list, sig.copyOfRange(ID, FEED_SIG_SIZE), FwKeys.FEED_TAG)) return FirmwareRefused(Firmware.CHECK_FAILED, FEED_SIG)
         return null
     }
 

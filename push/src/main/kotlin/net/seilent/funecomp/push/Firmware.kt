@@ -32,6 +32,8 @@ class Release(val tag: String, val prerelease: Boolean, val publishedAt: String,
 
 class FirmwareRefused(message: String, val step: String? = null) : IOException(message)
 
+class FirmwareOffline(cause: IOException) : IOException(cause)
+
 object Releases {
     private val VERSION = Regex("^v?([0-9]+)\\.([0-9]+)\\.([0-9]+)(?:\\.([1-9][0-9]{0,2}))?(?:-([0-9]+)-g[0-9a-f]+)?$")
     private val HEX64 = Regex("\\b[0-9a-fA-F]{64}\\b")
@@ -124,8 +126,14 @@ class Firmware(
         val etag = File(dir, ETAG)
         val headers = HashMap(mapOf("User-Agent" to ua, "Accept" to "application/vnd.github+json"))
         if (body.isFile && etag.isFile) headers["If-None-Match"] = etag.readText().trim()
-        val r = http.get(url, headers)
-        if (r.body.size > MAX_LIST) throw IOException("release list over $MAX_LIST bytes: $url")
+        val r = try {
+            http.get(url, headers)
+        } catch (e: HttpTooBig) {
+            throw FirmwareRefused(CHECK_FAILED, "list size")
+        } catch (e: IOException) {
+            throw FirmwareOffline(e)
+        }
+        if (r.body.size > MAX_LIST) throw FirmwareRefused(CHECK_FAILED, "list size")
         val text = when {
             r.code == 200 -> r.text.also {
                 save(body, r.body)
@@ -134,12 +142,13 @@ class Firmware(
             r.code == 304 && body.isFile -> body.readText()
             r.code == 404 -> refused(Check.NoPublic)
             r.code == 403 || r.code == 429 -> refused(Check.RateLimited(reset(r.headers)))
+            r.code in 500..599 -> throw FirmwareRefused(LATER, "http ${r.code}")
             else -> throw IOException("http ${r.code}: $url")
         }
         return try {
             J.parse(text)
         } catch (e: IllegalArgumentException) {
-            throw IOException("${e.message}: $url")
+            throw FirmwareRefused(CHECK_FAILED, "json ${e.message}")
         }
     }
 
@@ -175,12 +184,14 @@ class Firmware(
         val r = try {
             http.get(u, mapOf("User-Agent" to site), Fetch(max, redirects = false))
         } catch (e: HttpTooBig) {
-            throw FirmwareRefused(BAD_LIST, step)
+            throw FirmwareRefused(CHECK_FAILED, step)
+        } catch (e: IOException) {
+            throw FirmwareOffline(e)
         }
         return when (r.code) {
             200 -> r.body
-            404 -> throw FirmwareRefused(MISSING, "http 404")
-            429, 503 -> throw FirmwareRefused(LATER, "http ${r.code}")
+            404 -> throw FirmwareRefused(CHECK_FAILED, "http 404")
+            429, in 500..599 -> throw FirmwareRefused(LATER, "http ${r.code}")
             else -> throw IOException("http ${r.code}: $u")
         }
     }
@@ -264,7 +275,7 @@ class Firmware(
         val f = file(rel)
         val size = a.size
         val want = if (a.listed) {
-            val d = a.digest ?: throw FirmwareRefused(BAD_ENTRY, "entry")
+            val d = a.digest ?: throw FirmwareRefused(CHECK_FAILED, "entry")
             if (sums(rel)?.sha256 == d) return f
             f.delete()
             sumsFile(rel).delete()
@@ -301,7 +312,7 @@ class Firmware(
                     !over
                 }
                 if (r.code == 416) part.delete()
-                if (a.listed && (r.code == 404 || r.code == 410)) throw FirmwareRefused(BAD_ENTRY, "http ${r.code}")
+                if (a.listed && (r.code == 404 || r.code == 410)) throw FirmwareRefused(CHECK_FAILED, "http ${r.code}")
                 if (r.code != 200 && r.code != 206) throw IOException("http ${r.code}: ${a.url}")
             } finally {
                 out?.close()
@@ -345,7 +356,7 @@ class Firmware(
 
     private fun badSig(rel: Release, step: String): Nothing = refuseSig(rel, FirmwareRefused(DAMAGED, if (rel.asset.listed) step else SIG_STEP))
 
-    private fun badEntry(rel: Release, step: String): Nothing = refuseSig(rel, FirmwareRefused(BAD_ENTRY, step))
+    private fun badEntry(rel: Release, step: String): Nothing = refuseSig(rel, FirmwareRefused(CHECK_FAILED, step))
 
     private fun refuseSig(rel: Release, e: FirmwareRefused): Nothing {
         sigFile(rel).delete()
@@ -412,11 +423,15 @@ class Firmware(
         const val DAMAGED = "file damaged"
         const val SIG_STEP = "sig"
         const val HOUR_MS = 60L * 60 * 1000
-        const val BAD_LIST = "bad release list"
-        const val BAD_ENTRY = "bad release entry"
-        const val MISSING = "release list missing"
         const val LATER = "busy"
         const val OFFLINE = "no network"
+        const val CHECK_FAILED = "check failed"
+
+        fun failure(e: Throwable) = when (e) {
+            is FirmwareOffline -> OFFLINE
+            is FirmwareRefused -> e.message ?: CHECK_FAILED
+            else -> CHECK_FAILED
+        }
 
         private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
 
