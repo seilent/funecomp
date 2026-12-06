@@ -47,7 +47,7 @@ private const val PAUSED = "paused"
 data class ProgressView(val word: String, val state: String, val line: String = "", val sent: Long = 0, val total: Long = 0, val bar: Boolean = true, val stop: String? = null)
 
 fun sendProgress(v: FirmwareView): ProgressView? {
-    if (v.send.isEmpty()) return null
+    if (v.send.isEmpty() || v.auto) return null
     val state = sendState(v)
     val first = when (state) {
         SendState.Sending -> SENDING

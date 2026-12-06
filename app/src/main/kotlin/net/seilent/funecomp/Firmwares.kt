@@ -142,6 +142,8 @@ object Firmwares {
         @Volatile var begun = false
         val kind get() = if (pkg != null) SendKind.Package else SendKind.Image
         val restoring get() = restored && !begun
+        val onDap get() = pkg?.onDap == true
+        val silent get() = pkg?.let { it.auto && it.onDap } == true
 
         fun end(pushed: Pushed, line: String = "") = pkg?.end(pushed, line)
 
@@ -162,7 +164,7 @@ object Firmwares {
         }
     }
 
-    internal class Pkg(val player: Player, val held: Player.Held, val version: String, val sha256: String, private val ended: (Pushed, String) -> Unit) {
+    internal class Pkg(val player: Player, val held: Player.Held, val version: String, val sha256: String, val auto: Boolean, val onDap: Boolean, private val ended: (Pushed, String) -> Unit) {
         private val once = AtomicBoolean()
 
         fun end(pushed: Pushed, line: String) {
@@ -202,7 +204,7 @@ object Firmwares {
 
     fun clause(live: Boolean): String? {
         val v = view
-        if (v.send.isEmpty()) return result
+        if (v.send.isEmpty() || v.auto) return result
         val word = v.kind.word
         return if (sendState(v) == SendState.Paused) "$word $PAUSED" + (if (v.total > 0) " ${sendPercent(v)}%" else "") + (if (live && v.info.isNotEmpty()) ", ${v.info}" else "") else "$word ${sendPercent(v)}%"
     }
@@ -321,8 +323,12 @@ object Firmwares {
                 pending = null
                 entry(p)?.takeIf { !p.stopped }?.let { held = it }
                 if (p !== current) sendExec.execute { p.close() }
-                set { it.copy(send = "", info = STOPPED, note = FwNote.OtherDap) }
-                onToast?.invoke(STOPPED, "")
+                if (p.silent) {
+                    set { it.copy(send = "", info = "", paused = false) }
+                } else {
+                    set { it.copy(send = "", info = STOPPED, note = FwNote.OtherDap) }
+                    onToast?.invoke(STOPPED, "")
+                }
             }
         }
         if (pending == null) held?.takeIf { it.unit == unit }?.let { restore(it, updater) }
@@ -345,7 +351,7 @@ object Firmwares {
 
     private fun found(c: Context, board: String, tag: String, newer: Boolean?, background: Boolean) {
         if (newer == false) UpdateNotice.clearFirmware(c, board)
-        if (newer != true || !background || view.send.isNotEmpty() || Checks.noticed(c, NOTIFIED + board) == tag) return
+        if (newer != true || !background || view.holds || Checks.noticed(c, NOTIFIED + board) == tag) return
         if (UpdateNotice.firmware(c, board, tag)) Checks.notified(c, NOTIFIED + board, tag)
     }
 
@@ -425,16 +431,16 @@ object Firmwares {
             sendExec.execute { src.close() }
             return
         }
-        result = null
+        if (!src.silent) result = null
         src.unit = Remote.linkSpec ?: linked
         batteryWait = null
         pending = src
         start(src)
     }
 
-    internal fun pkg(player: Player, o: Player.Offer, unit: String, ended: (Pushed, String) -> Unit) = sendExec.execute {
+    internal fun pkg(player: Player, o: Player.Offer, unit: String, auto: Boolean, onDap: Boolean, ended: (Pushed, String) -> Unit) = sendExec.execute {
         val held = player.hold(o) ?: return@execute
-        val src = Source("${o.entry.version}/${o.rel.asset.name}", held.size, held.sig, Pkg(player, held, o.entry.version, o.file.sha256, ended)) { off -> held.open(off) }
+        val src = Source("${o.entry.version}/${o.rel.asset.name}", held.size, held.sig, Pkg(player, held, o.entry.version, o.file.sha256, auto, onDap, ended)) { off -> held.open(off) }
         main.post {
             if (Remote.linkSpec == unit) send(src) else sendExec.execute { src.close() }
         }
@@ -507,7 +513,7 @@ object Firmwares {
         if (sending) {
             if (pending === src && current !== src) {
                 val why = beginRefusal(src)
-                set { if (it.send.isNotEmpty()) it else it.of(src).let { v -> why?.let { w -> v.hold(w) } ?: v.copy(send = if (src.restoring) v.send else "${src.kind.word} 0%", info = "", paused = src.restoring) } }
+                set { if (it.send.isNotEmpty() && it.auto == src.silent) it else it.of(src).let { v -> why?.let { w -> v.hold(w) } ?: v.copy(send = if (src.restoring) v.send else "${src.kind.word} 0%", info = "", paused = src.restoring) } }
             }
             return
         }
@@ -548,7 +554,7 @@ object Firmwares {
                         else -> v(it).also { w ->
                             mark(src, w)
                             if (pending !== src && w.send.isEmpty()) {
-                                result = owed(w, src)
+                                if (!src.silent || !sent(w)) result = owed(w, src)
                                 end = w
                             }
                         }
@@ -568,7 +574,7 @@ object Firmwares {
         }
     }
 
-    private fun FirmwareView.of(src: Source) = if (src.restoring) copy(kind = src.kind, sent = 0, total = 0, send = PAUSED) else copy(kind = src.kind, sent = src.at, total = src.size)
+    private fun FirmwareView.of(src: Source) = if (src.restoring) copy(kind = src.kind, sent = 0, total = 0, send = PAUSED, auto = src.silent) else copy(kind = src.kind, sent = src.at, total = src.size, auto = src.silent)
 
     private fun done(src: Source) = if (src.pkg == null) FwNote.Ready else if (Remote.device.settings.values[AUTO_UPDATE] == "on") FwNote.Installs else FwNote.Confirm
 
@@ -583,10 +589,10 @@ object Firmwares {
 
     private fun title(v: FirmwareView, src: Source) = src.pkg?.let { "player ${it.version} sent" } ?: "${v.kind.word} ready"
 
-    private fun owed(v: FirmwareView, src: Source) = if (onToast != null) null else if (sent(v)) title(v, src) else "${v.kind.word} not sent, ${v.info.ifEmpty { SEND_FAILED }}"
+    private fun owed(v: FirmwareView, src: Source) = if (onToast != null) null else if (sent(v)) title(v, src).takeIf { !src.onDap } else "${v.kind.word} not sent, ${v.info.ifEmpty { SEND_FAILED }}"
 
     private fun ended(v: FirmwareView, src: Source) {
-        if (sent(v)) onToast?.invoke(title(v, src), if (src.pkg == null) PATH else if (v.note == FwNote.Confirm) "" else v.info) else onToast?.invoke("${v.kind.word} not sent", v.info.ifEmpty { SEND_FAILED })
+        if (!sent(v)) onToast?.invoke("${v.kind.word} not sent", v.info.ifEmpty { SEND_FAILED }) else if (!src.onDap) onToast?.invoke(title(v, src), if (src.pkg == null) PATH else if (v.note == FwNote.Confirm) "" else v.info)
     }
 
     private fun retryIn(ms: Long) = synchronized(retry) {

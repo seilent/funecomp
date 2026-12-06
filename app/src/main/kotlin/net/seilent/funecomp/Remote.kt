@@ -224,6 +224,9 @@ object Remote : Control, LinkPort {
     var everLive by mutableStateOf(false)
         private set
 
+    var installing by mutableStateOf(false)
+        private set
+
     var board by mutableStateOf<String?>(null)
         private set
 
@@ -346,6 +349,7 @@ object Remote : Control, LinkPort {
             resetBackdrop()
             decoded.clear()
             bye = null
+            installing = false
             everLive = false
             phase(Phase.CONNECTING)
             Log.i(TAG, "link $spec")
@@ -368,6 +372,7 @@ object Remote : Control, LinkPort {
         phoneCover.clear()
         phoneKit.poke()
         everLive = false
+        installing = false
         bluetoothOff = false
         phase(Phase.NONE)
     }
@@ -1985,6 +1990,7 @@ object Remote : Control, LinkPort {
                 port?.onHello(serial, hello)
             }
             phase(Phase.LIVE)
+            installing = false
             apps.hello(hello.board, spec)
             phoneLyrics.retry()
             wake?.drop(ATTEMPT)
@@ -2090,7 +2096,8 @@ object Remote : Control, LinkPort {
         override fun onBye(bye: Bye) {
             if (!live) return
             this@Remote.bye = bye.reason
-            Log.i(TAG, "bye ${Enums.ByeReason.names[bye.reason] ?: bye.reason}")
+            installing = bye.reason == Enums.ByeReason.shutdown && (device.hello?.pkgArmed != null || Players.installs(spec))
+            Log.i(TAG, "bye ${Enums.ByeReason.names[bye.reason] ?: bye.reason}${if (installing) ", install restart" else ""}")
         }
 
         override fun onClosed(reason: String) {
@@ -2122,6 +2129,7 @@ object Remote : Control, LinkPort {
 
         override fun onStopped(stop: Reconnect.Stop) {
             if (!live) return
+            installing = false
             phase(Phase.STOPPED)
             wake?.drop(ATTEMPT)
             Log.i(TAG, "stopped $stop")
@@ -2129,6 +2137,7 @@ object Remote : Control, LinkPort {
 
         override fun onWait(at: Long, tail: Boolean) {
             if (!live || !tail) return
+            installing = false
             Log.i(TAG, "tail at=$at")
             onTail?.invoke(at)
         }

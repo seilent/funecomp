@@ -447,14 +447,14 @@ class Main : ComponentActivity() {
         }
         setContent {
             val tap = firmwareTap
-            LaunchedEffect(tap, Remote.phase, Remote.device.hello, Firmwares.view.send.isEmpty(), Updates.view.holds, shell.sheet.shown, shell.nav.pages.taken) {
-                if (tap?.linked() != true || Firmwares.view.send.isNotEmpty() || Updates.view.holds || shell.sheet.shown || shell.nav.pages.taken) return@LaunchedEffect
+            LaunchedEffect(tap, Remote.phase, Remote.device.hello, Firmwares.view.holds, Updates.view.holds, shell.sheet.shown, shell.nav.pages.taken) {
+                if (tap?.linked() != true || Firmwares.view.holds || Updates.view.holds || shell.sheet.shown || shell.nav.pages.taken) return@LaunchedEffect
                 firmwareTap = null
                 openFirmware()
             }
             Box(Modifier.fillMaxSize().hostGround()) {
                 val b = battery
-                val link = LinkView(Remote.phase, name, Remote.bye, granted, Remote.everLive, Remote.board, b, askBattery(), mediaControls, Lyrics.sources, reconnect, reconnectAsk, Remote.bluetoothOff)
+                val link = LinkView(Remote.phase, name, Remote.bye, granted, Remote.everLive, Remote.board, b, askBattery(), mediaControls, Lyrics.sources, reconnect, reconnectAsk, Remote.bluetoothOff, Remote.installing)
                 key(shell) {
                     App(Remote.device, link, control, shell, sources, { saveSources(it) }, Remote.backdrop, Remote.credits, { e ->
                         try {
@@ -483,7 +483,7 @@ class Main : ComponentActivity() {
             val signIn = intent.action == ACTION_SIGN_IN
             if (!signIn) Remote.cancelPick()
             shell.sheet.close(dismissed = false)
-            if (!signIn && Firmwares.view.send.isEmpty() && !Updates.view.holds) {
+            if (!signIn && !Firmwares.view.holds && !Updates.view.holds) {
                 shell.offsetEnd?.invoke()
                 val np = Page.Kit(MusicPage.NowPlaying)
                 when {
@@ -685,7 +685,7 @@ class Main : ComponentActivity() {
     }
 
     private fun updateFrom(intent: Intent?) {
-        if (intent?.action != ACTION_UPDATE || Firmwares.view.send.isNotEmpty() || (Updates.view.holds && shell.nav.top == Page.Update)) return
+        if (intent?.action != ACTION_UPDATE || Firmwares.view.holds || (Updates.view.holds && shell.nav.top == Page.Update)) return
         if (shell.gated) {
             shell.sheet.close(dismissed = false)
             shell.nav.reset(listOf(Page.Connection))
@@ -695,7 +695,7 @@ class Main : ComponentActivity() {
 
     private fun firmwareFrom(intent: Intent?) {
         firmwareTap = null
-        if (intent?.action != ACTION_FIRMWARE || Firmwares.view.send.isNotEmpty() || Updates.view.holds) return
+        if (intent?.action != ACTION_FIRMWARE || Firmwares.view.holds || Updates.view.holds) return
         val t = tapped(intent)
         if (t.linked()) openFirmware() else firmwareTap = t
     }

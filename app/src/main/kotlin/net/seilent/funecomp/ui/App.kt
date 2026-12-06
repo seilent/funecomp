@@ -190,7 +190,7 @@ fun App(
         val accent = device.settings.values.let { v -> AccentState(accentFor(v[ACCENT_KEY]?.toIntOrNull()), v[ACCENT_OFF_KEY]?.let { it == "on" } ?: (ACCENT_KEY !in v)) }
         val outer = LocalPressSlots.current
         val slots = remember(outer) { outer ?: PressSlots() }
-        val held = if (link.everLive && link.phase != Phase.LIVE) (link.board ?: link.device ?: "") to statusText(link) else null
+        val held = if (link.everLive && link.phase != Phase.LIVE && !link.installing) (link.board ?: link.device ?: "") to statusText(link) else null
         CompositionLocalProvider(
             LocalStripRoom provides if (held != null) ui.px(Tok.toastHeight) else 0f,
             LocalPressSlots provides slots,
@@ -318,7 +318,7 @@ fun App(
                     if (it == 0) control.pairBoard(d.address) else control.cancelBoard(d.address)
                 }
             }
-            val sendIdle = firmware.send.isEmpty() && updateProgress(update) == null
+            val sendIdle = !firmware.holds && updateProgress(update) == null
             var askedIn by remember { mutableStateOf<HelloReply?>(null) }
             LaunchedEffect(link.phase, device.settings, device.schema.rows, shell.front, shell.gated, shell.sheet.shown, nav.pages.overlay, nav.pages.taken, shell.pick, nav.turning, sendIdle) {
                 if (link.phase != Phase.LIVE || !shell.front || shell.gated || shell.sheet.shown || nav.pages.overlay != null || nav.pages.taken || shell.pick != null || nav.turning || !sendIdle) return@LaunchedEffect

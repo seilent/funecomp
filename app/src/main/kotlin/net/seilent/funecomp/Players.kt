@@ -341,7 +341,7 @@ object Players {
                     failed = held?.state == Firmwares.Pushed.Failed.word,
                     sent = held?.state == Firmwares.Pushed.Sent.word,
                 )
-                if (background && u != null) notify(c, u, o)
+                if (background && u != null && switch() != ON) notify(c, u, o)
                 settle()
             }
         }
@@ -370,6 +370,12 @@ object Players {
     }
 
     private fun switch() = Remote.device.settings.values[Firmwares.AUTO_UPDATE]
+
+    internal fun installs(u: String?): Boolean {
+        val c = context ?: return false
+        val r = u?.let { Record.parse(prefs(c).getString(PUSHED + it, null)) } ?: return false
+        return r.state == Firmwares.Pushed.Sent.word && r.switch == ON
+    }
 
     private fun settle() {
         val c = context ?: return
@@ -402,7 +408,7 @@ object Players {
         val build = target?.imageBuild ?: return
         val sw = was ?: if (released) ON else switch() ?: OFF
         prefs(c).edit().putString(PUSHED + u, Record(o.entry.version, o.file.sha256, if (asked) ASKED else SENDING, sw, build, released, "-").toString()).commit()
-        Firmwares.pkg(p, o, u) { pushed, line ->
+        Firmwares.pkg(p, o, u, auto = !asked, onDap = sw == ON) { pushed, line ->
             prefs(c).edit().putString(PUSHED + u, Record(o.entry.version, o.file.sha256, pushed.word, sw, build, false, line.ifEmpty { "-" }).toString()).commit()
             repick()
         }

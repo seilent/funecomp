@@ -65,7 +65,10 @@ data class FirmwareView(
     val sent: Long = 0,
     val total: Long = 0,
     val paused: Boolean = false,
-)
+    val auto: Boolean = false,
+) {
+    val holds get() = send.isNotEmpty() && !auto
+}
 
 enum class FwNote { Ready, Installs, Confirm, DevBuild, OtherDap, RateLimited, Unsigned, BadSig }
 
