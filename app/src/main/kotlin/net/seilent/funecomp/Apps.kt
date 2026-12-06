@@ -49,6 +49,7 @@ class Apps(
         var part = 0L
         var busySince: Long? = null
         var cardWait: Int? = null
+        var stateWait = false
         var held: String? = null
         var line = ""
         var cardHeld = false
@@ -186,7 +187,7 @@ class Apps(
             if (p.replied) set { it.copy(info = p.line) }
             val g = p.gen
             schedule(liveMs) { if (p.gen == g) afterLive(p) }
-        } else attempt()
+        } else p.stateWait = true
     }
 
     fun closed(bye: Int?) = exec.execute {
@@ -209,6 +210,11 @@ class Apps(
 
     fun card() = exec.execute {
         val p = push ?: return@execute
+        if (p.stateWait) {
+            p.stateWait = false
+            attempt()
+            return@execute
+        }
         if (p.replied || p.cancelled) return@execute
         val w = p.cardWait
         if (w != null) {
@@ -257,10 +263,9 @@ class Apps(
         val d = Remote.device
         if (!d.has(APP_BIT)) return NO_INSTALLER
         if (!linked) return byeText(null)
-        if (PushGate.held(d)) return PushGate.BLUETOOTH
+        if (PushGate.headset(d)) return PushGate.BLUETOOTH
         if (PushGate.card(d)) return CardView.REFUSED
         if (Firmwares.sending) return FIRMWARE
-        if (!PushGate.bulk(d, now())) return PushGate.SETTLE
         return null
     }
 

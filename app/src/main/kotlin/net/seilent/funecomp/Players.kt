@@ -1,7 +1,6 @@
 package net.seilent.funecomp
 
 import android.content.Context
-import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,7 +13,6 @@ import net.seilent.funecomp.push.FwSeq
 import net.seilent.funecomp.push.PlEntry
 import net.seilent.funecomp.push.PlIndex
 import net.seilent.funecomp.push.Player
-import net.seilent.funecomp.state.PushGate
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.PlayerView
 import net.seilent.funecomp.ui.sizeText
@@ -361,7 +359,6 @@ object Players {
         val u = unit ?: return
         if (!k.ready) return
         if (asking || Remote.phase != Phase.LIVE || Remote.apps.bulk || !Firmwares.free()) return
-        if (!PushGate.bulk(Remote.device, SystemClock.elapsedRealtime())) return
         val pr = prefs(c)
         val record = Record.parse(pr.getString(PUSHED + u, null))?.takeIf { it.version == o.entry.version && it.sha256 == o.file.sha256 }
         if (record != null && !record.released) {

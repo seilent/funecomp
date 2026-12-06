@@ -6,7 +6,6 @@ import android.net.Uri
 import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.system.ErrnoException
 import android.system.OsConstants
@@ -370,7 +369,7 @@ object Firmwares {
         if (Remote.apps.bulk) return Apps.SENDING
         if (!d.has(if (pkg) "playerPkg" else "update")) return "update needed"
         val st = d.playback.state
-        if (PushGate.held(d)) return PushGate.BLUETOOTH
+        if (PushGate.headset(d)) return PushGate.BLUETOOTH
         if (PushGate.card(d)) return CardView.REFUSED
         return lowBattery(c, st)
     }
@@ -472,8 +471,6 @@ object Firmwares {
         exec.submit {}.get()
     }
 
-    private fun open() = PushGate.bulk(Remote.device, SystemClock.elapsedRealtime())
-
     private fun bare(send: String) = SendKind.entries.fold(send.removePrefix("paused ")) { s, k -> s.removePrefix("${k.word} ") }
 
     private fun paused(send: String) = "paused ${bare(send)}"
@@ -514,7 +511,7 @@ object Firmwares {
         val word = src.kind.word
         val kind = if (p != null) UpdPush.Kind.Package(b, src.size, unhex(sum.sha256), p.held.sig) else UpdPush.Kind.Image(b, src.size, sum.md5, src.sig)
         val r = UpdPush(s, kind, src.open, gate = {
-            !src.stopped && !src.gone && Remote.phase == Phase.LIVE && refusal(pkg) == null && open()
+            !src.stopped && !src.gone && Remote.phase == Phase.LIVE && refusal(pkg) == null
         }, stopped = { src.stopped || src.gone }) { at ->
             src.at = at
             src.begun = true
@@ -569,7 +566,6 @@ object Firmwares {
 
     private fun pauseWhy(s: Session, pkg: Boolean) = refusal(pkg) ?: when {
         s.closedReason != null -> byeText(Remote.bye)
-        !open() -> PushGate.SETTLE
         else -> Apps.NO_ANSWER
     }
 
