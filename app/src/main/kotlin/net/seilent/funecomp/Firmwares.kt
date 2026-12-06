@@ -108,6 +108,7 @@ object Firmwares {
     private var stops = 0
     @Volatile private var busy = false
     @Volatile private var cardWait: Int? = null
+    @Volatile private var batteryWait: Pair<Int?, Boolean?>? = null
     @Volatile var sending = false
         private set
     @Volatile var onToast: ((String, String) -> Unit)? = null
@@ -210,6 +211,7 @@ object Firmwares {
         this.updater = updater
         seen(board, version)
         cardWait = null
+        batteryWait = null
         val swapped = linked != null && unit != linked
         linked = unit
         pending?.let { p ->
@@ -283,6 +285,8 @@ object Firmwares {
         if (pending == null || sending || Remote.device.playback.state.battery == null) return
         cardWait?.let { if (Remote.device.card.epoch <= it) return }
         cardWait = null
+        batteryWait?.let { if (it == dapBattery()) return }
+        batteryWait = null
         main.post { pending?.let { start(it) } }
     }
 
@@ -320,6 +324,7 @@ object Firmwares {
         }
         result = null
         src.unit = Remote.linkSpec ?: linked
+        batteryWait = null
         pending = src
         start(src)
     }
@@ -332,7 +337,7 @@ object Firmwares {
         }
     }
 
-    internal fun free() = pending == null && !sending && refusal(true) == null
+    internal fun free() = pending == null && !sending && refusal(true) == null && battery(true) == null
 
     internal fun stopPackage(keep: (String, String) -> Boolean) = main.post {
         val p = pending ?: return@post
@@ -359,7 +364,7 @@ object Firmwares {
     }
 
     private fun refusal(pkg: Boolean): String? {
-        val c = context ?: return "not connected"
+        if (context == null) return "not connected"
         val d = Remote.device
         if (Remote.phase != Phase.LIVE) return when (Remote.phase) {
             Phase.CONNECTING -> "connecting"
@@ -368,14 +373,25 @@ object Firmwares {
         }
         if (Remote.apps.bulk) return Apps.SENDING
         if (!d.has(if (pkg) "playerPkg" else "update")) return "update needed"
-        val st = d.playback.state
         if (PushGate.headset(d)) return PushGate.BLUETOOTH
         if (PushGate.card(d)) return CardView.REFUSED
-        return lowBattery(c, st)
+        return null
     }
 
+    private fun beginRefusal(src: Source): String? = refusal(src.pkg != null) ?: battery(!src.begun)
+
+    private fun battery(phone: Boolean): String? {
+        val c = context ?: return "not connected"
+        val st = Remote.device.playback.state
+        return if (phone) lowBattery(c, st) else dapLow(st)
+    }
+
+    private fun dapLow(st: State) = "$BATTERY$DAP_MIN%".takeIf { (st.battery ?: 0) < DAP_MIN && st.charging != true }
+
+    private fun dapBattery() = Remote.device.playback.state.let { it.battery to it.charging }
+
     fun lowBattery(c: Context, st: State): String? {
-        if ((st.battery ?: 0) < DAP_MIN && st.charging != true) return "$BATTERY$DAP_MIN%"
+        dapLow(st)?.let { return it }
         val bm = c.getSystemService(BatteryManager::class.java)
         if (bm != null && bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) < PHONE_MIN && !bm.isCharging) return "phone battery under $PHONE_MIN%"
         return null
@@ -385,12 +401,12 @@ object Firmwares {
         if (src.stopped) return
         if (sending) {
             if (pending === src && current !== src) {
-                val why = refusal(src.pkg != null)
+                val why = beginRefusal(src)
                 set { if (it.send.isNotEmpty()) it else it.of(src).let { v -> why?.let { w -> v.hold(w) } ?: v.copy(send = "${src.kind.word} 0%", info = "", paused = false) } }
             }
             return
         }
-        refusal(src.pkg != null)?.let { why ->
+        beginRefusal(src)?.let { why ->
             if (pending === src) set { it.of(src).hold(why) }
             return
         }
@@ -437,7 +453,7 @@ object Firmwares {
             }
             Remote.sourcesChanged()
             val next = pending
-            if (next != null && cardWait == null) retryIn(if (next === src && busy) BUSY_RETRY_MS else Proto.pushGateMs.toLong())
+            if (next != null && cardWait == null && batteryWait == null) retryIn(if (next === src && busy) BUSY_RETRY_MS else Proto.pushGateMs.toLong())
         }
     }
 
@@ -486,11 +502,12 @@ object Firmwares {
     private fun transfer(src: Source): (FirmwareView) -> FirmwareView {
         busy = false
         cardWait = null
+        batteryWait = null
         val p = src.pkg
         val pkg = p != null
-        val s = Remote.session() ?: return upd { it.hold(refusal(pkg) ?: "not connected") }
-        val h = s.hello ?: return upd { it.hold(refusal(pkg) ?: "not connected") }
-        val b = h.board ?: return upd { it.hold(refusal(pkg) ?: "not connected") }
+        val s = Remote.session() ?: return upd { it.hold(beginRefusal(src) ?: "not connected") }
+        val h = s.hello ?: return upd { it.hold(beginRefusal(src) ?: "not connected") }
+        val b = h.board ?: return upd { it.hold(beginRefusal(src) ?: "not connected") }
         if (p != null && !p.player.bound(p.held.sig, b, h.imageBuild)) {
             src.gone = true
             if (pending === src) pending = null
@@ -549,7 +566,11 @@ object Firmwares {
                 if (r.error?.code == Err.noCard) cardRefused() else busy = true
                 val why = if (r.error?.code == Err.noCard) CardView.REFUSED else "busy"
                 upd { it.hold(why) }
-            } else if (pkg && r.error?.code == Err.refused && (r.error?.text?.startsWith(BATTERY) == true || FwSeq.device(h.version).seq < V051)) {
+            } else if (r.error?.code == Err.refused && (r.error?.text?.startsWith(BATTERY) == true || pkg && FwSeq.device(h.version).seq < V051)) {
+                if (pending === src) {
+                    batteryWait = dapBattery()
+                    synchronized(retry) { retryNext?.cancel(false) }
+                }
                 upd { it.hold(r.error?.text?.takeIf { t -> t.startsWith(BATTERY) }?.let { t -> clean(t) } ?: DAP_REFUSED) }
             } else {
                 val why = when {
