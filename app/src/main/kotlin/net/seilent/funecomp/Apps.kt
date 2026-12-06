@@ -155,8 +155,9 @@ class Apps(
             return@execute
         }
         drop()
-        push = Push(src, d)
-        attempt()
+        val p = Push(src, d)
+        push = p
+        if (Remote.phase == Phase.LIVE && !Remote.device.playback.seen) p.stateWait = true else attempt()
     }
 
     fun hello(board: String?, spec: String?) = exec.execute {
