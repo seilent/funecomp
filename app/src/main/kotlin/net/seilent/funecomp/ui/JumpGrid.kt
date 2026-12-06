@@ -44,6 +44,7 @@ const val JUMP_NONE = -2
 const val JUMP_SEARCH = -3
 private const val SLOT_EXIT = 0
 private const val SLOT_SEARCH = 28
+private const val EXIT_CELLS = 2
 
 class JumpLayout(val cols: Int, val tile: Float, val left: Float) {
     val pitch = tile + Tok.jumpGap
@@ -83,7 +84,6 @@ class JumpLayout(val cols: Int, val tile: Float, val left: Float) {
     }
 
     companion object {
-        val EXIT_CELLS = Tok.jumpExitCells.toInt()
         val SLOTS = Tok.jumpCells.toInt() + EXIT_CELLS
         private val MARGIN = (Tok.canvasW - Tok.jumpCols * Tok.tileS - (Tok.jumpCols - 1) * Tok.jumpGap) / 2
 
