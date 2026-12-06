@@ -1,6 +1,7 @@
 package net.seilent.funecomp
 
 import android.content.Context
+import android.os.Looper
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -409,7 +410,8 @@ object Players {
         val sw = was ?: if (released) ON else switch() ?: OFF
         prefs(c).edit().putString(PUSHED + u, Record(o.entry.version, o.file.sha256, if (asked) ASKED else SENDING, sw, build, released, "-").toString()).commit()
         Firmwares.pkg(p, o, u, auto = !asked, onDap = sw == ON) { pushed, line ->
-            prefs(c).edit().putString(PUSHED + u, Record(o.entry.version, o.file.sha256, pushed.word, sw, build, false, line.ifEmpty { "-" }).toString()).commit()
+            val e = prefs(c).edit().putString(PUSHED + u, Record(o.entry.version, o.file.sha256, pushed.word, sw, build, false, line.ifEmpty { "-" }).toString())
+            if (Looper.getMainLooper().isCurrentThread) e.apply() else e.commit()
             repick()
         }
     }

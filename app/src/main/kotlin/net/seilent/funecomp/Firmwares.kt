@@ -114,6 +114,7 @@ object Firmwares {
             if (v != null && v.pkg == null) keep(v) else if (v == null && was != null && was.pkg == null && !was.gone) keep(null)
         }
     @Volatile private var held: Entry? = null
+    private val stopLock = Any()
     @Volatile private var awaiting: Entry? = null
     @Volatile private var current: Source? = null
     private var retryNext: ScheduledFuture<*>? = null
@@ -231,7 +232,7 @@ object Firmwares {
         firmware = Firmware(File(app.filesDir, "firmware"), http, v)
         view = FirmwareView(checkDaily = prefs(app).getBoolean(AUTO, true), prereleases = prefs(app).getBoolean(PRE, true))
         val e = Entry.parse(prefs(app).getString(PENDING, null))
-        if (e != null && fresh(e)) held = e else if (prefs(app).contains(PENDING)) prefs(app).edit().remove(PENDING).commit()
+        if (e != null && fresh(e)) held = e else if (prefs(app).contains(PENDING)) retry.execute { prefs(app).edit().remove(PENDING).commit() }
     }
 
     private fun fresh(e: Entry) = System.currentTimeMillis().let { it >= e.since && it - e.since < KEEP_MS }
@@ -240,16 +241,20 @@ object Firmwares {
         val c = context ?: return
         held = null
         val line = src?.let { entry(it) }
-        val e = prefs(c).edit()
-        if (line != null) e.putString(PENDING, line.toString()) else e.remove(PENDING)
-        e.commit()
+        retry.execute {
+            val e = prefs(c).edit()
+            if (line != null) e.putString(PENDING, line.toString()) else e.remove(PENDING)
+            e.commit()
+        }
     }
 
     private fun forget(e: Entry) {
         val c = context ?: return
         if (held?.toString() == e.toString()) held = null
-        val p = prefs(c)
-        if (p.getString(PENDING, null) == e.toString()) p.edit().remove(PENDING).commit()
+        retry.execute {
+            val p = prefs(c)
+            if (p.getString(PENDING, null) == e.toString()) p.edit().remove(PENDING).commit()
+        }
     }
 
     private fun entry(src: Source) = src.kept?.let { k -> src.unit?.let { u -> Entry(src.since, u, k) } }
@@ -320,8 +325,10 @@ object Firmwares {
             if (p.unit == null) p.unit = unit
             else if (p.unit != unit) {
                 p.gone = true
-                pending = null
-                entry(p)?.takeIf { !p.stopped }?.let { held = it }
+                synchronized(stopLock) {
+                    if (pending === p) pending = null
+                    entry(p)?.takeIf { !p.stopped }?.let { held = it }
+                }
                 if (p !== current) sendExec.execute { p.close() }
                 if (p.silent) {
                     set { it.copy(send = "", info = "", paused = false) }
@@ -462,12 +469,18 @@ object Firmwares {
     }
 
     fun stopSend() {
-        val p = pending
-        p?.stopped = true
-        current?.stopped = true
-        stops++
-        listOfNotNull(p, current).forEach { if (!it.done) it.end(Pushed.Stopped) }
-        pending = null
+        val p = synchronized(stopLock) {
+            val p = pending
+            val cur = current
+            p?.stopped = true
+            cur?.stopped = true
+            stops++
+            listOfNotNull(p, cur).forEach { if (!it.done) it.end(Pushed.Stopped) }
+            pending = null
+            listOfNotNull(p, cur).forEach { s -> entry(s)?.let { forget(it) } }
+            if (p == null && cur == null) held?.let { forget(it) }
+            p
+        }
         if (p != null && p !== current) sendExec.execute { p.close() }
         val c = current?.takeIf { it.done && !it.gone }
         val n = c?.let { done(it) }
