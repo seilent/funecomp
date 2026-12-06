@@ -392,6 +392,7 @@ object Remote : Control, LinkPort {
         val l = link ?: return
         if (on == !bluetoothOff) return
         bluetoothOff = !on
+        if (!on) installing = false
         Log.i(TAG, "bluetooth ${if (on) "on" else "off"}")
         if (on) {
             l.userAction()

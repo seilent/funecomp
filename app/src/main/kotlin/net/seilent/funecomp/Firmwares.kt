@@ -567,7 +567,7 @@ object Firmwares {
                         else -> v(it).also { w ->
                             mark(src, w)
                             if (pending !== src && w.send.isEmpty()) {
-                                if (!src.silent || !sent(w)) result = owed(w, src)
+                                if (!src.silent || !sent(w)) result = owed(w, src) else if (result?.startsWith("${w.kind.word} not sent") == true) result = null
                                 end = w
                             }
                         }
