@@ -428,7 +428,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, accent
         FrameApp(
             home,
             cancel,
-            listOf(SettingsPage(SettingsId(SETTINGS), settings, HeaderLook.Settings), SettingsPage(SettingsId(NOTIFICATION), notification, HeaderLook.Page), SettingsPage(SettingsId(USB_DAC_HEADER), usbDac, HeaderLook.Default), SettingsPage(SettingsId(LED), led, HeaderLook.Page)),
+            listOf(SettingsPage(SettingsId(SETTINGS), settings, HeaderLook.Settings), SettingsPage(SettingsId(NOTIFICATION), notification, HeaderLook.Page), SettingsPage(SettingsId(USB_DAC_HEADER), usbDac, HeaderLook.Default, headerWins = true), SettingsPage(SettingsId(LED), led, HeaderLook.Page)),
             eqPages,
             delete = { sheetDelete(ctxNow, srcNow, toast, it) },
             extras = { sheetExtras(ctxNow, srcNow, it) },
