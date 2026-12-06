@@ -600,7 +600,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, accent
             bottom = false,
             turn = pivotTop != null || npOn,
             acts = { s -> (s == Swipe.Left || s == Swipe.Right) && (pivotTop == null || pivotTop.first.canSwitch(pivotBy(s))) },
-            pan = if (npOn) host.npPan else pivotTop?.let { (pm, c) -> pivotPan(pm, c, { page.ppu }, now) { nav.pages.phase == Phase.Rest && nav.pages.overlay == null } },
+            pan = if (npOn) host.npPan else pivotTop?.let { (pm, c) -> pivotPan(pm, c, now) { nav.pages.phase == Phase.Rest && nav.pages.overlay == null } },
             onSwipe = { s, _ ->
                 if (pivotTop != null && nav.pages.phase == Phase.Rest && pivotBy(s) != 0 && pivotTop.first.canSwitch(pivotBy(s))) {
                     pivotSwitch(pivotTop.first, pivotTop.second, pivotTop.first.pivot + pivotBy(s), now())
