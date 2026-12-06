@@ -54,7 +54,7 @@ fun sendProgress(v: FirmwareView): ProgressView? {
         SendState.Checking -> CHECKING
         SendState.Paused -> PAUSED
     }
-    return ProgressView(v.kind.word, first, if (state == SendState.Paused) v.info else KEEP_LINKED, v.sent, v.total, stop = STOP_SENDING)
+    return ProgressView(v.kind.word, first, if (state == SendState.Paused) v.info else KEEP_LINKED, v.sent, v.total, bar = v.total > 0, stop = STOP_SENDING)
 }
 
 @Composable

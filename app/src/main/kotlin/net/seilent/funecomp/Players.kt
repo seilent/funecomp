@@ -36,6 +36,8 @@ object Players {
     private const val NEWER = "newer"
     private const val DOWNLOADED = "downloaded"
     private const val SKIPPED = "skipped"
+    private const val SENDING = "sending"
+    private const val ASKED = "asked"
     private val exec = Executors.newSingleThreadExecutor { Thread(it, "player").apply { isDaemon = true } }
     private val net = Executors.newSingleThreadExecutor { Thread(it, "player-net").apply { isDaemon = true } }
     private val checking = AtomicBoolean()
@@ -69,6 +71,8 @@ object Players {
 
     private class Record(val version: String, val sha256: String, val state: String, val switch: String, val build: String, val released: Boolean, val line: String) {
         override fun toString() = "$version $sha256 $state $switch $build ${if (released) RELEASED else "-"} $line"
+
+        val open get() = state == SENDING || state == ASKED
 
         companion object {
             fun parse(s: String?): Record? {
@@ -240,7 +244,7 @@ object Players {
         val pr = prefs(c)
         Record.parse(pr.getString(PUSHED + u, null))?.let { r ->
             val seq = FwSeq.seq(r.version)
-            if (running >= seq || (t.minSeq > seq && r.state != Firmwares.Pushed.Failed.word) || t.imageBuild != r.build) pr.edit().remove(PUSHED + u).apply()
+            if (running >= seq || (t.minSeq > seq && r.state != Firmwares.Pushed.Failed.word) || t.imageBuild != r.build) pr.edit().remove(PUSHED + u).commit()
         }
         Checks.noticed(c, NOTIFIED + u)?.let { v ->
             val seq = FwSeq.seq(v)
@@ -296,10 +300,10 @@ object Players {
                 }
                 var record = u?.let { Record.parse(pr.getString(PUSHED + it, null)) }
                 if (record != null && (record.version == o.entry.version && record.sha256 != o.file.sha256 || record.version != o.entry.version && FwSeq.seq(record.version) < o.entry.seq)) {
-                    pr.edit().remove(PUSHED + u).apply()
+                    pr.edit().remove(PUSHED + u).commit()
                     record = null
                 }
-                val held = record?.takeIf { it.version == o.entry.version && it.sha256 == o.file.sha256 }
+                val held = record?.takeIf { it.version == o.entry.version && it.sha256 == o.file.sha256 && !it.open }
                 val ready = p.ready(o)
                 cur = Cur(o, ready)
                 if (!ready && run == null && key(o) !in declined && key(o) !in waits) download(o)
@@ -361,21 +365,26 @@ object Players {
         if (asking || Remote.phase != Phase.LIVE || Remote.apps.bulk || !Firmwares.free()) return
         val pr = prefs(c)
         val record = Record.parse(pr.getString(PUSHED + u, null))?.takeIf { it.version == o.entry.version && it.sha256 == o.file.sha256 }
+        if (record != null && record.open) {
+            push(o, u, record.released, record.state == ASKED, record.switch)
+            return
+        }
         if (record != null && !record.released) {
             if (record.state != Firmwares.Pushed.Sent.word || record.switch != OFF || turned != u) return
-            pr.edit().putString(PUSHED + u, Record(record.version, record.sha256, record.state, record.switch, record.build, true, record.line).toString()).apply()
+            pr.edit().putString(PUSHED + u, Record(record.version, record.sha256, record.state, record.switch, record.build, true, record.line).toString()).commit()
             Log.i(Remote.TAG, "player pushed ${record.version} released at the unit's auto update on")
         }
         push(o, u, record != null)
     }
 
-    private fun push(o: Player.Offer, u: String, released: Boolean = false) {
+    private fun push(o: Player.Offer, u: String, released: Boolean = false, asked: Boolean = false, was: String? = null) {
         val c = context ?: return
         val p = player ?: return
         val build = target?.imageBuild ?: return
+        val sw = was ?: if (released) ON else switch() ?: OFF
+        prefs(c).edit().putString(PUSHED + u, Record(o.entry.version, o.file.sha256, if (asked) ASKED else SENDING, sw, build, released, "-").toString()).commit()
         Firmwares.pkg(p, o, u) { pushed, line ->
-            val r = Record(o.entry.version, o.file.sha256, pushed.word, if (released) ON else switch() ?: OFF, build, false, line.ifEmpty { "-" })
-            prefs(c).edit().putString(PUSHED + u, r.toString()).apply()
+            prefs(c).edit().putString(PUSHED + u, Record(o.entry.version, o.file.sha256, pushed.word, sw, build, false, line.ifEmpty { "-" }).toString()).commit()
             repick()
         }
     }
@@ -442,7 +451,7 @@ object Players {
         on(exec, "player") {
             val o = cur?.takeIf { it.ready }?.offer ?: return@on
             val u = unit ?: return@on
-            push(o, u)
+            push(o, u, asked = true)
         }
     }
 

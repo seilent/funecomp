@@ -9,6 +9,7 @@ import android.os.Looper
 import android.provider.OpenableColumns
 import android.system.ErrnoException
 import android.system.OsConstants
+import android.util.Base64
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +82,12 @@ object Firmwares {
     internal const val AUTO_UPDATE = "minorUpdates"
     const val INSTALLS = "update pending"
     private const val SENT = "sent"
+    private const val UPDATE_NEEDED = "update needed"
+    private const val PAUSED = "paused"
+    private const val PENDING = "pending"
+    private const val RELEASE = "release"
+    private const val PICKED = "picked"
+    private const val KEEP_MS = 24L * 60 * 60 * 1000
     private val exec = Executors.newSingleThreadExecutor { Thread(it, "firmware").apply { isDaemon = true } }
     private val main = Handler(Looper.getMainLooper())
     private var context: Context? = null
@@ -101,6 +108,13 @@ object Firmwares {
     private val sendExec = Executors.newSingleThreadExecutor { Thread(it, "firmware-send").apply { isDaemon = true } }
     private val retry = Executors.newSingleThreadScheduledExecutor { Thread(it, "firmware-retry").apply { isDaemon = true } }
     @Volatile private var pending: Source? = null
+        set(v) {
+            val was = field
+            field = v
+            if (v != null && v.pkg == null) keep(v) else if (v == null && was != null && was.pkg == null && !was.gone) keep(null)
+        }
+    @Volatile private var held: Entry? = null
+    @Volatile private var awaiting: Entry? = null
     @Volatile private var current: Source? = null
     private var retryNext: ScheduledFuture<*>? = null
     private var pickedUri: Uri? = null
@@ -118,7 +132,7 @@ object Firmwares {
     @Volatile private var pkgInfo: String? = null
     @Volatile private var pkgVersion: String? = null
 
-    internal class Source(val name: String, val size: Long, val sig: ByteArray?, val pkg: Pkg? = null, val open: (Long) -> InputStream) {
+    internal class Source(val name: String, val size: Long, val sig: ByteArray?, val pkg: Pkg? = null, val kept: String? = null, val restored: Boolean = false, val since: Long = System.currentTimeMillis(), val open: (Long) -> InputStream) {
         var sums: Sums? = null
         @Volatile var unit: String? = null
         @Volatile var gone = false
@@ -127,6 +141,7 @@ object Firmwares {
         @Volatile var at = 0L
         @Volatile var begun = false
         val kind get() = if (pkg != null) SendKind.Package else SendKind.Image
+        val restoring get() = restored && !begun
 
         fun end(pushed: Pushed, line: String = "") = pkg?.end(pushed, line)
 
@@ -134,6 +149,18 @@ object Firmwares {
     }
 
     internal enum class Pushed(val word: String) { Sent("sent"), Stopped("stopped"), Failed("failed") }
+
+    private class Entry(val since: Long, val unit: String, val keep: String) {
+        override fun toString() = "$since $unit $keep"
+
+        companion object {
+            fun parse(s: String?): Entry? {
+                val p = s?.split(' ', limit = 3) ?: return null
+                val since = p.getOrNull(0)?.toLongOrNull() ?: return null
+                return if (p.size == 3) Entry(since, p[1], p[2]) else null
+            }
+        }
+    }
 
     internal class Pkg(val player: Player, val held: Player.Held, val version: String, val sha256: String, private val ended: (Pushed, String) -> Unit) {
         private val once = AtomicBoolean()
@@ -177,7 +204,7 @@ object Firmwares {
         val v = view
         if (v.send.isEmpty()) return result
         val word = v.kind.word
-        return if (sendState(v) == SendState.Paused) "$word paused ${sendPercent(v)}%" + (if (live && v.info.isNotEmpty()) ", ${v.info}" else "") else "$word ${sendPercent(v)}%"
+        return if (sendState(v) == SendState.Paused) "$word $PAUSED" + (if (v.total > 0) " ${sendPercent(v)}%" else "") + (if (live && v.info.isNotEmpty()) ", ${v.info}" else "") else "$word ${sendPercent(v)}%"
     }
 
     fun shown() {
@@ -201,6 +228,79 @@ object Firmwares {
         val v = app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "0"
         firmware = Firmware(File(app.filesDir, "firmware"), http, v)
         view = FirmwareView(checkDaily = prefs(app).getBoolean(AUTO, true), prereleases = prefs(app).getBoolean(PRE, true))
+        val e = Entry.parse(prefs(app).getString(PENDING, null))
+        if (e != null && fresh(e)) held = e else if (prefs(app).contains(PENDING)) prefs(app).edit().remove(PENDING).commit()
+    }
+
+    private fun fresh(e: Entry) = System.currentTimeMillis().let { it >= e.since && it - e.since < KEEP_MS }
+
+    private fun keep(src: Source?) {
+        val c = context ?: return
+        held = null
+        val line = src?.let { entry(it) }
+        val e = prefs(c).edit()
+        if (line != null) e.putString(PENDING, line.toString()) else e.remove(PENDING)
+        e.commit()
+    }
+
+    private fun forget(e: Entry) {
+        val c = context ?: return
+        if (held?.toString() == e.toString()) held = null
+        val p = prefs(c)
+        if (p.getString(PENDING, null) == e.toString()) p.edit().remove(PENDING).commit()
+    }
+
+    private fun entry(src: Source) = src.kept?.let { k -> src.unit?.let { u -> Entry(src.since, u, k) } }
+
+    private fun restore(e: Entry, updater: Boolean) {
+        val c = context ?: return
+        if (!updater || !fresh(e)) return forget(e)
+        val k = e.keep.split(' ', limit = 4)
+        when (k[0]) {
+            RELEASE -> {
+                awaiting = e
+                check(background = true)
+            }
+            PICKED -> retry.execute {
+                val uri = k.getOrNull(3)?.let { Uri.parse(it) }
+                val size = k.getOrNull(1)?.toLongOrNull()
+                val sig = k.getOrNull(2)?.takeIf { it != "-" }?.let { b -> try { Base64.decode(b, Base64.NO_WRAP) } catch (x: IllegalArgumentException) { null } }
+                if (uri == null || size == null || size <= 0 || !opens(c, uri)) return@execute forget(e)
+                val (name, known) = meta(c, uri)
+                if (known >= 0 && known != size) return@execute forget(e)
+                val src = Source(name, size, sig, kept = e.keep, restored = true, since = e.since) { off -> (c.contentResolver.openInputStream(uri) ?: throw IOException("no stream")).also { skip(it, off) } }
+                src.unit = e.unit
+                main.post { resume(src) }
+            }
+            else -> forget(e)
+        }
+    }
+
+    private fun opens(c: Context, uri: Uri) = try {
+        c.contentResolver.openInputStream(uri)?.use { true } ?: false
+    } catch (e: IOException) {
+        false
+    } catch (e: SecurityException) {
+        false
+    }
+
+    private fun released(e: Entry, r: Firmware.Check?, ver: String?) {
+        val f = firmware ?: return
+        val k = e.keep.split(' ', limit = 4)
+        val rel = (r as? Firmware.Check.Found)?.release?.takeIf {
+            k.size == 4 && it.tag == k[1] && it.asset.size == k[2].toLongOrNull() && it.asset.name == k[3] && Releases.newer(it.tag, ver) == true && f.complete(it)
+        }
+        if (rel == null) return forget(e)
+        val file = f.file(rel)
+        val src = Source(file.name, file.length(), f.signature(rel), kept = e.keep, restored = true, since = e.since) { off -> file.inputStream().also { skip(it, off) } }.apply { sums = f.sums(rel) }
+        src.unit = e.unit
+        main.post { resume(src) }
+    }
+
+    private fun resume(src: Source) {
+        if (pending?.pkg == null && pending != null || src.stopped || (Remote.linkSpec ?: linked) != src.unit) return
+        Log.i(Remote.TAG, "firmware send ${src.name} -> restored")
+        send(src)
     }
 
     fun hello(board: String?, version: String?, updSig: Boolean = false, updater: Boolean = true, unit: String? = null) {
@@ -219,11 +319,13 @@ object Firmwares {
             else if (p.unit != unit) {
                 p.gone = true
                 pending = null
+                entry(p)?.takeIf { !p.stopped }?.let { held = it }
                 if (p !== current) sendExec.execute { p.close() }
                 set { it.copy(send = "", info = STOPPED, note = FwNote.OtherDap) }
                 onToast?.invoke(STOPPED, "")
             }
         }
+        if (pending == null) held?.takeIf { it.unit == unit }?.let { restore(it, updater) }
         if (swapped) set { if (sent(it) || it.info == CARD_FULL) it.copy(info = "") else it }
         if (checked.let { it != null && it != board }) {
             main.post { other() }
@@ -295,14 +397,15 @@ object Firmwares {
         if (picked) {
             val uri = pickedUri ?: return
             val size = view.pickedSize.takeIf { it > 0 } ?: return
-            send(Source(view.pickedName, size, pickedSig) { off -> (c.contentResolver.openInputStream(uri) ?: throw IOException("no stream")).also { skip(it, off) } })
+            val sig = pickedSig?.let { Base64.encodeToString(it, Base64.NO_WRAP) } ?: "-"
+            send(Source(view.pickedName, size, pickedSig, kept = "$PICKED $size $sig $uri") { off -> (c.contentResolver.openInputStream(uri) ?: throw IOException("no stream")).also { skip(it, off) } })
         } else {
             val fw = firmware ?: return
             val rel = release ?: return
             val asked = stops
             retry.execute {
                 val f = fw.file(rel).takeIf { it.isFile } ?: return@execute
-                val src = Source(f.name, f.length(), fw.signature(rel)) { off -> f.inputStream().also { skip(it, off) } }.apply { sums = fw.sums(rel) }
+                val src = Source(f.name, f.length(), fw.signature(rel), kept = "$RELEASE ${rel.tag} ${rel.asset.size} ${rel.asset.name}") { off -> f.inputStream().also { skip(it, off) } }.apply { sums = fw.sums(rel) }
                 main.post { if (stops == asked) send(src) }
             }
         }
@@ -372,7 +475,7 @@ object Firmwares {
             else -> "not connected"
         }
         if (Remote.apps.bulk) return Apps.SENDING
-        if (!d.has(if (pkg) "playerPkg" else "update")) return "update needed"
+        if (!d.has(if (pkg) "playerPkg" else "update")) return UPDATE_NEEDED
         if (PushGate.headset(d)) return PushGate.BLUETOOTH
         if (PushGate.card(d)) return CardView.REFUSED
         return null
@@ -402,11 +505,17 @@ object Firmwares {
         if (sending) {
             if (pending === src && current !== src) {
                 val why = beginRefusal(src)
-                set { if (it.send.isNotEmpty()) it else it.of(src).let { v -> why?.let { w -> v.hold(w) } ?: v.copy(send = "${src.kind.word} 0%", info = "", paused = false) } }
+                set { if (it.send.isNotEmpty()) it else it.of(src).let { v -> why?.let { w -> v.hold(w) } ?: v.copy(send = if (src.restoring) v.send else "${src.kind.word} 0%", info = "", paused = src.restoring) } }
             }
             return
         }
         beginRefusal(src)?.let { why ->
+            if (src.restoring && why == UPDATE_NEEDED) {
+                Log.i(Remote.TAG, "firmware send ${src.name} -> dropped, $why")
+                pending = null
+                set { it.copy(send = "", info = "", paused = false) }
+                return
+            }
             if (pending === src) set { it.of(src).hold(why) }
             return
         }
@@ -418,7 +527,7 @@ object Firmwares {
         Remote.scanCancel?.invoke()
         sending = true
         current = src
-        set { it.of(src).let { v -> v.copy(send = if (src.sums == null) running(v.send, src.kind) else v.send.ifEmpty { "${src.kind.word} 0%" }, info = "", paused = false) } }
+        set { it.of(src).let { v -> v.copy(send = if (src.restoring) v.send else if (src.sums == null) running(v.send, src.kind) else v.send.ifEmpty { "${src.kind.word} 0%" }, info = "", paused = src.restoring) } }
         sendExec.execute {
             try {
                 val v = try {
@@ -457,7 +566,7 @@ object Firmwares {
         }
     }
 
-    private fun FirmwareView.of(src: Source) = copy(kind = src.kind, sent = src.at, total = src.size)
+    private fun FirmwareView.of(src: Source) = if (src.restoring) copy(kind = src.kind, sent = 0, total = 0, send = PAUSED) else copy(kind = src.kind, sent = src.at, total = src.size)
 
     private fun done(src: Source) = if (src.pkg == null) FwNote.Ready else if (Remote.device.settings.values[AUTO_UPDATE] == "on") FwNote.Installs else FwNote.Confirm
 
@@ -487,9 +596,9 @@ object Firmwares {
         exec.submit {}.get()
     }
 
-    private fun bare(send: String) = SendKind.entries.fold(send.removePrefix("paused ")) { s, k -> s.removePrefix("${k.word} ") }
+    private fun bare(send: String) = SendKind.entries.fold(send.removePrefix(PAUSED).trimStart()) { s, k -> s.removePrefix("${k.word} ") }
 
-    private fun paused(send: String) = "paused ${bare(send)}"
+    private fun paused(send: String) = "$PAUSED ${bare(send)}".trimEnd()
 
     private fun FirmwareView.hold(why: String) = copy(send = paused(send.ifEmpty { "${kind.word} 0%" }), info = why, paused = true)
 
@@ -534,7 +643,7 @@ object Firmwares {
             src.begun = true
             Remote.holdWake(WAKE, WAKE_MS)
             val t = "$word ${if (src.size > 0) (at * 100 / src.size).coerceAtMost(99) else 0}%"
-            if (t != view.send || at / MB_STEP != view.sent / MB_STEP || at >= src.size) set { if (src.gone || src.stopped) it else it.copy(send = t, sent = at, paused = false) }
+            if (t != view.send || at / MB_STEP != view.sent / MB_STEP || at >= src.size) set { if (src.gone || src.stopped) it else it.copy(send = t, sent = at, total = src.size, paused = false) }
         }.run()
         Log.i(Remote.TAG, "$word send ${src.name} -> ${r.javaClass.simpleName.lowercase()}${(r as? UpdPush.Outcome.Failed)?.error?.let { " ${it.code} ${it.text}" }.orEmpty()}")
         src.done = r is UpdPush.Outcome.Done
@@ -658,7 +767,7 @@ object Firmwares {
             } finally {
                 checking.set(false)
             }
-            if (again && updater != false) check(background) else if (again) set { it.copy(status = "") }
+            if ((again || awaiting != null) && updater != false) check(background || !again) else if (again) set { it.copy(status = "") }
             if (replay.getAndSet(false)) {
                 if (updater != false) check() else set { it.copy(status = "") }
             }
@@ -673,6 +782,10 @@ object Firmwares {
         val sig = updSig
         val v: (FirmwareView) -> FirmwareView = try {
             val r = Checks.request(c, Checks.FIRMWARE) { f.check(b, ver, prefs(c).getBoolean(PRE, true), sig) }
+            if (r is Firmware.Check.RateLimited || b == board && ver == version) awaiting?.let { e ->
+                awaiting = null
+                released(e, r, ver)
+            }
             if (background && r is Firmware.Check.RateLimited) return false
             checkedSig = sig
             if (b != board || ver != version) return true
@@ -699,6 +812,10 @@ object Firmwares {
                 is Firmware.Check.RateLimited -> upd { it.copy(status = "", info = line(it, Checks.RATE_LIMITED), note = note(it, FwNote.RateLimited)) }
             }
         } catch (e: IOException) {
+            if (b == board && ver == version) awaiting?.let { a ->
+                awaiting = null
+                forget(a)
+            }
             Log.w(Remote.TAG, "firmware check: $e ${(e as? FirmwareRefused)?.step.orEmpty()}")
             if (background) upd { it } else if (full(e)) upd { it.copy(status = "", info = line(it, PHONE_FULL)) } else upd { it.copy(status = Firmware.failure(e)) }
         }
