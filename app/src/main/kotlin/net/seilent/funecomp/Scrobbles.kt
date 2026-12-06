@@ -31,6 +31,7 @@ import net.seilent.funekit.artist.Accounts
 import net.seilent.funekit.artist.AppPair
 import net.seilent.funekit.artist.Done
 import net.seilent.funekit.artist.Http
+import net.seilent.funekit.artist.HttpUnread
 import net.seilent.funekit.artist.LastFm
 import net.seilent.funekit.artist.Listen
 import net.seilent.funekit.artist.ListenBrainz
@@ -485,7 +486,7 @@ object Scrobbles {
                 }
             } catch (e: IOException) {
                 Log.w(Remote.TAG, "listenbrainz token: $e")
-                SignIn.OFFLINE.row
+                ListenBrainz.signIn(e).row
             }
             refresh(listenBrainz = status)
         }
@@ -519,7 +520,11 @@ object Scrobbles {
         }
     }
 
-    private fun code(e: Exception) = (e as? LastFm.Failed)?.let { "error ${it.code ?: "none"}" } ?: "io"
+    private fun code(e: Exception) = when (e) {
+        is LastFm.Failed -> "error ${e.code ?: "none"}"
+        is HttpUnread -> "http ${e.code}"
+        else -> "io"
+    }
 
     private fun signIn(e: Exception, session: Boolean) = (e as? IOException)?.let { LastFm.signIn(it, session) } ?: SignIn.FAILED
 
