@@ -52,4 +52,6 @@ Issues and pull requests are off for now. funeCOMP is still in active developmen
 
 ## License
 
-GPL-3.0-or-later. Selawik is under the SIL Open Font License 1.1 (`app/src/main/assets/OFL-Selawik.txt`).
+GPL-3.0-or-later. Selawik is under the SIL Open Font License 1.1 (`app/src/main/assets/OFL-Selawik.txt`). The kit's CJK
+faces: NotoSansHans DemiLight under the Apache License 2.0, NanumGothic Bold and Noto Serif JP under the SIL Open Font
+License 1.1, with their texts in `kit/kit/src/main/assets/`.
