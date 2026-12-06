@@ -192,7 +192,7 @@ class Conn(
         if (named) error(f, Err.readOnly, WRITE_ERROR) else error(f, Err.busy, "busy")
     }
 
-    fun bye(reason: Int, major: Int? = null, minor: Int? = null) {
+    override fun bye(reason: Int, major: Int?, minor: Int?) {
         push(Msg.BYE, Bye(reason, major, minor).encode())
         close("bye ${Enums.ByeReason.names[reason]}")
     }

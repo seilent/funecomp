@@ -217,6 +217,7 @@ class Faults(specs: List<String>) {
     var pkgKeep = false
     var pkgArm = false
     var pkgInstall = false
+    var installRestart: Long? = null
     val svcLogins = ArrayList<SvcAt>()
     var svcLoginBare = false
     val svcLoginEnds = ArrayList<SvcEndAt>()
@@ -467,6 +468,7 @@ class Faults(specs: List<String>) {
                 "pkg-keep" -> pkgKeep = true
                 "pkg-arm" -> pkgArm = true
                 "pkg-install" -> pkgInstall = true
+                "install-restart" -> installRestart = v.toLongOrNull() ?: throw IllegalArgumentException("install-restart: delay missing in $v")
                 "svc-login" -> {
                     val (seq, rest) = svcSeq(k, v)
                     svcLogins += SvcAt(seq, rest.substringBefore(':'), rest.substringAfter(':', "").ifEmpty { throw IllegalArgumentException("svc-login: code missing in $v") }, svcMs(k, v))

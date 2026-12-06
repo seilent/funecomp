@@ -91,6 +91,8 @@ interface Out {
 
     fun drop(reason: String) {}
 
+    fun bye(reason: Int, major: Int? = null, minor: Int? = null) {}
+
     val phone: String get() = "phone"
 }
 
@@ -3765,6 +3767,20 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (faults.pkgInstall) {
             running = p.st
             armed = null
+        }
+        val after = faults.installRestart?.takeIf { on && !faults.pkgInstall }
+        if (after != null) {
+            opts.log("pkg install restart ${p.st.version} in $after ms")
+            return Answer.Ok(then = { o: Out ->
+                svc.timer.schedule({
+                    val due = synchronized(lock) { (armed == p.st.version).also { if (it) { running = p.st; armed = null } } }
+                    if (due) {
+                        opts.log("pkg installed ${p.st.version}")
+                        o.bye(Enums.ByeReason.shutdown)
+                        restart()
+                    }
+                }, after, java.util.concurrent.TimeUnit.MILLISECONDS)
+            })
         }
         val relink = when {
             faults.pkgInstall -> "pkg-install"
