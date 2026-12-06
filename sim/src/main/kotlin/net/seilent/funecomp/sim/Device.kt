@@ -151,6 +151,7 @@ private const val ABOUT_BINARY = "/usr/bin/funeos"
 private const val ABOUT_PACKAGE = "/data/funeos/player/funeos"
 private const val ABOUT_OUTPUT = "44100 S16_LE"
 private const val DAMAGED = "file damaged"
+private const val BATTERY_LOW = "battery under $UPDATE_BATTERY_MIN%, charge or plug in first"
 private const val BOOK_SPEED = 150
 private val BOOK_SPEEDS = setOf(75, 100, 125, 150, 175, 200)
 private val DAC_TRANSPORT = setOf(Enums.TransportCmd.toggle, Enums.TransportCmd.play, Enums.TransportCmd.next, Enums.TransportCmd.prev, Enums.TransportCmd.seek, Enums.TransportCmd.skip, Enums.TransportCmd.speed)
@@ -3564,7 +3565,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             }
             if (why != null) return Answer.Fail(Err.badSignature, why)
         }
-        if (battery() < UPDATE_BATTERY_MIN && !opts.battery.charging) return Answer.Fail(Err.refused, "battery")
+        if (battery() < UPDATE_BATTERY_MIN && !opts.battery.charging) {
+            opts.log("upd begin size=$size refused ${Err.names[Err.refused]} $BATTERY_LOW")
+            return Answer.Fail(Err.refused, BATTERY_LOW)
+        }
         val other = File(dir, if (board.name == "ap80") "ap80.upt" else "update.upt")
         if (other.exists()) return Answer.Fail(Err.badValue, "remove ${other.name}")
         if (st != null) {
@@ -3575,7 +3579,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val want = if (sigHash == null) "$size $md5" else "$size $md5 $sigHash"
         val part = File(dir.apply { mkdirs() }, "${updName()}.part")
         val inf = File(dir, "${updName()}.inf")
-        val same = part.isFile && inf.isFile && inf.readText() == want
+        val same = !faults.noAppend && part.isFile && inf.isFile && inf.readText() == want
         if (!same) {
             part.delete()
             inf.writeText(want)
@@ -3665,7 +3669,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val sha = b.bytes(Tags.PkgBegin.sha)?.takeIf { it.size == 32 }?.joinToString("") { "%02x".format(it) }
         if (sha == null || b.str(Tags.PkgBegin.board) != board.name || size == null || size == 0L || size > 0xFFFFFFFFL) return pkgRefused(size, Err.badValue, "bad value")
         val sig = b.bytes(Tags.PkgBegin.sig)?.takeIf { it.size <= FwStatement.MAX } ?: return pkgRefused(size, Err.badSignature, DAMAGED)
-        if (battery() < UPDATE_BATTERY_MIN && !opts.battery.charging) return pkgRefused(size, Err.refused, "refused")
+        if (battery() < UPDATE_BATTERY_MIN && !opts.battery.charging) return pkgRefused(size, Err.refused, BATTERY_LOW)
         val st = PlStatement.parse(sig) ?: return pkgRefused(size, Err.badSignature, DAMAGED)
         val trailer = sig.size + PlStatement.TAIL + st.notesSize + st.helperSize
         val on = prefs[MINOR_UPDATES] == "on"
@@ -3690,7 +3694,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         }
         val inf = File(part.parentFile, "${pkgStage()}.inf")
         val want = "$size $sha ${sha256(sig)}"
-        val resume = part.isFile && inf.isFile && inf.readText() == want && part.length() <= size
+        val resume = !faults.noAppend && part.isFile && inf.isFile && inf.readText() == want && part.length() <= size
         if (!resume) {
             part.delete()
             inf.delete()

@@ -112,6 +112,8 @@ class CardRun(val holdMs: Long, val indexMs: Long, val start: Start) {
 
 class Faults(specs: List<String>) {
     var dropAfterBytes: Long? = null
+    var readHold: Pair<Long, Long>? = null
+    var noAppend = false
     var stallMs = 0L
     var noRead = false
     var major = Proto.major
@@ -282,6 +284,13 @@ class Faults(specs: List<String>) {
             val v = spec.substringAfter('=', "")
             when (k) {
                 "drop-after-bytes" -> dropAfterBytes = v.toLong()
+                "read-hold" -> {
+                    val bytes = v.substringBefore(':').toLongOrNull() ?: throw IllegalArgumentException("read-hold: bytes missing in $v")
+                    val ms = v.substringAfter(':', "").toLongOrNull() ?: throw IllegalArgumentException("read-hold: ms missing in $v")
+                    require(bytes >= 0 && ms > 0) { "read-hold: <bytes>:<ms>, not $v" }
+                    readHold = bytes to ms
+                }
+                "no-append" -> noAppend = true
                 "stall-ms" -> stallMs = v.toLong()
                 "no-read" -> noRead = true
                 "major" -> major = v.toInt()

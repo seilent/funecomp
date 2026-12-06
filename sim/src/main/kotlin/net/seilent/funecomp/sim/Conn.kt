@@ -47,6 +47,7 @@ class Conn(
     private var helloDone = false
     private var silent = false
     private var rxBytes = 0L
+    private var readHeld = false
     private var rxAt = clock()
     private val startAt = clock()
     private var pingSeq: Int? = null
@@ -227,6 +228,14 @@ class Conn(
                 rxBytes += n
                 faults.slowBps?.let { Thread.sleep(n * 1000L / it) }
                 for (f in reader.feed(buf, 0, n)) handle(f)
+                faults.readHold?.let { (bytes, ms) ->
+                    if (!readHeld && rxBytes >= bytes) {
+                        readHeld = true
+                        log("read held $ms ms at $rxBytes bytes")
+                        Thread.sleep(ms)
+                        if (closed == null) log("read resumed")
+                    }
+                }
                 val drop = faults.dropAfterBytes
                 if (drop != null && rxBytes >= drop) close("drop-after-bytes")
                 while (silent && closed == null) Thread.sleep(50)
