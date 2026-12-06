@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -454,12 +455,14 @@ class Main : ComponentActivity() {
             Box(Modifier.fillMaxSize().hostGround()) {
                 val b = battery
                 val link = LinkView(Remote.phase, name, Remote.bye, granted, Remote.everLive, Remote.board, b, askBattery(), mediaControls, Lyrics.sources, reconnect, reconnectAsk, Remote.bluetoothOff)
-                App(Remote.device, link, control, shell, sources, { saveSources(it) }, Remote.backdrop, Remote.credits, { e ->
-                    try {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(e.credit?.page ?: return@App)))
-                    } catch (_: ActivityNotFoundException) {
-                    }
-                }, Scrobbles.view, Firmwares.view, Remote.blocked, Remote.picks, galleryMissing = Remote.galleryMissing, svc = Svc.view, apps = Remote.apps.view, headerDrop = bar, liveDevice = { Remote.device }, detected = Remote.boards.prompt, update = Updates.view, player = Players.view)
+                key(shell) {
+                    App(Remote.device, link, control, shell, sources, { saveSources(it) }, Remote.backdrop, Remote.credits, { e ->
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(e.credit?.page ?: return@App)))
+                        } catch (_: ActivityNotFoundException) {
+                        }
+                    }, Scrobbles.view, Firmwares.view, Remote.blocked, Remote.picks, galleryMissing = Remote.galleryMissing, svc = Svc.view, apps = Remote.apps.view, headerDrop = bar, liveDevice = { Remote.device }, detected = Remote.boards.prompt, update = Updates.view, player = Players.view)
+                }
             }
         }
     }
