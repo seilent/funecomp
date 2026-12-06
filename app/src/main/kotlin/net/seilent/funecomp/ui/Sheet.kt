@@ -45,7 +45,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
@@ -485,67 +487,69 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
     Box(Modifier.fillMaxSize().testTag("sheet").pointerInput(state) { awaitEachGesture { held(state) } }) {
         val b = LocalBleed.current
         Box(Modifier.fillMaxSize().bleed(b).background(Ink.bg.copy(alpha = Tok.scrim_sheet_alpha * p)).press({ state.scrim() }))
-        Box(
-            Modifier.offset { IntOffset(0, panelY.roundToInt()) }.size(w.dp(), panelH.dp()).bleed(Bleed(b.left, 0, b.right, b.bottom))
-                .alpha(p).background(Color(Tok.color_bgElevated)).press({}),
-        )
-        Box(
-            Modifier.offset { IntOffset(0, panelY.roundToInt()) }.size(w.dp(), panelH.dp())
-                .alpha(p).clipToBounds().testTag("sheet.panel"),
-        ) {
-            if (state.title.isNotEmpty()) RoleText(state.title, titleRole, Modifier.at(edge, edge - shift).width((w - 2 * edge).dp()).clipToBounds().testTag("sheet.title"))
-            var y = edge + titleH - shift
-            for (i in 0 until fixed) {
-                val at = y
-                Box(Modifier.offset { IntOffset(0, at.roundToInt()) }) {
-                    SheetLine(texts[i], lineValues.getOrElse(i) { "" }, layouts[i], pitch, heights[i], if (i == 0) "sheet.info" else "sheet.info.$i")
+        Box(Modifier.fillMaxSize().drawWithContent { clipRect(-b.left.toFloat(), 0f, size.width + b.right, size.height) { this@drawWithContent.drawContent() } }) {
+            Box(
+                Modifier.offset { IntOffset(0, panelY.roundToInt()) }.size(w.dp(), panelH.dp()).bleed(Bleed(b.left, 0, b.right, b.bottom))
+                    .alpha(p).background(Color(Tok.color_bgElevated)).press({}),
+            )
+            Box(
+                Modifier.offset { IntOffset(0, panelY.roundToInt()) }.size(w.dp(), panelH.dp())
+                    .alpha(p).clipToBounds().testTag("sheet.panel"),
+            ) {
+                if (state.title.isNotEmpty()) RoleText(state.title, titleRole, Modifier.at(edge, edge - shift).width((w - 2 * edge).dp()).clipToBounds().testTag("sheet.title"))
+                var y = edge + titleH - shift
+                for (i in 0 until fixed) {
+                    val at = y
+                    Box(Modifier.offset { IntOffset(0, at.roundToInt()) }) {
+                        SheetLine(texts[i], lineValues.getOrElse(i) { "" }, layouts[i], pitch, heights[i], if (i == 0) "sheet.info" else "sheet.info.$i")
+                    }
+                    y += heights[i]
                 }
-                y += heights[i]
-            }
-            Box(Modifier.offset { IntOffset(0, (edge + titleH + fixedH - shift).roundToInt()) }.size(w.dp(), listH.dp())) {
-                val scrolling = remember(list) { { list.isScrollInProgress } }
-                CompositionLocalProvider(LocalScrolling provides scrolling) {
-                    val feed = remember { FlingFeed() }
-                    LazyColumn(
-                        Modifier.fillMaxSize().flingFeed(feed).testTag("sheet.list"),
-                        state = list,
-                        flingBehavior = rememberFling(Tok.motion_listFlingRetention, Tok.motion_listFlingStop, feed),
-                    ) {
-                        items(scrolled, key = { "info${fixed + it}" }) { j ->
-                            val i = fixed + j
-                            SheetLine(texts[i], lineValues.getOrElse(i) { "" }, layouts[i], pitch, heights[i], if (i == 0) "sheet.info" else "sheet.info.$i")
-                        }
-                        itemsIndexed(state.items, key = { i, _ -> "item${state.opened}.$i" }) { i, item ->
-                            val on = i == state.focus
-                            val value = itemValues.getOrElse(i) { "" }
-                            val press = rememberPress()
-                            val step = rememberStep()
-                            Box(
-                                Modifier.size(w.dp(), pitch.dp()).press({
-                                    state.press(i)
-                                    if (!state.shown) step.keep()
-                                }, press = press, step = step).semantics { onClick { state.click(i) } }.testTag("sheet.item.$i"),
-                            ) {
-                                val entry = state.entry
-                                if (entry != null) {
-                                    Box(Modifier.at(edge, pitch / 2, ay = 0.5f).width((w - 2 * edge).dp())) { entry() }
-                                } else {
-                                    val marked = i == state.markItem
-                                    val alpha = if (on) Roles.dialogItem.alpha else Roles.dialogItem.dim
-                                    val c by animateColorAsState(if (marked) Accent.copy(alpha = alpha) else white(alpha), tween(Tok.motion_focusAlpha.toInt()), label = "item")
-                                    val role = if (itemMixed.getOrElse(i) { false }) Roles.dialogItem.copy(case = Case.MIXED) else Roles.dialogItem
-                                    RoleText(item, role, Modifier.at(edge, pitch / 2, ay = 0.5f).width(slot(value).dp()).clipToBounds(), color = if (step.on) (if (marked) Accent else white(Tok.alpha_full)) else c, glow = if (marked && !AccentOff) null else press.word)
-                                    if (value.isNotEmpty()) {
-                                        val t = measurer.measure(shown(item, role.case), itemStyle)
-                                        SheetValue(value, (pitch - t.size.height) / 2 + t.firstBaseline, if (on) Tok.settingsValueFocused else Tok.settingsValueDim)
+                Box(Modifier.offset { IntOffset(0, (edge + titleH + fixedH - shift).roundToInt()) }.size(w.dp(), listH.dp())) {
+                    val scrolling = remember(list) { { list.isScrollInProgress } }
+                    CompositionLocalProvider(LocalScrolling provides scrolling) {
+                        val feed = remember { FlingFeed() }
+                        LazyColumn(
+                            Modifier.fillMaxSize().flingFeed(feed).testTag("sheet.list"),
+                            state = list,
+                            flingBehavior = rememberFling(Tok.motion_listFlingRetention, Tok.motion_listFlingStop, feed),
+                        ) {
+                            items(scrolled, key = { "info${fixed + it}" }) { j ->
+                                val i = fixed + j
+                                SheetLine(texts[i], lineValues.getOrElse(i) { "" }, layouts[i], pitch, heights[i], if (i == 0) "sheet.info" else "sheet.info.$i")
+                            }
+                            itemsIndexed(state.items, key = { i, _ -> "item${state.opened}.$i" }) { i, item ->
+                                val on = i == state.focus
+                                val value = itemValues.getOrElse(i) { "" }
+                                val press = rememberPress()
+                                val step = rememberStep()
+                                Box(
+                                    Modifier.size(w.dp(), pitch.dp()).press({
+                                        state.press(i)
+                                        if (!state.shown) step.keep()
+                                    }, press = press, step = step).semantics { onClick { state.click(i) } }.testTag("sheet.item.$i"),
+                                ) {
+                                    val entry = state.entry
+                                    if (entry != null) {
+                                        Box(Modifier.at(edge, pitch / 2, ay = 0.5f).width((w - 2 * edge).dp())) { entry() }
+                                    } else {
+                                        val marked = i == state.markItem
+                                        val alpha = if (on) Roles.dialogItem.alpha else Roles.dialogItem.dim
+                                        val c by animateColorAsState(if (marked) Accent.copy(alpha = alpha) else white(alpha), tween(Tok.motion_focusAlpha.toInt()), label = "item")
+                                        val role = if (itemMixed.getOrElse(i) { false }) Roles.dialogItem.copy(case = Case.MIXED) else Roles.dialogItem
+                                        RoleText(item, role, Modifier.at(edge, pitch / 2, ay = 0.5f).width(slot(value).dp()).clipToBounds(), color = if (step.on) (if (marked) Accent else white(Tok.alpha_full)) else c, glow = if (marked && !AccentOff) null else press.word)
+                                        if (value.isNotEmpty()) {
+                                            val t = measurer.measure(shown(item, role.case), itemStyle)
+                                            SheetValue(value, (pitch - t.size.height) / 2 + t.firstBaseline, if (on) Tok.settingsValueFocused else Tok.settingsValueDim)
+                                        }
                                     }
                                 }
                             }
                         }
                     }
+                    val span = remember(list) { ListSpan() }
+                    ScrollThumb(list, { list.isScrollInProgress }, { span.of(list, { j -> if (j < scrolled) heights[fixed + j] else pitch }) })
                 }
-                val span = remember(list) { ListSpan() }
-                ScrollThumb(list, { list.isScrollInProgress }, { span.of(list, { j -> if (j < scrolled) heights[fixed + j] else pitch }) })
             }
         }
     }
