@@ -94,9 +94,9 @@ object Players {
 
     private fun set(f: (PlayerView) -> PlayerView) = synchronized(this) { view = f(view) }
 
-    private fun show(v: PlayerView) {
+    private fun show(v: PlayerView, armed: Boolean = false, failed: Boolean = false, sent: Boolean = false) {
         synchronized(this) { view = v }
-        Firmwares.playerShown(v.version, v.value)
+        Firmwares.playerShown(v.version, armed, failed, sent)
     }
 
     private fun on(e: ExecutorService, what: String, block: () -> Unit) = e.execute {
@@ -273,14 +273,14 @@ object Players {
             is Player.Pick.Line -> show(PlayerView(line = listLine.ifEmpty { k.text }, built = built))
             is Player.Pick.Armed -> {
                 val e = p.entry(i, k.version)
-                show(row(e, k.version, t.board, Firmwares.INSTALLS, built, page = e?.let { "${PlayerSeam.base}/player/${it.version}/" }.orEmpty()))
+                show(row(e, k.version, t.board, Firmwares.INSTALLS, built, page = e?.let { "${PlayerSeam.base}/player/${it.version}/" }.orEmpty()), armed = true)
             }
             is Player.Pick.Under -> {
                 val o = k.offer
                 val pr = prefs(c)
                 val refusal = Refused.parse(pr.getString(REFUSED + o.entry.version + "." + o.board, null))?.takeIf { it.sha256 == o.file.sha256 && it.sigSha256 == o.file.sigSha256 }
                 val failed = u?.let { Record.parse(pr.getString(PUSHED + it, null)) }?.takeIf { it.version == o.entry.version && it.sha256 == o.file.sha256 && it.state == Firmwares.Pushed.Failed.word }
-                show(row(o.entry, o.entry.version, t.board, refusal?.line ?: failed?.line ?: SKIPPED, built, page = o.page))
+                show(row(o.entry, o.entry.version, t.board, refusal?.line ?: failed?.line ?: SKIPPED, built, page = o.page), failed = refusal == null && failed != null)
             }
             is Player.Pick.Found -> {
                 val o = k.offer
@@ -317,6 +317,8 @@ object Players {
                         delete = (ready || have > 0) && !loading && Firmwares.view.send.isEmpty(),
                         cancelDownload = loading,
                     ),
+                    failed = held?.state == Firmwares.Pushed.Failed.word,
+                    sent = held?.state == Firmwares.Pushed.Sent.word,
                 )
                 if (background && u != null) notify(c, u, o)
                 settle()
@@ -341,7 +343,7 @@ object Players {
 
     private fun refuse(c: Context, o: Player.Offer, e: FirmwareRefused): Refused? {
         if (e.step == "http 404" || e.step == "http 410") return null
-        val r = Refused(appVersion, o.file.sha256, o.file.sigSha256, e.step ?: "-", e.message ?: Firmware.BAD_ENTRY)
+        val r = Refused(appVersion, o.file.sha256, o.file.sigSha256, e.step ?: "-", e.message ?: Firmware.DAMAGED)
         prefs(c).edit().putString(REFUSED + o.entry.version + "." + o.board, r.toString()).apply()
         return r
     }
@@ -394,7 +396,7 @@ object Players {
             } catch (e: FirmwareRefused) {
                 on(exec, "player") {
                     if (refuse(c, o, e) == null) {
-                        waits[key(o)] = e.message ?: Firmware.BAD_ENTRY
+                        waits[key(o)] = e.message ?: Firmware.DAMAGED
                     }
                 }
             } catch (e: IOException) {

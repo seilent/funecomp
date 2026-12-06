@@ -28,7 +28,7 @@ private const val CANCEL = "cancel"
 private const val SEND = "send"
 private const val SET = "set"
 private const val NOT_SET = "not set"
-private const val WAITING = "waiting for the dap"
+private const val WAITING = "waiting"
 private const val SIGN_IN_ON_DAP = "sign in on the dap"
 private const val CUSTOM_KEYS = "custom keys"
 private const val SIGN_IN = "sign in"
@@ -67,7 +67,7 @@ private fun serviceLine(device: DeviceState, service: String): List<String> = wh
     else -> emptyList()
 }
 
-private fun removes(n: Long?): String? = n?.takeIf { it > 0 }?.let { if (it == 1L) "removes 1 download on this card" else "removes $it downloads on this card" }
+private fun removes(n: Long?): String? = n?.takeIf { it > 0 }?.let { if (it == 1L) "removes 1 download" else "removes $it downloads" }
 
 @Stable
 class KeyDraft(val service: String, val name: String, val names: List<String>) {

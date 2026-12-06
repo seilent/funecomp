@@ -20,7 +20,7 @@ class ScrobAuths(
     private val wanted: () -> ScrobWanted?,
     private val prefs: () -> SharedPreferences?,
     private val post: (() -> Unit) -> Unit,
-    private val show: (String?, Int) -> Unit = { _, _ -> },
+    private val show: (ScrobAuth.Wifi?, Int) -> Unit = { _, _ -> },
     private val random: () -> Long = SecureRandom()::nextLong,
     private val log: (String) -> Unit = {},
 ) {
@@ -29,7 +29,7 @@ class ScrobAuths(
     private var again = false
     private var known: Long? = null
     private var unstored: String? = null
-    private var word: String? = null
+    private var word: ScrobAuth.Wifi? = null
     private var bond: ScrobAuth.Bond? = null
 
     fun hello(untokened: Boolean = false) = post {
@@ -57,7 +57,7 @@ class ScrobAuths(
 
     fun allow(tap: Tap, done: (String?) -> Unit) = post {
         val t = target()
-        if (t == null || word != ScrobAuth.ALLOW) done(null) else bind.ask(t.first, tap, t.second) { r -> post { bound(r, done) } }
+        if (t == null || word != ScrobAuth.Wifi.NOT_ALLOWED) done(null) else bind.ask(t.first, tap, t.second) { r -> post { bound(r, done) } }
     }
 
     internal fun reset() {
@@ -70,7 +70,7 @@ class ScrobAuths(
         bond = null
     }
 
-    private fun shown(w: String?, refused: Int) {
+    private fun shown(w: ScrobAuth.Wifi?, refused: Int) {
         word = w
         show(w, refused)
     }

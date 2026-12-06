@@ -73,7 +73,9 @@ class Apps(
 
     var onToast: (String, String) -> Unit = { _, _ -> }
 
-    private fun set(f: (AppsView) -> AppsView) = synchronized(this) { view = f(view) }
+    private fun noInstaller() = Remote.phase == Phase.LIVE && !Remote.device.has(APP_BIT)
+
+    private fun set(f: (AppsView) -> AppsView) = synchronized(this) { view = f(view).let { if (it.info != view.info && it.noInstaller == view.noInstaller) it.copy(noInstaller = false) else it } }
 
     private fun schedule(ms: Long, f: () -> Unit) {
         val l = later
@@ -147,8 +149,8 @@ class Apps(
             set { it.copy(info = byeText(null)) }
             return@execute
         }
-        if (Remote.phase == Phase.LIVE && !Remote.device.has(APP_BIT)) {
-            set { it.copy(info = NO_INSTALLER) }
+        if (noInstaller()) {
+            set { it.copy(info = NO_INSTALLER, noInstaller = true) }
             return@execute
         }
         drop()
@@ -168,11 +170,11 @@ class Apps(
         }
         if (!Remote.device.has(APP_BIT)) {
             drop()
-            set { it.copy(send = "", info = NO_INSTALLER) }
+            set { it.copy(send = "", info = NO_INSTALLER, noInstaller = true) }
             return@execute
         }
         if (p == null) {
-            if (view.info == NO_INSTALLER) set { it.copy(info = "") }
+            if (view.noInstaller) set { it.copy(info = "") }
             return@execute
         }
         p.busySince = null
@@ -282,8 +284,8 @@ class Apps(
     private fun attempt() {
         val p = push ?: return
         if (running || p.cancelled) return
+        if (noInstaller()) return end(p, NO_INSTALLER, noInstaller = true)
         refusal()?.let { why ->
-            if (why == NO_INSTALLER) return end(p, NO_INSTALLER)
             return hold(p, if (linked) why else p.held ?: why)
         }
         val s = Remote.session() ?: return hold(p, byeText(null))
@@ -354,18 +356,18 @@ class Apps(
     }
 
     private fun failed(p: Push, r: AppPush.Outcome.Failed) {
-        val e = r.error ?: return end(p, NO_INSTALLER)
+        val e = r.error ?: return end(p, NO_INSTALLER, noInstaller = true)
         when (e.code) {
             Err.noCard -> cardWait(p)
-            Err.unknown -> end(p, NO_INSTALLER)
+            Err.unknown -> end(p, NO_INSTALLER, noInstaller = true)
             else -> end(p, endLine(e.code, e.text), taken = e.code == Err.badSignature || r.ended)
         }
     }
 
-    private fun end(p: Push, line: String, taken: Boolean = false) {
+    private fun end(p: Push, line: String, taken: Boolean = false, noInstaller: Boolean = false) {
         if (taken) take(p.dap, p.stage)
         drop()
-        set { it.copy(send = "", info = line) }
+        set { it.copy(send = "", info = line, noInstaller = noInstaller) }
     }
 
     private fun cardWait(p: Push) {
@@ -378,8 +380,8 @@ class Apps(
     private fun busy(p: Push) {
         val t = now()
         val since = p.busySince ?: t.also { p.busySince = it }
-        if (t - since >= busyBoundMs) return end(p, BUSY_STOP)
-        set { it.copy(info = DAP_BUSY) }
+        if (t - since >= busyBoundMs) return end(p, BUSY)
+        set { it.copy(info = BUSY) }
         val g = p.gen
         schedule(retryMs) { if (push === p && p.gen == g) attempt() }
     }
@@ -424,24 +426,27 @@ class Apps(
         const val TAKEN_MAX = 16
         const val APP_BIT = "appPkg"
         const val CHECKING_FILE = "checking file"
-        const val CHECKING = "checking on the dap"
+        const val CHECKING = "checking"
         const val INSTALLED = "installed"
-        const val DECLINED = "declined on the dap"
-        const val EXPIRED = "not confirmed in time"
+        const val DECLINED = "declined"
+        const val EXPIRED = "expired"
         const val PENDING = "update pending"
-        const val NO_ANSWER = "no answer from the dap"
+        const val NO_ANSWER = "no answer"
         const val SIGNATURE = "bad signature"
         const val OLDER = "older than installed"
         const val NO_ROOM = "no room"
         const val BOARD = "wrong board"
         const val DAMAGED = "damaged package"
-        const val NEWER = "needs newer firmware"
+        const val NEWER = "update needed"
+        const val APP_BUSY = "app is busy"
+        const val STORAGE_ERROR = "storage error"
+        const val NOT_ON_CARD = "not on the card"
+        const val REMOVING = "app is being removed"
         const val SEND_FAILED = "send failed"
-        const val BUSY_STOP = "dap busy, send again later"
-        const val DAP_BUSY = "dap busy"
-        const val OTHER_DAP = "sent to another dap"
-        const val STREAMING = "streaming on the dap"
-        const val NO_INSTALLER = "dap has no app installer"
+        const val BUSY = "busy"
+        const val OTHER_DAP = "send stopped"
+        const val STREAMING = "streaming"
+        const val NO_INSTALLER = "update needed"
         const val BAD_PACKAGE = "not an app package"
         const val FIRMWARE = "firmware sending"
         const val SENDING = "app sending"
@@ -464,9 +469,13 @@ class Apps(
             "older" -> OLDER
             "no room" -> NO_ROOM
             "board" -> BOARD
-            "layout" -> DAMAGED
             "fit" -> NEWER
-            else -> SEND_FAILED
+            "busy" -> APP_BUSY
+            "io" -> STORAGE_ERROR
+            "gone" -> NOT_ON_CARD
+            "removing" -> REMOVING
+            null -> SEND_FAILED
+            else -> DAMAGED
         }
 
         fun result(s: AppState) = when (s.state) {

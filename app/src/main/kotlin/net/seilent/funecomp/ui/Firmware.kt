@@ -21,12 +21,12 @@ import java.util.Locale
 private const val CANCEL = "cancel"
 private const val READY = "firmware ready"
 internal const val PATH = "settings > system > about"
-const val UNSIGNED_RELEASE = "unsigned release"
+const val UNSIGNED_RELEASE = "unsigned"
 const val UNSIGNED_FIRMWARE = "unsigned firmware"
-const val PICK_ONE = "pick one image and its signature"
+const val PICK_NO_IMAGE = "no image"
+const val TOO_MANY_FILES = "too many files"
 const val CARD_FULL = "card full"
-private const val FROM_CARD = "update from the card"
-private const val PICK_HINT = "pick the image and its signature"
+private const val PICK_HINT = "image and signature"
 private const val FIRMWARE_SHEET = "firmware.sheet"
 private const val SEND_SHEET = "firmware.send"
 private const val PLAYER_SHEET = "firmware.player"
@@ -46,6 +46,7 @@ private const val NOT_NOW = "not now"
 data class FirmwareView(
     val status: String = "",
     val info: String = "",
+    val note: FwNote? = null,
     val tag: String? = null,
     val size: Long = 0,
     val newer: Boolean? = null,
@@ -65,6 +66,8 @@ data class FirmwareView(
     val total: Long = 0,
     val paused: Boolean = false,
 )
+
+enum class FwNote { Ready, Installs, Confirm, DevBuild, OtherDap, RateLimited, Unsigned, BadSig }
 
 enum class SendKind(val word: String) { Image("firmware"), Package("player") }
 
@@ -109,7 +112,7 @@ private fun pickFile(ctx: Ctx, sending: Boolean) = ctx.control.firmwareFile { p 
     val unsigned = (signing && !p.signed) || p.mismatch
     val send = updater && p.size > 0 && !unsigned && !sending
     val info = listOf(sizeText(p.size), "board ${p.board ?: "unknown"}") + (if (unsigned) listOf(p.why ?: UNSIGNED_FIRMWARE) else emptyList()) +
-        if (unsigned && signing && p.why == null) listOf(FROM_CARD) else emptyList()
+        if (unsigned && signing && p.why == null) listOf(AUTO_PATH) else emptyList()
     ctx.sheet.open(p.name.ifEmpty { "firmware" }, if (send) listOf("send", CANCEL) else listOf(CANCEL), info = info, owner = FIRMWARE_SHEET, titleMixed = p.name.isNotEmpty()) {
         if (send && it == 0) ctx.control.firmwareSend(picked = true)
     }
@@ -123,10 +126,10 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, player: PlayerView, cur
     return buildList {
         add(FwItem("check", view.status, "check") { ctx.control.firmwareCheck() })
         val live = view.send.startsWith("${view.kind.word} ") && PushGate.receiver(ctx.device) && !ctx.device.cardDown
-        val ended = player.title.isEmpty() && (view.info == Firmwares.INSTALLS || view.info == Firmwares.CONFIRM)
+        val ended = player.title.isEmpty() && (view.note == FwNote.Installs || view.note == FwNote.Confirm)
         val line = if (ended) "" else view.info.ifEmpty { if (live) DeviceState.RECEIVER else "" }
         if (line.isNotEmpty()) add(FwItem(line, "", "info", info = true))
-        if (view.info == UNSIGNED_RELEASE) add(FwItem(FROM_CARD, "", "card", info = true))
+        if (view.note == FwNote.Unsigned) add(FwItem(AUTO_PATH, "", "card", info = true))
         if (view.info == READY) add(FwItem(PATH, "", "path", info = true))
         if (view.info == CARD_FULL && view.need > 0) add(FwItem("${view.need} mb needed", "", "need", info = true))
         if (sending) add(FwItem(view.kind.word, sendValue(view.send, view.kind), "send") {
@@ -159,7 +162,7 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, player: PlayerView, cur
                     }
                     view.ready && signing && !view.signed -> {
                         val items = listOfNotNull(CANCEL, "delete".takeIf { !sending })
-                        ctx.sheet.open(tag, items, info = listOf(sizeText(view.size), "board ${board ?: "unknown"}", UNSIGNED_RELEASE, FROM_CARD), owner = FIRMWARE_SHEET) {
+                        ctx.sheet.open(tag, items, info = listOf(sizeText(view.size), "board ${board ?: "unknown"}", UNSIGNED_RELEASE, AUTO_PATH), owner = FIRMWARE_SHEET) {
                             if (items[it] == "delete") ctx.control.firmwareCancel()
                         }
                     }

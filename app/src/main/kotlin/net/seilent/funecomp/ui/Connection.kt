@@ -96,7 +96,7 @@ internal fun connectionLines(link: LinkView, bonded: List<Bonded>, gated: Boolea
     link.battery?.let { add("background", it.word, "background") }
     add("media controls", if (link.mediaControls) ON else OFF, "media")
     add(NOTIFICATION, "", "notification")
-    add("auto reconnect", if (link.reconnect) ON else OFF, "reconnect")
+    add("reconnect after update", if (link.reconnect) ON else OFF, "reconnect")
     add(UPDATE_APP, updateText(update), "update")
     if (link.phase != Phase.NONE) add("disconnect", "", "disconnect")
 }
@@ -179,7 +179,7 @@ internal fun ConnectionPage(ctx: Ctx, link: LinkView, gated: Boolean = false, ph
             "background" -> { _ -> ctx.control.allowBackground() }
             "media" -> { i -> onOffSheet(ctx, "phone media controls", link.mediaControls, keep(i)) { ctx.control.mediaControls(it) } }
             "notification" -> { _ -> ctx.nav.push(Page.Notification) }
-            "reconnect" -> { i -> onOffSheet(ctx, "reconnect on update", link.reconnect, keep(i)) { ctx.control.reconnect(it) } }
+            "reconnect" -> { i -> onOffSheet(ctx, "reconnect after update", link.reconnect, keep(i)) { ctx.control.reconnect(it) } }
             "update" -> { _ -> ctx.nav.push(Page.Update) }
             "disconnect" -> { _ -> ctx.control.disconnect() }
             else -> { _ -> }

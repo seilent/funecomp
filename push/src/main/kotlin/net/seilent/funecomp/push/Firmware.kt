@@ -253,10 +253,10 @@ class Firmware(
         val listed = a.sha256Url?.let { u ->
             val r = http.get(u, mapOf("User-Agent" to ua))
             if (r.code != 200) throw IOException("http ${r.code}: $u")
-            Releases.sha256Line(r.text) ?: throw FirmwareRefused("bad checksum file")
+            Releases.sha256Line(r.text) ?: throw FirmwareRefused(DAMAGED)
         }
-        if (listed != null && a.digest != null && listed != a.digest) throw FirmwareRefused("checksum mismatch in release")
-        return listed ?: a.digest ?: throw FirmwareRefused("no checksum in release")
+        if (listed != null && a.digest != null && listed != a.digest) throw FirmwareRefused(DAMAGED)
+        return listed ?: a.digest ?: throw FirmwareRefused("can't verify")
     }
 
     fun download(rel: Release, accept: ((File) -> FirmwareRefused?)? = null, progress: (Long, Long) -> Unit = { _, _ -> }): File {
@@ -316,7 +316,7 @@ class Firmware(
         val got = sums(part)
         if (got.sha256 != want) {
             part.delete()
-            throw if (a.listed) FirmwareRefused(BAD_ENTRY, "whole sha") else FirmwareRefused("checksum mismatch")
+            throw FirmwareRefused(DAMAGED, "whole sha")
         }
         accept?.invoke(part)?.let {
             part.delete()
@@ -336,14 +336,16 @@ class Firmware(
                 val sha = sums(rel)?.sha256 ?: throw IOException("no sums ${f.name}")
                 fetchSig(rel) { b ->
                     val st = FwStatement.parse(b)
-                    if (st == null || st.board != Releases.boardOf(a.name) || st.size != a.size || a.size > 0xFFFFFFFFL || st.sha256 != sha) FirmwareRefused(BAD_SIG) else null
+                    if (st == null || st.board != Releases.boardOf(a.name) || st.size != a.size || a.size > 0xFFFFFFFFL || st.sha256 != sha) FirmwareRefused(DAMAGED, SIG_STEP) else null
                 }
             }
         }
         return f
     }
 
-    private fun badSig(rel: Release, step: String): Nothing = refuseSig(rel, if (rel.asset.listed) FirmwareRefused(BAD_ENTRY, step) else FirmwareRefused(BAD_SIG))
+    private fun badSig(rel: Release, step: String): Nothing = refuseSig(rel, FirmwareRefused(DAMAGED, if (rel.asset.listed) step else SIG_STEP))
+
+    private fun badEntry(rel: Release, step: String): Nothing = refuseSig(rel, FirmwareRefused(BAD_ENTRY, step))
 
     private fun refuseSig(rel: Release, e: FirmwareRefused): Nothing {
         sigFile(rel).delete()
@@ -352,15 +354,15 @@ class Firmware(
 
     fun fetchSig(rel: Release, check: (ByteArray) -> FirmwareRefused?) {
         val a = rel.asset
-        val url = a.sigUrl ?: if (a.listed) badSig(rel, "sig size") else return
-        if (a.listed && (a.sigSize == null || a.sigDigest == null)) badSig(rel, "sig size")
-        if ((a.sigSize ?: 0) > FwStatement.MAX) badSig(rel, "sig size")
+        val url = a.sigUrl ?: if (a.listed) badEntry(rel, "sig size") else return
+        if (a.listed && (a.sigSize == null || a.sigDigest == null)) badEntry(rel, "sig size")
+        if ((a.sigSize ?: 0) > FwStatement.MAX) if (a.listed) badEntry(rel, "sig size") else badSig(rel, "sig size")
         val got = ByteArrayOutputStream()
         val r = http.download(url, headers(a), fetch(a)) { _, buf, n ->
             got.write(buf, 0, minOf(n, FwStatement.MAX + 1 - got.size()))
             got.size() <= FwStatement.MAX
         }
-        if (a.listed && (r.code == 404 || r.code == 410)) badSig(rel, "http ${r.code}")
+        if (a.listed && (r.code == 404 || r.code == 410)) badEntry(rel, "http ${r.code}")
         if (r.code != 200) throw IOException("http ${r.code}: $url")
         val b = got.toByteArray()
         if (b.size > FwStatement.MAX || (a.listed && b.size.toLong() != a.sigSize)) badSig(rel, "sig size")
@@ -407,12 +409,13 @@ class Firmware(
         const val SUMS = ".sums"
         const val MAX_LIST = 2 shl 20
         const val MAX_INDEX = 64 shl 10
-        const val BAD_SIG = "bad signature file"
+        const val DAMAGED = "file damaged"
+        const val SIG_STEP = "sig"
         const val HOUR_MS = 60L * 60 * 1000
         const val BAD_LIST = "bad release list"
         const val BAD_ENTRY = "bad release entry"
         const val MISSING = "release list missing"
-        const val LATER = "try later"
+        const val LATER = "busy"
         const val OFFLINE = "no network"
 
         private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }

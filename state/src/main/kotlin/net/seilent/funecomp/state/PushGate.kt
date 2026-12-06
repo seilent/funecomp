@@ -8,9 +8,9 @@ object PushGate {
 
     val PHONE_ART_RULE = PhoneArtRule.Any
 
-    const val BLUETOOTH = "dap on bluetooth"
+    const val BLUETOOTH = "on bluetooth"
 
-    const val SETTLE = "waiting for playback to settle"
+    const val SETTLE = "waiting"
 
     private val RADIO_FREE = setOf(Enums.Output.wired, Enums.Output.speaker, Enums.Output.usbDac)
 

@@ -32,13 +32,15 @@ import net.seilent.funecomp.state.CardView
 import net.seilent.funecomp.state.PushGate
 import net.seilent.funecomp.ui.CARD_FULL
 import net.seilent.funecomp.ui.FirmwareView
+import net.seilent.funecomp.ui.FwNote
 import net.seilent.funecomp.ui.MB_STEP
 import net.seilent.funecomp.ui.PATH
-import net.seilent.funecomp.ui.PICK_ONE
+import net.seilent.funecomp.ui.PICK_NO_IMAGE
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funecomp.ui.PickedFile
 import net.seilent.funecomp.ui.SendKind
 import net.seilent.funecomp.ui.SendState
+import net.seilent.funecomp.ui.TOO_MANY_FILES
 import net.seilent.funecomp.ui.UNSIGNED_FIRMWARE
 import net.seilent.funecomp.ui.UNSIGNED_RELEASE
 import net.seilent.funecomp.ui.byeText
@@ -67,22 +69,19 @@ object Firmwares {
     internal const val BUSY_RETRY_MS = 5_000L
     private const val WRITE_ERROR = "write error"
     private const val READY = "firmware ready"
-    private const val DEV_BUILD = "device runs a dev build"
+    private const val DEV_BUILD = Player.DEV_BUILD
     private const val STOPPED = "send stopped"
-    private const val OTHER_LINKED = "another dap linked"
-    private const val OTHER_DAP = "$STOPPED, $OTHER_LINKED"
     private const val NOT_FOR_PLAYER = "not for this player"
-    private const val DAMAGED = "file damaged"
-    private const val DAP_REFUSED = "dap refused"
-    private const val SEND_AGAIN = "send again"
+    private const val DAMAGED = Firmware.DAMAGED
+    private const val DAP_REFUSED = "refused"
     private const val SEND_FAILED = "send failed"
-    private const val PHONE_FULL = "phone storage full"
+    private const val PHONE_FULL = "storage full"
     private const val RESERVE = 64L shl 20
     private const val V051 = 5_001_000L
     private const val BATTERY = "battery under "
     internal const val AUTO_UPDATE = "minorUpdates"
-    const val INSTALLS = "installs at idle"
-    const val CONFIRM = "confirm on the dap"
+    const val INSTALLS = "update pending"
+    private const val SENT = "sent"
     private val exec = Executors.newSingleThreadExecutor { Thread(it, "firmware").apply { isDaemon = true } }
     private val main = Handler(Looper.getMainLooper())
     private var context: Context? = null
@@ -149,7 +148,7 @@ object Firmwares {
 
     private fun set(f: (FirmwareView) -> FirmwareView) {
         synchronized(this) {
-            val n = f(view)
+            val n = f(view).let { if (it.info != view.info && it.note == view.note) it.copy(note = null) else it }
             view = n
             if (n.info != pkgInfo) {
                 pkgInfo = null
@@ -166,13 +165,13 @@ object Firmwares {
         pkgVersion = pkg.version
     }
 
-    internal fun playerShown(version: String, value: String) = unmark { info, ver -> version != ver || value == info }
+    internal fun playerShown(version: String, armed: Boolean, failed: Boolean, sent: Boolean) = unmark { v, ver -> version != ver || armed && v.note == FwNote.Installs || failed && v.note == null || sent && v.note == FwNote.Confirm }
 
     internal fun playerArmed(armed: String?) = unmark { _, ver -> armed != ver }
 
-    internal fun autoUpdateOff() = unmark { info, _ -> info == INSTALLS }
+    internal fun autoUpdateOff() = unmark { v, _ -> v.note == FwNote.Installs }
 
-    private fun unmark(stale: (String, String?) -> Boolean) = set { v -> if (pkgInfo.let { it != null && v.info == it && v.send.isEmpty() && stale(it, pkgVersion) }) v.copy(info = "") else v }
+    private fun unmark(stale: (FirmwareView, String?) -> Boolean) = set { v -> if (pkgInfo.let { it != null && v.info == it && v.send.isEmpty() && stale(v, pkgVersion) }) v.copy(info = "") else v }
 
     fun clause(live: Boolean): String? {
         val v = view
@@ -220,8 +219,8 @@ object Firmwares {
                 p.gone = true
                 pending = null
                 if (p !== current) sendExec.execute { p.close() }
-                set { it.copy(send = "", info = OTHER_DAP) }
-                onToast?.invoke(STOPPED, OTHER_LINKED)
+                set { it.copy(send = "", info = STOPPED, note = FwNote.OtherDap) }
+                onToast?.invoke(STOPPED, "")
             }
         }
         if (swapped) set { if (sent(it) || it.info == CARD_FULL) it.copy(info = "") else it }
@@ -259,15 +258,15 @@ object Firmwares {
         checked = null
         run?.cancel()
         run = null
-        set { it.copy(tag = null, size = 0, newer = null, downloading = false, download = "", ready = false, signed = false, sigListed = false, info = if (it.info == OTHER_DAP) it.info else "") }
+        set { it.copy(tag = null, size = 0, newer = null, downloading = false, download = "", ready = false, signed = false, sigListed = false, info = if (it.note == FwNote.OtherDap) it.info else "") }
         if (updater != false) check()
     }
 
     private fun versioned(version: String?) = set { v ->
-        val info = if (sent(v) || v.info == DEV_BUILD) "" else v.info
+        val info = if (sent(v) || v.note == FwNote.DevBuild) "" else v.info
         val tag = v.tag ?: return@set v.copy(info = info)
         val n = Releases.newer(tag, version)
-        v.copy(newer = n, info = if (n == null && info.isEmpty()) DEV_BUILD else info)
+        if (n == null && info.isEmpty()) v.copy(newer = n, info = DEV_BUILD, note = FwNote.DevBuild) else v.copy(newer = n, info = info)
     }
 
     fun dropped() {
@@ -277,7 +276,7 @@ object Firmwares {
     fun opened() {
         if (updater == false) return
         val v = view
-        if (unsigned || v.info == Firmware.BAD_SIG || (v.ready && !v.signed && updSig)) check()
+        if (unsigned || v.note == FwNote.BadSig || (v.ready && !v.signed && updSig)) check()
     }
 
     fun state() {
@@ -356,7 +355,8 @@ object Firmwares {
         pending = null
         if (p != null && p !== current) sendExec.execute { p.close() }
         val c = current?.takeIf { it.done && !it.gone }
-        set { v -> v.copy(send = "", info = c?.let { done(it) } ?: "", paused = false).also { w -> mark(c, w) } }
+        val n = c?.let { done(it) }
+        set { v -> v.copy(send = "", info = n?.let { doneText(it) } ?: "", note = n, paused = false).also { w -> mark(c, w) } }
     }
 
     private fun refusal(pkg: Boolean): String? {
@@ -368,7 +368,7 @@ object Firmwares {
             else -> "not connected"
         }
         if (Remote.apps.bulk) return Apps.SENDING
-        if (!d.has(if (pkg) "playerPkg" else "update")) return "device has no updater"
+        if (!d.has(if (pkg) "playerPkg" else "update")) return "update needed"
         val st = d.playback.state
         if (PushGate.held(d)) return PushGate.BLUETOOTH
         if (PushGate.card(d)) return CardView.REFUSED
@@ -418,7 +418,7 @@ object Firmwares {
                 set {
                     when {
                         src.gone -> it
-                        src.stopped -> if (src.done && it.send.isEmpty()) it.copy(info = done(src)).also { w -> mark(src, w) } else it
+                        src.stopped -> if (src.done && it.send.isEmpty()) done(src).let { n -> it.copy(info = doneText(n), note = n) }.also { w -> mark(src, w) } else it
                         else -> v(it).also { w ->
                             mark(src, w)
                             if (pending !== src && w.send.isEmpty()) {
@@ -444,16 +444,23 @@ object Firmwares {
 
     private fun FirmwareView.of(src: Source) = copy(kind = src.kind, sent = src.at, total = src.size)
 
-    private fun done(src: Source) = if (src.pkg == null) READY else if (Remote.device.settings.values[AUTO_UPDATE] == "on") INSTALLS else CONFIRM
+    private fun done(src: Source) = if (src.pkg == null) FwNote.Ready else if (Remote.device.settings.values[AUTO_UPDATE] == "on") FwNote.Installs else FwNote.Confirm
 
-    private fun sent(v: FirmwareView) = v.info == READY || v.info == INSTALLS || v.info == CONFIRM
+    private fun doneText(n: FwNote) = when (n) {
+        FwNote.Ready -> READY
+        FwNote.Installs -> INSTALLS
+        FwNote.Confirm -> SENT
+        else -> ""
+    }
+
+    private fun sent(v: FirmwareView) = v.note == FwNote.Ready || v.note == FwNote.Installs || v.note == FwNote.Confirm
 
     private fun title(v: FirmwareView, src: Source) = src.pkg?.let { "player ${it.version} sent" } ?: "${v.kind.word} ready"
 
     private fun owed(v: FirmwareView, src: Source) = if (onToast != null) null else if (sent(v)) title(v, src) else "${v.kind.word} not sent, ${v.info.ifEmpty { SEND_FAILED }}"
 
     private fun ended(v: FirmwareView, src: Source) {
-        if (sent(v)) onToast?.invoke(title(v, src), if (src.pkg == null) PATH else v.info) else onToast?.invoke("${v.kind.word} not sent", v.info.ifEmpty { SEND_FAILED })
+        if (sent(v)) onToast?.invoke(title(v, src), if (src.pkg == null) PATH else if (v.note == FwNote.Confirm) "" else v.info) else onToast?.invoke("${v.kind.word} not sent", v.info.ifEmpty { SEND_FAILED })
     }
 
     private fun retryIn(ms: Long) = synchronized(retry) {
@@ -497,7 +504,7 @@ object Firmwares {
         if (p != null && !p.player.sendable(p.held.sig, src.size, sum.sha256, p.sha256)) {
             p.player.clear(p.held.rel)
             if (pending === src) pending = null
-            return upd { it.copy(send = "", info = Firmware.BAD_ENTRY) }
+            return upd { it.copy(send = "", info = DAMAGED) }
         }
         if (p == null) sigRefusal(src, sum, b)?.let { why ->
             Log.i(Remote.TAG, "firmware send ${src.name} -> $why")
@@ -517,23 +524,24 @@ object Firmwares {
         }.run()
         Log.i(Remote.TAG, "$word send ${src.name} -> ${r.javaClass.simpleName.lowercase()}${(r as? UpdPush.Outcome.Failed)?.error?.let { " ${it.code} ${it.text}" }.orEmpty()}")
         src.done = r is UpdPush.Outcome.Done
-        if (r is UpdPush.Outcome.Done) src.end(Pushed.Sent, done(src))
+        if (r is UpdPush.Outcome.Done) src.end(Pushed.Sent, doneText(done(src)))
         if (src.stopped) return upd { it }
         return when (r) {
             is UpdPush.Outcome.Done -> {
                 if (pending === src) pending = null
-                upd { it.copy(send = "", info = done(src)) }
+                val n = done(src)
+                upd { it.copy(send = "", info = doneText(n), note = n) }
             }
             is UpdPush.Outcome.Paused -> upd { it.hold(pauseWhy(s, pkg)) }
             is UpdPush.Outcome.Aborted -> if (r.code == Enums.AbortCode.busy || r.code == Enums.AbortCode.noCard) {
                 if (r.code == Enums.AbortCode.noCard) cardRefused() else busy = true
-                val why = if (r.code == Enums.AbortCode.noCard) CardView.REFUSED else "dap busy"
+                val why = if (r.code == Enums.AbortCode.noCard) CardView.REFUSED else "busy"
                 upd { it.hold(why) }
             } else {
                 val why = when (r.code) {
                     Enums.AbortCode.writeError -> WRITE_ERROR
                     Enums.AbortCode.noSpace -> CARD_FULL
-                    Enums.AbortCode.offsetMismatch -> SEND_AGAIN
+                    Enums.AbortCode.offsetMismatch -> SEND_FAILED
                     else -> "send aborted"
                 }
                 src.end(Pushed.Failed, why)
@@ -542,7 +550,7 @@ object Firmwares {
             }
             is UpdPush.Outcome.Failed -> if (r.error?.code == Err.busy || r.error?.code == Err.noCard) {
                 if (r.error?.code == Err.noCard) cardRefused() else busy = true
-                val why = if (r.error?.code == Err.noCard) CardView.REFUSED else "dap busy"
+                val why = if (r.error?.code == Err.noCard) CardView.REFUSED else "busy"
                 upd { it.hold(why) }
             } else if (pkg && r.error?.code == Err.refused && (r.error?.text?.startsWith(BATTERY) == true || FwSeq.device(h.version).seq < V051)) {
                 upd { it.hold(r.error?.text?.takeIf { t -> t.startsWith(BATTERY) }?.let { t -> clean(t) } ?: DAP_REFUSED) }
@@ -596,7 +604,7 @@ object Firmwares {
 
     private fun sigLine(text: String?, src: Source) = when (text) {
         "older" -> src.sig?.let { FwStatement.parse(it) }?.let { "older ${it.version}" } ?: UNSIGNED_FIRMWARE
-        "key" -> "unknown signing key"
+        "key" -> "unknown key"
         "board" -> NOT_FOR_PLAYER
         "size" -> DAMAGED
         else -> UNSIGNED_FIRMWARE
@@ -626,7 +634,7 @@ object Firmwares {
             return
         }
         quiet = background
-        if (!background) set { it.copy(status = "checking", info = if (it.info == OTHER_DAP || it.send.isNotEmpty()) it.info else "") }
+        if (!background) set { it.copy(status = "checking", info = if (it.note == FwNote.OtherDap || it.send.isNotEmpty()) it.info else "") }
         exec.execute {
             val again = try {
                 checkNow(background)
@@ -661,17 +669,17 @@ object Firmwares {
                     val signed = ready && f.signature(r.release) != null
                     upd {
                         if (background && it.tag == r.release.tag) {
-                            it.copy(status = "", info = if (it.info == Checks.RATE_LIMITED) "" else it.info, size = r.release.asset.size, newer = r.newer, ready = ready, signed = signed, sigListed = r.release.asset.sigUrl != null)
+                            it.copy(status = "", info = if (it.note == FwNote.RateLimited) "" else it.info, size = r.release.asset.size, newer = r.newer, ready = ready, signed = signed, sigListed = r.release.asset.sigUrl != null)
                         } else {
-                            it.copy(status = "", info = when { it.send.isNotEmpty() -> it.info; r.newer == null -> DEV_BUILD; else -> it.info.takeIf { i -> i == OTHER_DAP }.orEmpty() }, tag = r.release.tag, size = r.release.asset.size, newer = r.newer, ready = ready, signed = signed, sigListed = r.release.asset.sigUrl != null, download = "")
+                            it.copy(status = "", info = when { it.send.isNotEmpty() -> it.info; r.newer == null -> DEV_BUILD; else -> if (it.note == FwNote.OtherDap) it.info else "" }, note = if (it.send.isEmpty() && r.newer == null) FwNote.DevBuild else it.note, tag = r.release.tag, size = r.release.asset.size, newer = r.newer, ready = ready, signed = signed, sigListed = r.release.asset.sigUrl != null, download = "")
                         }
                     }
                 }
-                Firmware.Check.Unsigned -> upd { it.copy(status = "", info = line(it, UNSIGNED_RELEASE), tag = null) }
-                Firmware.Check.NoAsset -> upd { it.copy(status = "", info = line(it, if (b == null) "not connected" else "no release for $b"), tag = null) }
+                Firmware.Check.Unsigned -> upd { it.copy(status = "", info = line(it, UNSIGNED_RELEASE), note = note(it, FwNote.Unsigned), tag = null) }
+                Firmware.Check.NoAsset -> upd { it.copy(status = "", info = line(it, if (b == null) "not connected" else "no release"), tag = null) }
                 Firmware.Check.OnlyPre -> upd { it.copy(status = "", info = line(it, "only early releases"), tag = null) }
-                Firmware.Check.NoPublic -> upd { it.copy(status = "", info = line(it, "no public releases"), tag = null) }
-                is Firmware.Check.RateLimited -> upd { it.copy(status = "", info = line(it, Checks.RATE_LIMITED)) }
+                Firmware.Check.NoPublic -> upd { it.copy(status = "", info = line(it, "no release"), tag = null) }
+                is Firmware.Check.RateLimited -> upd { it.copy(status = "", info = line(it, Checks.RATE_LIMITED), note = note(it, FwNote.RateLimited)) }
             }
         } catch (e: IOException) {
             Log.w(Remote.TAG, "firmware check: $e")
@@ -701,7 +709,7 @@ object Firmwares {
                 upd { it.copy(downloading = false, ready = true, signed = signed, download = "") }
             } catch (e: FirmwareRefused) {
                 val ready = f.complete(rel)
-                upd { it.copy(downloading = false, download = "", ready = ready, signed = false, info = line(it, e.message ?: "")) }
+                upd { it.copy(downloading = false, download = "", ready = ready, signed = false, info = line(it, e.message ?: ""), note = if (e.step == Firmware.SIG_STEP) note(it, FwNote.BadSig) else it.note) }
             } catch (e: IOException) {
                 Log.w(Remote.TAG, "firmware download: $e")
                 val why = PHONE_FULL.takeIf { full(e) }
@@ -782,7 +790,7 @@ object Firmwares {
             val images = ArrayList<Uri>()
             for (uri in uris) statement(c, uri)?.let { sigs += it } ?: images.add(uri)
             if (images.size != 1 || sigs.size > 1) {
-                set { it.copy(info = PICK_ONE) }
+                set { it.copy(info = if (images.isEmpty()) PICK_NO_IMAGE else TOO_MANY_FILES) }
                 return@execute
             }
             val uri = images.single()
@@ -809,6 +817,8 @@ object Firmwares {
     }
 
     private fun line(v: FirmwareView, text: String) = if (v.send.isNotEmpty()) v.info else text
+
+    private fun note(v: FirmwareView, n: FwNote) = if (v.send.isNotEmpty()) v.note else n
 
     private fun full(e: Throwable) = generateSequence(e) { it.cause }.any { it is ErrnoException && it.errno == OsConstants.ENOSPC }
 

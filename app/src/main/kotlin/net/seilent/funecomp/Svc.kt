@@ -34,23 +34,25 @@ import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 
 object Svc {
-    const val ENDED = "sign in ended"
+    const val CANCELLED = "cancelled"
+    const val EXPIRED = "expired"
+    const val FAILED = "failed"
     const val SIGNED_IN = "signed in"
     const val TOO_LONG = "sign in link too long"
-    const val LINK_REFUSED = "login link refused"
+    const val LINK_REFUSED = "sign in link refused"
     const val KEYS_SENT = "keys sent"
-    const val REFUSED = "refused on the dap"
-    const val OFF = "streaming is off on the dap"
-    const val BAD_KEY = "the dap refused a key"
-    const val BUSY = "dap busy"
-    const val NO_REPLY = "dap not answering"
+    const val REFUSED = "refused"
+    const val OFF = "streaming off"
+    const val BAD_KEY = "keys refused"
+    const val BUSY = "busy"
+    const val NO_REPLY = "no answer"
     const val SIGNED_OUT = "signed out"
-    const val NO_KEYS = "no keys on the dap"
+    const val NO_KEYS = "no keys"
     const val NOT_INSTALLED = "not installed"
     const val NO_CARD = "card not available"
     const val ACCOUNT_CHANGED = "account changed"
-    const val NOT_COUNTED = "downloads not counted yet"
-    const val WAITING = "waiting for the dap"
+    const val NOT_COUNTED = "downloads not counted"
+    const val WAITING = "waiting"
     const val EXTRA_TOKEN = "token"
     private const val GONE = 8
     internal const val START_MS = 10_000L
@@ -66,7 +68,7 @@ object Svc {
         class Error(val code: Int, val text: String) : Answer
     }
 
-    private val CANCELLED = Answer.Error(Err.cancelled, "cancelled")
+    private val CANCEL_REPLY = Answer.Error(Err.cancelled, "cancelled")
 
     private class Open(val service: String, val seq: Long, val name: String, val authorizeUrl: String, val host: String, val redirectPrefix: String, var answer: ((Answer) -> Unit)?, val at: Long) {
         val prefix = PkcePolicy.prefix(redirectPrefix)
@@ -149,16 +151,16 @@ object Svc {
                 val d = open?.takeIf { it.answer == null }
                 if (k != null) {
                     dropKept()
-                    line(k.name, ENDED)
+                    line(k.name, CANCELLED)
                 }
                 if (d != null) {
-                    finish(d, ENDED)
+                    finish(d, CANCELLED)
                     page = d.page
                 }
             }
             val refuse = when {
                 bad -> Answer.Error(Err.badValue, "bad value")
-                overtaken || declined -> CANCELLED
+                overtaken || declined -> CANCEL_REPLY
                 open != null -> Answer.Error(Err.busy, "busy")
                 info?.pkce != true -> Answer.Error(Err.refused, "refused")
                 PkcePolicy.prefix(q.redirectPrefix) == null || !HostRule.link(q.authorizeUrl, q.host) -> Answer.Error(Err.refused, "refused").also { refused(service, seq, q.authorizeUrl, name) }
@@ -197,8 +199,8 @@ object Svc {
         }
         val d = open?.takeIf { it.answer == null && it.q == q } ?: return null
         if (d.closed) {
-            finish(d, ENDED)
-            answer(CANCELLED)
+            finish(d, CANCELLED)
+            answer(CANCEL_REPLY)
             return "${q.service} ${q.seq} closed"
         }
         d.answer = answer
@@ -262,12 +264,22 @@ object Svc {
 
     fun cancel() {
         val o = synchronized(lock) { open?.also { finish(it, null) } } ?: return
-        o.answer?.invoke(CANCELLED)
+        o.answer?.invoke(CANCEL_REPLY)
         o.page?.let { ended(it) }
     }
 
     fun ended(e: SvcLoginEnd): Boolean {
         val done = e.result == Enums.SvcLoginResult.done
+        val end = when (e.result) {
+            Enums.SvcLoginResult.cancelled -> CANCELLED
+            Enums.SvcLoginResult.expired -> EXPIRED
+            Enums.SvcLoginResult.failed -> when (e.reason) {
+                EXPIRED -> EXPIRED
+                SIGNED_IN -> SIGNED_IN
+                else -> FAILED
+            }
+            else -> NO_REPLY
+        }
         val o = synchronized(lock) {
             over(e)
             val k = kept?.takeIf { it.q.service == e.service && it.q.seq == e.seq }
@@ -279,10 +291,10 @@ object Svc {
                     return false
                 }
                 replied = null
-                line(nameOf(e.service), if (done) SIGNED_IN else ENDED)
+                line(nameOf(e.service), if (done) SIGNED_IN else end)
                 return true
             }
-            finish(o, if (done) SIGNED_IN else if (o.token != null) ENDED else null)
+            finish(o, if (done) SIGNED_IN else if (o.token != null) end else null)
             o
         }
         o.page?.let { ended(it) }
@@ -310,7 +322,7 @@ object Svc {
                 holdView()
                 null
             } else {
-                o?.also { finish(it, if (it.token != null) ENDED else null) }
+                o?.also { finish(it, if (it.token != null) NO_REPLY else null) }
             }
         } ?: return
         o.page?.let { ended(it) }
@@ -319,18 +331,18 @@ object Svc {
     private fun timedOut(o: Open) {
         synchronized(lock) {
             if (open !== o) return
-            finish(o, if (o.token != null || o.answer == null) ENDED else null)
+            finish(o, if (o.token != null || o.answer == null) NO_REPLY else null)
         }
-        o.answer?.invoke(CANCELLED)
+        o.answer?.invoke(CANCEL_REPLY)
         o.page?.let { ended(it) }
     }
 
     private fun unstarted(o: Open, token: String) {
         synchronized(lock) {
             if (open !== o || o.token != token || o.page != null) return
-            finish(o, ENDED)
+            finish(o, NO_REPLY)
         }
-        o.answer?.invoke(CANCELLED)
+        o.answer?.invoke(CANCEL_REPLY)
     }
 
     private fun finish(o: Open, line: String?) {
@@ -436,7 +448,7 @@ object Svc {
         val page = synchronized(lock) {
             arm?.takeIf { it.service == service && it.seq == l.seq && it.link == null }?.link = l.uri
             val d = open?.takeIf { it.answer == null && it.service == service } ?: return
-            finish(d, ENDED)
+            finish(d, CANCELLED)
             d.page
         }
         page?.let { ended(it) }
@@ -456,7 +468,7 @@ object Svc {
                 view = view.copy(reopen = it)
             }
             val d = open?.takeIf { it.answer == null && a[it.service]?.signedIn == true } ?: return
-            finish(d, ENDED)
+            finish(d, SIGNED_IN)
             d.page
         }
         page?.let { ended(it) }
@@ -483,7 +495,7 @@ object Svc {
             if (s != session) return
             if (kept?.let { it.session < s } == true) dropKept()
             val d = open?.takeIf { it.answer == null } ?: return
-            finish(d, ENDED)
+            finish(d, NO_REPLY)
             d.page
         }
         page?.let { ended(it) }
@@ -516,7 +528,7 @@ object Svc {
             }
             val d = open?.takeIf { it.answer == null }
             if (other && d != null) {
-                finish(d, ENDED)
+                finish(d, NO_REPLY)
                 d.page
             } else {
                 val s = session
@@ -565,7 +577,7 @@ object Svc {
                 }
                 PkcePolicy.Seen.TooLong -> {
                     finish(o, TOO_LONG)
-                    o to CANCELLED
+                    o to CANCEL_REPLY
                 }
                 else -> return false
             }
@@ -585,14 +597,14 @@ object Svc {
             finish(o, line)
             o
         }
-        o.answer?.invoke(CANCELLED)
+        o.answer?.invoke(CANCEL_REPLY)
         return true
     }
 
-    internal fun closed(token: String?): Boolean = cancelled(token, ENDED)
+    internal fun closed(token: String?): Boolean = cancelled(token, CANCELLED)
 
     internal fun died(token: String?) {
-        cancelled(token, ENDED)
+        cancelled(token, CANCELLED)
     }
 
     private fun lost(p: Pair<String, Long>) {
@@ -648,7 +660,7 @@ object Svc {
             Err.off -> OFF
             Err.notFound -> NOT_INSTALLED
             Err.noCard -> NO_CARD
-            Err.cancelled -> ENDED
+            Err.cancelled -> CANCELLED
             Err.refused -> when (r.error.text) {
                 "no keys" -> NO_KEYS
                 TIMEOUT -> NO_REPLY

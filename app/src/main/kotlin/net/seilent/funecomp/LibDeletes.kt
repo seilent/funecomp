@@ -179,7 +179,7 @@ class LibDeletes(
     }
 
     companion object {
-        const val WAKE = "wake and unlock the dap"
+        const val SCREEN_OFF = "screen off"
         private const val PLAYLIST = "playlist"
 
         internal fun unanswered(r: Session.Result) = when (r) {
@@ -190,9 +190,9 @@ class LibDeletes(
         }
 
         internal fun line(why: LibDelete.Why) = when (why) {
-            LibDelete.Why.SCREEN_OFF -> WAKE
+            LibDelete.Why.SCREEN_OFF -> SCREEN_OFF
             LibDelete.Why.DECLINED -> Apps.DECLINED
-            LibDelete.Why.BUSY -> Apps.BUSY_STOP
+            LibDelete.Why.BUSY -> Apps.BUSY
             LibDelete.Why.NO_ANSWER -> Apps.NO_ANSWER
         }
     }

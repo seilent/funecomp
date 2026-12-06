@@ -10,7 +10,7 @@ object Checks {
     const val TIMER_MS = 30L * 60 * 1000
     private const val FLOOR_MS = 10L * 60 * 1000
     private const val RESET = "checkReset"
-    const val RATE_LIMITED = "rate limited, try later"
+    const val RATE_LIMITED = "busy"
 
     fun due() {
         Updates.due()

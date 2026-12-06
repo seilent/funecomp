@@ -31,6 +31,7 @@ data class UpdateView(
     val newer: Boolean? = null,
     val status: String = "",
     val info: String = "",
+    val note: UpdateNote? = null,
     val downloading: Boolean = false,
     val download: String = "",
     val got: Long = 0,
@@ -40,6 +41,8 @@ data class UpdateView(
     val busy: Boolean get() = downloading || verifying
     val holds: Boolean get() = busy || installing
 }
+
+enum class UpdateNote { RateLimited, NotAllowed }
 
 fun updateProgress(v: UpdateView): ProgressView? = when {
     v.downloading -> ProgressView(UPDATE, DOWNLOADING, sent = v.got, total = v.size, stop = CANCEL_DOWNLOAD)

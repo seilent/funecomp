@@ -36,16 +36,19 @@ class ScrobWanted(val enabled: Int, val logins: List<ScrobLogin>, val heldBack: 
 
 object ScrobAuth {
     const val MINOR = 22
-    const val NOT_IN_THIS_BUILD = "not in this build"
-    const val OFF = "off"
-    const val CLEARING = "clearing"
-    const val NOT_PAIRED = "not paired"
-    const val ALLOW = "allow on the dap"
-    const val WAITING = "waiting"
-    const val NOT_SENT = "not sent"
-    const val ON_THE_DAP = "on the dap"
-    const val PHONE_SENDS = "phone sends"
     private const val U32 = 0xFFFFFFFFL
+
+    enum class Wifi(val word: String) {
+        UNAVAILABLE("unavailable"),
+        OFF("off"),
+        CLEARING("clearing"),
+        NOT_PAIRED("not paired"),
+        NOT_ALLOWED("not allowed"),
+        WAITING("waiting"),
+        NOT_SENT("not sent"),
+        DAP("dap"),
+        PHONE("phone"),
+    }
 
     enum class Form { CLEAR, CONFIRM, FULL }
 
@@ -125,20 +128,20 @@ object ScrobAuth {
         }
     }
 
-    fun row(w: ScrobWanted, held: Long, refused: Int, parked: Int, rev: Long, r: Run, flying: Form?, bonds: Boolean = false, bond: Bond? = null): String = when {
-        w.heldBack -> NOT_IN_THIS_BUILD
-        w.empty && held == 0L -> OFF
-        r.last == Answer.REFUSED -> NOT_PAIRED
-        bonds && bond == Bond.REFUSED -> NOT_PAIRED
-        bonds && (bond == Bond.ASKING || bond == Bond.PENDING) -> WAITING
-        bonds && (bond == Bond.UNANSWERED || r.noToken || r.last == Answer.NOT_ALLOWED) -> NOT_SENT
-        r.noToken || r.last == Answer.NOT_ALLOWED -> ALLOW
-        w.empty && r.last == Answer.NOT_SENT -> NOT_SENT
-        w.empty -> CLEARING
-        flying != null || r.last == Answer.BUSY || r.last == Answer.STALE -> WAITING
-        r.last == Answer.NOT_SENT -> NOT_SENT
-        held != 0L && held == rev -> if (w.usable && refused == 0 && parked == 0) ON_THE_DAP else PHONE_SENDS
-        else -> WAITING
+    fun row(w: ScrobWanted, held: Long, refused: Int, parked: Int, rev: Long, r: Run, flying: Form?, bonds: Boolean = false, bond: Bond? = null): Wifi = when {
+        w.heldBack -> Wifi.UNAVAILABLE
+        w.empty && held == 0L -> Wifi.OFF
+        r.last == Answer.REFUSED -> Wifi.NOT_PAIRED
+        bonds && bond == Bond.REFUSED -> Wifi.NOT_PAIRED
+        bonds && (bond == Bond.ASKING || bond == Bond.PENDING) -> Wifi.WAITING
+        bonds && (bond == Bond.UNANSWERED || r.noToken || r.last == Answer.NOT_ALLOWED) -> Wifi.NOT_SENT
+        r.noToken || r.last == Answer.NOT_ALLOWED -> Wifi.NOT_ALLOWED
+        w.empty && r.last == Answer.NOT_SENT -> Wifi.NOT_SENT
+        w.empty -> Wifi.CLEARING
+        flying != null || r.last == Answer.BUSY || r.last == Answer.STALE -> Wifi.WAITING
+        r.last == Answer.NOT_SENT -> Wifi.NOT_SENT
+        held != 0L && held == rev -> if (w.usable && refused == 0 && parked == 0) Wifi.DAP else Wifi.PHONE
+        else -> Wifi.WAITING
     }
 
     fun shownRefused(held: Long, refused: Int, rev: Long) = if (held != 0L && held == rev) refused else 0

@@ -23,6 +23,7 @@ import net.seilent.funecomp.state.Play
 import net.seilent.funecomp.state.CardView
 import net.seilent.funecomp.state.PlayLogSync
 import net.seilent.funecomp.state.Plays
+import net.seilent.funecomp.state.ScrobAuth
 import net.seilent.funecomp.state.ScrobLogin
 import net.seilent.funecomp.state.ScrobWanted
 import net.seilent.funecomp.ui.ScrobbleView
@@ -81,7 +82,7 @@ object Scrobbles {
     private const val PENDING_MS = 60 * 60 * 1000L
     private const val POCKET_BLOCK = "pb"
     const val NO_BROWSER = "no browser"
-    const val SIGN_IN_AGAIN = "sign in again"
+    const val NOT_SIGNED_IN = "not signed in"
     const val LISTEN_BRAINZ_TOKEN_URL = "https://listenbrainz.org/settings/"
     @Volatile private var exec = executor()
     private var context: Context? = null
@@ -109,7 +110,7 @@ object Scrobbles {
     private val waiting = AtomicInteger()
     private val again = AtomicBoolean()
     @Volatile internal var auths: ScrobAuths? = null
-    @Volatile private var wifi: String? = null
+    @Volatile private var wifi: ScrobAuth.Wifi? = null
     @Volatile private var dapRefused = 0
 
     @Volatile var opener: ((String) -> Boolean)? = null
@@ -495,7 +496,7 @@ object Scrobbles {
         val a = accounts(c)
         if (service == Accounts.LAST_FM) {
             store(c, a.copy(lastFmSession = "", apiKey = "", secret = ""))
-            lastFmError = SIGN_IN_AGAIN
+            lastFmError = NOT_SIGNED_IN
         } else {
             store(c, a.copy(token = ""))
         }
@@ -589,7 +590,7 @@ object Scrobbles {
         return ScrobWanted((if (a.lastFm) Accounts.LAST_FM_SENT else 0) or (if (a.listenBrainz) Accounts.LISTEN_BRAINZ_SENT else 0), logins, a.lastFm && p == null)
     }
 
-    internal fun wifiShown(word: String?, refused: Int) {
+    internal fun wifiShown(word: ScrobAuth.Wifi?, refused: Int) {
         if (word == view.wifi && refused == view.dapRefused) return
         wifi = word
         dapRefused = refused

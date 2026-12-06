@@ -257,7 +257,7 @@ class BoardScan(
     private fun bondChecked(p: Bonding, board: Boolean) {
         if (pairing !== p) return
         handler.removeCallbacks(uuidTimeout)
-        if (board) bonded(p.address) else toast(p.name, TURN_ON)
+        if (board) bonded(p.address) else toast(p.name, PHONE_APP_OFF)
         settled(p)
     }
 
@@ -306,7 +306,7 @@ class BoardScan(
         const val SDP_MS = 10_000L
         const val PAIR_FAILED = "pair failed"
         const val NO_PERMISSION = "no permission"
-        const val TURN_ON = "turn on phone app"
+        const val PHONE_APP_OFF = "phone app off"
         const val PAIRING = "pairing"
     }
 }

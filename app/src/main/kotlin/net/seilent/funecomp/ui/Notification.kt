@@ -12,7 +12,6 @@ const val NOTIFICATION = "notification"
 internal const val LEVEL_KEY = "level"
 internal const val NOTICE_KEY = "notice"
 internal const val BELOW_LEVEL = "below level"
-internal const val NOTICE_SUB = "android may stop funecomp in the background"
 private const val DAP_BATTERY = "dap battery"
 private const val LINK_NOTICE = "link notice"
 private const val LEVEL_TITLE = "level"
@@ -33,7 +32,7 @@ internal fun notificationRows(battery: String, level: Int): List<SettingRow> = b
     add(SettingRow(LinkNotice.BATTERY, DAP_BATTERY, BATTERY_WORDS[b], SettingKind.Choice, values = BATTERY_VALUES, words = BATTERY_WORDS, at = b, focus = b))
     val l = LEVELS.indexOf(level)
     if (BATTERY_VALUES[b] == LinkNotice.BELOW) add(SettingRow(LEVEL_KEY, LEVEL_TITLE, percent(level), SettingKind.Choice, values = LEVEL_VALUES, words = LEVEL_WORDS, at = l, focus = l.coerceAtLeast(0)))
-    add(SettingRow(NOTICE_KEY, LINK_NOTICE, "", SettingKind.Action, sub = NOTICE_SUB))
+    add(SettingRow(NOTICE_KEY, LINK_NOTICE, "", SettingKind.Action))
 }
 
 class NotificationRows(private val control: Control) : SettingsRows {

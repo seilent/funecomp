@@ -105,9 +105,8 @@ class Player(
 
     fun pick(index: PlIndex, t: Target, early: Boolean): Pick {
         val all = (index.release + index.early).filter { it.player }
-        if (all.isEmpty()) return Pick.Line(EMPTY)
         val has = all.filter { t.board in it.boards }
-        if (has.isEmpty()) return Pick.Line("no player updates for ${t.board}")
+        if (has.isEmpty()) return Pick.Line(EMPTY)
         if (!early && has.all { it.early }) return Pick.Line(ONLY_EARLY)
         val d = FwSeq.device(t.version)
         val armed = t.armed?.let { FwSeq.seq(it) }
@@ -134,13 +133,13 @@ class Player(
     }
 
     fun refusal(o: Offer, sig: ByteArray): FirmwareRefused? {
-        val st = PlStatement.parse(sig) ?: return FirmwareRefused(Firmware.BAD_ENTRY, "parse")
+        val st = PlStatement.parse(sig) ?: return FirmwareRefused(Firmware.DAMAGED, "parse")
         val point = keys.point(st.keyId) ?: return FirmwareRefused(UNKNOWN_KEY, "key")
-        if (!FwKeys.verify(point, sig, FwKeys.PLAYER_TAG)) return FirmwareRefused(Firmware.BAD_ENTRY, "ecdsa")
+        if (!FwKeys.verify(point, sig, FwKeys.PLAYER_TAG)) return FirmwareRefused(Firmware.DAMAGED, "ecdsa")
         val e = o.entry
-        if (st.board != o.board || st.version != e.version || st.seq != e.seq || st.pin != o.file.pin || st.pinVersion != o.file.image) return FirmwareRefused(Firmware.BAD_ENTRY, "fields")
-        if (!st.formFor(o.board)) return FirmwareRefused(Firmware.BAD_ENTRY, "form")
-        if (o.file.size != st.size + st.notesSize + st.helperSize + o.file.sigSize + PlStatement.TAIL) return FirmwareRefused(Firmware.BAD_ENTRY, "size")
+        if (st.board != o.board || st.version != e.version || st.seq != e.seq || st.pin != o.file.pin || st.pinVersion != o.file.image) return FirmwareRefused(Firmware.DAMAGED, "fields")
+        if (!st.formFor(o.board)) return FirmwareRefused(Firmware.DAMAGED, "form")
+        if (o.file.size != st.size + st.notesSize + st.helperSize + o.file.sigSize + PlStatement.TAIL) return FirmwareRefused(Firmware.DAMAGED, "size")
         return null
     }
 
@@ -148,7 +147,7 @@ class Player(
         val st = PlStatement.parse(sig)
         val n = sig.size + PlStatement.TAIL
         if (st == null) {
-            FirmwareRefused(Firmware.BAD_ENTRY, "parse")
+            FirmwareRefused(Firmware.DAMAGED, "parse")
         } else {
             RandomAccessFile(part, "r").use { f ->
                 val last = ByteArray(n)
@@ -173,7 +172,7 @@ class Player(
                         }
                     }
                 }
-                step?.let { FirmwareRefused(Firmware.BAD_ENTRY, it) }
+                step?.let { FirmwareRefused(Firmware.DAMAGED, it) }
             }
         }
     }
@@ -351,12 +350,12 @@ class Player(
     }
 
     companion object {
-        const val EMPTY = "no player updates yet"
+        const val EMPTY = "no player updates"
         const val ONLY_EARLY = "only early releases"
-        const val DEV_BUILD = "device runs a dev build"
+        const val DEV_BUILD = "test firmware"
         const val UP_TO_DATE = "up to date"
-        const val UNKNOWN_KEY = "unknown signing key"
-        const val CLOCK_BEHIND = "phone clock behind"
+        const val UNKNOWN_KEY = "unknown key"
+        const val CLOCK_BEHIND = "clock behind"
         const val FEED_SIG = "feed sig"
         private const val FEED_SIG_SIZE = 72
         private const val ID = 8

@@ -19,6 +19,7 @@ import net.seilent.funecomp.push.Release
 import net.seilent.funecomp.push.Releases
 import net.seilent.funecomp.ui.MB_STEP
 import net.seilent.funecomp.ui.UPDATE_NOT_INSTALLED
+import net.seilent.funecomp.ui.UpdateNote
 import net.seilent.funecomp.ui.UpdateView
 import net.seilent.funecomp.ui.updateClause
 import net.seilent.funekit.artist.Http
@@ -39,7 +40,7 @@ object Updates {
     private const val APK = "funecomp.apk"
     private const val REQUEST = 1
     const val ACTION_STATUS = "net.seilent.funecomp.UPDATE_STATUS"
-    const val ALLOW = "allow install unknown apps"
+    const val ALLOW = "not allowed"
     private const val DOWNLOAD_FAILED = "download failed"
     private const val INSTALL_FAILED = "install failed"
     private const val INSTALL_CANCELLED = "install cancelled"
@@ -63,7 +64,7 @@ object Updates {
         private set
 
     private fun set(f: (UpdateView) -> UpdateView) {
-        synchronized(this) { view = f(view) }
+        synchronized(this) { view = f(view).let { if (it.info != view.info && it.note == view.note) it.copy(note = null) else it } }
         repost()
     }
 
@@ -170,10 +171,9 @@ object Updates {
         set {
             when (r) {
                 null -> it.copy(status = Firmware.OFFLINE)
-                is Firmware.Check.Found -> it.copy(status = "", info = if (it.info == Checks.RATE_LIMITED) "" else it.info, tag = r.release.tag, size = r.release.asset.size, newer = r.newer)
-                is Firmware.Check.RateLimited -> it.copy(status = "", info = Checks.RATE_LIMITED)
-                Firmware.Check.NoPublic -> it.copy(status = "", info = "no public releases", tag = null, newer = null)
-                else -> it.copy(status = "", info = "no app release", tag = null, newer = null)
+                is Firmware.Check.Found -> it.copy(status = "", info = if (it.note == UpdateNote.RateLimited) "" else it.info, tag = r.release.tag, size = r.release.asset.size, newer = r.newer)
+                is Firmware.Check.RateLimited -> it.copy(status = "", info = Checks.RATE_LIMITED, note = UpdateNote.RateLimited)
+                else -> it.copy(status = "", info = "no release", tag = null, newer = null)
             }
         }
     }
@@ -183,7 +183,7 @@ object Updates {
         if (UpdateNotice.post(c, tag)) Checks.notified(c, NOTIFIED, tag)
     }
 
-    fun allow() = set { it.copy(info = ALLOW) }
+    fun allow() = set { it.copy(info = ALLOW, note = UpdateNote.NotAllowed) }
 
     fun install() {
         val c = context ?: return
@@ -241,9 +241,9 @@ object Updates {
 
     internal fun refusal(apk: PackageInfo?, mine: PackageInfo?): String? {
         if (apk == null) return Apps.DAMAGED
-        if (mine == null || apk.packageName != mine.packageName) return "wrong package"
+        if (mine == null || apk.packageName != mine.packageName) return "wrong file"
         val have = signers(apk)
-        if (have == null || have != signers(mine)) return "unknown signing key"
+        if (have == null || have != signers(mine)) return "unknown key"
         return if (apk.longVersionCode <= mine.longVersionCode) Apps.OLDER else null
     }
 
@@ -298,7 +298,7 @@ object Updates {
     }
 
     fun resumed(canInstall: Boolean) {
-        if (canInstall && view.info == ALLOW) set { it.copy(info = "") }
+        if (canInstall && view.note == UpdateNote.NotAllowed) set { it.copy(info = "") }
         if (asked) set { it.copy(installing = false) }
         asked = false
         show()

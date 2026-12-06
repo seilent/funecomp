@@ -88,7 +88,7 @@ import net.seilent.funekit.kit.valueLines
 import net.seilent.funekit.kit.wideLine
 
 private const val MS_PER_S = 1000f
-private const val PLACEHOLDER = "type to search"
+private const val PLACEHOLDER = "search"
 private const val ROW_PRIMARY = "primary"
 private const val ROW_SECONDARY = "secondary"
 private const val NS_PER_S = 1_000_000_000L

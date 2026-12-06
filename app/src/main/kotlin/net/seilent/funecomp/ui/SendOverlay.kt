@@ -38,7 +38,7 @@ import net.seilent.funekit.kit.motion.Overlay as KitOverlay
 import net.seilent.funekit.kit.motion.rememberOverlayFrame
 import net.seilent.funekit.kit.stack.Phase as StackPhase
 
-private const val KEEP_LINKED = "keep the dap linked"
+private const val KEEP_LINKED = "keep linked"
 private const val SENDING = "sending"
 private const val CHECKING = "checking"
 private const val PAUSED = "paused"

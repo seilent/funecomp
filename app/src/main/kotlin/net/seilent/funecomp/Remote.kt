@@ -168,7 +168,8 @@ object Remote : Control, LinkPort {
     private const val PHONE_TARGET = "phoneTarget"
     private const val DEVICE_TARGETS = "deviceTargets"
     private const val TRANSITION_PAD_MS = 1_000L
-    private const val OPEN_APP = "open the phone app"
+    private const val NOT_IN_FRONT = "phone app in background"
+    private const val NOTIFICATIONS_OFF = "notifications off"
     private const val IDS = "linkapi"
     private const val SENT_LOG = "artsent.tsv"
     private const val CARD_CHOICES = "artcard.tsv"
@@ -916,12 +917,14 @@ object Remote : Control, LinkPort {
         }
         val target = PickFor(name, Names.mbid(q.mbid), origin = ArtPusher.origin(device.playback.state.source))
         main.post {
-            val shown = pickAsk?.invoke(target) == true
+            val ask = pickAsk
+            val shown = ask?.invoke(target) == true
             val c = app
             val out = when {
                 shown -> "shown".also { r.ok(ArtPickReply(true).encode()) }
                 c != null && PickNotice.post(c, target) -> "notice".also { r.ok(ArtPickReply(false).encode()) }
-                else -> "${Err.refused} notifications off".also { r.error(Err.refused, OPEN_APP) }
+                ask == null -> "${Err.refused} $NOT_IN_FRONT".also { r.error(Err.refused, NOT_IN_FRONT) }
+                else -> "${Err.refused} $NOTIFICATIONS_OFF".also { r.error(Err.refused, NOTIFICATIONS_OFF) }
             }
             Log.i(TAG, "art pick ask $name -> $out")
         }
