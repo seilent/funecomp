@@ -442,6 +442,8 @@ object Firmwares {
 
     internal fun free() = pending == null && !sending && refusal(true) == null && battery(true) == null
 
+    internal fun packagePending() = pending?.pkg != null
+
     internal fun stopPackage(keep: (String, String) -> Boolean) = main.post {
         val p = pending ?: return@post
         val pkg = p.pkg ?: return@post

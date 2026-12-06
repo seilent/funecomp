@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 object Players {
     private const val PREFS = "player"
     private const val BUILT = "built."
+    private const val FETCHED = "fetched"
     private const val REFUSED = "refused."
     private const val PUSHED = "pushed."
     private const val NOTIFIED = "playerNotified."
@@ -145,6 +146,7 @@ object Players {
             val c = context ?: return@on
             if (t != null && spec != null) seen(c, spec, t)
             pick()
+            if (t != null && Firmwares.packagePending() && !fresh(c) && Checks.take(c, Checks.PLAYER)) check(push = true)
         }
     }
 
@@ -173,11 +175,11 @@ object Players {
         if (Checks.take(c, Checks.PLAYER)) check(background = true)
     }
 
-    fun check(background: Boolean = false) {
+    fun check(background: Boolean = false, push: Boolean = false) {
         val c = context ?: return
         val p = player ?: return
         if (!offered) return
-        if (!background) {
+        if (!background && !push) {
             Checks.mark(c, Checks.PLAYER)
             on(exec, "player") { declined.clear() }
         }
@@ -193,12 +195,14 @@ object Players {
                     null
                 } catch (e: IOException) {
                     Log.w(Remote.TAG, "player net: $e")
-                    if (!background) on(exec, "player") { refused(Firmware.failure(e), e is FirmwareOffline) }
+                    if (!background) on(exec, "player") { refused(Firmware.failure(e), e is FirmwareOffline && !push) }
                     null
                 }
                 if (got != null) on(exec, "player") {
                     val pr = prefs(c)
-                    if (got.index.builtAt > pr.getLong(BUILT + got.keyId, Long.MIN_VALUE)) pr.edit().putLong(BUILT + got.keyId, got.index.builtAt).apply()
+                    val e = pr.edit().putLong(FETCHED, System.currentTimeMillis())
+                    if (got.index.builtAt > pr.getLong(BUILT + got.keyId, Long.MIN_VALUE)) e.putLong(BUILT + got.keyId, got.index.builtAt)
+                    e.apply()
                     listLine = ""
                     listOffline = false
                     taken(c, p, got.index)
@@ -239,6 +243,14 @@ object Players {
         Firmwares.stopPackage { version, sha -> p.entry(i, version)?.boards?.values?.any { it.sha256 == sha } == true }
     }
 
+    private fun aim() = target?.let { if (it === disarmed) Player.target(true, it.board, it.imageBuild, it.version, it.minSeq, null) else it }
+
+    private fun fresh(c: Context): Boolean {
+        val at = prefs(c).getLong(FETCHED, 0)
+        val now = System.currentTimeMillis()
+        return now >= at && now - at < Checks.FLOOR_MS
+    }
+
     private fun seen(c: Context, u: String, t: Player.Target) {
         val running = FwSeq.device(t.version).seq
         val pr = prefs(c)
@@ -262,7 +274,7 @@ object Players {
     private fun pick(background: Boolean = false) {
         val c = context ?: return
         val p = player ?: return
-        val t = target?.let { if (it === disarmed) Player.target(true, it.board, it.imageBuild, it.version, it.minSeq, null) else it }
+        val t = aim()
         val i = index
         cur = null
         if (t == null) {
@@ -275,7 +287,10 @@ object Players {
             return
         }
         val u = unit
-        when (val k = p.pick(i, t, Firmwares.view.prereleases)) {
+        val k = p.pick(i, t, Firmwares.view.prereleases)
+        val want = (k as? Player.Pick.Found)?.offer
+        Firmwares.stopPackage { version, sha -> want != null && want.entry.version == version && want.file.sha256 == sha }
+        when (k) {
             is Player.Pick.Line -> show(PlayerView(line = listLine.ifEmpty { k.text }, built = built))
             is Player.Pick.Armed -> {
                 val e = p.entry(i, k.version)
@@ -319,7 +334,7 @@ object Players {
                 }
                 show(
                     row(o.entry, o.entry.version, o.board, value, built, page = o.page).copy(
-                        send = ready && held != null && !held.released,
+                        send = ready && (held?.released == false || held == null && !fresh(c)),
                         delete = (ready || have > 0) && !loading && Firmwares.view.send.isEmpty(),
                         cancelDownload = loading,
                     ),
@@ -365,12 +380,16 @@ object Players {
         if (asking || Remote.phase != Phase.LIVE || Remote.apps.bulk || !Firmwares.free()) return
         val pr = prefs(c)
         val record = Record.parse(pr.getString(PUSHED + u, null))?.takeIf { it.version == o.entry.version && it.sha256 == o.file.sha256 }
+        if (record != null && !record.open && !record.released && (record.state != Firmwares.Pushed.Sent.word || record.switch != OFF || turned != u)) return
+        if (!fresh(c)) {
+            if (Checks.take(c, Checks.PLAYER)) check(push = true)
+            return
+        }
         if (record != null && record.open) {
             push(o, u, record.released, record.state == ASKED, record.switch)
             return
         }
         if (record != null && !record.released) {
-            if (record.state != Firmwares.Pushed.Sent.word || record.switch != OFF || turned != u) return
             pr.edit().putString(PUSHED + u, Record(record.version, record.sha256, record.state, record.switch, record.build, true, record.line).toString()).commit()
             Log.i(Remote.TAG, "player pushed ${record.version} released at the unit's auto update on")
         }
@@ -451,7 +470,9 @@ object Players {
         on(exec, "player") {
             val o = cur?.takeIf { it.ready }?.offer ?: return@on
             val u = unit ?: return@on
+            val c = context ?: return@on
             push(o, u, asked = true)
+            if (!fresh(c) && Checks.take(c, Checks.PLAYER)) check(push = true)
         }
     }
 
