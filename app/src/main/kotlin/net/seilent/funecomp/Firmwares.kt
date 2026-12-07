@@ -81,7 +81,6 @@ object Firmwares {
     private const val BATTERY = "battery under "
     internal const val AUTO_UPDATE = "minorUpdates"
     const val INSTALLS = "update pending"
-    private const val SENT = "sent"
     private const val UPDATE_NEEDED = "update needed"
     private const val PAUSED = "paused"
     private const val PENDING = "pending"
@@ -198,7 +197,7 @@ object Firmwares {
         pkgVersion = pkg.version
     }
 
-    internal fun playerShown(version: String, armed: Boolean, failed: Boolean, sent: Boolean) = unmark { v, ver -> version != ver || armed && v.note == FwNote.Installs || failed && v.note == null || sent && v.note == FwNote.Confirm }
+    internal fun playerShown(version: String, armed: Boolean, failed: Boolean, sent: Boolean) = unmark { v, ver -> version != ver || (armed || sent) && (v.note == FwNote.Installs || v.note == FwNote.Confirm) || failed && v.note == null }
 
     internal fun playerArmed(armed: String?) = unmark { _, ver -> armed != ver }
 
@@ -621,19 +620,18 @@ object Firmwares {
 
     private fun doneText(n: FwNote) = when (n) {
         FwNote.Ready -> READY
-        FwNote.Installs -> INSTALLS
-        FwNote.Confirm -> SENT
+        FwNote.Installs, FwNote.Confirm -> INSTALLS
         else -> ""
     }
 
     private fun sent(v: FirmwareView) = v.note == FwNote.Ready || v.note == FwNote.Installs || v.note == FwNote.Confirm
 
-    private fun title(v: FirmwareView, src: Source) = src.pkg?.let { "player ${it.version} sent" } ?: "${v.kind.word} ready"
+    private fun title(v: FirmwareView, src: Source) = src.pkg?.let { "player ${it.version} $INSTALLS" } ?: "${v.kind.word} ready"
 
     private fun owed(v: FirmwareView, src: Source) = if (onToast != null) null else if (sent(v)) title(v, src).takeIf { !src.onDap } else "${v.kind.word} not sent, ${v.info.ifEmpty { SEND_FAILED }}"
 
     private fun ended(v: FirmwareView, src: Source) {
-        if (!sent(v)) onToast?.invoke("${v.kind.word} not sent", v.info.ifEmpty { SEND_FAILED }) else if (!src.onDap) onToast?.invoke(title(v, src), if (src.pkg == null) PATH else if (v.note == FwNote.Confirm) "" else v.info)
+        if (!sent(v)) onToast?.invoke("${v.kind.word} not sent", v.info.ifEmpty { SEND_FAILED }) else if (!src.onDap) onToast?.invoke(title(v, src), if (src.pkg == null) PATH else "")
     }
 
     private fun retryIn(ms: Long) = synchronized(retry) {

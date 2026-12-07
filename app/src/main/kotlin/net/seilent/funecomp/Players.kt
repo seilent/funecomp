@@ -360,7 +360,11 @@ object Players {
                 val loading = run?.offer?.let { key(it) == key(o) } == true
                 val have = p.downloaded(o)
                 val value = when {
-                    held != null -> if (held.state == Firmwares.Pushed.Failed.word) held.line else held.state
+                    held != null -> when (held.state) {
+                        Firmwares.Pushed.Failed.word -> held.line
+                        Firmwares.Pushed.Sent.word -> Firmwares.INSTALLS
+                        else -> held.state
+                    }
                     loading -> Firmwares.percent(have, o.file.size)
                     !waits[key(o)].isNullOrEmpty() -> waits.getValue(key(o))
                     !ready && have > 0 -> "paused ${Firmwares.percent(have, o.file.size)}"
