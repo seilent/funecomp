@@ -52,7 +52,7 @@ power	screenOffKeys	choice	SCREEN OFF KEYS	all,play,none	ALL,PLAY ONLY,NONE	-	-	
 power	fourthKey	choice	FOURTH KEY	play,previous	PLAY/PAUSE,PREVIOUS	-	boardOnly	-	-
 power	inlineRemote	toggle	IN-LINE REMOTE	off,on	OFF,ON	-	-	-	-
 power	powerMenu	toggle	POWER MENU	off,on	OFF,ON	-	-	-	OFF powers off on a power hold
-connect	usbMode	draft	USB MODE	prompt,storage,dock,audio,mtp	PROMPT,STORAGE,DOCK,AUDIO,MTP	-	-	-	mode when a USB cable plugs in
+connect	usbMode	draft	USB MODE	prompt,storage,charge,audio,mtp	PROMPT,STORAGE,CHARGE,AUDIO,MTP	-	-	-	mode when a USB cable plugs in
 connect	usbFeedback	toggle	USB DAC FEEDBACK	off,on	OFF,ON	-	boardOnly	-	-
 connect	usbOutput	choice	USB DAC OUTPUT	headphones,bluetooth	JACK,BLUETOOTH	-	boardOnly	-	-
 connect	usbStorage	action	USB STORAGE	-	-	-	readOnly	-	-

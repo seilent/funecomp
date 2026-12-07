@@ -10,7 +10,7 @@ dec hello 0.body.minor 0
 dec hello 0.body.appVersion 0.1.0
 act hello accept
 vec hello_reply dev
-hex hello_reply bc00010101000104004644435002020001000302001a000404006170383005100032303236313031362e396431323564320602006801070200e0010802008001
+hex hello_reply bc00010101000104004644435002020001000302001c000404006170383005100032303236313031362e396431323564320602006801070200e0010802008001
 hex hello_reply 090200e0010a0400004000000b0400307500000c0400881300000d0800ffff0000000000000e0400070000000f04000300000010040004000000111a00010a00
 hex hello_reply 6865616470686f6e6573020a004845414450484f4e4553111800010900626c7565746f6f7468020900424c5545544f4f54481201000012010001120100021201
 hex hello_reply 0003
@@ -21,7 +21,7 @@ dec hello_reply 0.flags 0x01
 dec hello_reply 0.seq 1
 dec hello_reply 0.body.magic 1346585670
 dec hello_reply 0.body.major 1
-dec hello_reply 0.body.minor 26
+dec hello_reply 0.body.minor 28
 dec hello_reply 0.body.board ap80
 dec hello_reply 0.body.version 20261016.9d125d2
 dec hello_reply 0.body.screenW 360
@@ -759,9 +759,9 @@ dec coalesced_reads 1.seq 24
 dec coalesced_reads 1.body.set 50
 act coalesced_reads accept
 vec unknown_type_push dev
-hex unknown_type_push 03007f000c00010000
+hex unknown_type_push 0300fe000c00010000
 dec unknown_type_push 0.len 3
-dec unknown_type_push 0.type 0x7f
+dec unknown_type_push 0.type 0xfe
 dec unknown_type_push 0.flags 0x00
 dec unknown_type_push 0.seq 12
 act unknown_type_push skip
@@ -5349,6 +5349,14 @@ dec bye_streaming 0.flags 0x00
 dec bye_streaming 0.seq 3
 dec bye_streaming 0.body.reason streaming
 act bye_streaming accept
+vec bye_bluetoothOff dev
+hex bye_bluetoothOff 04000300040001010006
+dec bye_bluetoothOff 0.len 4
+dec bye_bluetoothOff 0.type BYE
+dec bye_bluetoothOff 0.flags 0x00
+dec bye_bluetoothOff 0.seq 4
+dec bye_bluetoothOff 0.body.reason bluetoothOff
+act bye_bluetoothOff accept
 vec play_view_no_card dev
 hex play_view_no_card 190025030a000101000e02120063617264206e6f7420617661696c61626c65
 re play_view_no_card play_view
@@ -8592,10 +8600,10 @@ dec action_favorite_service_reply 0.flags 0x01
 dec action_favorite_service_reply 0.seq 308
 act action_favorite_service_reply accept
 vec schema_page_rich dev
-hex schema_page_rich b30011003c0001060073797374656d0204000000000003040002000000040100000554000107007573624d6f6465020800555342204d4f444503060073797374
-hex schema_page_rich 656d0401000005070073746f72616765050400646f636b0b1e006d6f6465207768656e206120555342206361626c6520706c75677320696e052f000103006c65
-hex schema_page_rich 640203004c454403060073797374656d040100000503006f66660503006c6f770a0100020c03006c6564060400030000000701000408010007
-dec schema_page_rich 0.len 179
+hex schema_page_rich b50011003c0001060073797374656d0204000000000003040002000000040100000556000107007573624d6f6465020800555342204d4f444503060073797374
+hex schema_page_rich 656d0401000005070073746f726167650506006368617267650b1e006d6f6465207768656e206120555342206361626c6520706c75677320696e052f00010300
+hex schema_page_rich 6c65640203004c454403060073797374656d040100000503006f66660503006c6f770a0100020c03006c6564060400030000000701000408010007
+dec schema_page_rich 0.len 181
 dec schema_page_rich 0.type SCHEMA
 dec schema_page_rich 0.flags 0x00
 dec schema_page_rich 0.seq 60
@@ -8608,7 +8616,7 @@ dec schema_page_rich 0.body.row[0].label USB MODE
 dec schema_page_rich 0.body.row[0].pivot system
 dec schema_page_rich 0.body.row[0].kind choice
 dec schema_page_rich 0.body.row[0].value[0] storage
-dec schema_page_rich 0.body.row[0].value[1] dock
+dec schema_page_rich 0.body.row[0].value[1] charge
 dec schema_page_rich 0.body.row[0].sub mode when a USB cable plugs in
 dec schema_page_rich 0.body.row[1].key led
 dec schema_page_rich 0.body.row[1].label LED

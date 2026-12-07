@@ -61,6 +61,7 @@ fun byeText(reason: Int?) = when (reason) {
     Enums.ByeReason.replaced -> "replaced"
     Enums.ByeReason.version -> "version"
     Enums.ByeReason.shutdown -> "shut down"
+    Enums.ByeReason.bluetoothOff -> "dap bluetooth off"
     null -> "not connected"
     else -> "bye $reason"
 }

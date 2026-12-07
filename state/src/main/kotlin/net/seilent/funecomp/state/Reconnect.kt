@@ -55,7 +55,7 @@ class Reconnect(
             Enums.ByeReason.version -> Stop.VERSION
             Enums.ByeReason.refused -> Stop.REFUSED
             Enums.ByeReason.replaced -> Stop.REPLACED
-            Enums.ByeReason.companionOff, Enums.ByeReason.shutdown -> stopped
+            Enums.ByeReason.companionOff, Enums.ByeReason.shutdown, Enums.ByeReason.bluetoothOff -> stopped
             else -> Stop.UNKNOWN
         }
     }

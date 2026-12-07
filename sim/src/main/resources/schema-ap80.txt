@@ -45,7 +45,7 @@ power	lockKnob	toggle	LOCK VOLUME	off,on	OFF,ON	-	-	-	volume holds with the scre
 power	screenOffKeys	choice	SCREEN OFF KEYS	all,play,none	ALL,PLAY ONLY,NONE	-	-	-	keys that work while the screen is off
 power	inlineRemote	toggle	IN-LINE REMOTE	off,on	OFF,ON	-	-	-	-
 power	powerMenu	toggle	POWER MENU	off,on	OFF,ON	-	-	-	OFF powers off on a power hold
-connect	usbMode	draft	USB MODE	prompt,storage,dock,audio	PROMPT,STORAGE,DOCK,AUDIO	-	-	-	mode when a USB cable plugs in
+connect	usbMode	draft	USB MODE	prompt,storage,charge,audio	PROMPT,STORAGE,CHARGE,AUDIO	-	-	-	mode when a USB cable plugs in
 connect	usbStorage	action	USB STORAGE	-	-	-	readOnly	-	-
 system	dateTime	draft	DATE/TIME	-	-	-	-	-	-
 system	companion	toggle	PHONE APP	off,on	OFF,ON	-	readOnly,boardOnly	-	keeps Bluetooth on for funeCOMP

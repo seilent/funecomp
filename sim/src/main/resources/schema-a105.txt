@@ -45,7 +45,7 @@ power	lockKnob	toggle	LOCK VOLUME	off,on	OFF,ON	-	-	-	volume holds with the scre
 power	hold	choice	HOLD	screen,keys,both	SCREEN ONLY,KEYS ONLY,BOTH	-	boardOnly	-	locked while the hold switch is on
 power	swapTrackKeys	toggle	SWAP PREV/NEXT	off,on	OFF,ON	-	boardOnly	-	-
 power	powerMenu	toggle	POWER MENU	off,on	OFF,ON	-	-	-	OFF powers off on a power hold
-connect	usbMode	draft	USB MODE	prompt,storage,dock,mtp	PROMPT,STORAGE,DOCK,MTP	-	-	-	mode when a USB cable plugs in
+connect	usbMode	draft	USB MODE	prompt,storage,charge,mtp	PROMPT,STORAGE,CHARGE,MTP	-	-	-	mode when a USB cable plugs in
 connect	usbStorage	action	USB STORAGE	-	-	-	readOnly	-	-
 connect	usbDebug	toggle	USB DEBUGGING	off,on	OFF,ON	-	readOnly,boardOnly	-	adb shell over the USB cable
 connect	wifi	info	WI-FI	-	-	-	readOnly,boardOnly	-	-

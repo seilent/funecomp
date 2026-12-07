@@ -1,7 +1,7 @@
 const uuid 6238ed73-a581-4335-9d8a-df1ecf688118
 const magic 0x50434446
 const major 1
-const minor 26
+const minor 28
 const headerBytes 6
 const tlvHeaderBytes 3
 const maxPayload 16384
@@ -76,6 +76,9 @@ const webAccountMs 300000
 const webSampleMs 5000
 const playOriginsMax 16
 const pkgChunk 16320
+const lyrRecMax 12000
+const lrcDocMaxBytes 65536
+const lrcDocMaxZ 16320
 err unknown 1
 err badValue 2
 err busy 3
@@ -145,6 +148,8 @@ feature nowState 52
 feature rowPages 53
 feature about 54
 feature playerPkg 56
+feature lyricsSyl 57
+feature pkgGo 59
 enum SOURCE 0 local
 enum SOURCE 1 phone
 enum SOURCE 2 phoneFile
@@ -166,6 +171,7 @@ enum BYE_REASON 2 refused
 enum BYE_REASON 3 companionOff
 enum BYE_REASON 4 shutdown
 enum BYE_REASON 5 streaming
+enum BYE_REASON 6 bluetoothOff
 enum ROW_KIND 0 choice
 enum ROW_KIND 1 steps
 enum ROW_KIND 2 range
@@ -306,6 +312,9 @@ enum CARD_OP_FAIL 8 intoSelf
 enum CARD_OP_FAIL 9 cueSub
 enum CARD_OP_FAIL 10 recovered
 enum CARD_OP_FAIL 11 notMade
+enum LYR_ROLE 0 translit
+enum LYR_ROLE 1 translation
+enum LYR_ROLE 2 background
 msg HELLO 0x01 app req
 tag HELLO 1 magic u32 one
 tag HELLO 2 major u16 one
@@ -344,6 +353,7 @@ tag HELLO.reply 29 imageBuild str one
 tag HELLO.reply 30 imageVersion str one
 tag HELLO.reply 31 pkgMinSeq u32 one
 tag HELLO.reply 32 pkgArmed str one
+tag HELLO.reply 33 pkgGoMin u32 one
 msg PING 0x02 both req
 msg BYE 0x03 dev push
 tag BYE 1 reason BYE_REASON one
@@ -419,6 +429,9 @@ tag STATE 66 aboutLine AboutLine list
 tag STATE 67 appsWord str one
 tag STATE 68 scrobParked u8 one
 tag STATE 69 scrobWord str one
+tag STATE 71 lyricsSyl u8 one
+tag STATE 72 lyricsCrcFull u32 one
+tag STATE 73 isrc str one
 msg SCHEMA 0x11 dev push
 tag SCHEMA 1 pivot str one
 tag SCHEMA 2 offset u32 one
@@ -577,6 +590,7 @@ tag LRC_PUT 5 snapRev u32 one
 tag LRC_PUT 6 phoneFile u64 one
 tag LRC_PUT.reply 1 lyrics bool one
 tag LRC_PUT.reply 2 lyricsPlain bool one
+tag LRC_PUT.reply 3 lyricsSyl u8 one
 msg LRC_DEL 0x2b app req
 tag LRC_DEL 1 track u64 one
 tag LRC_DEL 2 phoneFile u64 one
@@ -656,6 +670,7 @@ tag LYR_GET 1 track u64 one
 tag LYR_GET 2 offset u32 one
 tag LYR_GET 3 have u32 one
 tag LYR_GET 4 phoneFile u64 one
+tag LYR_GET 5 haveFull u32 one
 tag LYR_GET.reply 1 crc u32 one
 tag LYR_GET.reply 2 kind LYRICS_KIND one
 tag LYR_GET.reply 3 total u32 one
@@ -663,6 +678,7 @@ tag LYR_GET.reply 4 offset u32 one
 tag LYR_GET.reply 5 more bool one
 tag LYR_GET.reply 6 line LyrLine list
 tag LYR_GET.reply 7 offsetMs i32 one
+tag LYR_GET.reply 8 crcFull u32 one
 msg ART_PICK 0x3a dev req
 tag ART_PICK 1 name str one
 tag ART_PICK 2 mbid str one
@@ -979,15 +995,27 @@ tag PKG_BEGIN 1 board str one
 tag PKG_BEGIN 2 size u32 one
 tag PKG_BEGIN 3 sha bytes one
 tag PKG_BEGIN 4 sig bytes one
+tag PKG_BEGIN 5 go bool one
 tag PKG_BEGIN.reply 1 offset u32 one
 msg PKG_DATA 0x7c app push
 tag PKG_DATA 1 offset u32 one
 tag PKG_DATA 2 data bytes one
 msg PKG_END 0x7d app req
 tag PKG_END 1 sha bytes one
+tag PKG_END 2 go bool one
 msg PKG_ABORT 0x7e dev push
 tag PKG_ABORT 1 offset u32 one
 tag PKG_ABORT 2 code ABORT_CODE one
+msg LRC_DOC 0x7f app req
+tag LRC_DOC 1 track u64 one
+tag LRC_DOC 2 libRev u32 one
+tag LRC_DOC 3 snapRev u32 one
+tag LRC_DOC 4 rawBytes u32 one
+tag LRC_DOC 5 data bytes one
+tag LRC_DOC 6 crc u32 one
+tag LRC_DOC.reply 1 lyrics bool one
+tag LRC_DOC.reply 2 lyricsPlain bool one
+tag LRC_DOC.reply 3 lyricsSyl u8 one
 tag error 1 code u8 one
 tag error 2 text str one
 tag error 3 refused str list
@@ -1028,6 +1056,8 @@ tag QueueItem 11 serviceKey u64 one
 tag QueueItem 12 book bool one
 tag QueueItem 13 row u32 one
 tag QueueItem 14 origin str one
+tag QueueItem 15 lyricsSyl u8 one
+tag QueueItem 16 isrc str one
 tag LibRow 1 name str one
 tag LibRow 2 count u32 one
 tag LibRow 3 first u64 one
@@ -1056,6 +1086,12 @@ tag ImgEntry 6 crc u32 one
 tag ImgEntry 7 srcCrc u32 one
 tag LyrLine 1 ms u32 one
 tag LyrLine 2 text str one
+tag LyrLine 3 endMs i32 one
+tag LyrLine 4 words bytes one
+tag LyrLine 5 role LyrRole list
+tag LyrRole 1 kind LYR_ROLE one
+tag LyrRole 2 text str one
+tag LyrRole 3 words bytes one
 tag EqSlot 1 key str one
 tag EqSlot 2 label str one
 tag Graphic 1 preamp10 i32 one
