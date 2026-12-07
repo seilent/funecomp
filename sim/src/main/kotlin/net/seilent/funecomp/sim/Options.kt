@@ -218,6 +218,9 @@ class Faults(specs: List<String>) {
     var pkgArm = false
     var pkgInstall = false
     var installRestart: Long? = null
+    var pkgDisarmMs: Long? = null
+    var pkgEndLateMs: Long? = null
+    var armLateMs: Long? = null
     val svcLogins = ArrayList<SvcAt>()
     var svcLoginBare = false
     val svcLoginEnds = ArrayList<SvcEndAt>()
@@ -567,6 +570,12 @@ class Faults(specs: List<String>) {
                 }
                 else -> if (k.startsWith("replace@")) {
                     replaceMs = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("replace: delay missing in $k")
+                } else if (k.startsWith("pkg-disarm@")) {
+                    pkgDisarmMs = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("pkg-disarm: delay missing in $k")
+                } else if (k.startsWith("pkg-end-late@")) {
+                    pkgEndLateMs = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("pkg-end-late: delay missing in $k")
+                } else if (k.startsWith("arm-late@")) {
+                    armLateMs = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("arm-late: delay missing in $k")
                 } else {
                     throw IllegalArgumentException("unknown fault $k")
                 }
