@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.SettingsMirror
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.Scheme
@@ -15,6 +16,7 @@ object Grounds {
     private const val GRAY = "gray"
     private const val STORED = "background."
     private const val EXTRA = "black"
+    private const val FEATURE = "settings"
     private val lock = Any()
     private var unit: String? = null
 
@@ -23,6 +25,8 @@ object Grounds {
     private fun scheme(word: String?) = if (word == BLACK) Scheme.Black else Scheme.Dark
 
     fun wanted(s: SettingsMirror) = scheme(if (s.rev < 0) stored else s.values[KEY])
+
+    fun known(d: DeviceState) = d.settings.rev >= 0 || !d.has(FEATURE)
 
     fun load(c: Context, spec: String?) = synchronized(lock) {
         val dap = spec?.let { BindTokens.key(it) }

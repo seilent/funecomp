@@ -203,6 +203,7 @@ fun App(
         ) {
             val nav = shell.nav
             val ground = Grounds.wanted(device.settings)
+            val grounded = Grounds.known(device) && Ink.scheme == ground
             val still = nav.pages.phase == StackPhase.Rest && !nav.pages.taken && !nav.pages.armed && !shell.sheet.shown
             LaunchedEffect(ground, still) {
                 if (still) {
@@ -275,7 +276,7 @@ fun App(
                     control.refusals(null, sink)
                 }
             }
-            LaunchedEffect(shell.gated, link.phase, link.askBattery, link.askReconnect, shell.sheet.shown, nav.pages.overlay, nav.pages.taken, shell.pick, nav.turning) {
+            LaunchedEffect(shell.gated, link.phase, link.askBattery, link.askReconnect, shell.sheet.shown, nav.pages.overlay, nav.pages.taken, shell.pick, nav.turning, grounded) {
                 if (shell.gated && link.phase == Phase.LIVE && nav.pages.overlay?.kind != OverKind.Dlg) {
                     while (nav.pages.moving) withFrameMillis {}
                     shell.gated = false
@@ -288,18 +289,18 @@ fun App(
                         shell.sheet.restack()
                     }
                 }
-                if (link.askBattery && link.phase == Phase.LIVE && !shell.sheet.shown && nav.pages.overlay == null) {
+                if (link.askBattery && link.phase == Phase.LIVE && grounded && !shell.sheet.shown && nav.pages.overlay == null) {
                     shell.sheet.open("background", listOf("allow", "not now"), info = listOf(BACKGROUND_INFO), onDismiss = { control.backgroundLater() }) {
                         if (it == 0) control.allowBackground() else control.backgroundLater()
                     }
                 }
-                if (link.askReconnect && link.phase == Phase.LIVE && !shell.sheet.shown && nav.pages.overlay == null) {
+                if (link.askReconnect && link.phase == Phase.LIVE && grounded && !shell.sheet.shown && nav.pages.overlay == null) {
                     shell.sheet.open("reconnect after update", listOf("on", "off"), info = listOf(RECONNECT_INFO), onDismiss = { control.reconnect(false) }) {
                         control.reconnect(it == 0)
                     }
                 }
                 val pick = shell.pick
-                if (pick != null && !shell.gated && !shell.sheet.shown && !nav.pages.taken && !nav.turning) {
+                if (pick != null && !shell.gated && grounded && !shell.sheet.shown && !nav.pages.taken && !nav.turning) {
                     shell.pick = null
                     control.pickHandled(pick.name)
                     pickSheet(ctx, pick)
@@ -309,9 +310,9 @@ fun App(
             LaunchedEffect(detected) {
                 prompted?.takeIf { it != detected }?.let { shell.sheet.closeIf(it) }
             }
-            LaunchedEffect(detected, link.phase, link.askBattery, link.askReconnect, shell.sheet.shown, nav.pages.overlay, shell.pick, nav.turning) {
+            LaunchedEffect(detected, link.phase, link.askBattery, link.askReconnect, shell.sheet.shown, nav.pages.overlay, shell.pick, nav.turning, grounded) {
                 val d = detected ?: return@LaunchedEffect
-                if (shell.sheet.shown || nav.pages.overlay != null || shell.pick != null || nav.turning) return@LaunchedEffect
+                if (!grounded || shell.sheet.shown || nav.pages.overlay != null || shell.pick != null || nav.turning) return@LaunchedEffect
                 if ((link.askBattery || link.askReconnect) && link.phase == Phase.LIVE) return@LaunchedEffect
                 prompted = d
                 shell.sheet.open(d.name.lowercase(), listOf(PAIR, CANCEL), info = listOf(DETECTED), owner = d, onDismiss = { control.laterBoard(d.address) }, guard = PROMPT_GUARD_MS) {
@@ -320,8 +321,8 @@ fun App(
             }
             val sendIdle = !firmware.holds && updateProgress(update) == null
             var askedIn by remember { mutableStateOf<HelloReply?>(null) }
-            LaunchedEffect(link.phase, device.settings, device.schema.rows, shell.front, shell.gated, shell.sheet.shown, nav.pages.overlay, nav.pages.taken, shell.pick, nav.turning, sendIdle) {
-                if (link.phase != Phase.LIVE || !shell.front || shell.gated || shell.sheet.shown || nav.pages.overlay != null || nav.pages.taken || shell.pick != null || nav.turning || !sendIdle) return@LaunchedEffect
+            LaunchedEffect(link.phase, device.settings, device.schema.rows, shell.front, shell.gated, shell.sheet.shown, nav.pages.overlay, nav.pages.taken, shell.pick, nav.turning, sendIdle, grounded) {
+                if (link.phase != Phase.LIVE || !shell.front || shell.gated || shell.sheet.shown || nav.pages.overlay != null || nav.pages.taken || shell.pick != null || nav.turning || !sendIdle || !grounded) return@LaunchedEffect
                 val unit = control.autoUpdateDue() ?: return@LaunchedEffect
                 control.autoUpdateAsking(true)
                 if (autoUpdateAsk(ctx)) {
