@@ -25,6 +25,7 @@ import java.io.IOException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 object Players {
     private const val PREFS = "player"
@@ -57,6 +58,7 @@ object Players {
     private var listLine = ""
     private var listOffline = false
     @Volatile private var cur: Cur? = null
+    private val go = AtomicReference<Go?>()
     private val declined = HashSet<String>()
     private val waits = HashMap<String, String>()
     private val main = Handler(Looper.getMainLooper())
@@ -72,12 +74,18 @@ object Players {
         @Volatile var drop = false
     }
 
-    private class Cur(val offer: Player.Offer, val ready: Boolean)
+    private class Cur(val offer: Player.Offer, val ready: Boolean, val sendOnly: Boolean)
+
+    private class Go(val unit: String?, val version: String, val armed: Boolean)
 
     private class Record(val version: String, val sha256: String, val state: String, val switch: String, val build: String, val released: Boolean, val line: String) {
         override fun toString() = "$version $sha256 $state $switch $build ${if (released) RELEASED else "-"} $line"
 
-        val open get() = state == SENDING || state == ASKED
+        val word get() = state.substringBefore('@')
+
+        val tap get() = state.substringAfter('@', "").toLongOrNull()
+
+        val open get() = word == SENDING || word == ASKED
 
         companion object {
             fun parse(s: String?): Record? {
@@ -140,10 +148,11 @@ object Players {
     }
 
     fun hello(h: HelloReply, spec: String?) {
-        val t = Player.target(h.has("playerPkg"), h.board, h.imageBuild, h.version, h.pkgMinSeq, h.pkgArmed)
+        val t = Player.target(h.has("playerPkg"), h.board, h.imageBuild, h.version, h.pkgMinSeq, h.pkgArmed, h.pkgGoMin, h.has("pkgGo"))
         target = t
         unit = spec
         turned = null
+        go.set(null)
         offered = t != null
         Firmwares.playerArmed(h.pkgArmed)
         run?.let { r -> if (r.offer.board != t?.board) r.http.cancel() }
@@ -169,7 +178,8 @@ object Players {
         turned = unit.takeIf { s == ON }
         if (s == OFF) {
             disarmed = target
-            Firmwares.autoUpdateOff()
+            val g = go.get()
+            if (g == null || g.unit != unit) Firmwares.autoUpdateOff()
         }
         if (target != null) repick()
     }
@@ -249,7 +259,12 @@ object Players {
         Firmwares.stopPackage { version, sha -> p.entry(i, version)?.boards?.values?.any { it.sha256 == sha } == true }
     }
 
-    private fun aim() = target?.let { if (it === disarmed) Player.target(true, it.board, it.imageBuild, it.version, it.minSeq, null) else it }
+    private fun aim(c: Context): Player.Target? {
+        val t = target ?: return null
+        val asked = unit?.let { Record.parse(prefs(c).getString(PUSHED + it, null)) }?.takeIf { it.word == ASKED }?.version
+        val armed = go.get()?.takeIf { it.armed && it.unit == unit }?.version ?: t.armed?.takeIf { t !== disarmed || t.go && it == asked }
+        return if (armed == t.armed) t else Player.target(true, t.board, t.imageBuild, t.version, t.minSeq, armed, t.goMin, t.go)
+    }
 
     fun clock() {
         val c = context ?: return
@@ -276,7 +291,7 @@ object Players {
         val pr = prefs(c)
         Record.parse(pr.getString(PUSHED + u, null))?.let { r ->
             val seq = FwSeq.seq(r.version)
-            if (running >= seq || (t.minSeq > seq && r.state != Firmwares.Pushed.Failed.word) || t.imageBuild != r.build) pr.edit().remove(PUSHED + u).commit()
+            if (running >= seq || (t.goMin > seq && r.state != Firmwares.Pushed.Failed.word) || t.imageBuild != r.build) pr.edit().remove(PUSHED + u).commit()
         }
         Checks.noticed(c, NOTIFIED + u)?.let { v ->
             val seq = FwSeq.seq(v)
@@ -294,7 +309,7 @@ object Players {
     private fun pick(background: Boolean = false) {
         val c = context ?: return
         val p = player ?: return
-        val t = aim()
+        val t = aim(c)
         val i = index
         cur = null
         if (t == null) {
@@ -340,7 +355,7 @@ object Players {
                 }
                 val held = record?.takeIf { it.version == o.entry.version && it.sha256 == o.file.sha256 && !it.open }
                 val ready = p.ready(o)
-                cur = Cur(o, ready)
+                cur = Cur(o, ready, k.sendOnly)
                 if (!ready && run == null && key(o) !in declined && key(o) !in waits) download(o)
                 val loading = run?.offer?.let { key(it) == key(o) } == true
                 val have = p.downloaded(o)
@@ -354,14 +369,14 @@ object Players {
                 }
                 show(
                     row(o.entry, o.entry.version, o.board, value, built, page = o.page).copy(
-                        send = ready && (held?.released == false || held == null && !fresh(c)),
+                        send = ready && (k.sendOnly || held?.released == false || held == null && !fresh(c)),
                         delete = (ready || have > 0) && !loading && Firmwares.view.send.isEmpty(),
                         cancelDownload = loading,
                     ),
                     failed = held?.state == Firmwares.Pushed.Failed.word,
                     sent = held?.state == Firmwares.Pushed.Sent.word,
                 )
-                if (background && u != null && switch() != ON) notify(c, u, o)
+                if (background && u != null && switch() != ON && !k.sendOnly) notify(c, u, o)
                 settle()
             }
         }
@@ -391,7 +406,18 @@ object Players {
 
     private fun switch() = Remote.device.settings.values[Firmwares.AUTO_UPDATE]
 
+    internal fun goSent(u: String?, version: String) = go.set(Go(u, version, false))
+
+    internal fun goDone() {
+        go.updateAndGet { it?.let { g -> Go(g.unit, g.version, true) } }
+    }
+
+    internal fun goFailed() = go.set(null)
+
+    internal fun goOpen(u: String?, version: String) = go.get()?.let { !it.armed && it.unit == u && it.version == version } == true
+
     internal fun installs(u: String?): Boolean {
+        if (u != null && go.get()?.unit == u) return true
         val c = context ?: return false
         val r = u?.let { Record.parse(prefs(c).getString(PUSHED + it, null)) } ?: return false
         return r.state == Firmwares.Pushed.Sent.word && r.switch == ON
@@ -403,34 +429,39 @@ object Players {
         val o = k.offer
         val u = unit ?: return
         if (!k.ready) return
-        if (asking || Remote.phase != Phase.LIVE || Remote.apps.bulk || !Firmwares.free()) return
+        if (asking || Remote.phase != Phase.LIVE || !Grounds.known(Remote.device) || Remote.apps.bulk || !Firmwares.free()) return
+        val n = Firmwares.pkgStops()
         val pr = prefs(c)
         val record = Record.parse(pr.getString(PUSHED + u, null))?.takeIf { it.version == o.entry.version && it.sha256 == o.file.sha256 }
+        if (k.sendOnly && record?.word != ASKED) return
         if (record != null && !record.open && !record.released && (record.state != Firmwares.Pushed.Sent.word || record.switch != OFF || turned != u)) return
         if (!fresh(c)) {
             if (Checks.take(c, Checks.PLAYER)) check(push = true)
             return
         }
         if (record != null && record.open) {
-            push(o, u, record.released, record.state == ASKED, record.switch)
+            push(o, u, n, record.released, record.word == ASKED, record.switch, record.tap)
             return
         }
         if (record != null && !record.released) {
             pr.edit().putString(PUSHED + u, Record(record.version, record.sha256, record.state, record.switch, record.build, true, record.line).toString()).commit()
             Log.i(Remote.TAG, "player pushed ${record.version} released at the unit's auto update on")
         }
-        push(o, u, record != null)
+        push(o, u, n, record != null)
     }
 
-    private fun push(o: Player.Offer, u: String, released: Boolean = false, asked: Boolean = false, was: String? = null) {
+    private fun push(o: Player.Offer, u: String, n: Int, released: Boolean = false, asked: Boolean = false, was: String? = null, tap: Long? = null) {
         val c = context ?: return
         val p = player ?: return
         val build = target?.imageBuild ?: return
+        if (Firmwares.pkgStops() != n) return
         val sw = was ?: if (released) ON else switch() ?: OFF
-        prefs(c).edit().putString(PUSHED + u, Record(o.entry.version, o.file.sha256, if (asked) ASKED else SENDING, sw, build, released, "-").toString()).commit()
-        Firmwares.pkg(p, o, u, auto = !asked, onDap = sw == ON) { pushed, line ->
-            val e = prefs(c).edit().putString(PUSHED + u, Record(o.entry.version, o.file.sha256, pushed.word, sw, build, false, line.ifEmpty { "-" }).toString())
-            if (Looper.getMainLooper().isCurrentThread) e.apply() else e.commit()
+        val state = if (!asked) SENDING else tap?.let { "$ASKED@$it" } ?: ASKED
+        prefs(c).edit().putString(PUSHED + u, Record(o.entry.version, o.file.sha256, state, sw, build, released, "-").toString()).commit()
+        Firmwares.pkg(p, o, u, auto = !asked, onDap = sw == ON, tap = tap, stopsAt = n) { pushed, line ->
+            val r = Record(o.entry.version, o.file.sha256, pushed.word, sw, build, false, line.ifEmpty { "-" }).toString()
+            prefs(c).edit().putString(PUSHED + u, r).apply()
+            on(exec, "player") { prefs(c).let { pr -> if (pr.getString(PUSHED + u, null) == r) pr.edit().putString(PUSHED + u, r).commit() } }
             repick()
         }
     }
@@ -493,12 +524,12 @@ object Players {
         }
     }
 
-    fun send() {
+    fun send(version: String) {
         on(exec, "player") {
-            val o = cur?.takeIf { it.ready }?.offer ?: return@on
+            val o = cur?.takeIf { it.ready && it.offer.entry.version == version }?.offer ?: return@on
             val u = unit ?: return@on
             val c = context ?: return@on
-            push(o, u, asked = true)
+            push(o, u, Firmwares.pkgStops(), asked = true, tap = System.currentTimeMillis())
             if (!fresh(c) && Checks.take(c, Checks.PLAYER)) check(push = true)
         }
     }

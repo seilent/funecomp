@@ -121,6 +121,7 @@ object Firmwares {
     private var pickedUri: Uri? = null
     private var pickedSig: ByteArray? = null
     private var stops = 0
+    private var pkgStops = 0
     @Volatile private var busy = false
     @Volatile private var cardWait: Int? = null
     @Volatile private var batteryWait: Pair<Int?, Boolean?>? = null
@@ -141,6 +142,8 @@ object Firmwares {
         @Volatile var done = false
         @Volatile var at = 0L
         @Volatile var begun = false
+        @Volatile var went = false
+        @Volatile var goSent = false
         val kind get() = if (pkg != null) SendKind.Package else SendKind.Image
         val restoring get() = restored && !begun
         val onDap get() = pkg?.onDap == true
@@ -165,7 +168,7 @@ object Firmwares {
         }
     }
 
-    internal class Pkg(val player: Player, val held: Player.Held, val version: String, val sha256: String, val auto: Boolean, val onDap: Boolean, private val ended: (Pushed, String) -> Unit) {
+    internal class Pkg(val player: Player, val held: Player.Held, val version: String, val sha256: String, val auto: Boolean, val onDap: Boolean, val tap: Long?, private val ended: (Pushed, String) -> Unit) {
         private val once = AtomicBoolean()
 
         fun end(pushed: Pushed, line: String) {
@@ -232,10 +235,10 @@ object Firmwares {
         firmware = Firmware(File(app.filesDir, "firmware"), http, v)
         view = FirmwareView(checkDaily = prefs(app).getBoolean(AUTO, true), prereleases = prefs(app).getBoolean(PRE, true))
         val e = Entry.parse(prefs(app).getString(PENDING, null))
-        if (e != null && fresh(e)) held = e else if (prefs(app).contains(PENDING)) retry.execute { prefs(app).edit().remove(PENDING).commit() }
+        if (e != null && fresh(e.since)) held = e else if (prefs(app).contains(PENDING)) retry.execute { prefs(app).edit().remove(PENDING).commit() }
     }
 
-    private fun fresh(e: Entry) = System.currentTimeMillis().let { it >= e.since && it - e.since < KEEP_MS }
+    private fun fresh(since: Long) = System.currentTimeMillis().let { it >= since && it - since < KEEP_MS }
 
     private fun keep(src: Source?) {
         val c = context ?: return
@@ -261,7 +264,7 @@ object Firmwares {
 
     private fun restore(e: Entry, updater: Boolean) {
         val c = context ?: return
-        if (!updater || !fresh(e)) return forget(e)
+        if (!updater || !fresh(e.since)) return forget(e)
         val k = e.keep.split(' ', limit = 4)
         when (k[0]) {
             RELEASE -> {
@@ -310,7 +313,7 @@ object Firmwares {
         send(src)
     }
 
-    fun hello(board: String?, version: String?, updSig: Boolean = false, updater: Boolean = true, unit: String? = null) {
+    fun hello(board: String?, version: String?, updSig: Boolean = false, updater: Boolean = true, unit: String? = null, player: String? = null) {
         val moved = this.version != null && version != this.version
         this.board = board
         this.version = version
@@ -337,6 +340,13 @@ object Firmwares {
                     onToast?.invoke(STOPPED, "")
                 }
             }
+        }
+        pending?.takeIf { p -> p.pkg?.let { FwSeq.seq(it.version) <= FwSeq.device(player).seq } == true }?.let { p ->
+            Log.i(Remote.TAG, "player send ${p.name} -> dropped, installed")
+            p.gone = true
+            synchronized(stopLock) { if (pending === p) pending = null }
+            if (p !== current) sendExec.execute { p.close() }
+            set { it.copy(send = "", info = "", paused = false) }
         }
         if (pending == null) held?.takeIf { it.unit == unit }?.let { restore(it, updater) }
         if (swapped) set { if (sent(it) || it.info == CARD_FULL) it.copy(info = "") else it }
@@ -445,15 +455,24 @@ object Firmwares {
         start(src)
     }
 
-    internal fun pkg(player: Player, o: Player.Offer, unit: String, auto: Boolean, onDap: Boolean, ended: (Pushed, String) -> Unit) = sendExec.execute {
+    internal fun pkg(player: Player, o: Player.Offer, unit: String, auto: Boolean, onDap: Boolean, tap: Long?, stopsAt: Int, ended: (Pushed, String) -> Unit) = sendExec.execute {
         val held = player.hold(o) ?: return@execute
-        val src = Source("${o.entry.version}/${o.rel.asset.name}", held.size, held.sig, Pkg(player, held, o.entry.version, o.file.sha256, auto, onDap, ended)) { off -> held.open(off) }
+        val src = Source("${o.entry.version}/${o.rel.asset.name}", held.size, held.sig, Pkg(player, held, o.entry.version, o.file.sha256, auto, onDap, tap, ended)) { off -> held.open(off) }
         main.post {
-            if (Remote.linkSpec == unit) send(src) else sendExec.execute { src.close() }
+            when {
+                pkgStops != stopsAt -> {
+                    src.end(Pushed.Stopped)
+                    sendExec.execute { src.close() }
+                }
+                Remote.linkSpec == unit -> send(src)
+                else -> sendExec.execute { src.close() }
+            }
         }
     }
 
-    internal fun free() = pending == null && !sending && refusal(true) == null && battery(true) == null
+    internal fun free() = pending == null && !sending && refusal(true) == null && battery(true, true) == null
+
+    internal fun pkgStops() = synchronized(stopLock) { pkgStops }
 
     internal fun packagePending() = pending?.pkg != null
 
@@ -474,8 +493,10 @@ object Firmwares {
             val cur = current
             p?.stopped = true
             cur?.stopped = true
-            stops++
-            listOfNotNull(p, cur).forEach { if (!it.done) it.end(Pushed.Stopped) }
+            val live = listOfNotNull(p, cur).filter { !it.done }
+            if (live.isEmpty() || live.any { it.pkg == null }) stops++
+            if (live.any { it.pkg != null }) pkgStops++
+            live.forEach { it.end(Pushed.Stopped) }
             pending = null
             listOfNotNull(p, cur).forEach { s -> entry(s)?.let { forget(it) } }
             if (p == null && cur == null) held?.let { forget(it) }
@@ -502,20 +523,21 @@ object Firmwares {
         return null
     }
 
-    private fun beginRefusal(src: Source): String? = refusal(src.pkg != null) ?: battery(!src.begun)
+    private fun beginRefusal(src: Source): String? = refusal(src.pkg != null) ?: battery(!src.begun, src.pkg != null)
 
-    private fun battery(phone: Boolean): String? {
+    private fun battery(phone: Boolean, pkg: Boolean): String? {
         val c = context ?: return "not connected"
-        val st = Remote.device.playback.state
-        return if (phone) lowBattery(c, st) else dapLow(st)
+        val dap = if (pkg && Remote.device.has("pkgGo")) null else dapLow(Remote.device.playback.state)
+        return dap ?: if (phone) phoneLow(c) else null
     }
 
     private fun dapLow(st: State) = "$BATTERY$DAP_MIN%".takeIf { (st.battery ?: 0) < DAP_MIN && st.charging != true }
 
     private fun dapBattery() = Remote.device.playback.state.let { it.battery to it.charging }
 
-    fun lowBattery(c: Context, st: State): String? {
-        dapLow(st)?.let { return it }
+    fun lowBattery(c: Context, st: State) = dapLow(st) ?: phoneLow(c)
+
+    private fun phoneLow(c: Context): String? {
         val bm = c.getSystemService(BatteryManager::class.java)
         if (bm != null && bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) < PHONE_MIN && !bm.isCharging) return "phone battery under $PHONE_MIN%"
         return null
@@ -595,7 +617,7 @@ object Firmwares {
 
     private fun FirmwareView.of(src: Source) = if (src.restoring) copy(kind = src.kind, sent = 0, total = 0, send = PAUSED, auto = src.silent) else copy(kind = src.kind, sent = src.at, total = src.size, auto = src.silent)
 
-    private fun done(src: Source) = if (src.pkg == null) FwNote.Ready else if (Remote.device.settings.values[AUTO_UPDATE] == "on") FwNote.Installs else FwNote.Confirm
+    private fun done(src: Source) = if (src.pkg == null) FwNote.Ready else if (src.went || Remote.device.settings.values[AUTO_UPDATE] == "on") FwNote.Installs else FwNote.Confirm
 
     private fun doneText(n: FwNote) = when (n) {
         FwNote.Ready -> READY
@@ -662,17 +684,32 @@ object Firmwares {
             return upd { it.copy(send = "", info = why) }
         }
         val word = src.kind.word
-        val kind = if (p != null) UpdPush.Kind.Package(b, src.size, unhex(sum.sha256), p.held.sig) else UpdPush.Kind.Image(b, src.size, sum.md5, src.sig)
-        val r = UpdPush(s, kind, src.open, gate = {
+        val go = p?.takeIf { !it.auto && h.has("pkgGo") && it.tap?.let { t -> fresh(t) } == true }
+        src.went = go != null
+        val kind = if (p != null) UpdPush.Kind.Package(b, src.size, unhex(sum.sha256), p.held.sig, go != null) else UpdPush.Kind.Image(b, src.size, sum.md5, src.sig)
+        var end = false
+        val again = go != null && src.goSent && Players.goOpen(src.unit, go.version)
+        val got = UpdPush(s, kind, src.open, gate = {
             !src.stopped && !src.gone && Remote.phase == Phase.LIVE && refusal(pkg) == null
-        }, stopped = { src.stopped || src.gone }) { at ->
+        }, stopped = { src.stopped || src.gone }, ending = {
+            end = true
+            go?.let {
+                src.goSent = true
+                Players.goSent(src.unit, it.version)
+            }
+        }) { at ->
             src.at = at
             src.begun = true
             Remote.holdWake(WAKE, WAKE_MS)
             val t = "$word ${if (src.size > 0) (at * 100 / src.size).coerceAtMost(99) else 0}%"
             if (t != view.send || at / MB_STEP != view.sent / MB_STEP || at >= src.size) set { if (src.gone || src.stopped) it else it.copy(send = t, sent = at, total = src.size, paused = false) }
         }.run()
-        Log.i(Remote.TAG, "$word send ${src.name} -> ${r.javaClass.simpleName.lowercase()}${(r as? UpdPush.Outcome.Failed)?.error?.let { " ${it.code} ${it.text}" }.orEmpty()}")
+        val taken = again && !end && got is UpdPush.Outcome.Failed && got.error?.code == Err.busy
+        Log.i(Remote.TAG, "$word send ${src.name} -> ${got.javaClass.simpleName.lowercase()}${(got as? UpdPush.Outcome.Failed)?.error?.let { " ${it.code} ${it.text}" }.orEmpty()}${if (taken) ", taken" else ""}")
+        val r = if (taken) UpdPush.Outcome.Done(src.size, 0) else got
+        if (go != null && (end || taken)) {
+            if (r is UpdPush.Outcome.Done) Players.goDone() else if (r !is UpdPush.Outcome.Paused) Players.goFailed()
+        }
         src.done = r is UpdPush.Outcome.Done
         if (r is UpdPush.Outcome.Done) src.end(Pushed.Sent, doneText(done(src)))
         if (src.stopped) return upd { it }

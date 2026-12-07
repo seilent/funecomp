@@ -215,7 +215,7 @@ private fun playerItems(ctx: Ctx, p: PlayerView, sending: Boolean): List<FwItem>
             val items = listOfNotNull("send".takeIf { p.send && !sending }, CANCEL, "delete".takeIf { p.delete && !sending }, RELEASE_PAGE.takeIf { p.page.isNotEmpty() })
             ctx.sheet.open(p.version, items, info = p.info, owner = PLAYER_SHEET) {
                 when (items[it]) {
-                    "send" -> ctx.control.playerSend()
+                    "send" -> ctx.control.playerSend(p.version)
                     "delete" -> ctx.control.playerDelete()
                     RELEASE_PAGE -> ctx.control.firmwarePage(p.page)
                 }

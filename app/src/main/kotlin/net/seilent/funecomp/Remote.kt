@@ -142,7 +142,7 @@ import java.util.concurrent.atomic.AtomicReference
 val LINK_FEATURES = Groups.mask(
     "artBlock", "artPick", "imgOrigin", "playLog", "imgSource", "liveRows", "svcLogin", "svcAccount", "eqSlots", "eqStages", "appPkg", "trackArtist",
     "libDelete", "cardLog", "scrobWifi", "books", "libSections", "quickplay", "playlistEdit", "trackInfo", "artistSongs", "rowPages", "about",
-    "playerPkg",
+    "playerPkg", "pkgGo",
 )
 
 object Remote : Control, LinkPort {
@@ -1976,7 +1976,7 @@ object Remote : Control, LinkPort {
             board = hello.board
             Scrobbles.session(hello.has("stateClock"))
             link?.session?.let { Scrobbles.linked(it, hello.has("playLog"), hello.board, hello.has("cardLog"), raw.bindToken == null) }
-            Firmwares.hello(hello.board, hello.imageVersion ?: hello.version, hello.has("updSig"), hello.has("update"), spec)
+            Firmwares.hello(hello.board, hello.imageVersion ?: hello.version, hello.has("updSig"), hello.has("update"), spec, hello.version)
             Players.hello(hello, spec)
             Checks.due()
             Lyrics.session()

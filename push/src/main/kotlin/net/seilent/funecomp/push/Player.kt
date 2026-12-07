@@ -22,13 +22,13 @@ class Player(
     private val log: (String) -> Unit = {},
 ) {
     sealed interface Pick {
-        class Found(val offer: Offer) : Pick
+        class Found(val offer: Offer, val sendOnly: Boolean = false) : Pick
         class Under(val offer: Offer) : Pick
         class Armed(val version: String) : Pick
         class Line(val text: String) : Pick
     }
 
-    class Target internal constructor(val board: String, val imageBuild: String, val version: String?, val minSeq: Long, val armed: String?)
+    class Target internal constructor(val board: String, val imageBuild: String, val version: String?, val minSeq: Long, val armed: String?, val goMin: Long, val go: Boolean)
 
     class Offer internal constructor(val entry: PlEntry, val board: String, val file: PlFile, val rel: Release, val page: String)
 
@@ -112,10 +112,12 @@ class Player(
         val armed = t.armed?.let { FwSeq.seq(it) }
         val pinned = has.filter { (early || !it.early) && it.boards.getValue(t.board).pin == t.imageBuild && it.seq > d.seq }
         val best = pinned.filter { it.seq >= t.minSeq && (armed == null || it.seq > armed) }.maxByOrNull { it.seq }
-        val under = pinned.filter { it.seq < t.minSeq }.maxByOrNull { it.seq }
+        val band = pinned.filter { it.seq >= t.goMin && it.seq < t.minSeq }.maxByOrNull { it.seq }
+        val under = pinned.filter { it.seq < t.goMin }.maxByOrNull { it.seq }
         return when {
             best != null -> Pick.Found(offer(best, t.board))
             t.armed != null -> Pick.Armed(t.armed)
+            band != null -> Pick.Found(offer(band, t.board), sendOnly = true)
             under != null -> Pick.Under(offer(under, t.board))
             d.seq == 0L || d.suffixed -> Pick.Line(DEV_BUILD)
             else -> Pick.Line(UP_TO_DATE)
@@ -368,7 +370,7 @@ class Player(
 
         private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
 
-        fun target(playerPkg: Boolean, board: String?, imageBuild: String?, version: String?, minSeq: Long?, armed: String?): Target? =
-            if (playerPkg && board != null && BOARD.matches(board) && imageBuild != null && BUILD.matches(imageBuild) && minSeq != null) Target(board, imageBuild, version, minSeq, armed) else null
+        fun target(playerPkg: Boolean, board: String?, imageBuild: String?, version: String?, minSeq: Long?, armed: String?, goMin: Long?, go: Boolean): Target? =
+            if (playerPkg && board != null && BOARD.matches(board) && imageBuild != null && BUILD.matches(imageBuild) && minSeq != null) Target(board, imageBuild, version, minSeq, armed, if (go) goMin ?: minSeq else minSeq, go) else null
     }
 }

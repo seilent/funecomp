@@ -385,7 +385,7 @@ class Main : ComponentActivity() {
             }
         }
 
-        override fun playerSend() = Players.send()
+        override fun playerSend(version: String) = Players.send(version)
 
         override fun playerDelete() = Players.delete()
 

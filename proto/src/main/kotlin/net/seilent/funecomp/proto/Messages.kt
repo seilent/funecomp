@@ -145,6 +145,7 @@ data class HelloReply(
     val imageVersion: String? = null,
     val pkgMinSeq: Long? = null,
     val pkgArmed: String? = null,
+    val pkgGoMin: Long? = null,
 ) {
     fun has(group: String) = Groups.bit(group)?.let { (features ushr it) and 1L == 1L } ?: false
 
@@ -181,6 +182,7 @@ data class HelloReply(
         str(Tags.HelloReply.imageVersion, imageVersion)
         u32(Tags.HelloReply.pkgMinSeq, pkgMinSeq)
         str(Tags.HelloReply.pkgArmed, pkgArmed)
+        u32(Tags.HelloReply.pkgGoMin, pkgGoMin)
     }
 
     companion object {
@@ -216,6 +218,7 @@ data class HelloReply(
             n.str(Tags.HelloReply.imageVersion),
             n.long(Tags.HelloReply.pkgMinSeq),
             n.str(Tags.HelloReply.pkgArmed),
+            n.long(Tags.HelloReply.pkgGoMin),
         )
     }
 }

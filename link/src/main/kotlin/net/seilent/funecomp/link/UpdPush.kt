@@ -18,6 +18,7 @@ class UpdPush(
     private val open: (Long) -> InputStream,
     private val gate: () -> Boolean = { true },
     private val stopped: () -> Boolean = { false },
+    private val ending: () -> Unit = {},
     private val progress: (Long) -> Unit = {},
 ) {
     sealed class Kind(val size: Long, val begin: Int, val data: Int, val end: Int, val chunk: Int) {
@@ -43,9 +44,9 @@ class UpdPush(
             }
         }
 
-        class Package(board: String, size: Long, sha: ByteArray, sig: ByteArray) : Kind(size, Msg.PKG_BEGIN, Msg.PKG_DATA, Msg.PKG_END, Proto.pkgChunk) {
-            override val beginBody = Req.pkgBegin(board, size, sha, sig)
-            override val endBody = Req.pkgEnd(sha)
+        class Package(board: String, size: Long, sha: ByteArray, sig: ByteArray, go: Boolean) : Kind(size, Msg.PKG_BEGIN, Msg.PKG_DATA, Msg.PKG_END, Proto.pkgChunk) {
+            override val beginBody = Req.pkgBegin(board, size, sha, sig, go)
+            override val endBody = Req.pkgEnd(sha, go)
 
             override fun dataBody(offset: Long, data: ByteArray) = Req.pkgData(offset, data)
 
@@ -106,6 +107,7 @@ class UpdPush(
             }
             aborted(chunks)?.let { return it }
             if (stopped()) return Outcome.Paused(off)
+            ending()
             return when (val end = session.call(kind.end, kind.endBody, END_TIMEOUT_MS)) {
                 is Session.Result.Ok -> Outcome.Done(from, chunks)
                 is Session.Result.Failed -> aborted(chunks) ?: Outcome.Failed(end.error)

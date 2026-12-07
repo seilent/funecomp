@@ -151,7 +151,7 @@ interface Control {
     fun firmwareSend(picked: Boolean) {}
     fun firmwareStopSend() {}
     fun firmwarePage(url: String) {}
-    fun playerSend() {}
+    fun playerSend(version: String) {}
     fun playerDelete() {}
     fun playerCancel() {}
     fun autoUpdateDue(): String? = null
