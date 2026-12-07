@@ -28,6 +28,7 @@ import net.seilent.funekit.api.Row
 import net.seilent.funekit.api.Stale
 import net.seilent.funekit.api.TrackIds
 import net.seilent.funekit.api.TrackInfo
+import net.seilent.funekit.core.ArtKey
 import net.seilent.funekit.core.Section
 import kotlin.coroutines.resume
 
@@ -340,10 +341,25 @@ class LinkView internal constructor(private val core: LinkCore, override val gen
         val info = trackInfo(track) ?: return null
         val parts = info.path.split("/").dropLast(1)
         val folders = parts.indices.map { core.ids.of(Kind.Folder, parts.take(it + 1).joinToString("/")) }
-        val names = core.artistsOf(track)?.split(", ", " / ").orEmpty() + listOfNotNull(core.albumArtistOf(track)?.takeIf { core.port.albumArtists })
-        val artists = names.filter { it.isNotEmpty() }.map { n -> Ids.id(Kind.Artist, n).also { if (core.ids.key(Kind.Artist, it) == null) core.ids.put(Kind.Artist, it, n) } }.distinct()
-        return TrackIds(artists, core.albumOf(track), null, folders, artists)
+        val own = core.artistsOf(track)?.split(", ", " / ").orEmpty().filter { it.isNotEmpty() }.map { artistId(it) }.distinct()
+        val head = core.albumArtistOf(track)?.takeIf { it.isNotEmpty() }
+        val headId = head?.let { artistId(it) }
+        val artists = (own + listOfNotNull(headId?.takeIf { core.port.albumArtists })).distinct()
+        return TrackIds(artists, core.albumOf(track), null, folders, lit(track, own, head, headId))
     }
+
+    private fun artistId(name: String): Long = Ids.id(Kind.Artist, name).also { if (core.ids.key(Kind.Artist, it) == null) core.ids.put(Kind.Artist, it, name) }
+
+    private suspend fun lit(track: Long, own: List<Long>, head: String?, id: Long?): List<Long> {
+        if (core.port.albumArtists) {
+            val heads = id?.takeIf { listed(it) }?.let { listOf(it) } ?: own
+            return heads + own.filter { it !in heads && !listed(it) }
+        }
+        if (head == null || id == null || id in own || ArtKey.fold(head) in NO_HOLD || !core.has(Feature.artistSongs)) return own
+        return if (indexOf(Listing.ArtistTracks(id), Kind.Song, track) != null) own + id else own
+    }
+
+    private suspend fun listed(id: Long): Boolean = indexOf(Listing.Artists, Kind.Artist, id) != null
 
     override suspend fun artist(id: Long): Row? {
         fixed()
@@ -382,5 +398,6 @@ class LinkView internal constructor(private val core: LinkCore, override val gen
         private const val REREADS = 2
         private const val QP_COUNT = 5000L
         private const val PATH = " / "
+        private val NO_HOLD = setOf("various artists", "unknown artist")
     }
 }
