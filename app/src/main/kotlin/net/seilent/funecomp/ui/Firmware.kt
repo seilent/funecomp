@@ -78,9 +78,9 @@ enum class SendKind(val word: String) { Image("firmware"), Package("player") }
 
 enum class SendState { Sending, Checking, Paused }
 
-fun sendState(v: FirmwareView) = when {
+fun sendState(v: FirmwareView, installing: Boolean = false) = when {
+    v.total > 0 && v.sent >= v.total && (installing || !v.paused) -> SendState.Checking
     v.paused -> SendState.Paused
-    v.total > 0 && v.sent >= v.total -> SendState.Checking
     else -> SendState.Sending
 }
 

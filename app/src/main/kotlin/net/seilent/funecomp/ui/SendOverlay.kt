@@ -46,9 +46,9 @@ private const val PAUSED = "paused"
 @Immutable
 data class ProgressView(val word: String, val state: String, val line: String = "", val sent: Long = 0, val total: Long = 0, val bar: Boolean = true, val stop: String? = null)
 
-fun sendProgress(v: FirmwareView): ProgressView? {
+fun sendProgress(v: FirmwareView, installing: Boolean): ProgressView? {
     if (v.send.isEmpty() || v.auto) return null
-    val state = sendState(v)
+    val state = sendState(v, installing)
     val first = when (state) {
         SendState.Sending -> SENDING
         SendState.Checking -> CHECKING

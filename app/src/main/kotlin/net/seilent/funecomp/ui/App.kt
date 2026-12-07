@@ -371,7 +371,7 @@ fun App(
                 }
             }, {
                 InFit(fits.boxPage, bleed) {
-                    val sending = sendProgress(firmware)
+                    val sending = sendProgress(firmware, link.installing)
                     val up = nav.pages.overlay
                     val atTop = remember(up, up?.revision) { up != null && toastPlace(up.kind, up.closing, false) == ToastPlace.Top }
                     SendOverlay(shell, sending ?: updateProgress(update), fits.page, bleed) { if (sending != null) control.firmwareStopSend() else control.updateCancel() }
