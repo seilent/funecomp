@@ -41,7 +41,7 @@ object Releases {
 
     fun assetName(board: String?): String? = when (board) {
         "v1" -> "v1.upt"
-        "ap80" -> "update.upt"
+        "ap80" -> "ap80.upt"
         "r1" -> "r1.upt"
         "a105" -> "a105.upt"
         else -> null
