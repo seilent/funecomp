@@ -221,6 +221,7 @@ class Faults(specs: List<String>) {
     var pkgDisarmMs: Long? = null
     var pkgEndLateMs: Long? = null
     var armLateMs: Long? = null
+    val autoUpdates = ArrayList<Pair<Long, String>>()
     val svcLogins = ArrayList<SvcAt>()
     var svcLoginBare = false
     val svcLoginEnds = ArrayList<SvcEndAt>()
@@ -576,6 +577,10 @@ class Faults(specs: List<String>) {
                     pkgEndLateMs = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("pkg-end-late: delay missing in $k")
                 } else if (k.startsWith("arm-late@")) {
                     armLateMs = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("arm-late: delay missing in $k")
+                } else if (k.startsWith("auto-update@")) {
+                    val ms = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("auto-update: delay missing in $k")
+                    require(v == "on" || v == "off") { "auto-update: on or off, not $v" }
+                    autoUpdates += ms to v
                 } else {
                     throw IllegalArgumentException("unknown fault $k")
                 }
@@ -688,6 +693,7 @@ class Options(
         require(minor >= 23 || faults.bindPendingMs == 0L) { "bind-pending needs minor 23" }
         require(cardEqAuto.none { it in cardEq }) { "card-eq and card-eq-auto name one file" }
         require(artists == null || minor >= 26) { "--artists models a unit from minor 26" }
+        require(faults.autoUpdates.isEmpty() || board.playerPkg && minor >= 26) { "auto-update needs the AUTO UPDATE row: a board with player packages, from minor 26" }
         require(imageBuild == null || HEX32.matches(imageBuild)) { "--image-build is 32 lowercase hex, not $imageBuild" }
         require(pkgMinSeq == null || pkgMinSeq in updSeq + 1..0xFFFFFFFFL) { "--pkg-min-seq is above --upd-seq and at most 4294967295, not $pkgMinSeq" }
         require(pkgGoMin == null || pkgGoMin in updSeq + 1..(pkgMinSeq ?: updSeq + 1)) { "--pkg-go-min is above --upd-seq and at most --pkg-min-seq, not $pkgGoMin" }

@@ -2216,14 +2216,9 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val differs = next != prefs
         if (differs) {
             val regrouped = next[ARTISTS] != prefs[ARTISTS]
-            val off = prefs[MINOR_UPDATES] == "on" && next[MINOR_UPDATES] == "off"
-            val turned = next[MINOR_UPDATES] != prefs[MINOR_UPDATES]
+            val was = prefs[MINOR_UPDATES]
             prefs.putAll(next)
-            if (turned) prefs[MINOR_UPDATES]?.let { v -> autoFile()?.apply { parentFile.mkdirs() }?.writeText("$v\n") }
-            if (off) {
-                armed?.let { opts.log("pkg disarmed $it") }
-                armDrop()
-            }
+            autoTurned(was)
             settingsRev++
             volume = volume.coerceAtMost(maxVolume)
             if (regrouped) {
@@ -3854,6 +3849,24 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun autoFile() = opts.updDir?.let { File(it, MINOR_UPDATES) }
 
+    private fun autoTurned(was: String?) {
+        val v = prefs[MINOR_UPDATES]?.takeIf { it != was } ?: return
+        autoFile()?.apply { parentFile.mkdirs() }?.writeText("$v\n")
+        if (was != "on" || v != "off") return
+        armed?.let { opts.log("pkg disarmed $it") }
+        armDrop()
+    }
+
+    private fun autoUpdate(v: String) = synchronized(lock) {
+        opts.log("auto update $v")
+        val was = prefs[MINOR_UPDATES]
+        if (was == v) return@synchronized
+        prefs[MINOR_UPDATES] = v
+        autoTurned(was)
+        settingsRev++
+        greeted.toList().forEach { pushSettings(it) }
+    }
+
     private fun armedName(): String? {
         val v = (go?.version ?: armed?.takeIf { prefs[MINOR_UPDATES] == "on" })?.takeIf { devBit(Feature.playerPkg) } ?: return null
         if (clock() >= armLate) return v
@@ -3958,6 +3971,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     init {
         goRestore()
         armRestore()
+        for ((ms, v) in faults.autoUpdates) svc.timer.schedule({ autoUpdate(v) }, ms, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 }
 
