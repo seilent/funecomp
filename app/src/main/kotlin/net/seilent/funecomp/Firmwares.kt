@@ -148,7 +148,7 @@ object Firmwares {
         val onDap get() = pkg?.onDap == true
         val silent get() = pkg?.let { it.auto && it.onDap } == true
 
-        fun end(pushed: Pushed, line: String = "") = pkg?.end(pushed, line)
+        fun end(pushed: Pushed, line: String = "", outcome: String? = null) = pkg?.end(pushed, line, outcome)
 
         fun close() = pkg?.held?.close()
     }
@@ -167,11 +167,15 @@ object Firmwares {
         }
     }
 
-    internal class Pkg(val player: Player, val held: Player.Held, val version: String, val sha256: String, val auto: Boolean, val onDap: Boolean, val tap: Long?, private val ended: (Pushed, String) -> Unit) {
-        private val once = AtomicBoolean()
+    internal class Pkg(val player: Player, val held: Player.Held, val version: String, val sha256: String, val auto: Boolean, val onDap: Boolean, val tap: Long?, private val ended: (Pushed, String, String?) -> Unit) {
+        private var last: Pushed? = null
 
-        fun end(pushed: Pushed, line: String) {
-            if (once.compareAndSet(false, true)) ended(pushed, line)
+        fun end(pushed: Pushed, line: String, outcome: String?) {
+            synchronized(this) {
+                if (last != null && (pushed != Pushed.Sent || last != Pushed.Stopped)) return
+                last = pushed
+                ended(pushed, line, outcome)
+            }
         }
     }
 
@@ -454,7 +458,7 @@ object Firmwares {
         start(src)
     }
 
-    internal fun pkg(player: Player, o: Player.Offer, unit: String, auto: Boolean, onDap: Boolean, tap: Long?, stopsAt: Int, ended: (Pushed, String) -> Unit) = sendExec.execute {
+    internal fun pkg(player: Player, o: Player.Offer, unit: String, auto: Boolean, onDap: Boolean, tap: Long?, stopsAt: Int, ended: (Pushed, String, String?) -> Unit) = sendExec.execute {
         val held = player.hold(o) ?: return@execute
         val src = Source("${o.entry.version}/${o.rel.asset.name}", held.size, held.sig, Pkg(player, held, o.entry.version, o.file.sha256, auto, onDap, tap, ended)) { off -> held.open(off) }
         main.post {
@@ -709,7 +713,7 @@ object Firmwares {
             if (r is UpdPush.Outcome.Done) Players.goDone() else if (r !is UpdPush.Outcome.Paused) Players.goFailed()
         }
         src.done = r is UpdPush.Outcome.Done
-        if (r is UpdPush.Outcome.Done) src.end(Pushed.Sent, doneText(done(src)))
+        if (r is UpdPush.Outcome.Done) done(src).let { n -> src.end(Pushed.Sent, doneText(n), if (src.went) Players.GO else if (n == FwNote.Installs) Players.ON else Players.OFF) }
         if (src.stopped) return upd { it }
         return when (r) {
             is UpdPush.Outcome.Done -> {

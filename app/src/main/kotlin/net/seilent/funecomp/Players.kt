@@ -34,8 +34,11 @@ object Players {
     private const val REFUSED = "refused."
     private const val PUSHED = "pushed."
     private const val NOTIFIED = "playerNotified."
-    private const val ON = "on"
-    private const val OFF = "off"
+    internal const val ON = "on"
+    internal const val OFF = "off"
+    internal const val GO = "go"
+    private const val DROP = "drop"
+    private const val DROP_GO = "dropgo"
     private const val RELEASED = "released"
     private const val NEWER = "newer"
     private const val DOWNLOADED = "downloaded"
@@ -52,6 +55,7 @@ object Players {
     @Volatile private var disarmed: Player.Target? = null
     @Volatile private var unit: String? = null
     @Volatile private var turned: String? = null
+    @Volatile private var first: Boolean? = null
     @Volatile private var offered = false
     @Volatile private var run: Run? = null
     private var index: PlIndex? = null
@@ -152,6 +156,7 @@ object Players {
         target = t
         unit = spec
         turned = null
+        first = null
         go.set(null)
         offered = t != null
         Firmwares.playerArmed(h.pkgArmed)
@@ -175,11 +180,17 @@ object Players {
 
     fun settings() {
         val s = switch()
-        turned = unit.takeIf { s == ON }
+        val f = first ?: s?.let { (it == ON).also { v -> first = v } } ?: false
+        val u = unit
+        turned = u.takeIf { s == ON }
         if (s == OFF) {
-            disarmed = target
+            if (f) disarmed = target
             val g = go.get()
-            if (g == null || g.unit != unit) Firmwares.autoUpdateOff()
+            if (g == null || g.unit != u) Firmwares.autoUpdateOff()
+            if (u != null) on(exec, "player") {
+                val c = context ?: return@on
+                Record.parse(prefs(c).getString(PUSHED + u, null))?.takeIf { it.state == Firmwares.Pushed.Sent.word && it.switch == ON }?.let { drop(c, u, it) }
+            }
         }
         if (target != null) repick()
     }
@@ -261,8 +272,8 @@ object Players {
 
     private fun aim(c: Context): Player.Target? {
         val t = target ?: return null
-        val asked = unit?.let { Record.parse(prefs(c).getString(PUSHED + it, null)) }?.takeIf { it.word == ASKED }?.version
-        val armed = go.get()?.takeIf { it.armed && it.unit == unit }?.version ?: t.armed?.takeIf { t !== disarmed || t.go && it == asked }
+        val kept = unit?.let { Record.parse(prefs(c).getString(PUSHED + it, null)) }?.takeIf { it.word == ASKED && !Firmwares.packagePending() || it.state == Firmwares.Pushed.Sent.word && (it.switch == GO || it.switch == DROP_GO) }?.version
+        val armed = go.get()?.takeIf { it.armed && it.unit == unit }?.version ?: t.armed?.takeIf { t !== disarmed || t.go && it == kept }
         return if (armed == t.armed) t else Player.target(true, t.board, t.imageBuild, t.version, t.minSeq, armed, t.goMin, t.go)
     }
 
@@ -292,6 +303,7 @@ object Players {
         Record.parse(pr.getString(PUSHED + u, null))?.let { r ->
             val seq = FwSeq.seq(r.version)
             if (running >= seq || (t.goMin > seq && r.state != Firmwares.Pushed.Failed.word) || t.imageBuild != r.build) pr.edit().remove(PUSHED + u).commit()
+            else r.takeIf { it.state == Firmwares.Pushed.Sent.word && (it.switch == ON || it.switch == GO) && t.armed != it.version }?.let { drop(c, u, it) }
         }
         Checks.noticed(c, NOTIFIED + u)?.let { v ->
             val seq = FwSeq.seq(v)
@@ -301,6 +313,8 @@ object Players {
             }
         }
     }
+
+    private fun drop(c: Context, u: String, r: Record) = prefs(c).edit().putString(PUSHED + u, Record(r.version, r.sha256, r.state, if (r.switch == GO) DROP_GO else DROP, r.build, r.released, r.line).toString()).commit()
 
     fun repick() {
         on(exec, "player") { pick() }
@@ -360,7 +374,7 @@ object Players {
                 val loading = run?.offer?.let { key(it) == key(o) } == true
                 val have = p.downloaded(o)
                 val value = when {
-                    held != null -> when (held.state) {
+                    held != null && held.switch != DROP && held.switch != DROP_GO -> when (held.state) {
                         Firmwares.Pushed.Failed.word -> held.line
                         Firmwares.Pushed.Sent.word -> Firmwares.INSTALLS
                         else -> held.state
@@ -424,7 +438,7 @@ object Players {
         if (u != null && go.get()?.unit == u) return true
         val c = context ?: return false
         val r = u?.let { Record.parse(prefs(c).getString(PUSHED + it, null)) } ?: return false
-        return r.state == Firmwares.Pushed.Sent.word && r.switch == ON
+        return r.state == Firmwares.Pushed.Sent.word && (r.switch == ON || r.switch == GO)
     }
 
     private fun settle() {
@@ -438,7 +452,7 @@ object Players {
         val pr = prefs(c)
         val record = Record.parse(pr.getString(PUSHED + u, null))?.takeIf { it.version == o.entry.version && it.sha256 == o.file.sha256 }
         if (k.sendOnly && record?.word != ASKED) return
-        if (record != null && !record.open && !record.released && (record.state != Firmwares.Pushed.Sent.word || record.switch != OFF || turned != u)) return
+        if (record != null && !record.open && !record.released && (record.state != Firmwares.Pushed.Sent.word || record.switch != OFF && record.switch != DROP || turned != u)) return
         if (!fresh(c)) {
             if (Checks.take(c, Checks.PLAYER)) check(push = true)
             return
@@ -462,8 +476,8 @@ object Players {
         val sw = was ?: if (released) ON else switch() ?: OFF
         val state = if (!asked) SENDING else tap?.let { "$ASKED@$it" } ?: ASKED
         prefs(c).edit().putString(PUSHED + u, Record(o.entry.version, o.file.sha256, state, sw, build, released, "-").toString()).commit()
-        Firmwares.pkg(p, o, u, auto = !asked, onDap = sw == ON, tap = tap, stopsAt = n) { pushed, line ->
-            val r = Record(o.entry.version, o.file.sha256, pushed.word, sw, build, false, line.ifEmpty { "-" }).toString()
+        Firmwares.pkg(p, o, u, auto = !asked, onDap = sw == ON, tap = tap, stopsAt = n) { pushed, line, outcome ->
+            val r = Record(o.entry.version, o.file.sha256, pushed.word, outcome ?: sw, build, false, line.ifEmpty { "-" }).toString()
             prefs(c).edit().putString(PUSHED + u, r).apply()
             on(exec, "player") { prefs(c).let { pr -> if (pr.getString(PUSHED + u, null) == r) pr.edit().putString(PUSHED + u, r).commit() } }
             repick()
