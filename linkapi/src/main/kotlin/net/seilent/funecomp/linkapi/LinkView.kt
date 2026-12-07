@@ -342,8 +342,10 @@ class LinkView internal constructor(private val core: LinkCore, override val gen
         val folders = parts.indices.map { core.ids.of(Kind.Folder, parts.take(it + 1).joinToString("/")) }
         val names = core.artistsOf(track)?.split(", ", " / ").orEmpty() + listOfNotNull(core.albumArtistOf(track)?.takeIf { core.port.albumArtists })
         val artists = names.filter { it.isNotEmpty() }.map { Ids.id(Kind.Artist, it) }.distinct()
-        return TrackIds(artists, core.albumOf(track), null, folders)
+        return TrackIds(artists, core.albumOf(track), null, folders, artists)
     }
+
+    override suspend fun artist(id: Long): Row? = indexOf(Listing.Artists, Kind.Artist, id)?.let { page(Listing.Artists, it, 1).rows.firstOrNull() }
 
     override suspend fun pinned(kind: Kind, id: Long): Boolean = page(Listing.Pins, 0, Int.MAX_VALUE).rows.any { it.kind == kind && it.id == id }
 
