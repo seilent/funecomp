@@ -650,10 +650,11 @@ class Options(
     val imageBuild: String? = null,
     val imageVersion: String? = null,
     val pkgMinSeq: Long? = null,
+    val pkgGoMin: Long? = null,
 ) {
     init {
         if (!board.wifi && !faults.featuresGiven) faults.features = faults.features and Groups.mask("scrobWifi", "appPkg").inv()
-        if (!board.playerPkg && !faults.featuresGiven) faults.features = faults.features and Groups.mask("playerPkg").inv()
+        if (!board.playerPkg && !faults.featuresGiven) faults.features = faults.features and Groups.mask("playerPkg", "pkgGo").inv()
         if (minor < 2) faults.features = faults.features and Groups.mask("art", "lyrics", "update", "clockAuto").inv()
         if (minor < 5) faults.features = faults.features and Groups.mask("eqPresets").inv()
         if (minor < 6) faults.features = faults.features and Groups.mask("artBlock").inv()
@@ -673,12 +674,14 @@ class Options(
         if (minor < 22) faults.features = faults.features and Groups.mask("web", "cardFiles", "libPages", "nowState", "rowPages").inv()
         if (minor < 23) faults.features = faults.features and Groups.mask("about").inv()
         if (minor < 26) faults.features = faults.features and Groups.mask("playerPkg").inv()
+        if (minor < 28) faults.features = faults.features and Groups.mask("pkgGo").inv()
         require(minor < 23 || !faults.oldBind) { "bind, bind-window and bind-ms model a unit below minor 23" }
         require(minor >= 23 || faults.bindPendingMs == 0L) { "bind-pending needs minor 23" }
         require(cardEqAuto.none { it in cardEq }) { "card-eq and card-eq-auto name one file" }
         require(artists == null || minor >= 26) { "--artists models a unit from minor 26" }
         require(imageBuild == null || HEX32.matches(imageBuild)) { "--image-build is 32 lowercase hex, not $imageBuild" }
         require(pkgMinSeq == null || pkgMinSeq in updSeq + 1..0xFFFFFFFFL) { "--pkg-min-seq is above --upd-seq and at most 4294967295, not $pkgMinSeq" }
+        require(pkgGoMin == null || pkgGoMin in updSeq + 1..(pkgMinSeq ?: updSeq + 1)) { "--pkg-go-min is above --upd-seq and at most --pkg-min-seq, not $pkgGoMin" }
         if (receiver && minor >= 15) faults.features = faults.features or Groups.mask("receiver")
         if (faults.imgSource && minor >= 15) faults.features = faults.features or Groups.mask("imgSource")
     }
@@ -699,8 +702,8 @@ class Options(
     }
 }
 
-class Battery(val from: Int, val to: Int, val everyMs: Long) {
-    val charging: Boolean get() = to > from
+class Battery(val from: Int, val to: Int, val everyMs: Long, private val charges: Boolean? = null) {
+    val charging: Boolean get() = charges ?: (to > from)
 
     fun at(ms: Long): Int {
         if (everyMs <= 0 || from == to) return from

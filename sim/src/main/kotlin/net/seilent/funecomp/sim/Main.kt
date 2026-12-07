@@ -8,8 +8,8 @@ import kotlin.system.exitProcess
 
 private const val USAGE = "usage: sim --board ap80|v1|r1|a105 (--listen <port> | --connect <host:port>) [--lib <file>] " +
     "[--fault <spec>]... [--idle-ms <n>] [--busy-ms <n>] [--img-dir <dir>] [--minor <n>] [--img-cap <bytes>] " +
-    "[--art-dir <dir>] [--lrc-dir <dir>] [--upd-dir <dir>] [--upd-keys <hex>,...] [--upd-seq <n>] [--battery <from>:<to>@<ms>] [--card <freeMiB>:<totalMiB>] " +
-    "[--curve v1|linear] [--max-pct <n>] [--card-eq <name>,...] [--card-eq-auto <name>,...] [--through <name>] [--source local|phone] [--artists album|track] [--eq-headset <name>] [--rescan-lib <file>] [--rescan-art-dir <dir>] [--version <s>] [--image-build <hex>] [--image-version <s>] [--pkg-min-seq <n>] [--backdrop <w>x<h>] [--lyr-offset <id>:<ms>]... " +
+    "[--art-dir <dir>] [--lrc-dir <dir>] [--upd-dir <dir>] [--upd-keys <hex>,...] [--upd-seq <n>] [--battery <from>:<to>@<ms>] [--battery-charging on|off] [--card <freeMiB>:<totalMiB>] " +
+    "[--curve v1|linear] [--max-pct <n>] [--card-eq <name>,...] [--card-eq-auto <name>,...] [--through <name>] [--source local|phone] [--artists album|track] [--eq-headset <name>] [--rescan-lib <file>] [--rescan-art-dir <dir>] [--version <s>] [--image-build <hex>] [--image-version <s>] [--pkg-min-seq <n>] [--pkg-go-min <n>] [--backdrop <w>x<h>] [--lyr-offset <id>:<ms>]... " +
     "[--playlog <file>] [--playlog-id <hex>] [--playlog-cap <n>] [--cardlog <file>] [--card-key <key>] [--boot-id <n>] [--no-bind] [--receiver] [--phone <file>] [--headset] [--bt-role receiver|headphones] [--companion] [--svc <id>:<name>:<secret>+...[:pkce]]... [--svc-state <id>:<in|out|unknown>[:<account>[:<downloads>]]]... [--quiet]"
 
 fun main(args: Array<String>) {
@@ -31,6 +31,7 @@ fun main(args: Array<String>) {
     var updKeys: Set<String>? = null
     var updSeq: Long? = null
     var battery: String? = null
+    var batteryCharging: Boolean? = null
     var card: String? = null
     var curve: String? = null
     var maxPct: String? = null
@@ -45,6 +46,7 @@ fun main(args: Array<String>) {
     var imageBuild: String? = null
     var imageVersion: String? = null
     var pkgMinSeq: Long? = null
+    var pkgGoMin: Long? = null
     val lyrOffsets = HashMap<Long, Int>()
     var playLog: String? = null
     var playLogId: String? = null
@@ -84,6 +86,11 @@ fun main(args: Array<String>) {
             "--upd-keys" -> updKeys = value().split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
             "--upd-seq" -> updSeq = value().toLong()
             "--battery" -> battery = value()
+            "--battery-charging" -> batteryCharging = when (value()) {
+                "on" -> true
+                "off" -> false
+                else -> throw IllegalArgumentException("--battery-charging on|off")
+            }
             "--card" -> card = value()
             "--curve" -> curve = value()
             "--max-pct" -> maxPct = value()
@@ -100,6 +107,7 @@ fun main(args: Array<String>) {
             "--image-build" -> imageBuild = value().lowercase()
             "--image-version" -> imageVersion = value()
             "--pkg-min-seq" -> pkgMinSeq = value().toLong()
+            "--pkg-go-min" -> pkgGoMin = value().toLong()
             "--lyr-offset" -> value().let { lyrOffsets[it.substringBefore(':').toULong().toLong()] = it.substringAfter(':').toInt() }
             "--playlog" -> playLog = value()
             "--playlog-id" -> playLogId = value()
@@ -150,7 +158,7 @@ fun main(args: Array<String>) {
         artDir?.let { File(it) },
         lrcDir?.let { File(it) },
         updDir?.let { File(it) },
-        battery?.let { Battery.parse(it) } ?: base.battery,
+        (battery?.let { Battery.parse(it) } ?: base.battery).let { Battery(it.from, it.to, it.everyMs, batteryCharging) },
         card?.substringBefore(':')?.toLong() ?: base.cardFreeMiB,
         card?.substringAfter(':')?.toLong() ?: base.cardTotalMiB,
         curve?.let { it == "v1" } ?: (b.name != "ap80"),
@@ -184,6 +192,7 @@ fun main(args: Array<String>) {
         imageBuild = imageBuild,
         imageVersion = imageVersion,
         pkgMinSeq = pkgMinSeq,
+        pkgGoMin = pkgGoMin,
     )
     val sim = Sim(opts, lib?.let { Library.load(File(it)) } ?: Library.synthetic())
     listen?.let {

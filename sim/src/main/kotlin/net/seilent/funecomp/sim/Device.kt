@@ -166,6 +166,9 @@ private const val PHONE_TAG_MINOR = 26
 private const val PLAY_TAG_MINOR = 25
 private const val EMPTY_LIST_MINOR = 25
 private const val AUDIBLE_MINOR = 26
+private const val GO_MINOR = 28
+private const val GO_CHECK_MS = 1000L
+private const val PLAYER_GO = "player.go"
 private const val LINK_KEY_MAX = 4096
 private const val LIBRARY_ORIGIN = ":library"
 private const val BOOK_ORIGIN = ":book:"
@@ -478,6 +481,9 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var pkgOut: Out? = null
     private var running: PlStatement? = null
     private var armed: String? = null
+    private var go: PlStatement? = null
+    private var goTick: java.util.concurrent.ScheduledFuture<*>? = null
+    private var goDue = false
     private var favsBusy = faults.favsBusy
     private var libAnswers = 0
     private var libBusied = 0
@@ -835,7 +841,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             imageBuild = if (devBit(Feature.playerPkg)) imageBuild() else null,
             imageVersion = if (devBit(Feature.playerPkg)) imageVersion() else null,
             pkgMinSeq = if (devBit(Feature.playerPkg)) pkgMinSeq() else null,
-            pkgArmed = armed?.takeIf { devBit(Feature.playerPkg) && prefs[MINOR_UPDATES] == "on" },
+            pkgArmed = (go?.version ?: armed?.takeIf { prefs[MINOR_UPDATES] == "on" })?.takeIf { devBit(Feature.playerPkg) },
+            pkgGoMin = if (devBit(Feature.pkgGo)) pkgGoMin() else null,
         )
     }
 
@@ -853,6 +860,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private fun runningSeq() = running?.seq ?: opts.updSeq
 
     private fun pkgMinSeq() = minOf(maxOf(runningSeq() + 1, opts.pkgMinSeq ?: 0L), 0xffffffffL)
+
+    private fun pkgGoMin() = opts.pkgGoMin?.let { minOf(maxOf(runningSeq() + 1, it), pkgMinSeq()) } ?: pkgMinSeq()
 
     private fun aboutLive(): List<AboutLine> = buildList {
         if (mounted() && opts.cardFreeMiB >= 0 && opts.cardTotalMiB > 0) add(AboutLine("card", "${sizeWord(opts.cardFreeMiB)} free of ${sizeWord(opts.cardTotalMiB)}", false))
@@ -3668,10 +3677,12 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private fun pkgBegin(b: Node, out: Out): Answer {
         val size = b.long(Tags.PkgBegin.size)
         val dir = opts.updDir ?: return pkgRefused(size, Err.refused, "no update dir")
+        if (go != null && (goDue || !goWaits())) return pkgRefused(size, Err.busy, "busy")
         val sha = b.bytes(Tags.PkgBegin.sha)?.takeIf { it.size == 32 }?.joinToString("") { "%02x".format(it) }
         if (sha == null || b.str(Tags.PkgBegin.board) != board.name || size == null || size == 0L || size > 0xFFFFFFFFL) return pkgRefused(size, Err.badValue, "bad value")
         val sig = b.bytes(Tags.PkgBegin.sig)?.takeIf { it.size <= FwStatement.MAX } ?: return pkgRefused(size, Err.badSignature, DAMAGED)
-        if (battery() < UPDATE_BATTERY_MIN && !opts.battery.charging) return pkgRefused(size, Err.refused, BATTERY_LOW)
+        if (opts.minor < GO_MINOR && battery() < UPDATE_BATTERY_MIN && !opts.battery.charging) return pkgRefused(size, Err.refused, BATTERY_LOW)
+        val goes = devBit(Feature.pkgGo) && b.bool(Tags.PkgBegin.go) == true
         val st = PlStatement.parse(sig) ?: return pkgRefused(size, Err.badSignature, DAMAGED)
         val trailer = sig.size + PlStatement.TAIL + st.notesSize + st.helperSize
         val on = prefs[MINOR_UPDATES] == "on"
@@ -3681,7 +3692,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             st.board != board.name || !st.formFor(board.name) -> "not for this player"
             size - trailer != st.size || !PKG_NAME.matches(st.version) || ".." in st.version -> DAMAGED
             st.pin != imageBuild() -> "for fune ${st.pinVersion}"
-            st.seq < runningSeq() || (on && st.seq < pkgMinSeq()) -> "older"
+            st.seq < runningSeq() || ((on || goes) && st.seq < (if (goes) pkgGoMin() else pkgMinSeq())) -> "older"
             else -> null
         }
         if (why != null) return pkgRefused(size, Err.badSignature, why)
@@ -3691,7 +3702,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (pkgHolds(dest, size, sig)) {
             pkg = Pkg(size, sha, st, sig, part, dest, true)
             pkgOut = out
-            opts.log("pkg begin size=$size offset=$size")
+            opts.log("pkg begin size=$size offset=$size${if (goes) " go" else ""}")
             return Answer.Ok(PkgBeginReply(size).encode())
         }
         val inf = File(part.parentFile, "${pkgStage()}.inf")
@@ -3705,7 +3716,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (!resume) inf.writeText(want)
         pkg = Pkg(size, sha, st, sig, part, dest, false)
         pkgOut = out
-        opts.log("pkg begin size=$size offset=${part.length()}")
+        opts.log("pkg begin size=$size offset=${part.length()}${if (goes) " go" else ""}")
         return Answer.Ok(PkgBeginReply(part.length()).encode())
     }
 
@@ -3762,13 +3773,28 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             opts.log("stored pkg file=${p.dest.path} sha256=${p.sha256}")
         }
         val on = prefs[MINOR_UPDATES] == "on"
-        if (on) armed = p.st.version
-        opts.log("pkg ${if (on) "armed" else "prompt"} ${p.st.version}")
+        val goes = devBit(Feature.pkgGo) && b.bool(Tags.PkgEnd.go) == true
+        if (goes && p.st.seq < pkgGoMin()) return Answer.Fail(Err.badSignature, "older")
+        if (goes) {
+            go = p.st
+            armed = null
+            goFile()?.writeText("funeos-player/${p.dest.name} ${sha256(p.sig)} ${p.st.seq}\n")
+            opts.log("pkg go ${p.st.version}")
+            goWatch()
+        } else {
+            if (on) go?.takeIf { it.version == p.st.version || it.seq < p.st.seq }?.let { g ->
+                goDrop()
+                opts.log("pkg go dropped ${g.version}")
+            }
+            if (on) armed = p.st.version
+            opts.log("pkg ${if (on) "armed" else "prompt"} ${p.st.version}")
+        }
         if (faults.pkgInstall) {
             running = p.st
             armed = null
+            if (goes) goDrop()
         }
-        val after = faults.installRestart?.takeIf { on && !faults.pkgInstall }
+        val after = faults.installRestart?.takeIf { on && !goes && !faults.pkgInstall }
         if (after != null) {
             opts.log("pkg install restart ${p.st.version} in $after ms")
             return Answer.Ok(then = { o: Out ->
@@ -3788,7 +3814,75 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             !on && faults.pkgKeep -> "pkg-keep"
             else -> null
         }
-        return Answer.Ok(then = relink?.let { r -> { o: Out -> o.drop(r) } })
+        return Answer.Ok(then = { o: Out ->
+            if (goes) goTry()
+            relink?.let { o.drop(it) }
+        })
+    }
+
+    private fun goFile() = opts.updDir?.let { File(it, PLAYER_GO) }
+
+    private fun goDrop() {
+        go = null
+        goTick?.cancel(false)
+        goTick = null
+        goFile()?.delete()
+    }
+
+    private fun goWatch() {
+        if (goTick == null) goTick = svc.timer.scheduleAtFixedRate({ goTry() }, GO_CHECK_MS, GO_CHECK_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
+
+    private fun goWaits() = battery() < UPDATE_BATTERY_MIN && !opts.battery.charging || edgeAt(now())?.mounted == false
+
+    private fun goInstall(g: PlStatement) {
+        goDrop()
+        running = g
+        opts.log("pkg installed ${g.version}")
+    }
+
+    private fun goTry(start: Boolean = false) {
+        val g = synchronized(lock) {
+            val g = go?.takeIf { !goDue && !goWaits() } ?: return
+            if (start) return goInstall(g)
+            goDue = true
+            g
+        }
+        svc.timer.schedule({
+            val due = synchronized(lock) {
+                goDue = false
+                (go === g).also { if (it) goInstall(g) }
+            }
+            if (due) {
+                synchronized(lock) { linked.keys.toList() }.forEach { it.bye(Enums.ByeReason.shutdown) }
+                restart()
+            }
+        }, faults.installRestart ?: 0L, java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
+
+    private fun goRestore() {
+        val dir = opts.updDir?.takeIf { devBit(Feature.pkgGo) } ?: return
+        val p = goFile()?.takeIf { it.isFile }?.readText()?.trim()?.split(' ')?.takeIf { it.size == 3 } ?: return
+        val f = File(dir, p[0]).takeIf { it.isFile && it.length() > PlStatement.TAIL } ?: return
+        val sig = RandomAccessFile(f, "r").use { r ->
+            val tail = ByteArray(PlStatement.TAIL)
+            r.seek(r.length() - PlStatement.TAIL)
+            r.readFully(tail)
+            val n = PlStatement.tail(tail)?.takeIf { it in 1..minOf(FwStatement.MAX.toLong(), r.length() - PlStatement.TAIL) } ?: return
+            ByteArray(n.toInt()).also {
+                r.seek(r.length() - PlStatement.TAIL - n)
+                r.readFully(it)
+            }
+        }
+        val st = PlStatement.parse(sig)?.takeIf { sha256(sig) == p[1] && it.seq.toString() == p[2] && it.seq > runningSeq() } ?: return
+        go = st
+        opts.log("pkg go restored ${st.version}")
+        goTry(start = true)
+        if (go != null) goWatch()
+    }
+
+    init {
+        goRestore()
     }
 }
 
