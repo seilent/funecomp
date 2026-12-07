@@ -1,8 +1,10 @@
 # funeCOMP
 
-Android remote for [funeOS](https://github.com/seilent/funeos) on the TempoTec V1, HiBy R1, Sony NW-A105 and Hidizs AP80, over Bluetooth.
-Playback, volume, queue, library, settings and EQ from the phone. Artist photos are fetched on the phone and pushed to
-the device as the Now Playing backdrop.
+Android remote for [funeOS](https://github.com/seilent/funeos) on the TempoTec V1, HiBy R1 and Sony NW-A105, over
+Bluetooth. From the phone, funeCOMP controls playback, the library, settings and EQ on the device.
+
+[Download](https://github.com/seilent/funecomp/releases/latest)
+[Release notes](https://github.com/seilent/funecomp/releases)
 
 <p>
 <img src="images/nowplaying.png" width="240" alt="Now Playing">
@@ -21,22 +23,45 @@ the device as the Now Playing backdrop.
 
 <p>
 <img src="images/autoeq.png" width="180" alt="AutoEQ">
-<img src="images/online-art.png" width="180" alt="Artist art sources">
 </p>
+
+## Artist Photos
+
+Artist photos are fetched on the phone and pushed to the device as the Now Playing backdrop. They come from
+TheAudioDB, fanart.tv, YouTube, Discogs, Wikimedia Commons and Deezer, all on by default: Online > art.
+
+<img src="images/online-art.png" width="180" alt="Artist art sources">
+
+### fanart.tv
+
+fanart.tv runs only with your own fanart.tv key: Online > art > FANART.TV > KEY.
+
+## Lyrics
+
+funeCOMP looks up lyrics on the phone and sends them to the device. LRCLIB and NetEase are on by default: Online >
+lyrics.
+
+## Scrobbling
+
+funeCOMP sends the device's plays to Last.fm and ListenBrainz: Online > scrobbling.
 
 ## Setup
 
-1. On the device: Settings > System > PHONE APP on, then PAIR PHONE APP.
-2. Pair the phone from its Bluetooth settings and confirm the code on both screens.
-3. Open funeCOMP: it shows Connection until the device is linked. Pick the device under DEVICE.
+1. On the device, turn on Settings > system > PHONE APP, then pick PAIR PHONE APP.
+2. Open funeCOMP while the device waits to pair. funeCOMP finds the device and asks to pair with it: pick PAIR, then
+   confirm the code on both screens. Once paired, funeCOMP links to the device by itself.
+3. If funeCOMP does not ask within a minute, tap DEVICE on its connection page and pick the device, or PAIR A DEVICE
+   and pick it in the list Android shows.
 
-Artist art sources (TheAudioDB, fanart.tv with a key, YouTube, Discogs, Wikimedia Commons, Deezer) and lyrics sources (LRCLIB, NetEase) are on by default: Home > Online.
+## Related Projects
 
-Android 12 or newer.
+- [funeOS](https://github.com/seilent/funeos): the music player firmware funeCOMP connects to
+- [funekit](https://github.com/seilent/funekit): the UI kit funeCOMP builds with, as the `kit/` submodule
 
 ## Build
 
-Clone with `git clone --recurse-submodules` and set `ANDROID_HOME`: the shared kit is the `kit/` submodule ([funekit](https://github.com/seilent/funekit)).
+Clone with `git clone --recurse-submodules`: the UI kit is the `kit/` submodule
+([funekit](https://github.com/seilent/funekit)). Set `ANDROID_HOME` to the Android SDK.
 
 ```
 ./gradlew assembleRelease
@@ -44,14 +69,20 @@ Clone with `git clone --recurse-submodules` and set `ANDROID_HOME`: the shared k
 
 Release signing reads `app/keystores/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`);
 without it the release APK is unsigned. Last.fm scrobbling reads `app/keystores/lastfm.properties` (`lastfm.key`,
-`lastfm.secret`); without it, build with `-PnoLastFm`.
-
-## Issues and Pull Requests
-
-Issues and pull requests are off for now. funeCOMP is still in active development, with bugs and optimization left to do. Bug reports open once development slows down.
+`lastfm.secret`). Without that file the release build stops. `-PnoLastFm` builds the release without it, and Last.fm
+scrobbling is unavailable in that APK.
 
 ## License
 
 GPL-3.0-or-later. Selawik is under the SIL Open Font License 1.1 (`app/src/main/assets/OFL-Selawik.txt`). The kit's CJK
 faces: NotoSansHans DemiLight under the Apache License 2.0, NanumGothic Bold and Noto Serif JP under the SIL Open Font
 License 1.1, with their texts in `kit/kit/src/main/assets/`.
+
+## Support
+
+- Supported devices: TempoTec V1, HiBy R1 and Sony NW-A105 on funeOS
+- Android 12 or newer
+- [Release notes](https://github.com/seilent/funecomp/releases)
+
+Issues and pull requests are off for now. funeCOMP is still in active development, with bugs and optimization left to
+do. Bug reports open once development slows down.
