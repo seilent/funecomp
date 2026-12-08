@@ -29,7 +29,6 @@ class PlIndex(val built: String, val builtAt: Long, val release: List<PlEntry>, 
         private val HEX64 = Regex("[0-9a-f]{64}")
         private val STAMP = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
         private val STAMP_FORM = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss'Z'").withResolverStyle(ResolverStyle.STRICT)
-        private val FORM = Regex("v[0-9]+\\.[0-9]+\\.([0-9]+)(\\.[0-9]+)?")
 
         private fun bad(step: String): Nothing = throw FirmwareRefused(Firmware.CHECK_FAILED, step)
 
@@ -84,10 +83,6 @@ class PlIndex(val built: String, val builtAt: Long, val release: List<PlEntry>, 
                 IMAGE -> false
                 else -> bad("kind")
             }
-            val form = FORM.matchEntire(version) ?: bad("kind")
-            val three = form.groupValues[2].isEmpty()
-            val z = form.groupValues[1] != "0"
-            if (three && z != player) bad("kind")
             val notes = e["notes"]
             if (notes.v !is List<*> || notes.list.size !in 1..NOTES_MAX) bad("notes")
             val lines = notes.list.map { n -> n.str?.takeIf { text(it) } ?: bad("notes") }
