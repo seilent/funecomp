@@ -338,6 +338,11 @@ class FlingFeed {
         lifted = true
     }
 
+    fun halt() {
+        vel = Velocity(Tok.motion_flingWindow.toLong())
+        lifted = true
+    }
+
     fun take(): Velocity? = vel.takeIf { lifted }.also { lifted = false }
 }
 

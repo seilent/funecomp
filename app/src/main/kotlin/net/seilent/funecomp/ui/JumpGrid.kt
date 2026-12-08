@@ -49,6 +49,8 @@ import net.seilent.funekit.kit.jumpGrid
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.rememberOverlayFrame
 import net.seilent.funekit.kit.rememberCovers
+import net.seilent.funekit.kit.touch.Slop
+import net.seilent.funekit.kit.touch.Swipe
 import kotlin.math.max
 import kotlin.math.roundToInt
 import net.seilent.funekit.Roles as KitRoles
@@ -222,6 +224,7 @@ fun JumpGrid(avail: Set<Int>, focus: Int, open: Boolean, scroll: ScrollState, on
         }
     }
     val hit by rememberUpdatedState { x: Float, y: Float -> g.hit(x / ui.u, y / ui.u, scroll.value / ui.u, ui.h, avail) }
+    val slop by rememberUpdatedState(Slop(ui.px(Tok.touchSlop), ui.px(Tok.gesture_swipe)))
     val cut = ui.px(g.clip(ui.h)).roundToInt()
     val feed = remember { FlingFeed() }
     Box(
@@ -236,17 +239,26 @@ fun JumpGrid(avail: Set<Int>, focus: Int, open: Boolean, scroll: ScrollState, on
             Modifier.fillMaxSize().drawWithContent { clipRect(bottom = cut + 1f) { this@drawWithContent.drawContent() } }.flingFeed(feed).pointerInput(scroll) {
                 awaitEachGesture {
                     val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val top = scroll.value == 0
+                    var low = first.position.y
                     var live = if (scroll.isScrollInProgress) JUMP_NONE else hit(first.position.x, first.position.y)
                     val pressable = live != JUMP_NONE && (live != JUMP_EXIT || press.kit != null)
                     if (pressable) press.down(live, first.uptimeMillis)
                     while (true) {
                         val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == first.id }
+                        if (c != null) low = minOf(low, c.position.y, c.historical.minOfOrNull { it.position.y } ?: low)
                         if (c == null || !c.pressed) {
                             val tap = c != null && !c.isConsumed && shown.value
                             if (pressable && live != JUMP_NONE) {
                                 if (tap) press.tap(c.uptimeMillis) else press.drop()
                             }
-                            if (tap && live != JUMP_NONE) act.value(live)
+                            val down = c != null && shown.value && top && scroll.value == 0 && first.position.y - low <= slop.slop && slop.swipeDownOf(c.position.x - first.position.x, c.position.y - first.position.y) == Swipe.Down
+                            if (tap && live != JUMP_NONE) {
+                                act.value(live)
+                            } else if (down) {
+                                feed.halt()
+                                act.value(JUMP_EXIT)
+                            }
                             break
                         }
                         if (live != JUMP_NONE && (c.position - first.position).getDistance() > viewConfiguration.touchSlop) {
