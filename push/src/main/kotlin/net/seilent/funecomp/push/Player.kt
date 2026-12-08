@@ -2,6 +2,7 @@ package net.seilent.funecomp.push
 
 import net.seilent.funecomp.proto.PlStatement
 import net.seilent.funekit.artist.Http
+import net.seilent.funekit.artist.HttpRun
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -72,22 +73,22 @@ class Player(
         return Listed(index, id)
     }
 
-    fun check(taken: (String) -> Long, now: Long = System.currentTimeMillis() / 1000): Listed = try {
-        list(taken, now)
+    fun check(taken: (String) -> Long, now: Long = System.currentTimeMillis() / 1000, run: HttpRun?): Listed = try {
+        list(taken, now, run)
     } catch (e: FirmwareRefused) {
         if (e.step != FEED_SIG) throw e
         log("player list ${e.step}, read again")
-        list(taken, now)
+        list(taken, now, run)
     }
 
-    private fun list(taken: (String) -> Long, now: Long): Listed {
+    private fun list(taken: (String) -> Long, now: Long, run: HttpRun?): Listed {
         var id = ""
         val index = fw.list({ b ->
             PlIndex.parse(b).also { x ->
                 if (x.builtAt - now > AHEAD_S) throw FirmwareRefused(CLOCK_BEHIND, "ahead")
                 if (x.builtAt < taken(id)) throw FirmwareRefused(Firmware.LATER, "built")
             }
-        }) { list, sig -> feed(list, sig).also { if (it == null) id = hex(sig.copyOf(ID)) } }
+        }, run) { list, sig -> feed(list, sig).also { if (it == null) id = hex(sig.copyOf(ID)) } }
         return Listed(index, id)
     }
 
@@ -253,7 +254,7 @@ class Player(
 
     fun downloaded(o: Offer): Long = fw.downloaded(o.rel)
 
-    fun download(o: Offer, progress: (Long, Long) -> Unit): File {
+    fun download(o: Offer, run: HttpRun?, progress: (Long, Long) -> Unit): File {
         val path = fw.file(o.rel)
         synchronized(lock) {
             if (path in sends) throw IOException("${path.name} in use")
@@ -262,10 +263,10 @@ class Player(
         try {
             val sig = kept(o)?.also { s -> refusal(o, s)?.let { throw it } } ?: run {
                 fw.clear(o.rel)
-                fw.fetchSig(o.rel) { refusal(o, it) }
+                fw.fetchSig(o.rel, run) { refusal(o, it) }
                 kept(o) ?: throw IOException("no ${sigFile(o).name}")
             }
-            return fw.download(o.rel, accept(o, sig), progress)
+            return fw.download(o.rel, accept(o, sig), run, progress)
         } catch (e: FirmwareRefused) {
             refused(o, e)
             throw e

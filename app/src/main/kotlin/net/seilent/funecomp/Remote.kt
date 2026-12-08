@@ -126,6 +126,7 @@ import net.seilent.funekit.artist.Sweep
 import net.seilent.funekit.artist.Targets
 import net.seilent.funekit.artist.Tile
 import net.seilent.funekit.artist.UrlHttp
+import net.seilent.funekit.artist.asExec
 import net.seilent.funekit.core.ArtKey
 import net.seilent.funekit.kit.art.Art
 import net.seilent.funekit.screens.music.overlay.DeleteDone
@@ -499,11 +500,11 @@ object Remote : Control, LinkPort {
         }
     }
 
-    private fun scanBare(context: Context, a: ArtistArt) {
+    private fun scanBare(context: Context, a: ArtistArt, http: HttpRun) {
         val prefs = context.getSharedPreferences(Main.ART_PREFS, Context.MODE_PRIVATE)
         if (prefs.getBoolean(BARE_SCAN, false)) return
         try {
-            val n = a.scanBare()
+            val n = a.scanBare(http)
             if (n == null) {
                 Log.i(TAG, "art bare scan skipped")
                 return
@@ -1049,17 +1050,17 @@ object Remote : Control, LinkPort {
         Svc.waiting?.let { (service, seq, link) -> svcNotice(service, seq, link) }
     }
 
-    override fun pickLink(text: String, name: String, done: (Previewed) -> Unit) = resolve(done, PickLink.UNREACHABLE, name) { it.offer(text) }
+    override fun pickLink(text: String, name: String, done: (Previewed) -> Unit) = resolve(done, PickLink.UNREACHABLE, name) { a, r -> a.offer(text, r) }
 
-    override fun takeTile(t: Tile, done: (Previewed) -> Unit) = resolve(done, PickLink.UNREACHABLE) { it.take(t) }
+    override fun takeTile(t: Tile, done: (Previewed) -> Unit) = resolve(done, PickLink.UNREACHABLE) { a, r -> a.take(t, r) }
 
-    fun galleryPicked(read: () -> Gallery?, done: (Previewed) -> Unit) = resolve(done, PickLink.NOT_IMAGE) { a ->
+    fun galleryPicked(read: () -> Gallery?, done: (Previewed) -> Unit) = resolve(done, PickLink.NOT_IMAGE) { a, _ ->
         read()?.let { g -> g.jpeg?.let { a.galleryOffer(it, g.name) } ?: Offered.Refused(PickLink.NOT_IMAGE) }
     }
 
     fun cancelPick() = synchronized(pickLock) { resolving?.cancel() }
 
-    private fun resolve(done: (Previewed) -> Unit, failed: String, name: String = "", get: (ArtistArt) -> Offered?): () -> Unit {
+    private fun resolve(done: (Previewed) -> Unit, failed: String, name: String = "", get: (ArtistArt, HttpRun) -> Offered?): () -> Unit {
         val run = HttpRun { Log.i(TAG, "art pick http ${it.replace(SECRET, "$1=x")}") }
         synchronized(pickLock) {
             resolving?.cancel()
@@ -1068,7 +1069,7 @@ object Remote : Control, LinkPort {
         val a = artist
         Thread({
             val p = try {
-                if (a == null) Previewed.Refused(failed) else run.on { previewed(a, name, get(a), run) }
+                if (a == null) Previewed.Refused(failed) else previewed(a, name, get(a, run), run)
             } catch (e: IOException) {
                 Previewed.Refused(failed)
             } catch (e: RuntimeException) {
@@ -1097,7 +1098,7 @@ object Remote : Control, LinkPort {
             if (offer.kind == ArtPicks.ARTIST) {
                 val src = offer.mbid?.let { m ->
                     try {
-                        a.previewArtist(name.ifBlank { offer.title }, m, w, hh)
+                        a.previewArtist(name.ifBlank { offer.title }, m, w, hh, run)
                     } catch (e: StoreException) {
                         Log.w(TAG, "art preview not saved: ${e.message}", e)
                         null
@@ -1156,7 +1157,7 @@ object Remote : Control, LinkPort {
             Log.i(TAG, "art browse start $name")
             var ended = true
             try {
-                run.on { a.browse(name, mbid, px, feed, pool) }
+                a.browse(name, mbid, px, feed, pool.asExec(), run)
             } catch (e: IOException) {
                 ended = false
             } catch (e: RuntimeException) {
@@ -1470,12 +1471,12 @@ object Remote : Control, LinkPort {
         val (a, drops) = synchronized(lock) { artist(context) to requireNotNull(artDrops) { "art drops with no artist" } }
         val forward = Forward(
             { device },
-            { name, mbid, w, h, library ->
+            { name, mbid, w, h, library, http ->
                 val search = !library || unmetered
                 if (refreshing(name)) {
-                    a.refresh(name, mbid, w, h, search).also { synchronized(backdropLock) { backdropFor = null } }
+                    a.refresh(name, mbid, w, h, search, http).also { synchronized(backdropLock) { backdropFor = null } }
                 } else {
-                    a.get(name, mbid, w, h, search)
+                    a.get(name, mbid, w, h, search, http)
                 }
             },
             ::gate,
@@ -1498,8 +1499,8 @@ object Remote : Control, LinkPort {
             ::phoneGate,
             object : Forward.Upgrades {
                 override fun due() = a.upgrades().map { it.name to it.mbid }
-                override fun run(name: String, mbid: String?, w: Int, h: Int) =
-                    a.cachedEntry(name, mbid)?.takeIf { a.upgradable(it) }?.let { e -> a.upgrade(e, w, h).let { Forward.Upgraded(it.replaced, it.bytes, e.key, it.at) } }
+                override fun run(name: String, mbid: String?, w: Int, h: Int, http: HttpRun) =
+                    a.cachedEntry(name, mbid)?.takeIf { a.upgradable(it) }?.let { e -> a.upgrade(e, w, h, http).let { Forward.Upgraded(it.replaced, it.bytes, e.key, it.at) } }
                 override fun open() = !shown && online && !breaker.open && unmetered
                 override fun at(key: String) = a.hitAt(key)
             },
@@ -1526,11 +1527,11 @@ object Remote : Control, LinkPort {
                 } catch (e: StoreException) {
                     if (stuckPlaceholders.add(e.message.orEmpty())) Log.w(TAG, "art placeholders not saved: ${e.message}", e)
                 }
-                scanBare(context, a)
-                forward.run(s, run::live)
+                scanBare(context, a, run.http)
+                forward.run(s, run::live, run.http)
             },
             { final -> !shown || showBackdrop(a, final) },
-            { if (shown) fetch(a) },
+            { http -> if (shown) fetch(a, http) },
             trigger = { trigger.get() },
             onHttp = { url ->
                 Log.i(TAG, "art http ${url.replace(SECRET, "$1=x")}")
@@ -1553,13 +1554,13 @@ object Remote : Control, LinkPort {
         }
     }
 
-    private fun fetch(a: ArtistArt) {
+    private fun fetch(a: ArtistArt, http: HttpRun) {
         val h = device.hello
         val w = h?.backdropW ?: FETCH_W
         val hh = h?.backdropH ?: FETCH_H
         for ((name, mbid) in Forward.playingArtists(device.playback.state)) {
             try {
-                if (a.get(name, mbid, w, hh) != null) return
+                if (a.get(name, mbid, w, hh, run = http) != null) return
             } catch (e: IOException) {
                 Log.w(TAG, "art fetch $name: ${e.toString().replace(SECRET, "$1=x")}")
             }

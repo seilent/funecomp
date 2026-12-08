@@ -7,6 +7,7 @@ import android.database.Cursor
 import android.net.Uri
 import android.util.Log
 import net.seilent.funekit.artist.Http
+import net.seilent.funekit.artist.HttpRun
 import net.seilent.funekit.artist.Response
 import net.seilent.funekit.artist.UrlHttp
 import java.io.IOException
@@ -44,9 +45,9 @@ class UpdateLocal : ContentProvider() {
             return "$base/${Uri.parse(url).lastPathSegment.orEmpty()}"
         }
 
-        override fun get(url: String, headers: Map<String, String>): Response = http.get(local(url), headers)
+        override fun get(url: String, headers: Map<String, String>, run: HttpRun?): Response = http.get(local(url), headers, run)
 
-        override fun download(url: String, headers: Map<String, String>, sink: (Int, ByteArray, Int) -> Boolean): Response = http.download(local(url), headers, sink)
+        override fun download(url: String, headers: Map<String, String>, run: HttpRun?, sink: (Int, ByteArray, Int) -> Boolean): Response = http.download(local(url), headers, run, sink)
     }
 
     companion object {

@@ -3,6 +3,7 @@ package net.seilent.funecomp.sources
 import net.seilent.funekit.artist.Api
 import net.seilent.funekit.artist.FileStore
 import net.seilent.funekit.artist.Http
+import net.seilent.funekit.artist.HttpRun
 import net.seilent.funekit.artist.J
 import net.seilent.funekit.artist.Lrclib
 import net.seilent.funekit.artist.LyricNames
@@ -43,7 +44,7 @@ class NetEase(
 
     private class Pick(val found: Lrclib.Found, val id: Long, val lookup: Int, val evidence: String?)
 
-    private inner class Get(private val durationMs: Long) {
+    private inner class Get(private val durationMs: Long, private val run: HttpRun?) {
         private val searches = HashMap<String, List<Song>>()
         val tried = HashSet<Long>()
         var asked = 0
@@ -59,7 +60,7 @@ class NetEase(
             return songs
         }
 
-        private fun search(q: String) = searches.getOrPut(q) { this@NetEase.search(q) }
+        private fun search(q: String) = searches.getOrPut(q) { this@NetEase.search(q, run) }
 
         fun matches(s: Song, tc: String) = abs(s.dt - durationMs) <= MATCH_MS && s.names.any { core(it) == tc }
 
@@ -68,7 +69,7 @@ class NetEase(
                 if (asked == CAP) return null
                 asked++
                 tried += s.id
-                val found = when (val l = lyric(s.id)) {
+                val found = when (val l = lyric(s.id, run)) {
                     is Lyric.Body -> l.found
                     Lyric.Skip -> continue
                     Lyric.End -> {
@@ -96,7 +97,7 @@ class NetEase(
     private val api = Api(http, "funecomp/$version (https://github.com/seilent/funecomp)", RateLimiter(INTERVAL_MS, mono), sleep, tries = TRIES, jitter = { random.nextDouble() * JITTER })
 
     @Synchronized
-    fun get(q: Lrclib.Query, store: LyricStore = files): Lrclib.Found? {
+    fun get(q: Lrclib.Query, store: LyricStore = files, run: HttpRun?): Lrclib.Found? {
         if (!enabled()) return null
         val d = q.durationMs ?: return null
         val hit = "${q.key}.ne.lrc"
@@ -119,7 +120,7 @@ class NetEase(
                 }
             }
         }
-        val found = lookup(q, d)
+        val found = lookup(q, d, run)
         when {
             found == null -> {
                 store.delete(txt)
@@ -178,8 +179,8 @@ class NetEase(
 
     private fun ruled(line: String) = line.startsWith("rule=") && line.length > 5 && line.substring(5).all { it in '0'..'9' }
 
-    private fun lookup(q: Lrclib.Query, durationMs: Long): Lrclib.Found? {
-        val g = Get(durationMs)
+    private fun lookup(q: Lrclib.Query, durationMs: Long, run: HttpRun?): Lrclib.Found? {
+        val g = Get(durationMs, run)
         val pair = LyricNames.split(q.track, q.artist)
         val title = pair?.first ?: LyricNames.tails(q.track)
         val device = q.artists.firstOrNull { it.isNotBlank() } ?: q.artist
@@ -209,8 +210,8 @@ class NetEase(
         return p?.found
     }
 
-    private fun search(q: String): List<Song> {
-        val j = post(SEARCH, mapOf("s" to q, "type" to "1", "limit" to "10", "offset" to "0")) ?: return emptyList()
+    private fun search(q: String, run: HttpRun?): List<Song> {
+        val j = post(SEARCH, mapOf("s" to q, "type" to "1", "limit" to "10", "offset" to "0"), run) ?: return emptyList()
         return j["result"]["songs"].list.mapNotNull { s ->
             val id = s["id"].long ?: return@mapNotNull null
             val names = listOf(s["name"].str ?: "") + s["alia"].list.mapNotNull { it.str } + s["tns"].list.mapNotNull { it.str }
@@ -220,8 +221,8 @@ class NetEase(
         }
     }
 
-    private fun lyric(id: Long): Lyric {
-        val j = post(LYRIC, mapOf("id" to id.toString(), "lv" to "1", "tv" to "-1")) ?: return Lyric.Unanswered
+    private fun lyric(id: Long, run: HttpRun?): Lyric {
+        val j = post(LYRIC, mapOf("id" to id.toString(), "lv" to "1", "tv" to "-1"), run) ?: return Lyric.Unanswered
         if (j["nolyric"].bool == true) return Lyric.End
         if (j["uncollected"].bool == true) return Lyric.Skip
         val raw = j["lrc"]["lyric"].str ?: ""
@@ -229,8 +230,8 @@ class NetEase(
         return text(raw)?.let { Lyric.Body(it) } ?: Lyric.Skip
     }
 
-    private fun post(url: String, form: Map<String, String>): J? {
-        val r = api.post(url, form, HEADERS) ?: return null
+    private fun post(url: String, form: Map<String, String>, run: HttpRun?): J? {
+        val r = api.post(url, form, HEADERS, run) ?: return null
         val j = try {
             J.parse(r.text)
         } catch (e: IllegalArgumentException) {

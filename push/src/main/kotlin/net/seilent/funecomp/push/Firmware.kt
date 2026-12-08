@@ -3,6 +3,7 @@ package net.seilent.funecomp.push
 import net.seilent.funecomp.proto.FwStatement
 import net.seilent.funekit.artist.Fetch
 import net.seilent.funekit.artist.Http
+import net.seilent.funekit.artist.HttpRun
 import net.seilent.funekit.artist.HttpTooBig
 import net.seilent.funekit.artist.J
 import java.io.ByteArrayOutputStream
@@ -131,7 +132,7 @@ class Firmware(
         val headers = HashMap(mapOf("User-Agent" to ua, "Accept" to "application/vnd.github+json"))
         if (body.isFile && etag.isFile) headers["If-None-Match"] = etag.readText().trim()
         val r = try {
-            http.get(url, headers)
+            http.get(url, headers, null)
         } catch (e: HttpTooBig) {
             throw FirmwareRefused(CHECK_FAILED, "list size")
         } catch (e: IOException) {
@@ -184,9 +185,9 @@ class Firmware(
         return Check.Found(rel, Releases.order(rel.tag, Releases.appVersion(installed)))
     }
 
-    private fun fetchList(u: String, max: Int, step: String): ByteArray {
+    private fun fetchList(u: String, max: Int, step: String, run: HttpRun?): ByteArray {
         val r = try {
-            http.get(u, mapOf("User-Agent" to site), Fetch(max, redirects = false))
+            http.get(u, mapOf("User-Agent" to site), Fetch(max, redirects = false), run)
         } catch (e: HttpTooBig) {
             throw FirmwareRefused(CHECK_FAILED, step)
         } catch (e: IOException) {
@@ -201,9 +202,9 @@ class Firmware(
     }
 
     @Synchronized
-    fun <T> list(parse: (ByteArray) -> T, verify: (ByteArray, ByteArray) -> FirmwareRefused?): T {
-        val body = fetchList(url, MAX_INDEX, "list size")
-        val sig = fetchList(url + SIG, MAX_INDEX, "feed sig")
+    fun <T> list(parse: (ByteArray) -> T, run: HttpRun?, verify: (ByteArray, ByteArray) -> FirmwareRefused?): T {
+        val body = fetchList(url, MAX_INDEX, "list size", run)
+        val sig = fetchList(url + SIG, MAX_INDEX, "feed sig", run)
         verify(body, sig)?.let { throw it }
         val listed = parse(body)
         synchronized(pair) {
@@ -264,9 +265,9 @@ class Firmware(
 
     fun downloaded(rel: Release): Long = File(file(rel).path + PART).length()
 
-    fun sha256(a: Asset): String {
+    fun sha256(a: Asset, run: HttpRun?): String {
         val listed = a.sha256Url?.let { u ->
-            val r = http.get(u, mapOf("User-Agent" to ua))
+            val r = http.get(u, mapOf("User-Agent" to ua), run)
             if (r.code != 200) throw IOException("http ${r.code}: $u")
             Releases.sha256Line(r.text) ?: throw FirmwareRefused(DAMAGED)
         }
@@ -274,7 +275,7 @@ class Firmware(
         return listed ?: a.digest ?: throw FirmwareRefused("can't verify")
     }
 
-    fun download(rel: Release, accept: ((File) -> FirmwareRefused?)? = null, progress: (Long, Long) -> Unit = { _, _ -> }): File {
+    fun download(rel: Release, accept: ((File) -> FirmwareRefused?)? = null, run: HttpRun?, progress: (Long, Long) -> Unit = { _, _ -> }): File {
         val a = rel.asset
         val f = file(rel)
         val size = a.size
@@ -289,7 +290,7 @@ class Firmware(
                 if (sums(rel) == null) writeSums(rel, sums(f))
                 return f
             }
-            sha256(a)
+            sha256(a, run)
         }
         f.parentFile.mkdirs()
         val part = File(f.path + PART)
@@ -302,7 +303,7 @@ class Firmware(
             var out: FileOutputStream? = null
             var have = from
             try {
-                val r = http.download(a.url, headers, fetch(a)) { code, buf, n ->
+                val r = http.download(a.url, headers, fetch(a), run) { code, buf, n ->
                     val o = out ?: FileOutputStream(part, code == 206).also {
                         out = it
                         if (code != 206) have = 0
@@ -342,14 +343,14 @@ class Firmware(
         return f
     }
 
-    fun downloadSigned(rel: Release, progress: (Long, Long) -> Unit = { _, _ -> }): File {
-        val f = download(rel, progress = progress)
+    fun downloadSigned(rel: Release, run: HttpRun?, progress: (Long, Long) -> Unit = { _, _ -> }): File {
+        val f = download(rel, run = run, progress = progress)
         val a = rel.asset
         if (a.sigUrl != null) {
             val have = sigFile(rel).takeIf { it.isFile }?.readBytes()
             if (have == null || (a.sigDigest != null && sha256(have) != a.sigDigest)) {
                 val sha = sums(rel)?.sha256 ?: throw IOException("no sums ${f.name}")
-                fetchSig(rel) { b ->
+                fetchSig(rel, run) { b ->
                     val st = FwStatement.parse(b)
                     if (st == null || st.board != Releases.boardOf(a.name) || st.size != a.size || a.size > 0xFFFFFFFFL || st.sha256 != sha) FirmwareRefused(DAMAGED, SIG_STEP) else null
                 }
@@ -367,13 +368,13 @@ class Firmware(
         throw e
     }
 
-    fun fetchSig(rel: Release, check: (ByteArray) -> FirmwareRefused?) {
+    fun fetchSig(rel: Release, run: HttpRun?, check: (ByteArray) -> FirmwareRefused?) {
         val a = rel.asset
         val url = a.sigUrl ?: if (a.listed) badEntry(rel, "sig size") else return
         if (a.listed && (a.sigSize == null || a.sigDigest == null)) badEntry(rel, "sig size")
         if ((a.sigSize ?: 0) > FwStatement.MAX) if (a.listed) badEntry(rel, "sig size") else badSig(rel, "sig size")
         val got = ByteArrayOutputStream()
-        val r = http.download(url, headers(a), fetch(a)) { _, buf, n ->
+        val r = http.download(url, headers(a), fetch(a), run) { _, buf, n ->
             got.write(buf, 0, minOf(n, FwStatement.MAX + 1 - got.size()))
             got.size() <= FwStatement.MAX
         }

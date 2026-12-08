@@ -2,6 +2,8 @@ package net.seilent.funecomp.sim
 
 import net.seilent.funecomp.proto.SvcInfo
 import net.seilent.funecomp.proto.gen.Enums
+import net.seilent.funekit.core.Host
+import net.seilent.funekit.core.JvmSys
 import java.io.File
 import java.time.LocalTime
 import kotlin.system.exitProcess
@@ -13,6 +15,7 @@ private const val USAGE = "usage: sim --board ap80|v1|r1|a105 (--listen <port> |
     "[--playlog <file>] [--playlog-id <hex>] [--playlog-cap <n>] [--cardlog <file>] [--card-key <key>] [--boot-id <n>] [--no-bind] [--receiver] [--phone <file>] [--headset] [--bt-role receiver|headphones] [--companion] [--svc <id>:<name>:<secret>+...[:pkce]]... [--svc-state <id>:<in|out|unknown>[:<account>[:<downloads>]]]... [--quiet]"
 
 fun main(args: Array<String>) {
+    Host.install(JvmSys)
     var board = "ap80"
     var backdrop: String? = null
     var listen: Int? = null

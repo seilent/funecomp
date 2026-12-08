@@ -17,6 +17,7 @@ import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.LibKey
 import net.seilent.funekit.artist.Art
 import net.seilent.funekit.artist.ArtBlocks
+import net.seilent.funekit.artist.HttpRun
 import net.seilent.funekit.artist.Names
 import net.seilent.funekit.artist.PushLedger
 import net.seilent.funekit.artist.StoreException
@@ -27,7 +28,7 @@ import java.util.zip.CRC32
 
 class Forward(
     private val device: () -> DeviceState,
-    private val art: (String, String?, Int, Int, Boolean) -> Art?,
+    private val art: (String, String?, Int, Int, Boolean, HttpRun) -> Art?,
     private val gate: () -> Boolean,
     private val sweeping: () -> Boolean,
     private val retagging: () -> Boolean,
@@ -55,7 +56,7 @@ class Forward(
 ) {
     interface Upgrades {
         fun due(): List<Pair<String, String?>>
-        fun run(name: String, mbid: String?, w: Int, h: Int): Upgraded?
+        fun run(name: String, mbid: String?, w: Int, h: Int, http: HttpRun): Upgraded?
         fun open(): Boolean
         fun at(key: String): Long?
     }
@@ -147,12 +148,12 @@ class Forward(
         synchronized(asks) { asks.add(Ask(done)) }
     }
 
-    fun run(s: Session, live: () -> Boolean): ArtPusher.Report {
-        val r = stages(s, live)
+    fun run(s: Session, live: () -> Boolean, http: HttpRun): ArtPusher.Report {
+        val r = stages(s, live, http)
         return if (r.stop == ArtPusher.Stop.BUSY) busy(s, r) else r
     }
 
-    private fun stages(s: Session, live: () -> Boolean): ArtPusher.Report {
+    private fun stages(s: Session, live: () -> Boolean, http: HttpRun): ArtPusher.Report {
         libSet = null
         runs++
         val asked = synchronized(asks) { asks.toList().also { asks.clear() } }
@@ -172,11 +173,11 @@ class Forward(
         answer.forEach { it.done(if (looked == null) current(s)?.entries else null) }
         looked?.let { return it }
         val keep = { live() && (seen?.session !== s || current(s) != null) }
-        val ph = if (atCap != null) null else pending?.let { p -> phone(s, keep, p) }
+        val ph = if (atCap != null) null else pending?.let { p -> phone(s, keep, p, http) }
         if (ph != null && !ArtPusher.noRoom(ph)) return ph
         val hold = atCap != null || ph != null
-        val pusher = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, false) }, full, keep, gate, fits(s), cropOnly = crops(s), took = took)
-        val library = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, true) }, full, keep, gate, fits(s), cropOnly = crops(s), took = took)
+        val pusher = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, false, http) }, full, keep, gate, fits(s), cropOnly = crops(s), took = took)
+        val library = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, true, http) }, full, keep, gate, fits(s), cropOnly = crops(s), took = took)
         blocks?.let { b -> b.device()?.let { dev -> unblocked(s, library, keep, b, dev, hold)?.let { return if (ArtPusher.noRoom(it)) retagged(s, library, keep) ?: it else it } } }
         if (hold) return retagged(s, library, keep) ?: ph ?: ArtPusher.Report(atCap ?: ArtPusher.Stop.HELD)
         val st = device().playback.state
@@ -200,19 +201,19 @@ class Forward(
                 if (q.stop != ArtPusher.Stop.DONE) return@run q
             }
             val playing = playingArtists(st).filter { real(it.first) }
-            upgrade(s, pusher, keep, playing.map { Triple(it.first, it.second, curOrigin(it.first)) } + up.map { Triple(it.first, it.second, front(it.first)) }, null)?.let { return@run if (ArtPusher.noRoom(it)) retagged(s, library, keep) ?: it else it }
+            upgrade(s, pusher, keep, playing.map { Triple(it.first, it.second, curOrigin(it.first)) } + up.map { Triple(it.first, it.second, front(it.first)) }, null, http)?.let { return@run if (ArtPusher.noRoom(it)) retagged(s, library, keep) ?: it else it }
             retagged(s, library, keep)?.let { return@run it }
             if (holding()) held(s, library, keep)?.let { return@run it }
             if (!looking()) return now!!
             upgrades?.takeIf { it.open() }?.let { u ->
                 val seen = (playing + up).mapTo(HashSet()) { it.first }
                 pending(s, library, keep, u, seen)?.let { return@run it }
-                upgrade(s, library, keep, u.due().filter { real(it.first) && it.first !in seen }.map { Triple(it.first, it.second, libOrigin(s, keep, it.first)) }, u::open)?.let { return@run it }
+                upgrade(s, library, keep, u.due().filter { real(it.first) && it.first !in seen }.map { Triple(it.first, it.second, libOrigin(s, keep, it.first)) }, u::open, http)?.let { return@run it }
             }
             null
         }
         if (stop != null && stop.stop != ArtPusher.Stop.GATE) return stop
-        repush(s, library, keep)?.let { return if (ArtPusher.noRoom(it)) retagged(s, library, keep) ?: it else it }
+        repush(s, library, keep, http)?.let { return if (ArtPusher.noRoom(it)) retagged(s, library, keep) ?: it else it }
         if (stop != null) return stop
         if (!sweeping()) return now!!
         capped(s)?.let { return ArtPusher.Report(it) }
@@ -337,7 +338,7 @@ class Forward(
         return ArtPusher.Stop.HELD
     }
 
-    private fun phone(s: Session, keep: () -> Boolean, p: Pending): ArtPusher.Report? {
+    private fun phone(s: Session, keep: () -> Boolean, p: Pending, http: HttpRun): ArtPusher.Report? {
         val now = phoneArtists(device().playback.state)
         p.take(now)
         val b = blocks
@@ -347,7 +348,7 @@ class Forward(
         val first = now.mapTo(HashSet()) { it.first }
         val list = p.list().filter { b == null || b.keyOf(it.name, it.mbid) !in held }.sortedBy { it.name !in first }
         if (list.isEmpty()) return null
-        val r = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, false) }, full, keep, { gate() || phoneGate() }, fits(s), cropOnly = crops(s), took = took).run(list.map { it.name to it.mbid }, foreign(s), origin = Enums.ImgOrigin.phone)
+        val r = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, false, http) }, full, keep, { gate() || phoneGate() }, fits(s), cropOnly = crops(s), took = took).run(list.map { it.name to it.mbid }, foreign(s), origin = Enums.ImgOrigin.phone)
         note(s, "phone", r)
         p.remove(r.pushed.keys + r.stored + r.missing)
         return r.takeIf { it.stop == ArtPusher.Stop.CLOSED || it.stop == ArtPusher.Stop.PREEMPTED || it.stop == ArtPusher.Stop.UNSUPPORTED || it.stop == ArtPusher.Stop.BUSY || ArtPusher.noRoom(it) }
@@ -461,7 +462,7 @@ class Forward(
         is ArtBlocks.Drop -> r.crcs
     }
 
-    private fun upgrade(s: Session, pusher: ArtPusher, keep: () -> Boolean, names: List<Triple<String, String?, Int?>>, gate: (() -> Boolean)?): ArtPusher.Report? {
+    private fun upgrade(s: Session, pusher: ArtPusher, keep: () -> Boolean, names: List<Triple<String, String?, Int?>>, gate: (() -> Boolean)?, http: HttpRun): ArtPusher.Report? {
         val u = upgrades ?: return null
         val w = s.hello?.backdropW ?: return null
         val h = s.hello?.backdropH ?: return null
@@ -477,7 +478,7 @@ class Forward(
                 if (gate?.invoke() == false || breaker.open) break
                 if (chosen(name, mbid) && ArtKey.fold(name) in foreignDrawn(s)) continue
                 val r = try {
-                    u.run(name, mbid, w, h).also { if (it != null) breaker.result(false) }
+                    u.run(name, mbid, w, h, http).also { if (it != null) breaker.result(false) }
                 } catch (e: StoreException) {
                     log("art upgrade $name not saved: ${e.message}")
                     null
@@ -617,7 +618,7 @@ class Forward(
         return null
     }
 
-    private fun repush(s: Session, pusher: ArtPusher, keep: () -> Boolean): ArtPusher.Report? {
+    private fun repush(s: Session, pusher: ArtPusher, keep: () -> Boolean, http: HttpRun): ArtPusher.Report? {
         if (!looking()) return null
         val rf = refetch ?: return null
         val fp = full ?: return null
@@ -644,7 +645,7 @@ class Forward(
                 continue
             }
             val a = try {
-                lookup(it.name, it.mbid, ArtPusher.FIT_W, ArtPusher.FIT_H, true)
+                lookup(it.name, it.mbid, ArtPusher.FIT_W, ArtPusher.FIT_H, true, http)
             } catch (e: StoreException) {
                 log("art repush ${it.name} not saved: ${e.message}")
                 val n = (q.tries[it.name] ?: 0) + 1
@@ -667,7 +668,7 @@ class Forward(
             }
             if (!paced(q, rf, keep)) return ArtPusher.Report(ArtPusher.Stop.PREEMPTED)
             val t0 = rf.clock()
-            val one = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, true) }, fp, keep, { if (rearm) rf.rearm() else rf.data() }, fits(s), cropOnly = crops(s), took = took)
+            val one = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, true, http) }, fp, keep, { if (rearm) rf.rearm() else rf.data() }, fits(s), cropOnly = crops(s), took = took)
             val origin = it.entry.origins.firstOrNull() ?: if (holding()) libOrigin(s, keep, it.name) else cachedLib(s)?.let { lib -> if (ArtKey.fold(it.name) in lib) Enums.ImgOrigin.library else Enums.ImgOrigin.phone }
             val r = one.run(listOf(it.name to it.mbid), origin = origin, rearm = rearm)
             claim(s, r) { origin }
@@ -814,10 +815,10 @@ class Forward(
         return crcs(e).any { it in set }
     }
 
-    private fun lookup(name: String, mbid: String?, w: Int, h: Int, library: Boolean): Art? {
+    private fun lookup(name: String, mbid: String?, w: Int, h: Int, library: Boolean, http: HttpRun): Art? {
         val counted = online()
         try {
-            val a = art(name, mbid, w, h, library)
+            val a = art(name, mbid, w, h, library, http)
             if (counted) breaker.result(false)
             if (a != null) synchronized(sizes) { sizes[name] = a.jpeg.size }
             return a?.takeIf { !barred(name, it) }

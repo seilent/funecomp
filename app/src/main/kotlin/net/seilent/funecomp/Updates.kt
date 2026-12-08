@@ -200,14 +200,12 @@ object Updates {
             var wrote = 0L
             val why = try {
                 File(c.cacheDir, DIR).listFiles()?.forEach { if (it.isDirectory && it.name != rel.tag) it.deleteRecursively() }
-                val apk = r.on {
-                    f.download(rel) { have, size ->
-                        val t = Firmwares.percent(have, size)
-                        val now = SystemClock.elapsedRealtime()
-                        if (t != view.download || have >= size || (have / MB_STEP != view.got / MB_STEP && now - wrote >= Tok.motion_progress.toLong())) {
-                            wrote = now
-                            set { it.copy(download = t, got = have) }
-                        }
+                val apk = f.download(rel, run = r) { have, size ->
+                    val t = Firmwares.percent(have, size)
+                    val now = SystemClock.elapsedRealtime()
+                    if (t != view.download || have >= size || (have / MB_STEP != view.got / MB_STEP && now - wrote >= Tok.motion_progress.toLong())) {
+                        wrote = now
+                        set { it.copy(download = t, got = have) }
                     }
                 }
                 if (r.cancelled) throw IOException("cancelled")

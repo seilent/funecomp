@@ -3,6 +3,7 @@ package net.seilent.funecomp.sources
 import net.seilent.funekit.artist.Api
 import net.seilent.funekit.artist.BrowseFeed.Search
 import net.seilent.funekit.artist.Candidate
+import net.seilent.funekit.artist.HttpRun
 import net.seilent.funekit.artist.J
 import net.seilent.funekit.artist.MbArtist
 import net.seilent.funekit.artist.Wikimedia
@@ -10,16 +11,16 @@ import net.seilent.funekit.artist.Wikimedia
 class YouTube(private val api: Api, private val log: (String) -> Unit = {}) {
     class Channel(val id: String, val title: String, val thumb: String, val verified: Boolean = false)
 
-    fun candidates(a: MbArtist): Sequence<Candidate> =
+    fun candidates(a: MbArtist, run: HttpRun?): Sequence<Candidate> =
         channelRels(a).asSequence()
-            .mapNotNull { url -> page(api, url)?.let { ogImage(it) } }
+            .mapNotNull { url -> page(api, url, run)?.let { ogImage(it) } }
             .map { Candidate(it, YouTubeArt.SOURCE, id = it.substringBefore('=')) }
 
-    fun search(name: String): Search {
+    fun search(name: String, run: HttpRun?): Search {
         val url = "https://www.youtube.com/results?search_query=${Api.enc(name.trim())}&sp=$CHANNELS"
-        val first = read(api.get(url)?.text)
+        val first = read(api.get(url, run)?.text)
         if (first != Read.Empty && first != Read.Gated) return first.search
-        val second = read(api.get(url + EN)?.text)
+        val second = read(api.get(url + EN, run)?.text)
         if (second == Read.Gated) log("art browse youtube search gated")
         val out = second.search
         log("art browse youtube search retry en ${if (out is Search.Matches) "channels=${out.list.size}" else if (out == Search.NoResults) "none" else "unavailable"}")
@@ -77,10 +78,10 @@ class YouTube(private val api: Api, private val log: (String) -> Unit = {}) {
         fun channelRels(a: MbArtist): List<String> =
             a.rels("youtube").map { it.url }.filter { CHANNEL.containsMatchIn(it) }.sortedBy { if (it.contains("/channel/")) 0 else 1 }
 
-        fun page(api: Api, url: String): String? {
+        fun page(api: Api, url: String, run: HttpRun?): String? {
             var at = -1
             var scanned = 0
-            return api.download(url, MAX_PAGE) { b, n ->
+            return api.download(url, MAX_PAGE, run) { b, n ->
                 if (at < 0) at = find(b, n, maxOf(0, scanned - OG_MARK.size + 1))
                 val end = at >= 0 && (maxOf(at, scanned) until n).any { b[it] == GT }
                 scanned = n

@@ -214,7 +214,7 @@ object Players {
             try {
                 val http = HttpRun()
                 val got = try {
-                    http.on { p.check({ id -> prefs(c).getLong(BUILT + id, Long.MIN_VALUE) }) }
+                    p.check({ id -> prefs(c).getLong(BUILT + id, Long.MIN_VALUE) }, run = http)
                 } catch (e: FirmwareRefused) {
                     Log.i(Remote.TAG, "player list refused ${e.step}")
                     on(exec, "player") { refused(e.message ?: Firmware.CHECK_FAILED) }
@@ -492,11 +492,9 @@ object Players {
         run = r
         on(net, "player net") {
             try {
-                r.http.on {
-                    p.download(o) { have, size ->
-                        val t = Firmwares.percent(have, size)
-                        if (run === r && t != view.value && cur?.offer?.let { key(it) == key(o) } == true) set { it.copy(value = t) }
-                    }
+                p.download(o, r.http) { have, size ->
+                    val t = Firmwares.percent(have, size)
+                    if (run === r && t != view.value && cur?.offer?.let { key(it) == key(o) } == true) set { it.copy(value = t) }
                 }
             } catch (e: FirmwareRefused) {
                 on(exec, "player") {

@@ -31,7 +31,7 @@ object AutoEqs {
 
     fun list(done: (AutoEqList?) -> Unit) = exec.execute {
         val r = try {
-            index?.list()
+            index?.list(null)
         } catch (e: IOException) {
             Log.w(Remote.TAG, "autoeq index: $e")
             null
@@ -41,7 +41,7 @@ object AutoEqs {
 
     fun profile(e: AutoEqIndex.Entry, done: (String?) -> Unit) = exec.execute {
         val r = try {
-            index?.profile(e)
+            index?.profile(e, null)
         } catch (x: IOException) {
             Log.w(Remote.TAG, "autoeq profile: $x")
             null

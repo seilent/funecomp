@@ -902,11 +902,9 @@ object Firmwares {
         exec.execute {
             val f = firmware ?: return@execute
             val v: (FirmwareView) -> FirmwareView = try {
-                r.on {
-                    f.downloadSigned(rel) { have, size ->
-                        val t = percent(have, size)
-                        if (current(rel) && t != view.download) set { it.copy(download = t) }
-                    }
+                f.downloadSigned(rel, r) { have, size ->
+                    val t = percent(have, size)
+                    if (current(rel) && t != view.download) set { it.copy(download = t) }
                 }
                 val signed = f.signature(rel) != null
                 upd { it.copy(downloading = false, ready = true, signed = signed, download = "") }

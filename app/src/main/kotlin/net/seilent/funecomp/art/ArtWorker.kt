@@ -10,7 +10,7 @@ class ArtWorker(
     private val session: () -> Session?,
     private val push: (Session, Run) -> ArtPusher.Report,
     private val show: (Boolean) -> Boolean,
-    private val fetch: () -> Unit,
+    private val fetch: (HttpRun) -> Unit,
     private val gateWaitMs: Long = Proto.pushGateMs.toLong(),
     private val trigger: () -> Any? = { null },
     private val onHttp: (String) -> Unit = {},
@@ -84,21 +84,19 @@ class ArtWorker(
                 var error: Throwable? = null
                 try {
                     runs.incrementAndGet()
-                    run.http.on {
-                        show(false)
-                        val s = session()
-                        if (s != null) {
+                    show(false)
+                    val s = session()
+                    if (s != null) {
+                        report = push(s, run)
+                        var waits = 0
+                        while (report?.stop == ArtPusher.Stop.GATE && waits++ < GATE_WAITS && run.live()) {
+                            Thread.sleep(gateWaitMs)
                             report = push(s, run)
-                            var waits = 0
-                            while (report?.stop == ArtPusher.Stop.GATE && waits++ < GATE_WAITS && run.live()) {
-                                Thread.sleep(gateWaitMs)
-                                report = push(s, run)
-                            }
                         }
-                        if (run.live() && !show(false)) {
-                            fetch()
-                            show(true)
-                        }
+                    }
+                    if (run.live() && !show(false)) {
+                        fetch(run.http)
+                        show(true)
                     }
                 } catch (e: InterruptedException) {
                     throw e

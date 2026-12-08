@@ -39,6 +39,7 @@ import net.seilent.funekit.artist.Scrobbler
 import net.seilent.funekit.artist.Sent
 import net.seilent.funekit.artist.SignIn
 import net.seilent.funekit.artist.UrlHttp
+import net.seilent.funekit.artist.addLog
 import net.seilent.funekit.core.PlayEntry as LogEntry
 import java.io.File
 import java.io.IOException
@@ -267,7 +268,7 @@ object Scrobbles {
                 }
                 val done = if (d.done.isEmpty() && !d.lost) null else storeDone(d)
                 perform(p, p.stored(d.gen, d.log, upTo, d.more, done))
-                if (!d.more) attempt { note(scrobbler?.flush()) }
+                if (!d.more) attempt { note(scrobbler?.flush(null)) }
                 refresh()
             }
             is PlayLogSync.Ack -> s.request(Msg.PLAYLOG_ACK, Req.playLogAck(d.log, d.upTo, true.takeIf { p.card }, d.doneUpTo)) { r ->
@@ -304,15 +305,15 @@ object Scrobbles {
         for (e in events) {
             val l = listen(e) ?: continue
             when (e) {
-                is Plays.Event.NowPlaying -> attempt { scrobbler?.nowPlaying(l) }
-                is Plays.Event.Scrobble -> if (!sync.logged) attempt { note(scrobbler?.add(l)) }
+                is Plays.Event.NowPlaying -> attempt { scrobbler?.nowPlaying(l, null) }
+                is Plays.Event.Scrobble -> if (!sync.logged) attempt { note(scrobbler?.add(l, null)) }
             }
         }
         if (events.isNotEmpty()) refresh()
     }
 
     fun flush() = exec.execute {
-        attempt { note(scrobbler?.flush()) }
+        attempt { note(scrobbler?.flush(null)) }
         refresh()
     }
 
@@ -324,7 +325,7 @@ object Scrobbles {
         exec.execute {
             if (a.lastFm && !old.lastFm) attempt { scrobbler?.enable(Accounts.LAST_FM) }
             if (a.listenBrainz && !old.listenBrainz) attempt { scrobbler?.enable(Accounts.LISTEN_BRAINZ) }
-            attempt { note(scrobbler?.flush()) }
+            attempt { note(scrobbler?.flush(null)) }
             refresh()
             perform(sync, sync.services(a.enabled.isNotEmpty(), (a.lastFm && !old.lastFm) || (a.listenBrainz && !old.listenBrainz)))
             readiness()
@@ -371,7 +372,7 @@ object Scrobbles {
     private fun token(c: Context): String? {
         val a = accounts(c)
         if (a.apiKey.isNotEmpty() || a.secret.isNotEmpty()) store(c, a.copy(apiKey = "", secret = ""))
-        return scrobbler?.lastFmToken()
+        return scrobbler?.lastFmToken(null)
     }
 
     private fun open(c: Context, t: String) {
@@ -413,7 +414,7 @@ object Scrobbles {
         try {
             if (c == null || pending(c) != expected) return
             val (name, key) = try {
-                scrobbler?.lastFmSession(expected) ?: return
+                scrobbler?.lastFmSession(expected, null) ?: return
             } catch (e: Exception) {
                 Log.w(Remote.TAG, "lastfm session: ${code(e)}")
                 val r = signIn(e, true)
@@ -433,7 +434,7 @@ object Scrobbles {
             lastFmError = ""
             readiness()
             auths?.changed()
-            attempt { note(scrobbler?.flush()) }
+            attempt { note(scrobbler?.flush(null)) }
         } finally {
             val again = synchronized(lock) {
                 runningFor = null
@@ -474,14 +475,14 @@ object Scrobbles {
         view = view.copy(listenBrainz = "checking")
         exec.execute {
             val status = try {
-                val user = scrobbler?.listenBrainzUser(token)
+                val user = scrobbler?.listenBrainzUser(token, null)
                 if (user == null) {
                     "invalid"
                 } else {
                     store(c, accounts(c).copy(token = token.trim(), listenBrainzUser = user))
                     readiness()
                     auths?.changed()
-                    attempt { note(scrobbler?.flush()) }
+                    attempt { note(scrobbler?.flush(null)) }
                     ""
                 }
             } catch (e: IOException) {
@@ -515,7 +516,7 @@ object Scrobbles {
         readiness()
         if (Sent.YIELD in r.values && !again.getAndSet(true)) exec.execute {
             again.set(false)
-            attempt { note(scrobbler?.flush()) }
+            attempt { note(scrobbler?.flush(null)) }
             refresh()
         }
     }

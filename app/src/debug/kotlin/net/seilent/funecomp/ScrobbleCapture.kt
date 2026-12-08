@@ -7,6 +7,7 @@ import android.database.Cursor
 import android.net.Uri
 import android.util.Log
 import net.seilent.funekit.artist.Http
+import net.seilent.funekit.artist.HttpRun
 import net.seilent.funekit.artist.Response
 import java.io.IOException
 
@@ -36,19 +37,19 @@ class ScrobbleCapture : ContentProvider() {
             if (host in REAL) throw IOException("capture: $host refused")
         }
 
-        override fun get(url: String, headers: Map<String, String>): Response {
+        override fun get(url: String, headers: Map<String, String>, run: HttpRun?): Response {
             check(url)
-            return http.get(url, headers)
+            return http.get(url, headers, run)
         }
 
-        override fun post(url: String, headers: Map<String, String>, body: ByteArray): Response {
+        override fun post(url: String, headers: Map<String, String>, body: ByteArray, run: HttpRun?): Response {
             check(url)
-            return http.post(url, headers, body)
+            return http.post(url, headers, body, run)
         }
 
-        override fun download(url: String, headers: Map<String, String>, sink: (Int, ByteArray, Int) -> Boolean): Response {
+        override fun download(url: String, headers: Map<String, String>, run: HttpRun?, sink: (Int, ByteArray, Int) -> Boolean): Response {
             check(url)
-            return http.download(url, headers, sink)
+            return http.download(url, headers, run, sink)
         }
     }
 

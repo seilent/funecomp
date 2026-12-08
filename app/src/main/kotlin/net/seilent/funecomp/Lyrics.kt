@@ -197,7 +197,7 @@ object Lyrics {
 
     private fun chain(q: Lrclib.Query, track: Long, l: Lrclib, n: NetEase): LyricChain.Chain? {
         val chain = try {
-            LyricChain(sources, l::get, n::get) { breakers.getValue(it).open }.get(q)
+            LyricChain(sources, { l.get(it, run = null) }, { n.get(it, run = null) }) { breakers.getValue(it).open }.get(q)
         } catch (e: LyricsFileException) {
             Log.w(Remote.TAG, "lyrics ${q.track}: $e")
             done += track
@@ -388,7 +388,7 @@ object Lyrics {
         val n = netease ?: return PhoneLyrics.Found.Unavailable
         if (Remote.phase != Phase.LIVE) return PhoneLyrics.Found.Unavailable
         val store = MemoryStore()
-        return PhoneLyrics.ask(a, sources, { l.get(it, store) }, { n.get(it, store) }, { breakers.getValue(it).open }, { id, failed -> breakers.getValue(id).result(failed) }) { Log.w(Remote.TAG, it) }
+        return PhoneLyrics.ask(a, sources, { l.get(it, store, null) }, { n.get(it, store, null) }, { breakers.getValue(it).open }, { id, failed -> breakers.getValue(id).result(failed) }) { Log.w(Remote.TAG, it) }
     }
 
     private fun put(track: Long, libRev: Long?, snapRev: Long?, bytes: ByteArray, synced: Boolean, source: String): Pair<Int?, String?> {
