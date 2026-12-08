@@ -224,7 +224,7 @@ internal fun rememberSubFit(s: Scale): (List<String>) -> String {
     val density = LocalDensity.current
     return remember(s, fonts, density) {
         val width = textWidth(KitRoles.homeSubtitle, roleStyle(KitRoles.homeSubtitle, s, density, Ink.white, ppu = s.stdPpu), fonts, density, null, s.board.fontHanMinPx)
-        val room = s.widthPx - px(Tok.homeTextX + Tok.homeSubtitleX + Tok.edge, s.stdPpu)
+        val room = s.widthPx - px(s.homeLay.textX + Tok.homeSubtitleX + Tok.edge, s.stdPpu)
         val fit: (List<String>) -> String = { names -> wholeNames(names) { width(it) <= room } }
         fit
     }

@@ -57,7 +57,7 @@ class Ui(val u: Float, val w: Float, val h: Float, val shape: Shape, val board: 
 
         fun of(s: Scale, box: Scale = s) = Ui(s.ppu, s.w, s.h, shapeOf(box.w, box.h), s.board, s, box.h)
 
-        fun of(widthPx: Float, heightPx: Float) = of(leftEdge(canvas(widthPx.roundToInt(), heightPx.roundToInt(), null), Surface.Page))
+        fun of(widthPx: Float, heightPx: Float) = of(scale(canvas(widthPx.roundToInt(), heightPx.roundToInt(), null), NavMode.None, Surface.Page, wide = true))
 
         fun shapeOf(w: Float, h: Float): Shape {
             val portrait = min(w / PORTRAIT_W, h / PORTRAIT_H)
@@ -88,41 +88,13 @@ class Fit(val scale: Scale, private val canvasW: Int, box: Scale = scale) {
     fun bleed(b: Bleed) = Bleed(b.left + scale.left, b.top + scale.headerDrop, b.right + canvasW - scale.left - scale.widthPx, b.bottom)
 }
 
-private fun leftEdge(w: Window, surface: Surface): Scale {
-    val s = scale(w, NavMode.None, surface)
-    val widthPx = if (surface == Surface.NowPlaying) s.widthPx else w.widthPx
-    if ((s.left == 0) && (s.widthPx == widthPx)) return s
-    return Scale(
-        ppu = s.ppu,
-        stdPpu = s.stdPpu,
-        w = widthPx / s.ppu,
-        h = s.h,
-        stdH = s.stdH,
-        left = 0,
-        widthPx = widthPx,
-        heightPx = s.heightPx,
-        board = s.board,
-        nav = s.nav,
-        navOn = s.navOn,
-        stdContentBottom = s.stdContentBottom,
-        edgeBack = s.edgeBack,
-        bottomSwipe = s.bottomSwipe,
-        statusBar = s.statusBar,
-        stdStatusOverlap = s.stdStatusOverlap,
-        stdNavOverlap = s.stdNavOverlap,
-        stdImeTop = s.stdImeTop,
-        fit = null,
-        coast = s.coast,
-    )
-}
-
 @Immutable
 class Fits(widthPx: Int, heightPx: Int, dpi: Dpi?, headerDrop: Int) {
     private val window = canvas(widthPx, heightPx, dpi)
-    val home = Fit(leftEdge(window, Surface.Home), widthPx)
-    val boxPage = Fit(leftEdge(window, Surface.Page), widthPx)
+    val home = Fit(scale(window, NavMode.None, Surface.Home, wide = true), widthPx)
+    val boxPage = Fit(scale(window, NavMode.None, Surface.Page, wide = true), widthPx)
     val page = Fit(boxPage.scale.dropped(headerDrop), widthPx, boxPage.scale)
-    val np = Fit(leftEdge(window, Surface.NowPlaying), widthPx)
+    val np = Fit(scale(window, NavMode.None, Surface.NowPlaying, wide = true), widthPx)
 }
 
 @Composable
