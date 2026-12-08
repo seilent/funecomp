@@ -146,6 +146,7 @@ interface Control {
     fun firmwareOpened() {}
     fun firmwareDownload() {}
     fun firmwareCancel() {}
+    fun firmwareDelete() {}
     fun firmwareFile(done: (PickedFile) -> Unit) {}
     fun firmwareSettings(checkDaily: Boolean, prereleases: Boolean) {}
     fun firmwareSend(picked: Boolean) {}

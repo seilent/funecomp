@@ -339,6 +339,8 @@ class Main : ComponentActivity() {
 
         override fun firmwareCancel() = Firmwares.cancel()
 
+        override fun firmwareDelete() = Firmwares.delete()
+
         override fun appFile() {
             try {
                 appPicker.launch(arrayOf("*/*"))

@@ -28,6 +28,7 @@ const val TOO_MANY_FILES = "too many files"
 const val CARD_FULL = "card full"
 private const val PICK_HINT = "image and signature"
 private const val FIRMWARE_SHEET = "firmware.sheet"
+private const val DOWNLOAD_SHEET = "firmware.download"
 private const val SEND_SHEET = "firmware.send"
 private const val PLAYER_SHEET = "firmware.player"
 internal const val STOP_SENDING = "stop sending"
@@ -157,20 +158,20 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, player: PlayerView, cur
             }
             add(FwItem("$tag, ${sizeText(view.size)}", value, "release") {
                 when {
-                    view.downloading -> ctx.sheet.open(tag, listOf(CANCEL_DOWNLOAD), owner = FIRMWARE_SHEET) { ctx.control.firmwareCancel() }
+                    view.downloading -> ctx.sheet.open(tag, listOf(CANCEL_DOWNLOAD), owner = DOWNLOAD_SHEET) { ctx.control.firmwareCancel() }
                     waiting -> {
                         val items = listOfNotNull("download", CANCEL, "delete".takeIf { !sending })
                         ctx.sheet.open(tag, items, info = listOf(sizeText(view.size), "board ${board ?: "unknown"}"), owner = FIRMWARE_SHEET) {
                             when (items[it]) {
                                 "download" -> ctx.control.firmwareDownload()
-                                "delete" -> ctx.control.firmwareCancel()
+                                "delete" -> ctx.control.firmwareDelete()
                             }
                         }
                     }
                     view.ready && signing && !view.signed && !old -> {
                         val items = listOfNotNull(CANCEL, "delete".takeIf { !sending })
                         ctx.sheet.open(tag, items, info = listOf(sizeText(view.size), "board ${board ?: "unknown"}", UNSIGNED_RELEASE, AUTO_PATH), owner = FIRMWARE_SHEET) {
-                            if (items[it] == "delete") ctx.control.firmwareCancel()
+                            if (items[it] == "delete") ctx.control.firmwareDelete()
                         }
                     }
                     view.ready -> {
@@ -179,7 +180,7 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, player: PlayerView, cur
                         ctx.sheet.open(tag, items, info = listOf(sizeText(view.size), "board ${board ?: "unknown"}"), owner = FIRMWARE_SHEET) {
                             when (items[it]) {
                                 "send" -> ctx.control.firmwareSend(picked = false)
-                                "delete" -> ctx.control.firmwareCancel()
+                                "delete" -> ctx.control.firmwareDelete()
                             }
                         }
                     }
@@ -245,11 +246,13 @@ fun FirmwarePage(ctx: Ctx, view: FirmwareView, player: PlayerView) {
     LaunchedEffect(ctx.device.hello, ctx.device.updater, ctx.nav.turning) {
         if (ctx.device.hello == null || ctx.device.updater != false || ctx.nav.top != Page.Firmware || ctx.nav.pages.moving) return@LaunchedEffect
         ctx.sheet.closeIf(FIRMWARE_SHEET)
+        ctx.sheet.closeIf(DOWNLOAD_SHEET)
         ctx.sheet.closeIf(SEND_SHEET)
         ctx.sheet.closeIf(PLAYER_SHEET)
         ctx.sheet.closeIf(AUTO_SHEET)
         ctx.nav.popPage()
     }
+    LaunchedEffect(view.downloading) { if (!view.downloading) ctx.sheet.closeIf(DOWNLOAD_SHEET) }
     LaunchedEffect(view.send.isEmpty()) { if (view.send.isEmpty()) ctx.sheet.closeIf(SEND_SHEET) }
     LaunchedEffect(player.version, player.built, player.cancelDownload, player.send, player.delete, player.page, view.send.isEmpty()) { ctx.sheet.closeIf(PLAYER_SHEET) }
     LaunchedEffect(ctx.device.hello != null, ctx.device.schema.rows.any { it.key == Firmwares.AUTO_UPDATE }, ctx.device.settings.values[Firmwares.AUTO_UPDATE]) { ctx.sheet.closeIf(AUTO_SHEET) }

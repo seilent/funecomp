@@ -932,6 +932,10 @@ object Firmwares {
     private fun current(rel: Release) = release.let { it === rel || (it != null && it.tag == rel.tag && it.asset.name == rel.asset.name && it.asset.size == rel.asset.size) }
 
     fun cancel() {
+        run?.cancel()
+    }
+
+    fun delete() {
         val r = run
         if (r != null) {
             r.cancel()
