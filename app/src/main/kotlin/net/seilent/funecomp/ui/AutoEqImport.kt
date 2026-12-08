@@ -171,7 +171,8 @@ fun AutoEqPage(ctx: Ctx, page: Page.AutoEq, ime: WindowInsets, box: Fit, bleed: 
                                 keyboard?.hide()
                                 focusManager.clearFocus()
                                 letters = shown.letters
-                                jump.dispatchRawDelta(ui.px(JumpLayout.of(box.ui).offsetFor(JumpLayout.slot(item.letter), box.ui.h)) - jump.value)
+                                val g = JumpLayout.of(box.ui)
+                                jump.dispatchRawDelta(ui.px(g.offsetFor(g.slot(item.letter), box.ui.h)) - jump.value)
                                 grid = item.letter
                             }
                             is AutoEqList.Hit -> {

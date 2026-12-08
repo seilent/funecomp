@@ -221,7 +221,7 @@ internal class OwnPaint(
     }
 
     private fun DrawScope.tiles(r: OwnRow.Tiles) {
-        val side = ui.px(Tok.gridTile)
+        val side = grid.tile.toFloat()
         val band = ui.px(ui.board.tileCaptionBand)
         val edge = ui.px(Tok.focus_border)
         r.tiles.forEachIndexed { c, b ->

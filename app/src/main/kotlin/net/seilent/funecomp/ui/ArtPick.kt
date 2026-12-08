@@ -343,23 +343,23 @@ private sealed interface BrowseItem {
     }
 }
 
-private fun BrowseItem.height() = when (this) {
+private fun BrowseItem.height(g: HubGrid) = when (this) {
     is BrowseItem.Head -> BROWSE_HEAD_BASELINE + BROWSE_TILE_DROP
-    is BrowseItem.Gap -> Tok.qpSectionGap - BROWSE_HEAD_BASELINE - (Tok.tileRowPitch - Tok.tileCellH)
-    is BrowseItem.Row -> Tok.tileRowPitch
+    is BrowseItem.Gap -> Tok.qpSectionGap - BROWSE_HEAD_BASELINE - (g.pitch - g.cellH) / g.s.stdPpu
+    is BrowseItem.Row -> g.pitch / g.s.stdPpu
     is BrowseItem.Line -> Tok.rowHeight
 }
 
-internal fun browseRows(s: BrowseSession?, cols: Int): List<OwnRow> {
+internal fun browseRows(s: BrowseSession?, cols: Int, g: HubGrid): List<OwnRow> {
     val items = s?.let { browseItems(it, cols) } ?: emptyList()
     if (s == null || items.none { it is BrowseItem.Row }) {
         return listOf(OwnRow.State(if (s?.ended == null) LOADING else if (s.search == SearchState.Unavailable) YOUTUBE_UNAVAILABLE else NO_IMAGES))
     }
     return items.map { item ->
         when (item) {
-            is BrowseItem.Head -> OwnRow.Head(Sources.label(item.section), item.height(), BROWSE_HEAD_BASELINE)
-            is BrowseItem.Gap -> OwnRow.Space(item.height())
-            is BrowseItem.Row -> OwnRow.Tiles(item.tiles, item.tiles.indices.firstOrNull { s.focus == item.section to item.row * cols + it } ?: -1, item.height())
+            is BrowseItem.Head -> OwnRow.Head(Sources.label(item.section), item.height(g), BROWSE_HEAD_BASELINE)
+            is BrowseItem.Gap -> OwnRow.Space(item.height(g))
+            is BrowseItem.Row -> OwnRow.Tiles(item.tiles, item.tiles.indices.firstOrNull { s.focus == item.section to item.row * cols + it } ?: -1, item.height(g))
             is BrowseItem.Line -> OwnRow.State(item.text)
         }
     }
@@ -448,7 +448,7 @@ fun BrowsePage(ctx: Ctx, page: Page.Browse, ime: WindowInsets) {
     val key = LocalEntry.current
     val runs = BrowseSessions.runs(ctx.nav.stack, key.substringBefore('/').toIntOrNull() ?: -1)
     val s = ctx.browse[key]
-    val px = ui.px(Tok.gridTile).roundToInt()
+    val px = grid.tile
     val begin: (BrowseSession) -> () -> Unit = { b ->
         val mbid = if (Names.fold(b.query) == Names.fold(target.name)) target.mbid else null
         ctx.control.browse(b.query, mbid, px, { if (b.live) b.sections = it }, { section, t -> if (b.live) b.add(section, t) }, {}, { if (b.live) b.searched(it) }) { if (b.live) b.end(it) }
@@ -458,7 +458,7 @@ fun BrowsePage(ctx: Ctx, page: Page.Browse, ime: WindowInsets) {
         onDispose {}
     }
     val own = LocalOwn.current
-    SideEffect { own.rows = { browseRows(s, cols) } }
+    SideEffect { own.rows = { browseRows(s, cols, grid) } }
     s?.let { OwnList(it.list) }
     HubPage(target.name, { ctx.nav.pop() }, headerEnd = ui.headerEndAbove(Roles.listPrimary)) {
         val items = s?.let { browseItems(it, cols) } ?: emptyList()
@@ -496,16 +496,16 @@ fun BrowsePage(ctx: Ctx, page: Page.Browse, ime: WindowInsets) {
                 }
             }
             Box(engage) {
-                Rows(ui.contentTop, state = s.list, size = { ui.px(items[it].height()) }, tail = 1, under = ime) {
+                Rows(ui.contentTop, state = s.list, size = { ui.px(items[it].height(grid)) }, tail = 1, under = ime) {
                     items(items, key = { it.key }) { item ->
                         when (item) {
-                            is BrowseItem.Head -> BrowseHead(item.section)
-                            is BrowseItem.Gap -> Box(Modifier.size(ui.px(ui.w).dp(), ui.px(item.height()).dp()))
-                            is BrowseItem.Row -> Box(Modifier.enter().size(ui.px(ui.w).dp(), ui.px(item.height()).dp())) {
+                            is BrowseItem.Head -> BrowseHead(item.section, grid)
+                            is BrowseItem.Gap -> Box(Modifier.size(ui.px(ui.w).dp(), ui.px(item.height(grid)).dp()))
+                            is BrowseItem.Row -> Box(Modifier.enter().size(ui.px(ui.w).dp(), ui.px(item.height(grid)).dp())) {
                                 item.tiles.forEachIndexed { c, b ->
                                     val n = item.row * cols + c
                                     val at = item.section to n
-                                    ArtTile(b, s.focus == at, Modifier.at(grid.x(c).toFloat(), 0f).testTag("pick.tile.${item.section}.$n")) {
+                                    ArtTile(b, grid, s.focus == at, Modifier.at(grid.x(c).toFloat(), 0f).testTag("pick.tile.${item.section}.$n")) {
                                         s.focus = at
                                         resolving(ctx, target, fromBrowse = true) { done -> ctx.control.takeTile(b.tile, done) }
                                     }
@@ -523,21 +523,21 @@ fun BrowsePage(ctx: Ctx, page: Page.Browse, ime: WindowInsets) {
 }
 
 @Composable
-private fun BrowseHead(section: String) {
+private fun BrowseHead(section: String, g: HubGrid) {
     val ui = LocalUi.current
-    Box(Modifier.enter().size(ui.px(ui.w).dp(), ui.px(BrowseItem.Head(section).height()).dp()).testTag("pick.head.$section")) {
+    Box(Modifier.enter().size(ui.px(ui.w).dp(), ui.px(BrowseItem.Head(section).height(g)).dp()).testTag("pick.head.$section")) {
         RoleText(Sources.label(section), Roles.quickplayHeader, Modifier.atBaseline(ui.px(Tok.hubEdge), ui.px(BROWSE_HEAD_BASELINE)))
     }
 }
 
 @Composable
-fun ArtTile(b: BrowseTile, focused: Boolean, modifier: Modifier = Modifier, onTap: () -> Unit) {
+fun ArtTile(b: BrowseTile, g: HubGrid, focused: Boolean, modifier: Modifier = Modifier, onTap: () -> Unit) {
     val ui = LocalUi.current
-    val side = ui.px(Tok.gridTile)
+    val side = g.tile.toFloat()
     val edge = ui.px(Tok.focus_border)
     val c by animateColorAsState(white(if (focused) Tok.alpha_full else Roles.gridCaption.alpha), tween(Tok.motion_focusAlpha.toInt()), label = "caption")
     val press = rememberPress()
-    Pressable({ onTap() }, modifier.size(side.dp(), ui.px(Tok.tileCellH).dp()), press = press) {
+    Pressable({ onTap() }, modifier.size(side.dp(), g.cellH.toFloat().dp()), press = press) {
         Box(Modifier.size(side.dp()).background(Color(Tok.color_tile))) {
             Image(b.image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
