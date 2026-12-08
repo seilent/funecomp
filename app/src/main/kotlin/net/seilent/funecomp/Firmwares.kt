@@ -112,6 +112,7 @@ object Firmwares {
             field = v
             if (v != null && v.pkg == null) keep(v) else if (v == null && was != null && was.pkg == null && !was.gone) keep(null)
         }
+    @Volatile private var posted: Source? = null
     @Volatile private var held: Entry? = null
     private val stopLock = Any()
     @Volatile private var awaiting: Entry? = null
@@ -458,9 +459,10 @@ object Firmwares {
         start(src)
     }
 
-    internal fun pkg(player: Player, o: Player.Offer, unit: String, auto: Boolean, onDap: Boolean, tap: Long?, stopsAt: Int, ended: (Pushed, String, String?) -> Unit) = sendExec.execute {
-        val held = player.hold(o) ?: return@execute
+    internal fun pkg(player: Player, o: Player.Offer, unit: String, auto: Boolean, onDap: Boolean, tap: Long?, stopsAt: Int, ended: (Pushed, String, String?) -> Unit) {
+        val held = player.hold(o) ?: return
         val src = Source("${o.entry.version}/${o.rel.asset.name}", held.size, held.sig, Pkg(player, held, o.entry.version, o.file.sha256, auto, onDap, tap, ended)) { off -> held.open(off) }
+        posted = src
         main.post {
             when {
                 pkgStops != stopsAt -> {
@@ -470,6 +472,7 @@ object Firmwares {
                 Remote.linkSpec == unit -> send(src)
                 else -> sendExec.execute { src.close() }
             }
+            if (posted === src) posted = null
         }
     }
 
@@ -477,7 +480,7 @@ object Firmwares {
 
     internal fun pkgStops() = synchronized(stopLock) { pkgStops }
 
-    internal fun packagePending() = pending?.pkg != null
+    internal fun packagePending() = posted != null || pending?.pkg != null
 
     internal fun stopPackage(keep: (String, String) -> Boolean) = main.post {
         val p = pending ?: return@post
