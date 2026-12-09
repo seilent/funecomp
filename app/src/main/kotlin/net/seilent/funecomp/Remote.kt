@@ -101,6 +101,7 @@ import net.seilent.funecomp.ui.Preview
 import net.seilent.funecomp.ui.Previewed
 import net.seilent.funecomp.ui.UnitPhoto
 import net.seilent.funecomp.ui.artistTargets
+import net.seilent.funekit.Kit
 import net.seilent.funekit.api.Disconnected
 import net.seilent.funekit.artist.ArtBlocks
 import net.seilent.funekit.artist.ArtCache
@@ -128,7 +129,6 @@ import net.seilent.funekit.artist.Tile
 import net.seilent.funekit.artist.UrlHttp
 import net.seilent.funekit.artist.asExec
 import net.seilent.funekit.core.ArtKey
-import net.seilent.funekit.kit.art.Art
 import net.seilent.funekit.screens.music.overlay.DeleteDone
 import java.io.File
 import java.io.IOException
@@ -536,7 +536,7 @@ object Remote : Control, LinkPort {
 
     fun thumbs(context: Context): ThumbWorker = synchronized(lock) {
         val c = context.applicationContext
-        thumbs ?: ThumbWorker(File(c.filesDir, "thumb"), { link?.session }, { device.card }, { device.has("art") }, ::unitScope, { Art.get(c) }) { Log.i(TAG, it) }.also {
+        thumbs ?: ThumbWorker(File(c.filesDir, "thumb"), { link?.session }, { device.card }, { device.has("art") }, ::unitScope, { Kit.host.art }) { Log.i(TAG, it) }.also {
             it.onArt = { synchronized(portLock) { port?.onArt() } }
             thumbs = it
         }

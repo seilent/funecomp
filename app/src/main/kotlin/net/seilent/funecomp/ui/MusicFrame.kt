@@ -72,6 +72,7 @@ import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.Play
 import net.seilent.funekit.kit.StatusState
 import net.seilent.funekit.kit.Toast as KitToast
+import net.seilent.funekit.kit.art.AndroidImages
 import net.seilent.funekit.kit.chromeOf
 import net.seilent.funekit.kit.groundBands
 import net.seilent.funekit.kit.home.HomeEntry
@@ -240,7 +241,7 @@ private fun phoneTrack(d: DeviceState, control: Control): PhoneTrack? {
         Enums.Repeat.one -> PhoneRepeat.One
         else -> PhoneRepeat.Off
     }
-    val art = s.phoneArtCrc?.let(control::phoneCover)?.asAndroidBitmap()
+    val art = s.phoneArtCrc?.let(control::phoneCover)?.asAndroidBitmap()?.let(AndroidImages::image)
     return PhoneTrack(s.phoneName ?: "", s.title ?: "", s.artist ?: "", s.album ?: "", playing, !playing, s.durationMs ?: 0L, d.positionMs(d.playback.receivedAt), d.playback.receivedAt, (s.speedPct ?: 100) / 100f, s.shuffle == true, repeat, (s.phoneTrackNo ?: 0L).toInt(), (s.phoneTracks ?: 0L).toInt(), art)
 }
 
