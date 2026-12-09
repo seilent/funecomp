@@ -1,6 +1,5 @@
 package net.seilent.funecomp.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -135,7 +134,6 @@ fun AutoEqPage(ctx: Ctx, page: Page.AutoEq, ime: WindowInsets, box: Fit, bleed: 
         if (grid != null && v != null) letters = v.letters
     }
     val scope = rememberCoroutineScope()
-    BackHandler(grid != null) { grid = null }
     val own = LocalOwn.current
     SideEffect {
         val v = view

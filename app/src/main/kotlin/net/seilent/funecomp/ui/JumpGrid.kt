@@ -1,27 +1,36 @@
 package net.seilent.funecomp.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
@@ -32,6 +41,7 @@ import androidx.compose.ui.node.invalidateSemantics
 import androidx.compose.ui.node.observeReads
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -47,10 +57,12 @@ import net.seilent.funekit.kit.JumpCells
 import net.seilent.funekit.kit.JumpInk
 import net.seilent.funekit.kit.jumpGrid
 import net.seilent.funekit.kit.motion.OverKind
+import net.seilent.funekit.kit.motion.OverlayGate
 import net.seilent.funekit.kit.motion.rememberOverlayFrame
 import net.seilent.funekit.kit.rememberCovers
 import net.seilent.funekit.kit.touch.Slop
 import net.seilent.funekit.kit.touch.Swipe
+import net.seilent.funekit.screens.host.displayLead
 import kotlin.math.max
 import kotlin.math.roundToInt
 import net.seilent.funekit.Roles as KitRoles
@@ -206,101 +218,164 @@ fun JumpGrid(avail: Set<Int>, focus: Int, open: Boolean, scroll: ScrollState, on
     val g = JumpLayout.of(ui)
     val tile = ui.px(g.tile)
     val shown = rememberUpdatedState(open)
+    val now = LocalUptime.current
+    val view = LocalView.current
     val a = rememberPress()
     val b = rememberPress()
     val press = remember(a, b) { JumpPress(a, b) }
     val land = remember { KitJump() }
+    val over = remember { KitOverlay(OverKind.Jump).also { it.lead = displayLead(view.display?.refreshRate) } }
+    val gate = remember { OverlayGate() }
+    var leaving by remember { mutableStateOf(false) }
     val wasOpen = remember { booleanArrayOf(open) }
+    val searched = remember { booleanArrayOf(false) }
+    val last = remember { intArrayOf(focus) }
+    val ring = if (open) focus else last[0]
     SideEffect {
-        if (open != wasOpen[0]) press.reset()
+        if (open != wasOpen[0]) {
+            if (open) {
+                over.lead = displayLead(view.display?.refreshRate)
+                press.reset()
+                leaving = false
+                over.open(now())
+            } else if (searched[0]) {
+                press.reset()
+                leaving = false
+            } else {
+                over.close(now())
+                leaving = true
+            }
+        }
+        searched[0] = false
         wasOpen[0] = open
+        if (open) last[0] = focus
         press.kit = if (g.searchCell) land else null
+    }
+    val frame = rememberOverlayFrame(over, now, { false }, { null }) { t ->
+        if (leaving && over.done(t)) {
+            press.reset()
+            leaving = false
+        }
     }
     val act = rememberUpdatedState { i: Int ->
         when {
-            i == JUMP_EXIT -> onClose()
-            i == JUMP_SEARCH -> onSearch()
-            i in avail -> onJump(i)
+            i == JUMP_EXIT -> {
+                leaving = true
+                onClose()
+            }
+            i == JUMP_SEARCH -> {
+                searched[0] = true
+                onSearch()
+            }
+            i in avail -> {
+                leaving = true
+                onJump(i)
+            }
         }
     }
+    BackHandler(open || leaving) { if (open && !leaving) act.value(JUMP_EXIT) }
     val hit by rememberUpdatedState { x: Float, y: Float -> g.hit(x / ui.u, y / ui.u, scroll.value / ui.u, ui.h, avail) }
     val slop by rememberUpdatedState(Slop(ui.px(Tok.touchSlop), ui.px(Tok.gesture_swipe)))
     val cut = ui.px(g.clip(ui.h)).roundToInt()
     val feed = remember { FlingFeed() }
+    val paint = remember { Paint() }
+    LaunchedEffect(open, leaving) {
+        if (!open) {
+            feed.halt()
+            scroll.stopScroll(MutatePriority.PreventUserInput)
+        }
+    }
     Box(
         Modifier.fillMaxSize().layout { m, c ->
             val p = m.measure(c)
-            layout(p.width, p.height) { if (shown.value) p.place(0, 0) }
+            layout(p.width, p.height) { if (shown.value || leaving) p.place(0, 0) }
         }.then(if (open) Modifier else Modifier.clearAndSetSemantics {}),
     ) {
-        Box(Modifier.fillMaxSize().bleed(LocalBleed.current).background(Ink.bg).press({}))
-        if (g.searchCell) LandCells(land, avail, focus, open, scroll)
+        Box(Modifier.fillMaxSize().bleed(LocalBleed.current).drawBehind { if (shown.value || leaving) drawRect(Ink.bg, alpha = frame.value.let { if (over.closing || over.moving(it)) 1 - over.jumpLook(it).page else 1f }) }.press({}))
         Box(
-            Modifier.fillMaxSize().drawWithContent { clipRect(bottom = cut + 1f) { this@drawWithContent.drawContent() } }.flingFeed(feed).pointerInput(scroll) {
-                awaitEachGesture {
-                    val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    val top = scroll.value == 0
-                    var low = first.position.y
-                    var live = if (scroll.isScrollInProgress) JUMP_NONE else hit(first.position.x, first.position.y)
-                    val pressable = live != JUMP_NONE && (live != JUMP_EXIT || press.kit != null)
-                    if (pressable) press.down(live, first.uptimeMillis)
-                    while (true) {
-                        val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == first.id }
-                        if (c != null) low = minOf(low, c.position.y, c.historical.minOfOrNull { it.position.y } ?: low)
-                        if (c == null || !c.pressed) {
-                            val tap = c != null && !c.isConsumed && shown.value
-                            if (pressable && live != JUMP_NONE) {
-                                if (tap) press.tap(c.uptimeMillis) else press.drop()
-                            }
-                            val down = c != null && shown.value && top && scroll.value == 0 && first.position.y - low <= slop.slop && slop.swipeDownOf(c.position.x - first.position.x, c.position.y - first.position.y) == Swipe.Down
-                            if (tap && live != JUMP_NONE) {
-                                act.value(live)
-                            } else if (down) {
-                                feed.halt()
-                                act.value(JUMP_EXIT)
-                            }
-                            break
-                        }
-                        if (live != JUMP_NONE && (c.position - first.position).getDistance() > viewConfiguration.touchSlop) {
-                            if (pressable) press.release(c.uptimeMillis)
-                            live = JUMP_NONE
-                        }
+            Modifier.fillMaxSize().clipToBounds().drawWithContent {
+                if (shown.value || leaving) {
+                    val l = over.jumpLook(frame.value)
+                    if (l.alpha < 1f) {
+                        paint.alpha = l.alpha
+                        drawContext.canvas.saveLayer(Rect(Offset.Zero, size), paint)
                     }
+                    translate(top = ui.px(l.dyU).roundToInt().toFloat()) { this@drawWithContent.drawContent() }
+                    if (l.alpha < 1f) drawContext.canvas.restore()
                 }
-            }.verticalScroll(scroll, flingBehavior = rememberFling(feed = feed)).then(if (open) Modifier.testTag("jump") else Modifier),
+            },
         ) {
-            Box(Modifier.size(ui.px(ui.w).dp(), ui.px(g.content).dp())) {
-                if (g.searchCell) {
-                    val on = land.focus.let { if (it == Jump.SEARCH) JUMP_SEARCH else it }
-                    for (slot in 0 until g.slots) {
-                        val i = g.item(slot)
-                        JumpTarget(i, ui.px(g.x(slot)), ui.px(g.y(slot)), tile, i == on, i == JUMP_EXIT || i == JUMP_SEARCH || i in avail, act, shown)
+            if (g.searchCell) LandCells(land, over, avail, focus, open, scroll)
+            Box(
+                Modifier.fillMaxSize().drawWithContent { clipRect(bottom = cut + 1f) { this@drawWithContent.drawContent() } }.flingFeed(feed).pointerInput(scroll) {
+                    awaitEachGesture {
+                        val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        if (!over.closing && over.moving(frame.value)) over.land(frame.value)
+                        val calm = gate.down(over, now())
+                        val top = scroll.value == 0
+                        var low = first.position.y
+                        var live = if (!calm || scroll.isScrollInProgress) JUMP_NONE else hit(first.position.x, first.position.y)
+                        val pressable = live != JUMP_NONE && (live != JUMP_EXIT || press.kit != null)
+                        if (pressable) press.down(live, first.uptimeMillis)
+                        while (true) {
+                            val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == first.id }
+                            if (c != null) low = minOf(low, c.position.y, c.historical.minOfOrNull { it.position.y } ?: low)
+                            if (c == null || !c.pressed) {
+                                val ok = shown.value && gate.passes(over, false)
+                                val tap = c != null && !c.isConsumed && ok
+                                if (pressable && live != JUMP_NONE) {
+                                    if (tap) press.tap(c.uptimeMillis) else press.drop()
+                                }
+                                val down = c != null && ok && top && scroll.value == 0 && first.position.y - low <= slop.slop && slop.swipeDownOf(c.position.x - first.position.x, c.position.y - first.position.y) == Swipe.Down
+                                if (tap && live != JUMP_NONE) {
+                                    act.value(live)
+                                } else if (down) {
+                                    feed.halt()
+                                    act.value(JUMP_EXIT)
+                                }
+                                break
+                            }
+                            if (live != JUMP_NONE && (c.position - first.position).getDistance() > viewConfiguration.touchSlop) {
+                                if (pressable) press.release(c.uptimeMillis)
+                                live = JUMP_NONE
+                            }
+                        }
                     }
-                } else {
-                    RoleText(
-                        "exit",
-                        Roles.jumpExit,
-                        Modifier.at(ui.px(Tok.edge), ui.px(g.y(SLOT_EXIT)) + tile / 2, ay = 0.5f)
-                            .semanticsWhile(shown) { onClick("exit") { act.value(JUMP_EXIT); true }; testTag = "jump.exit" },
-                    )
-                    for (i in 0 until Tok.jumpCells.toInt()) {
-                        val slot = g.slot(i)
-                        JumpLetter(i, ui.px(g.x(slot)), ui.px(g.y(slot)), tile, i == focus, i in avail, press, act, shown)
+                }.verticalScroll(scroll, flingBehavior = rememberFling(feed = feed)).then(if (open) Modifier.testTag("jump") else Modifier),
+            ) {
+                Box(Modifier.size(ui.px(ui.w).dp(), ui.px(g.content).dp())) {
+                    if (g.searchCell) {
+                        val on = land.focus.let { if (it == Jump.SEARCH) JUMP_SEARCH else it }
+                        for (slot in 0 until g.slots) {
+                            val i = g.item(slot)
+                            JumpTarget(i, ui.px(g.x(slot)), ui.px(g.y(slot)), tile, i == on, i == JUMP_EXIT || i == JUMP_SEARCH || i in avail, act, shown)
+                        }
+                    } else {
+                        RoleText(
+                            "exit",
+                            Roles.jumpExit,
+                            Modifier.at(ui.px(Tok.edge), ui.px(g.y(SLOT_EXIT)) + tile / 2, ay = 0.5f)
+                                .semanticsWhile(shown) { onClick("exit") { act.value(JUMP_EXIT); true }; testTag = "jump.exit" },
+                        )
+                        for (i in 0 until Tok.jumpCells.toInt()) {
+                            val slot = g.slot(i)
+                            JumpLetter(i, ui.px(g.x(slot)), ui.px(g.y(slot)), tile, i == ring, i in avail, press, act, shown)
+                        }
                     }
                 }
             }
-        }
-        if (!g.searchCell) {
-            JumpSearch(g, press, act, shown)
-            ScrollThumb(open, { scroll.isScrollInProgress }, {
-                if (!shown.value || scroll.viewportSize <= 0) null else ThumbSpan(ui.px(Tok.edge).roundToInt(), cut, cut.toLong(), scroll.maxValue.toLong() + cut, scroll.value.toLong())
-            })
+            if (!g.searchCell) {
+                JumpSearch(g, press, act, shown)
+                ScrollThumb(scroll, { scroll.isScrollInProgress || frame.value.let { !over.closing && over.moving(it) } }, {
+                    if (!(shown.value || leaving) || scroll.viewportSize <= 0) null else ThumbSpan(ui.px(Tok.edge).roundToInt(), cut, cut.toLong(), scroll.maxValue.toLong() + cut, scroll.value.toLong())
+                })
+            }
         }
     }
 }
 
 @Composable
-private fun LandCells(kit: KitJump, avail: Set<Int>, focus: Int, open: Boolean, scroll: ScrollState) {
+private fun LandCells(kit: KitJump, over: KitOverlay, avail: Set<Int>, focus: Int, open: Boolean, scroll: ScrollState) {
     val ui = LocalUi.current
     val s = ui.scale
     val now = LocalUptime.current
@@ -321,13 +396,12 @@ private fun LandCells(kit: KitJump, avail: Set<Int>, focus: Int, open: Boolean, 
         opened[0] = at
         kit.use(jump)
     }
-    val clock = remember { KitOverlay(OverKind.Jump) }
-    val frame = rememberOverlayFrame(clock, now, { t -> scroll.isScrollInProgress || kit.animating(t) }, kit::wakeAt, { Triple(kit.press.revision, kit.opens, scroll.isScrollInProgress) }) { t ->
+    val frame = rememberOverlayFrame(over, now, { t -> scroll.isScrollInProgress || kit.animating(t) }, kit::wakeAt, { Triple(kit.press.revision, kit.opens, scroll.isScrollInProgress) }) { t ->
         kit.press.look(t)
         kit.follow(scroll.value / ui.u)
         if (scroll.isScrollInProgress || kit.moved) kit.focusAfterScroll(kit.offset, t)
         kit.moved = scroll.isScrollInProgress
-        kit.fade.track(kit.thumbOn(s), scroll.isScrollInProgress, t)
+        kit.fade.track(kit.thumbOn(s), scroll.isScrollInProgress || (over.moving(t) && !over.closing), t)
     }
     Canvas(Modifier.fillMaxSize().clipToBounds()) { jumpGrid(kit, ink, cells, s, scroll.value / ui.u, frame.value) }
 }
