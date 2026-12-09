@@ -27,8 +27,8 @@ android {
         applicationId = "net.seilent.funecomp"
         minSdk = 31
         targetSdk = 36
-        versionCode = 20
-        versionName = "0.4.6"
+        versionCode = 21
+        versionName = "0.4.7"
         buildConfigField("String", "LASTFM_KEY", "\"\"")
         buildConfigField("String", "LASTFM_SECRET", "\"\"")
     }
