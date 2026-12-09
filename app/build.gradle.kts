@@ -58,6 +58,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    packaging {
+        resources {
+            excludes += "/assets/org/hipparchus/random/new-joe-kuo-6.21201"
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
