@@ -15,7 +15,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -27,9 +26,7 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.ActivityResultLauncher
@@ -67,6 +64,7 @@ import net.seilent.funecomp.ui.PickedFile
 import net.seilent.funecomp.ui.Previewed
 import net.seilent.funecomp.ui.Shell
 import net.seilent.funecomp.ui.debugPages
+import net.seilent.funekit.Platform
 import net.seilent.funekit.artist.Accounts
 import net.seilent.funekit.artist.AppPair
 import net.seilent.funekit.artist.AutoEqIndex
@@ -426,7 +424,7 @@ class Main : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
+        Platform.hostWindow(this)
         super.onCreate(savedInstanceState)
         window.callback = gated(window.callback, gate)
         bar = statusBar()

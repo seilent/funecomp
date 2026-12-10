@@ -66,6 +66,9 @@ import net.seilent.funecomp.Tap
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.wrapAt
+import net.seilent.funekit.screens.host.Bleed
+import net.seilent.funekit.screens.host.LocalBleed
+import net.seilent.funekit.screens.host.bleed
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max

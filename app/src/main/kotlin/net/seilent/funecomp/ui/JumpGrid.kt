@@ -62,6 +62,8 @@ import net.seilent.funekit.kit.motion.rememberOverlayFrame
 import net.seilent.funekit.kit.rememberCovers
 import net.seilent.funekit.kit.touch.Slop
 import net.seilent.funekit.kit.touch.Swipe
+import net.seilent.funekit.screens.host.LocalBleed
+import net.seilent.funekit.screens.host.bleed
 import net.seilent.funekit.screens.host.displayLead
 import kotlin.math.max
 import kotlin.math.roundToInt

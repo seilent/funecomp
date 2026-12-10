@@ -4,16 +4,12 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.LocalOverscrollFactory
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.exclude
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -32,9 +28,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalViewConfiguration
-import androidx.compose.ui.platform.ViewConfiguration
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -60,13 +53,14 @@ import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.Toast as KitToast
 import net.seilent.funekit.kit.ToastPlace
 import net.seilent.funekit.kit.home.HomeEntry
-import net.seilent.funekit.kit.hostGround
 import net.seilent.funekit.kit.motion.NpForm
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay as KitOverlay
 import net.seilent.funekit.kit.stack.Phase as StackPhase
 import net.seilent.funekit.kit.toastPlace
 import net.seilent.funekit.kit.touch.Arbiter
+import net.seilent.funekit.screens.host.Fits
+import net.seilent.funekit.screens.host.HostBox
 import net.seilent.funekit.screens.host.MenuHost
 import net.seilent.funekit.screens.host.MusicHost
 import net.seilent.funekit.screens.host.MusicModels
@@ -89,11 +83,6 @@ private const val CANCEL = "cancel"
 private const val MUSIC_SUB = "albums artists playlists songs genres"
 private const val NO_LISTS = "now playing saved"
 private const val HISTORY_SUB = "recent new"
-
-private class Touch(base: ViewConfiguration, private val slop: Float) : ViewConfiguration by base {
-    override val longPressTimeoutMillis: Long get() = Tok.input_keyHoldMs.toLong()
-    override val touchSlop: Float get() = slop
-}
 
 class Shell(
     val nav: Nav = Nav(),
@@ -171,8 +160,6 @@ fun App(
     music: MusicSource? = control.music ?: Links.music,
 ) {
     val density = LocalDensity.current
-    val dir = LocalLayoutDirection.current
-    val bleed = Bleed(insets.getLeft(density, dir), insets.getTop(density), insets.getRight(density, dir), insets.getBottom(density))
     val root = Modifier.pointerInput(shell) {
         awaitPointerEventScope {
             while (true) {
@@ -182,11 +169,9 @@ fun App(
             }
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().then(root).hostGround().windowInsetsPadding(insets)) {
-        val fits = rememberFits(constraints.maxWidth, constraints.maxHeight, headerDrop)
-        val ui = fits.boxPage.ui
-        val base = LocalViewConfiguration.current
-        val touch = remember(base, ui.u) { Touch(base, ui.px(Tok.touchSlop)) }
+    HostBox(root, insets, headerDrop = headerDrop) { fits, bleed, split ->
+        val ui = remember(fits.boxPage) { Ui.of(fits.boxPage.scale, fits.boxPage.box) }
+        val pageUi = remember(fits.page) { Ui.of(fits.page.scale, fits.page.box) }
         val accent = device.settings.values.let { v -> AccentState(accentFor(v[ACCENT_KEY]?.toIntOrNull()), v[ACCENT_OFF_KEY]?.let { it == "on" } ?: (ACCENT_KEY !in v)) }
         val outer = LocalPressSlots.current
         val slots = remember(outer) { outer ?: PressSlots() }
@@ -195,10 +180,7 @@ fun App(
             LocalStripRoom provides if (held != null) ui.px(Tok.toastHeight) else 0f,
             LocalPressSlots provides slots,
             LocalUi provides ui,
-            LocalBleed provides fits.boxPage.bleed(bleed),
             LocalAccent provides accent,
-            LocalViewConfiguration provides touch,
-            LocalOverscrollFactory provides null,
             LocalSheet provides shell.sheet,
         ) {
             val nav = shell.nav
@@ -345,7 +327,7 @@ fun App(
             RowEdits(shell)
             val ledRows = rememberLedRows(ctx, settingRows, liveDevice)
             val fit = rememberSubFit(fits.home.scale)
-            MusicFrame(ctx, shell, fits, bleed, accent, volume, settingRows, notificationRows, usbDacRows, ledRows, { homeItems(device, link, fit) }, { p, st ->
+            MusicFrame(ctx, shell, fits, bleed, split, accent, volume, settingRows, notificationRows, usbDacRows, ledRows, { homeItems(device, link, fit) }, { p, st ->
                 when (p) {
                     Page.Connection -> connectionModel(connectionLines(link, control.bonded(), shell.gated, PHONE_APP_PATH, update), st, device)
                     Page.Firmware -> firmwareModel(firmwareItems(ctx, firmware, player) { null }, st)
@@ -357,7 +339,7 @@ fun App(
                     Page.ArtCredits -> creditsModel(credits, st)
                     is Page.AutoEq -> autoEqModel(st)
                     is Page.Browse -> browseModel(p, st)
-                    is Page.PickPreview -> previewModel(fits.of(p).ui, p, st)
+                    is Page.PickPreview -> previewModel(pageUi, p, st)
                     Page.Notification, Page.UsbDac, Page.Led -> null
                     Page.Home, Page.Music, Page.Playlists, Page.Settings, is Page.Eq, is Page.Kit -> null
                 }
@@ -370,7 +352,7 @@ fun App(
                     if (host?.playOpen(NpForm.Ring) { s -> ringPlay(s) } != true) control.action(Enums.ActionCmd.shuffleLibrary)
                 }
             }, {
-                InFit(fits.boxPage, bleed) {
+                InFitUi(fits.boxPage, bleed) {
                     val sending = sendProgress(firmware, link.installing)
                     val up = nav.pages.overlay
                     val atTop = remember(up, up?.revision) { up != null && toastPlace(up.kind, up.closing, false) == ToastPlace.Top }
@@ -384,7 +366,7 @@ fun App(
                     shell.sheet.close()
                 }
                 Pages(nav, browse, shell.own) { page ->
-                    InFit(fits.of(page), bleed) {
+                    InFitUi(fits.of(page), bleed) {
                         when (page) {
                             Page.Home, Page.Music, Page.Playlists, is Page.Kit -> {}
                             Page.Settings, Page.Notification, Page.UsbDac, Page.Led, is Page.Eq -> {}

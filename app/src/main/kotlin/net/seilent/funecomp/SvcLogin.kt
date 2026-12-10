@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.res.Configuration
-import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -17,10 +16,8 @@ import android.util.Log
 import android.view.WindowManager
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -31,6 +28,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import net.seilent.funecomp.state.HostRule
 import net.seilent.funecomp.state.PkcePolicy
 import net.seilent.funecomp.ui.LoginPage
+import net.seilent.funekit.Platform
 import java.io.File
 
 class SvcLogin : ComponentActivity() {
@@ -88,7 +86,7 @@ class SvcLogin : ComponentActivity() {
                 File(noBackupFilesDir, ".webview_${SvcPage.SUFFIX}").deleteRecursively()
             }
         }
-        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
+        Platform.hostWindow(this)
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         bar = statusBar()

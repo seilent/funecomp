@@ -1,8 +1,5 @@
 package net.seilent.funecomp.ui
 
-import androidx.activity.compose.LocalActivity
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -15,7 +12,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -24,18 +20,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import net.seilent.funecomp.R
-import net.seilent.funekit.Dpi
-import net.seilent.funekit.Insets
 import net.seilent.funekit.Nav as NavMode
-import net.seilent.funekit.Platform
 import net.seilent.funekit.Scale
-import net.seilent.funekit.Surface
-import net.seilent.funekit.Window
-import net.seilent.funekit.dropped
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.gen.TokBoard
 import net.seilent.funekit.gen.TokFit
-import net.seilent.funekit.scale
+import net.seilent.funekit.screens.host.Bleed
+import net.seilent.funekit.screens.host.Fit
+import net.seilent.funekit.screens.host.InFit
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -57,8 +49,6 @@ class Ui(val u: Float, val w: Float, val h: Float, val shape: Shape, val board: 
 
         fun of(s: Scale, box: Scale = s) = Ui(s.ppu, s.w, s.h, shapeOf(box.w, box.h), s.board, s, box.h)
 
-        fun of(widthPx: Float, heightPx: Float) = of(scale(canvas(widthPx.roundToInt(), heightPx.roundToInt(), null), NavMode.None, Surface.Page, wide = true))
-
         fun shapeOf(w: Float, h: Float): Shape {
             val portrait = min(w / PORTRAIT_W, h / PORTRAIT_H)
             val landscape = min(w / LANDSCAPE_W, h / LANDSCAPE_H)
@@ -73,65 +63,16 @@ class Ui(val u: Float, val w: Float, val h: Float, val shape: Shape, val board: 
     }
 }
 
-private const val NO_SDK = 0
-private val NONE = Insets(0, 0, 0, 0)
-
 private fun canvasScale(u: Float, w: Float, h: Float, board: TokBoard.Board) =
     Scale(u, u, w, h, h, 0, (w * u).roundToInt(), (h * u).roundToInt(), board, NavMode.None, false, h, true, true, false, 0f, 0f, null)
 
-private fun canvas(widthPx: Int, heightPx: Int, dpi: Dpi?) = Window(widthPx, heightPx, NO_SDK, NONE, NONE, NONE, NONE, NONE, dpi)
-
-@Immutable
-class Fit(val scale: Scale, private val canvasW: Int, box: Scale = scale) {
-    val ui = Ui.of(scale, box)
-
-    fun bleed(b: Bleed) = Bleed(b.left + scale.left, b.top + scale.headerDrop, b.right + canvasW - scale.left - scale.widthPx, b.bottom)
-}
-
-@Immutable
-class Fits(widthPx: Int, heightPx: Int, dpi: Dpi?, headerDrop: Int) {
-    private val window = canvas(widthPx, heightPx, dpi)
-    val home = Fit(scale(window, NavMode.None, Surface.Home, wide = true), widthPx)
-    val boxPage = Fit(scale(window, NavMode.None, Surface.Page, wide = true), widthPx)
-    val page = Fit(boxPage.scale.dropped(headerDrop), widthPx, boxPage.scale)
-    val np = Fit(scale(window, NavMode.None, Surface.NowPlaying, wide = true), widthPx)
-}
-
 @Composable
-fun rememberFits(widthPx: Int, heightPx: Int, headerDrop: Int): Fits {
-    val activity = LocalActivity.current
-    val config = LocalConfiguration.current
-    val dpi = remember(activity, config) { activity?.let { Platform.dpi(it) } }
-    return remember(widthPx, heightPx, dpi, headerDrop) { Fits(widthPx, heightPx, dpi, headerDrop) }
-}
-
-@Composable
-fun InFit(f: Fit, bleed: Bleed, content: @Composable () -> Unit) {
-    val outer = LocalUi.current.scale
-    val x = f.scale.left - outer.left
-    val y = f.scale.headerDrop - outer.headerDrop
-    Box(
-        Modifier.fillMaxSize().layout { m, c ->
-            val p = m.measure(Constraints.fixed(f.scale.widthPx, f.scale.heightPx))
-            layout(c.maxWidth, c.maxHeight) { p.place(x, y) }
-        },
-    ) {
-        CompositionLocalProvider(LocalUi provides f.ui, LocalBleed provides f.bleed(bleed), content = content)
-    }
+fun InFitUi(f: Fit, bleed: Bleed, content: @Composable () -> Unit) {
+    val ui = remember(f) { Ui.of(f.scale, f.box) }
+    InFit(f, bleed) { CompositionLocalProvider(LocalUi provides ui, content = content) }
 }
 
 val LocalUi = staticCompositionLocalOf { Ui(1f, Tok.canvasW, TokBoard.v1.canvasH, Shape.SN) }
-
-@Immutable
-data class Bleed(val left: Int = 0, val top: Int = 0, val right: Int = 0, val bottom: Int = 0)
-
-val LocalBleed = staticCompositionLocalOf { Bleed() }
-
-fun Modifier.bleed(b: Bleed) = layout { m, c ->
-    require(c.hasBoundedWidth && c.hasBoundedHeight)
-    val p = m.measure(Constraints.fixed(c.maxWidth + b.left + b.right, c.maxHeight + b.top + b.bottom))
-    layout(c.maxWidth, c.maxHeight) { p.place(-b.left, -b.top) }
-}
 
 enum class Case { UPPER, LOWER, MIXED }
 

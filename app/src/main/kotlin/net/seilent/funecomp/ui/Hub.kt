@@ -44,6 +44,8 @@ import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.textWidth
 import net.seilent.funekit.px
+import net.seilent.funekit.screens.host.Bleed
+import net.seilent.funekit.screens.host.bleed
 import kotlin.math.abs
 import kotlin.math.min
 import net.seilent.funekit.Roles as KitRoles

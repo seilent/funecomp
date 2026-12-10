@@ -86,6 +86,8 @@ import net.seilent.funekit.kit.titleLines
 import net.seilent.funekit.kit.touch.Velocity
 import net.seilent.funekit.kit.valueLines
 import net.seilent.funekit.kit.wideLine
+import net.seilent.funekit.screens.host.LocalBleed
+import net.seilent.funekit.screens.host.bleed
 
 private const val MS_PER_S = 1000f
 private const val PLACEHOLDER = "search"

@@ -22,7 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -104,6 +103,9 @@ import net.seilent.funekit.screens.eq.EqRowsPane
 import net.seilent.funekit.screens.eq.EqScreen
 import net.seilent.funekit.screens.eq.ask
 import net.seilent.funekit.screens.host.ApiQuickplay
+import net.seilent.funekit.screens.host.Bleed
+import net.seilent.funekit.screens.host.Fit
+import net.seilent.funekit.screens.host.Fits
 import net.seilent.funekit.screens.host.HomeLayer
 import net.seilent.funekit.screens.host.HomeState
 import net.seilent.funekit.screens.host.MusicApp
@@ -119,6 +121,7 @@ import net.seilent.funekit.screens.host.rememberMusicHost
 import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.nowplaying.NpFocus
 import net.seilent.funekit.screens.music.nowplaying.NpPicture
+import net.seilent.funekit.screens.music.nowplaying.NpSplit
 import net.seilent.funekit.screens.music.nowplaying.OffsetEdit as KitOffsetEdit
 import net.seilent.funekit.screens.music.nowplaying.PhoneLyrics as NpPhoneLyrics
 import net.seilent.funekit.screens.music.nowplaying.PhoneRepeat
@@ -361,14 +364,15 @@ internal class OwnSides(private val measurer: TextMeasurer, private val fonts: F
             it.headerAlpha = m.headerAlpha
             if (m.pivots.isNotEmpty()) it.select(m.pivot)
         }
-        return OwnPaint(fit.ui, m, ink(fit), chrome, ownKind(s.page), homeItem(s.page), bands, accent, st.index, st.offset, if (lit) st.focus else -1)
+        val ui = Ui.of(fit.scale, fit.box)
+        return OwnPaint(ui, m, ink(ui), chrome, ownKind(s.page), homeItem(s.page), bands, accent, st.index, st.offset, if (lit) st.focus else -1)
     }
 
-    private fun ink(fit: Fit) = OwnInk(fit.ui, measurer, fonts, density, covers, accentOff)
+    private fun ink(ui: Ui) = OwnInk(ui, measurer, fonts, density, covers, accentOff)
 }
 
 @Composable
-internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, accent: AccentState, volume: VolumeLevel, settings: SettingsRows, notification: SettingsRows, usbDac: SettingsRows, led: SettingsRows, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, src: MusicSource?, art: BackdropArt?, picks: List<ArtPicks.Pick>, cancel: () -> Unit, onRing: () -> Unit, over: @Composable () -> Unit, pages: @Composable () -> Unit) {
+internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split: NpSplit?, accent: AccentState, volume: VolumeLevel, settings: SettingsRows, notification: SettingsRows, usbDac: SettingsRows, led: SettingsRows, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, src: MusicSource?, art: BackdropArt?, picks: List<ArtPicks.Pick>, cancel: () -> Unit, onRing: () -> Unit, over: @Composable () -> Unit, pages: @Composable () -> Unit) {
     val nav = ctx.nav
     val measurer = rememberTextMeasurer()
     val fonts = LocalFontFamilyResolver.current
@@ -465,7 +469,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, accent
     }
     val ink = if (accent.off) Ink.white else accent.hue
     val env = MusicEnv(page, fits.np.scale, measurer, fonts, density, covers, bands, ink, accent.off, a, now, poke, grid, box)
-    val host = rememberMusicHost(app, shell.music, shell.models, env, src, null, volume, toast, jump, menuHost, paint)
+    val host = rememberMusicHost(app, shell.music, shell.models, env, src, split, volume, toast, jump, menuHost, paint)
     val fitsNow by rememberUpdatedState(fits)
     remember(nav, host, own) {
         host.stack = nav.pages
@@ -657,6 +661,6 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, accent
             host.VolumeHost()
         }
         over()
-        Box(Modifier.offset { IntOffset(page.left, 0) }.clipToBounds()) { host.ToastHost(hidden = nav.pages.overlay?.kind == OverKind.Volume) }
+        host.ToastHost(hidden = nav.pages.overlay?.kind == OverKind.Volume)
     }
 }

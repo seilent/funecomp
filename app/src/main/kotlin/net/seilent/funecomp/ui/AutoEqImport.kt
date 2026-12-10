@@ -41,6 +41,8 @@ import net.seilent.funekit.artist.AutoEqList
 import net.seilent.funekit.core.AutoEq as AutoEqName
 import net.seilent.funekit.core.Section
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.screens.host.Bleed
+import net.seilent.funekit.screens.host.Fit
 import kotlin.math.roundToInt
 
 private const val TITLE = "import autoeq"
@@ -98,6 +100,7 @@ fun autoEqImport(ctx: Ctx, slot: String, newCards: () -> Int) = ctx.sheet.open(T
 @Composable
 fun AutoEqPage(ctx: Ctx, page: Page.AutoEq, ime: WindowInsets, box: Fit, bleed: Bleed, newCards: () -> Int) {
     val ui = LocalUi.current
+    val boxUi = remember(box) { Ui.of(box.scale, box.box) }
     val query = rememberSaveable { mutableStateOf("") }
     var focus by rememberSaveable { mutableStateOf("") }
     var grid by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -169,8 +172,8 @@ fun AutoEqPage(ctx: Ctx, page: Page.AutoEq, ime: WindowInsets, box: Fit, bleed: 
                                 keyboard?.hide()
                                 focusManager.clearFocus()
                                 letters = shown.letters
-                                val g = JumpLayout.of(box.ui)
-                                jump.dispatchRawDelta(ui.px(g.offsetFor(g.slot(item.letter), box.ui.h)) - jump.value)
+                                val g = JumpLayout.of(boxUi)
+                                jump.dispatchRawDelta(ui.px(g.offsetFor(g.slot(item.letter), boxUi.h)) - jump.value)
                                 grid = item.letter
                             }
                             is AutoEqList.Hit -> {
@@ -194,7 +197,7 @@ fun AutoEqPage(ctx: Ctx, page: Page.AutoEq, ime: WindowInsets, box: Fit, bleed: 
             onDispose { ctx.toast.grid = false }
         }
         if (list != null) {
-            InFit(box, bleed) {
+            InFitUi(box, bleed) {
                 JumpGrid(letters, grid ?: JUMP_NONE, grid != null, jump, { letter ->
                     view?.index?.get(AutoEqList.Divider(letter).key)?.let { scope.launch { state.scrollToItem(it) } }
                     grid = null

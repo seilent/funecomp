@@ -37,6 +37,10 @@ import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay as KitOverlay
 import net.seilent.funekit.kit.motion.rememberOverlayFrame
 import net.seilent.funekit.kit.stack.Phase as StackPhase
+import net.seilent.funekit.screens.host.Bleed
+import net.seilent.funekit.screens.host.Fit
+import net.seilent.funekit.screens.host.LocalBleed
+import net.seilent.funekit.screens.host.bleed
 
 private const val KEEP_LINKED = "keep linked"
 private const val SENDING = "sending"
@@ -133,7 +137,7 @@ private fun TrackWait(shell: Shell, up: Boolean) {
 
 @Composable
 private fun SendLayer(o: KitOverlay, view: ProgressView?, rest: Boolean, armed: () -> Boolean, stop: () -> Unit, now: () -> Long, page: Fit, bleed: Bleed) {
-    val ui = page.ui
+    val ui = remember(page) { Ui.of(page.scale, page.box) }
     val live by rememberUpdatedState(view)
     var drawn by remember { mutableStateOf(view) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -175,7 +179,7 @@ private fun SendLayer(o: KitOverlay, view: ProgressView?, rest: Boolean, armed: 
         val drop = page.scale.headerDrop
         Box(Modifier.fillMaxSize().then(if (md.scale == 1f) Modifier else Modifier.clipToBounds())) {
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = md.alpha; scaleX = md.scale; scaleY = md.scale; transformOrigin = TransformOrigin(pivot.x / size.width, (drop + pivot.y) / size.height) }) {
-                InFit(page, bleed) {
+                InFitUi(page, bleed) {
                     PageSurface()
                     CroppedHeader(v.word, end = ui.headerEndAbove(role))
                     RoleText(v.state, role, Modifier.atBaseline(edge, base, room).testTag("send.state"))
