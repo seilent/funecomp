@@ -65,7 +65,9 @@ import kotlinx.coroutines.launch
 import net.seilent.funecomp.Tap
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Ink
+import net.seilent.funekit.kit.touch.Slop
 import net.seilent.funekit.kit.wrapAt
+import net.seilent.funekit.px
 import net.seilent.funekit.screens.host.Bleed
 import net.seilent.funekit.screens.host.LocalBleed
 import net.seilent.funekit.screens.host.bleed
@@ -312,6 +314,23 @@ private suspend fun AwaitPointerEventScope.held(state: SheetState) {
     } while (e.changes.any { it.pressed })
 }
 
+private fun Modifier.scrimTap(slop: Slop, state: SheetState) = pointerInput(slop, state) {
+    awaitEachGesture {
+        val d = awaitFirstDown(requireUnconsumed = false)
+        if (d.isConsumed) return@awaitEachGesture
+        d.consume()
+        while (true) {
+            val c = awaitPointerEvent().changes.firstOrNull { it.id == d.id } ?: return@awaitEachGesture
+            c.consume()
+            if (!slop.tap(d.position.x, d.position.y, c.position.x, c.position.y)) return@awaitEachGesture
+            if (!c.pressed) {
+                state.scrim()
+                return@awaitEachGesture
+            }
+        }
+    }
+}
+
 private fun firstRow(at: Int, total: Int, items: Int, rows: Int): Int = (if (items > rows) at - rows + 1 else minOf(at, total - rows)).coerceAtLeast(0)
 
 fun onOffSheet(ctx: Ctx, title: String, on: Boolean, keep: Keep? = null, owner: Any? = null, set: (Boolean) -> Unit) {
@@ -485,10 +504,11 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
     val listH = (if (full == wanted) heights.sum() - fixedH + state.items.size * pitch else floor((room - fixedH) / pitch) * pitch).coerceAtLeast(0f)
     val listRows = floor(listH / pitch).toInt()
     val scrolled = lines.size - fixed
+    val slop = remember(ui) { Slop(px(Tok.touchSlop, ui.scale.touchPpu).toFloat(), px(Tok.gesture_swipe, ui.scale.touchPpu).toFloat()) }
     val list = remember(state.title, state.items, state.shown) { LazyListState(firstRow(state.focus + scrolled, scrolled + state.items.size, state.items.size, listRows)) }
     Box(Modifier.fillMaxSize().testTag("sheet").pointerInput(state) { awaitEachGesture { held(state) } }) {
         val b = LocalBleed.current
-        Box(Modifier.fillMaxSize().bleed(b).background(Ink.bg.copy(alpha = Tok.scrim_sheet_alpha * p)).press({ state.scrim() }))
+        Box(Modifier.fillMaxSize().bleed(b).background(Ink.bg.copy(alpha = Tok.scrim_sheet_alpha * p)).scrimTap(slop, state))
         Box(Modifier.fillMaxSize().drawWithContent { clipRect(-b.left.toFloat(), 0f, size.width + b.right, size.height) { this@drawWithContent.drawContent() } }) {
             Box(
                 Modifier.offset { IntOffset(0, panelY.roundToInt()) }.size(w.dp(), panelH.dp()).bleed(Bleed(b.left, 0, b.right, 0))
