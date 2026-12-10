@@ -80,6 +80,7 @@ import net.seilent.funekit.kit.motion.MoveForms
 import net.seilent.funekit.kit.motion.MoveKind
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay
+import net.seilent.funekit.kit.proj.matrix
 import net.seilent.funekit.kit.pxSize
 import net.seilent.funekit.kit.rememberCovers
 import net.seilent.funekit.kit.stack.HomeSide
@@ -523,7 +524,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
     SideEffect {
         val left = bleed.left + page.left
         val top = bleed.top
-        nav.gate.carry = { x, y -> windowCarry(left, top, paint.carry(x - left, y - top, nav.pages.clock)) }
+        nav.gate.carry = { x, y -> windowCarry(left, top, paint.carry(x - left, y - top, nav.pages.clock)?.matrix()) }
         nav.gate.holds = { ev -> nav.pages.hold(ev.eventTime, heldTarget(Offset(ev.x - left, ev.y - top)), Gesture.Edge.None) }
         shell.volumeKey = { d ->
             if (!host.fieldKey(d) && !shell.sheet.shown) {
