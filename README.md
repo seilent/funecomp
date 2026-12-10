@@ -74,11 +74,8 @@ scrobbling is unavailable in that APK.
 
 ## License
 
-GPL-3.0-or-later. Selawik is under the SIL Open Font License 1.1 (`app/src/main/assets/OFL-Selawik.txt`). The kit's CJK
-faces: NotoSansHans DemiLight under the Apache License 2.0, NanumGothic Bold and Noto Serif JP under the SIL Open Font
-License 1.1, with their texts in `kit/kit/src/main/assets/`. Hipparchus 4.1 and Apache Commons RNG Client API 1.7 are
-under the Apache License 2.0, and the MersenneTwister in Hipparchus under BSD-3-Clause, with their notices in
-`app/src/main/assets/THIRD_PARTY_NOTICES.txt`.
+GPL-3.0-or-later. `app/src/main/assets/THIRD_PARTY_NOTICES.txt` lists the libraries and fonts the APK carries, with
+their licenses and notices.
 
 ## Support
 
