@@ -281,7 +281,7 @@ private fun sheetDelete(ctx: Ctx, src: MusicSource?, toast: KitToast, t: SheetTa
     val row = if (album) lib.row(t.generation, Kind.Album, t.id) else t.track?.let { LibRow(t.title, 1, it, null) }
     val ask = row?.let { LibDelete.ask(ctx.live(), it, album, store, session, ctx.control.deleteWaiting) } ?: return null
     val confirm = KitConfirm(ctx.control, ask) { toast.show(SystemClock.uptimeMillis(), DeviceState.CONFIRM, ask.name) }
-    return SheetDelete((ask.count ?: 1L).toInt(), if (album) lib.albumArtist(t.generation, t.id) else null, confirm::press)
+    return SheetDelete((ask.count ?: 1L).toInt(), if (album) lib.albumArtist(t.generation, t.id) else null, delete = confirm::press)
 }
 
 private fun sheetExtras(ctx: Ctx, src: MusicSource?, t: SheetTarget): List<SheetExtra> {
