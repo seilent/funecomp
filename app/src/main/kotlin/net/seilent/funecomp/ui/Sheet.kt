@@ -491,7 +491,7 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
         Box(Modifier.fillMaxSize().bleed(b).background(Ink.bg.copy(alpha = Tok.scrim_sheet_alpha * p)).press({ state.scrim() }))
         Box(Modifier.fillMaxSize().drawWithContent { clipRect(-b.left.toFloat(), 0f, size.width + b.right, size.height) { this@drawWithContent.drawContent() } }) {
             Box(
-                Modifier.offset { IntOffset(0, panelY.roundToInt()) }.size(w.dp(), panelH.dp()).bleed(Bleed(b.left, 0, b.right, b.bottom))
+                Modifier.offset { IntOffset(0, panelY.roundToInt()) }.size(w.dp(), panelH.dp()).bleed(Bleed(b.left, 0, b.right, 0))
                     .alpha(p).background(Color(Tok.color_bgElevated)).press({}),
             )
             Box(
