@@ -94,6 +94,7 @@ class Main : ComponentActivity() {
     private var notifyBattery by mutableStateOf(LinkNotice.BELOW)
     private var notifyLevel by mutableStateOf(LinkNotice.LEVEL)
     private var lyricsMode by mutableStateOf(false)
+    private var npWhenIdle by mutableStateOf(false)
     private var spec by mutableStateOf<String?>(null)
     private var sources by mutableStateOf(ArtSources.DEFAULT)
     private var bar by mutableIntStateOf(0)
@@ -334,6 +335,13 @@ class Main : ComponentActivity() {
             reconnectAsk = false
         }
 
+        override fun npWhenIdle() = npWhenIdle
+
+        override fun npWhenIdle(on: Boolean) {
+            prefs().edit().putBoolean(NOW_PLAYING_WHEN_IDLE, on).apply()
+            npWhenIdle = on
+        }
+
         override fun firmwareCheck() {
             Firmwares.check()
             Players.check()
@@ -446,6 +454,7 @@ class Main : ComponentActivity() {
         notifyBattery = LinkNotice.battery(this)
         notifyLevel = LinkNotice.level(this)
         lyricsMode = LyricsMode.on(this)
+        npWhenIdle = prefs().getBoolean(NOW_PLAYING_WHEN_IDLE, false)
         remember(intent)
         Ink.scheme = Grounds.wanted(Remote.device.settings)
         launch = opens(intent, Remote.debuggable(this), Remote.phase != Phase.NONE)
@@ -808,6 +817,7 @@ class Main : ComponentActivity() {
         const val WANTED = "wanted"
         const val RECONNECT = "reconnect"
         const val RECONNECT_ASK = "reconnectAsk"
+        private const val NOW_PLAYING_WHEN_IDLE = "nowPlayingWhenIdle"
         const val ART_PREFS = "art"
         private const val FANART_KEY = "fanarttvKey"
         private const val ORDER = "order"

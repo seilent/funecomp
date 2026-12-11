@@ -142,6 +142,8 @@ interface Control {
     fun phoneCover(crc: Long): ImageBitmap? = null
     val phoneKit: KitPhoneLyrics? get() = null
     fun reconnect(on: Boolean) {}
+    fun npWhenIdle(): Boolean = false
+    fun npWhenIdle(on: Boolean) {}
     fun firmwareCheck() {}
     fun firmwareOpened() {}
     fun firmwareDownload() {}

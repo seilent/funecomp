@@ -48,6 +48,7 @@ private const val PAIRED = "paired"
 private const val DETECTED_VALUE = "detected"
 private const val DEVICE_SHEET = "device.sheet"
 private const val PAIR_HINT = "not paired"
+private const val NP_WHEN_IDLE = "now playing when idle"
 const val BLOCKED = "blocked"
 const val CREDITS = "credits"
 private const val NO_PICKED = "no picked images"
@@ -84,7 +85,7 @@ private class Line(val title: String, val value: String, val info: Boolean = fal
 
 internal class ConnLine(val title: String, val value: String, val info: Boolean, val tag: String)
 
-internal fun connectionLines(link: LinkView, bonded: List<Bonded>, gated: Boolean, phoneAppPath: String?, update: UpdateView): List<ConnLine> = buildList {
+internal fun connectionLines(link: LinkView, bonded: List<Bonded>, gated: Boolean, phoneAppPath: String?, update: UpdateView, npWhenIdle: Boolean): List<ConnLine> = buildList {
     fun add(title: String, value: String, tag: String, info: Boolean = false) = add(ConnLine(title, value, info, tag))
     add("device", link.device ?: "not set", "device")
     add("status", statusText(link), "status")
@@ -99,6 +100,7 @@ internal fun connectionLines(link: LinkView, bonded: List<Bonded>, gated: Boolea
     add("media controls", if (link.mediaControls) ON else OFF, "media")
     add(NOTIFICATION, "", "notification")
     add("reconnect after update", if (link.reconnect) ON else OFF, "reconnect")
+    add(NP_WHEN_IDLE, if (npWhenIdle) ON else OFF, "npidle")
     add(UPDATE_APP, updateText(update), "update")
     if (link.phase != Phase.NONE) add("disconnect", "", "disconnect")
 }
@@ -165,7 +167,7 @@ internal fun ConnectionPage(ctx: Ctx, link: LinkView, gated: Boolean = false, ph
         bonded = read()
         if (ctx.sheet.owns(DEVICE_SHEET)) deviceSheet(shownRow, shownAt.getOrNull(ctx.sheet.focus))
     }
-    val lines = connectionLines(link, bonded, gated, phoneAppPath, update).map { l ->
+    val lines = connectionLines(link, bonded, gated, phoneAppPath, update, ctx.control.npWhenIdle()).map { l ->
         Line(l.title, l.value, l.info, l.tag, when (l.tag) {
             "device" -> { i ->
                 if (!link.permission) {
@@ -183,6 +185,7 @@ internal fun ConnectionPage(ctx: Ctx, link: LinkView, gated: Boolean = false, ph
             "media" -> { i -> onOffSheet(ctx, "phone media controls", link.mediaControls, keep(i)) { ctx.control.mediaControls(it) } }
             "notification" -> { _ -> ctx.nav.push(Page.Notification) }
             "reconnect" -> { i -> onOffSheet(ctx, "reconnect after update", link.reconnect, keep(i)) { ctx.control.reconnect(it) } }
+            "npidle" -> { i -> onOffSheet(ctx, NP_WHEN_IDLE, ctx.control.npWhenIdle(), keep(i)) { ctx.control.npWhenIdle(it) } }
             "update" -> { _ -> ctx.nav.push(Page.Update) }
             "disconnect" -> { _ -> ctx.control.disconnect() }
             else -> { _ -> }

@@ -153,6 +153,7 @@ class FrameApp(
     private val phoneEdit: (PhoneKey) -> OffsetEdit? = { null },
     private val mode: () -> Boolean = { false },
     private val modeSaved: (Boolean) -> Unit = {},
+    private val npWhenIdle: () -> Boolean = { false },
     private val artHold: () -> Boolean = { false },
     private val songArt: () -> Unit = {},
 ) : MusicApp<Screen> {
@@ -187,6 +188,8 @@ class FrameApp(
     override val lyricsMode: Boolean get() = mode()
 
     override fun lyricsModeChanged(on: Boolean) = modeSaved(on)
+
+    override val idleReturn: Boolean get() = npWhenIdle()
 
     override fun npArtHold(): Boolean = artHold()
 
@@ -443,6 +446,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
             phoneEdit = { phoneOffsetEdit(ctxNow, shell, it) },
             mode = { ctxNow.control.lyricsMode() },
             modeSaved = { ctxNow.control.lyricsMode(it) },
+            npWhenIdle = { ctxNow.control.npWhenIdle() },
             artHold = {
                 val arts = shell.songArts
                 backdropHold(ctxNow, { artNow }, picksNow) { shell.songArts == arts && !shell.nav.pages.taken && shell.nav.pages.top?.let { s -> shell.host?.isNp(s) } == true }
