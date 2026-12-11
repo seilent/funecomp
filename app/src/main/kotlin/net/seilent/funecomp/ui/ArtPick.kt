@@ -64,6 +64,7 @@ import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.tileGlow
+import net.seilent.funekit.screens.host.IdleHold
 import net.seilent.funekit.screens.host.LocalBleed
 import net.seilent.funekit.screens.host.bleed
 import net.seilent.funekit.screens.music.hub.HubGrid
@@ -156,6 +157,7 @@ private fun resolving(ctx: Ctx, target: PickFor, fromBrowse: Boolean = false, st
 @Composable
 fun PickPreviewPage(ctx: Ctx, page: Page.PickPreview) {
     val ui = LocalUi.current
+    IdleHold(ctx.idle, ctx.nav.top == page, LocalUptime.current)
     var at by remember(page) { mutableIntStateOf(0) }
     val windows = remember(page) { mutableStateMapOf<Int, Offset>() }
     val own = LocalOwn.current
@@ -520,7 +522,7 @@ fun BrowsePage(ctx: Ctx, page: Page.Browse, ime: WindowInsets) {
                 }
             }
         }
-        SearchField(s?.draft ?: target.name, { s?.draft = it }, "browse.field", ImeAction.Search) { browseSearch(ctx, key, target, begin) }
+        SearchField(s?.draft ?: target.name, { s?.draft = it }, "browse.field", ImeAction.Search, idle = ctx.idle, top = ctx.nav.top == page) { browseSearch(ctx, key, target, begin) }
     }
 }
 

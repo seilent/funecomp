@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.LibKey
 import net.seilent.funecomp.state.LibList
+import net.seilent.funekit.screens.host.IdleClock
 
 @Composable
 fun libList(device: DeviceState, control: Control, view: Int, parent: String): LibList? {
@@ -15,7 +16,7 @@ fun libList(device: DeviceState, control: Control, view: Int, parent: String): L
     return list
 }
 
-class Ctx(val device: DeviceState, val control: Control, val nav: Nav, val sheet: SheetState, val toast: ToastState, val browse: BrowseSessions, val live: () -> DeviceState = { device })
+class Ctx(val device: DeviceState, val control: Control, val nav: Nav, val sheet: SheetState, val toast: ToastState, val browse: BrowseSessions, val idle: IdleClock? = null, val live: () -> DeviceState = { device })
 
 internal fun playRefused(device: DeviceState, toast: ToastState): Boolean = refusal(device.playRefusal, toast)
 

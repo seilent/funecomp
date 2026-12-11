@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,11 +41,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -86,6 +91,8 @@ import net.seilent.funekit.kit.titleLines
 import net.seilent.funekit.kit.touch.Velocity
 import net.seilent.funekit.kit.valueLines
 import net.seilent.funekit.kit.wideLine
+import net.seilent.funekit.screens.host.IdleClock
+import net.seilent.funekit.screens.host.IdleHold
 import net.seilent.funekit.screens.host.LocalBleed
 import net.seilent.funekit.screens.host.bleed
 
@@ -582,9 +589,12 @@ fun SettingsRow(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SearchField(text: String, onChange: (String) -> Unit, tag: String, ime: ImeAction, modifier: Modifier = Modifier, onAction: () -> Unit = {}) {
+fun SearchField(text: String, onChange: (String) -> Unit, tag: String, ime: ImeAction, modifier: Modifier = Modifier, idle: IdleClock? = null, top: Boolean = true, onAction: () -> Unit = {}) {
     val ui = LocalUi.current
+    var focused by remember { mutableStateOf(false) }
+    IdleHold(idle, top && focused && WindowInsets.isImeVisible, LocalUptime.current)
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     val act: KeyboardActionScope.() -> Unit = {
@@ -595,7 +605,7 @@ fun SearchField(text: String, onChange: (String) -> Unit, tag: String, ime: ImeA
     BasicTextField(
         text,
         onChange,
-        Modifier.atBaseline(ui.px(Tok.hubEdge), ui.px(ui.pivotBaseline)).width(ui.px(ui.w - 2 * Tok.hubEdge).dp()).then(modifier).testTag(tag),
+        Modifier.atBaseline(ui.px(Tok.hubEdge), ui.px(ui.pivotBaseline)).width(ui.px(ui.w - 2 * Tok.hubEdge).dp()).then(modifier).onFocusChanged { focused = it.isFocused }.testTag(tag),
         textStyle = textStyle(Roles.listPrimary, white(Roles.listPrimary.alpha)),
         singleLine = true,
         cursorBrush = SolidColor(Accent),

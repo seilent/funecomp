@@ -43,6 +43,7 @@ import net.seilent.funekit.core.Section
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.screens.host.Bleed
 import net.seilent.funekit.screens.host.Fit
+import net.seilent.funekit.screens.host.IdleHold
 import kotlin.math.roundToInt
 
 private const val TITLE = "import autoeq"
@@ -189,9 +190,10 @@ fun AutoEqPage(ctx: Ctx, page: Page.AutoEq, ime: WindowInsets, box: Fit, bleed: 
                     item(IME_KEY, IME_KEY) { Spacer(Modifier.windowInsetsBottomHeight(ime)) }
                 }
             }
-            SearchField(query.value, { query.value = it }, "aeq.field", ImeAction.Done, modifier = Modifier.focusRequester(field))
+            SearchField(query.value, { query.value = it }, "aeq.field", ImeAction.Done, modifier = Modifier.focusRequester(field), idle = ctx.idle, top = ctx.nav.top == page)
         }
         val shown = list != null && grid != null
+        IdleHold(ctx.idle, ctx.nav.top == page && shown, LocalUptime.current)
         DisposableEffect(shown) {
             ctx.toast.grid = shown
             onDispose { ctx.toast.grid = false }

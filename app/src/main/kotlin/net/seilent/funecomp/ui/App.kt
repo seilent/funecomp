@@ -61,6 +61,7 @@ import net.seilent.funekit.kit.toastPlace
 import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.screens.host.Fits
 import net.seilent.funekit.screens.host.HostBox
+import net.seilent.funekit.screens.host.IdleClock
 import net.seilent.funekit.screens.host.MenuHost
 import net.seilent.funekit.screens.host.MusicHost
 import net.seilent.funekit.screens.host.MusicModels
@@ -90,6 +91,7 @@ class Shell(
     val toast: ToastState = ToastState(),
     gated: Boolean = false,
     front: Boolean = true,
+    val idle: IdleClock? = null,
 ) {
     var gated by mutableStateOf(gated)
     var front by mutableStateOf(front)
@@ -106,6 +108,10 @@ class Shell(
     internal var newCards = 0
     val shuffle = HomeShuffle()
     val music = MusicModels()
+
+    init {
+        sheet.entryClosed = { idle?.stamp(SystemClock.uptimeMillis()) }
+    }
     val hostToast = KitToast()
     val menuHost = MenuHost()
     val models = pageModels { e, p -> musicModel(e, p as MusicPage, music.hub) }
@@ -221,7 +227,7 @@ fun App(
             }
             val browse = remember(nav) { BrowseSessions() }
             val current by rememberUpdatedState(device)
-            val ctx = Ctx(device, control, nav, shell.sheet, shell.toast, browse) { current }
+            val ctx = Ctx(device, control, nav, shell.sheet, shell.toast, browse, shell.idle) { current }
             val lifecycle = LocalLifecycleOwner.current.lifecycle
             val main = remember { Handler(Looper.getMainLooper()) }
             suspend fun ringPlay(s: MusicSource): Boolean {
@@ -363,6 +369,7 @@ fun App(
             }) {
                 BackHandler(shell.sheet.shown) {
                     if (shell.sheet.armed) return@BackHandler
+                    nav.pages.backed()
                     shell.sheet.close()
                 }
                 Pages(nav, browse, shell.own) { page ->

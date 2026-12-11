@@ -470,7 +470,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
     }
     val ink = if (accent.off) Ink.white else accent.hue
     val env = MusicEnv(page, fits.np.scale, measurer, fonts, density, covers, bands, ink, accent.off, a, now, poke, grid, box)
-    val host = rememberMusicHost(app, shell.music, shell.models, env, src, split, volume, toast, jump, menuHost, paint)
+    val host = rememberMusicHost(app, shell.music, shell.models, env, src, split, volume, toast, jump, menuHost, paint, shell.idle)
     val fitsNow by rememberUpdatedState(fits)
     remember(nav, host, own) {
         host.stack = nav.pages

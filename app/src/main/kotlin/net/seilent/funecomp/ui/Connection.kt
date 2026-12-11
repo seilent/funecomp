@@ -31,6 +31,7 @@ import net.seilent.funekit.artist.ArtCache
 import net.seilent.funekit.artist.ArtPicks
 import net.seilent.funekit.artist.Names
 import net.seilent.funekit.artist.Sources
+import net.seilent.funekit.screens.host.IdleHold
 import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import kotlinx.coroutines.CoroutineScope
@@ -158,6 +159,7 @@ internal fun ConnectionPage(ctx: Ctx, link: LinkView, gated: Boolean = false, ph
         shownRow = i
         ctx.sheet.open("device", list.map { it.name }, at, owner = DEVICE_SHEET, itemValues = { list.map { it.value } }, keep = keep(i)) { list[it].act() }
     }
+    IdleHold(ctx.idle, ctx.nav.top == Page.Connection && ctx.control.flight != null, LocalUptime.current)
     val rev = ctx.control.boardRev
     LaunchedEffect(rev) {
         bonded = read()

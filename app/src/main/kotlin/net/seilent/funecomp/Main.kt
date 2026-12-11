@@ -11,8 +11,10 @@ import android.companion.BluetoothDeviceFilter
 import android.companion.CompanionDeviceManager
 import android.content.IntentSender
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -32,6 +34,7 @@ import androidx.activity.result.ActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Box
@@ -74,6 +77,7 @@ import net.seilent.funekit.artist.Wikimedia
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.hostGround
 import net.seilent.funekit.kit.stack.InputGate
+import net.seilent.funekit.screens.host.IdleClock
 import net.seilent.funekit.screens.music.MusicPage
 import java.util.UUID
 import java.util.regex.Pattern
@@ -94,7 +98,11 @@ class Main : ComponentActivity() {
     private var sources by mutableStateOf(ArtSources.DEFAULT)
     private var bar by mutableIntStateOf(0)
     private val gate = InputGate()
-    internal var shell by mutableStateOf(Shell(Nav(listOf(Page.Connection), gate), gated = true, front = false))
+    private val idle = IdleClock(SystemClock.uptimeMillis())
+    private val screens = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = idle.screen(intent.action == Intent.ACTION_SCREEN_ON, SystemClock.uptimeMillis())
+    }
+    internal var shell by mutableStateOf(Shell(Nav(listOf(Page.Connection), gate), gated = true, front = false, idle = idle))
         private set
     private var name by mutableStateOf<String?>(null)
     private var firmwareTap by mutableStateOf<FirmwareTap?>(null)
@@ -426,7 +434,9 @@ class Main : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         Platform.hostWindow(this)
         super.onCreate(savedInstanceState)
-        window.callback = gated(window.callback, gate)
+        window.callback = gated(window.callback, gate, idle)
+        ContextCompat.registerReceiver(this, screens, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) }, ContextCompat.RECEIVER_NOT_EXPORTED)
+        idle.screen(getSystemService(PowerManager::class.java)?.isInteractive != false, SystemClock.uptimeMillis())
         bar = statusBar()
         sources = sources(this)
         init(this)
@@ -475,6 +485,7 @@ class Main : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        idle.stamp(SystemClock.uptimeMillis())
         val paged = remember(intent)
         val open = opens(intent, Remote.debuggable(this), Remote.phase != Phase.NONE)
         Log.i(Remote.TAG, "onNewIntent action=${intent.action} open=$open")
@@ -534,6 +545,7 @@ class Main : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        idle.resumed(true, SystemClock.uptimeMillis())
         battery = readBattery()
         Scrobbles.resumed()
         shell.front = true
@@ -547,6 +559,7 @@ class Main : ComponentActivity() {
     }
 
     override fun onPause() {
+        idle.resumed(false, SystemClock.uptimeMillis())
         super.onPause()
         shell.front = false
         Updates.front = null
@@ -572,7 +585,13 @@ class Main : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        unregisterReceiver(screens)
         gate.dispose()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        idle.focus(hasFocus, SystemClock.uptimeMillis())
     }
 
     private fun ride(): List<String> {
@@ -672,7 +691,7 @@ class Main : ComponentActivity() {
         intent?.getStringExtra(EXTRA_LINK)?.let { store(it) }
         val pages = intent?.getStringExtra(EXTRA_PAGE)?.let { debugPages(it) } ?: return false
         Remote.cancelPick()
-        shell = Shell(Nav(pages, gate), front = false)
+        shell = Shell(Nav(pages, gate), front = false, idle = idle)
         return true
     }
 

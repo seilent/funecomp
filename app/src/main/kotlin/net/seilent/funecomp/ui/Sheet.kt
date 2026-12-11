@@ -136,6 +136,7 @@ class SheetState {
     var cut: () -> Unit = {}
     var ready: () -> Boolean = { true }
     var kit: Any? = null
+    var entryClosed: () -> Unit = {}
     var settled: () -> Boolean = { true }
     private var openedOn: Any? = null
     var stoppedClose = false
@@ -185,6 +186,7 @@ class SheetState {
         pick: (Int, Tap) -> Unit,
     ): Boolean {
         if (!settled()) return false
+        if (shown && entry != null) entryClosed()
         this.owner = owner
         this.guard = guard
         armed = guard > 0
@@ -215,6 +217,7 @@ class SheetState {
 
     fun openEntry(title: String, owner: Any? = null, keep: Keep? = null, closed: () -> Unit = {}, entry: @Composable () -> Unit): Boolean {
         if (!settled()) return false
+        if (shown && this.entry != null) entryClosed()
         this.owner = owner
         guard = 0L
         armed = false
@@ -299,6 +302,7 @@ class SheetState {
         dismiss = {}
         val c = onClosed
         onClosed = {}
+        if (entry != null) entryClosed()
         if (dismissed) d()
         c()
     }
