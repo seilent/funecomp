@@ -31,6 +31,7 @@ import net.seilent.funecomp.push.Sums
 import net.seilent.funecomp.state.CardView
 import net.seilent.funecomp.state.PushGate
 import net.seilent.funecomp.ui.CARD_FULL
+import net.seilent.funecomp.ui.CHECKING
 import net.seilent.funecomp.ui.FirmwareView
 import net.seilent.funecomp.ui.FwNote
 import net.seilent.funecomp.ui.MB_STEP
@@ -71,18 +72,19 @@ object Firmwares {
     private const val WRITE_ERROR = "write error"
     private const val DEV_BUILD = Player.DEV_BUILD
     private const val STOPPED = "send stopped"
-    private const val NOT_FOR_PLAYER = "not for this player"
+    private const val NOT_FOR_PLAYER = "not for this model"
     private const val DAMAGED = Firmware.DAMAGED
     private const val DAP_REFUSED = "refused"
     private const val SEND_FAILED = "send failed"
-    private const val PHONE_FULL = "storage full"
+    private const val PHONE_FULL = "phone storage full"
     private const val RESERVE = 64L shl 20
     private const val V051 = 5_001_000L
     private const val BATTERY = "battery under "
     internal const val AUTO_UPDATE = "minorUpdates"
     const val INSTALLS = "update pending"
-    private const val UPDATE_NEEDED = "update needed"
+    private const val UPDATE_NEEDED = "firmware update needed"
     private const val PAUSED = "paused"
+    private const val SENDING = "sending"
     private const val PENDING = "pending"
     private const val RELEASE = "release"
     private const val PICKED = "picked"
@@ -214,7 +216,11 @@ object Firmwares {
         val v = view
         if (v.send.isEmpty() || v.auto) return result
         val word = v.kind.word
-        return if (sendState(v) == SendState.Paused) "$word $PAUSED" + (if (v.total > 0) " ${sendPercent(v)}%" else "") + (if (live && v.info.isNotEmpty()) ", ${v.info}" else "") else "$word ${sendPercent(v)}%"
+        return when (sendState(v)) {
+            SendState.Paused -> "$word $PAUSED" + (if (v.total > 0) " ${sendPercent(v)}%" else "") + (if (live && v.info.isNotEmpty()) ", ${v.info}" else "")
+            SendState.Checking -> "$CHECKING $word"
+            SendState.Sending -> "$SENDING $word ${sendPercent(v)}%"
+        }
     }
 
     fun shown() {
@@ -633,7 +639,7 @@ object Firmwares {
 
     private fun sent(v: FirmwareView) = v.note == FwNote.Ready || v.note == FwNote.Installs || v.note == FwNote.Confirm
 
-    private fun title(v: FirmwareView, src: Source) = src.pkg?.let { "player ${it.version} $INSTALLS" } ?: "${v.kind.word} ready"
+    private fun title(v: FirmwareView, src: Source) = src.pkg?.let { "${SendKind.Package.word} ${it.version} pending" } ?: "${v.kind.word} ready"
 
     private fun owed(v: FirmwareView, src: Source) = if (onToast != null) null else if (sent(v)) title(v, src).takeIf { !src.onDap } else "${v.kind.word} not sent, ${v.info.ifEmpty { SEND_FAILED }}"
 
@@ -734,7 +740,7 @@ object Firmwares {
                     Enums.AbortCode.writeError -> WRITE_ERROR
                     Enums.AbortCode.noSpace -> CARD_FULL
                     Enums.AbortCode.offsetMismatch -> SEND_FAILED
-                    else -> "send aborted"
+                    else -> SEND_FAILED
                 }
                 src.end(Pushed.Failed, why)
                 if (pending === src) pending = null
@@ -798,8 +804,8 @@ object Firmwares {
     }
 
     private fun sigLine(text: String?, src: Source) = when (text) {
-        "older" -> src.sig?.let { FwStatement.parse(it) }?.let { "older ${it.version}" } ?: UNSIGNED_FIRMWARE
-        "key" -> "unknown key"
+        "older" -> src.sig?.let { FwStatement.parse(it) }?.let { Apps.OLDER } ?: UNSIGNED_FIRMWARE
+        "key" -> Player.UNKNOWN_KEY
         "board" -> NOT_FOR_PLAYER
         "size" -> DAMAGED
         else -> UNSIGNED_FIRMWARE

@@ -50,8 +50,8 @@ funeCOMP sends the device's plays to Last.fm and ListenBrainz: Online > scrobbli
 1. On the device, turn on Settings > system > PHONE APP, then pick PAIR PHONE APP.
 2. Open funeCOMP while the device waits to pair. funeCOMP finds the device and asks to pair with it: pick PAIR, then
    confirm the code on both screens. Once paired, funeCOMP links to the device by itself.
-3. If funeCOMP does not ask within a minute, tap DEVICE on its connection page and pick the device, or PAIR A DEVICE
-   and pick it in the list Android shows.
+3. If funeCOMP does not ask within a minute, tap DAP on its connection page and pick the device, or PAIR A DAP and
+   pick it in the list Android shows.
 
 ## Related Projects
 

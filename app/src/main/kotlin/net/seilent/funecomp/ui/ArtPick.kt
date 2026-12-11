@@ -70,17 +70,17 @@ import net.seilent.funekit.screens.host.bleed
 import net.seilent.funekit.screens.music.hub.HubGrid
 import net.seilent.funekit.screens.music.overlay.ExtraSheet
 
-const val PICK_IMAGE = "pick image"
+const val PICK_IMAGE = "pick photo"
 const val UNDO_PICK = "undo pick"
-const val BLOCK_IMAGE = "block image"
+const val BLOCK_IMAGE = "block photo"
 const val WRONG_ARTIST = "wrong artist"
-const val KEEP_CARD_IMAGE = "keep card image"
-const val USE_PHONE_IMAGE = "use phone image"
-const val CARD_IMAGE_LINE = "another card image"
+const val KEEP_CARD_IMAGE = "keep card photo"
+const val USE_PHONE_IMAGE = "use phone photo"
+const val CARD_IMAGE_LINE = "a different photo on the card"
 const val TRY_AGAIN = "try again"
 const val PICKED = "picked"
-const val NO_IMAGE = "no image"
-const val LINK_BROKEN = "link broken"
+const val NO_IMAGE = "no photo"
+const val LINK_BROKEN = "broken link"
 private const val PASTE_LINK = "paste link"
 private const val BROWSE = "browse"
 private const val BROWSE_HEAD_BASELINE = 35f
@@ -88,13 +88,13 @@ private const val BROWSE_TILE_DROP = 5f
 private const val PICK = "pick"
 private const val PICK_X = 75f
 private const val PICK_GAP = 16f
-private const val NEXT_IMAGE = "next image"
+private const val NEXT_IMAGE = "next photo"
 private const val RESET = "reset"
 private const val EXCLUDE_DP = 200f
 private const val FROM_GALLERY = "from gallery"
 private val PICKS = listOf(PASTE_LINK, BROWSE, FROM_GALLERY)
-private const val NO_IMAGES = "no images"
-private const val YOUTUBE_UNAVAILABLE = "youtube search unavailable"
+private const val NO_IMAGES = "no photos"
+private const val YOUTUBE_UNAVAILABLE = "youtube search failed"
 private const val CANCEL = "cancel"
 private const val STATE_TAG = "pick.state"
 private const val IME_KEY = "ime"

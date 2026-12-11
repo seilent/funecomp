@@ -197,7 +197,7 @@ class LinkService : Service() {
         val send = Firmwares.clause(phase == Phase.LIVE)
         val base = when {
             Remote.bluetoothOff -> "bluetooth off"
-            phase != Phase.LIVE && getSystemService(ActivityManager::class.java)?.isBackgroundRestricted == true -> "restricted"
+            phase != Phase.LIVE && getSystemService(ActivityManager::class.java)?.isBackgroundRestricted == true -> "background use restricted"
             phase == Phase.LIVE -> return LinkNotice.text(statusText(LinkView(phase, "", Remote.bye)), Remote.device.playback.state, LinkNotice.battery(this), LinkNotice.level(this), send)
             else -> statusText(LinkView(phase, "", Remote.bye))
         }
@@ -274,7 +274,7 @@ class LinkService : Service() {
                     ALERT_ID,
                     Notification.Builder(this, DAP)
                         .setSmallIcon(android.R.drawable.stat_sys_warning)
-                        .setContentTitle("${Remote.board ?: "dap"} battery ${e.pct}%")
+                        .setContentTitle("${Remote.board?.uppercase() ?: "DAP"} battery ${e.pct}%")
                         .setContentIntent(open())
                         .setAutoCancel(true)
                         .build(),
@@ -353,7 +353,7 @@ class LinkService : Service() {
 
         fun channels(c: Context) {
             val nm = c.getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Link", NotificationManager.IMPORTANCE_MIN))
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Connection", NotificationManager.IMPORTANCE_MIN))
             nm.createNotificationChannel(NotificationChannel(MEDIA, "Media controls", NotificationManager.IMPORTANCE_LOW))
             nm.createNotificationChannel(NotificationChannel(DAP, "DAP battery", NotificationManager.IMPORTANCE_DEFAULT))
         }

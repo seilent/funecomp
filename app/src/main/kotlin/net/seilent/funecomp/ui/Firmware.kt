@@ -22,23 +22,24 @@ private const val CANCEL = "cancel"
 internal const val READY = "firmware ready"
 internal const val PATH = "settings > system > about"
 const val UNSIGNED_RELEASE = "unsigned"
-const val UNSIGNED_FIRMWARE = "unsigned firmware"
-const val PICK_NO_IMAGE = "no image"
+const val UNSIGNED_FIRMWARE = "unsigned"
+const val PICK_NO_IMAGE = "no firmware file"
 const val TOO_MANY_FILES = "too many files"
 const val CARD_FULL = "card full"
-private const val PICK_HINT = "image and signature"
+private const val PICK_HINT = "firmware and signature files"
 private const val FIRMWARE_SHEET = "firmware.sheet"
 private const val DOWNLOAD_SHEET = "firmware.download"
 private const val SEND_SHEET = "firmware.send"
 private const val PLAYER_SHEET = "firmware.player"
 internal const val STOP_SENDING = "stop sending"
 private const val PLAYER = "player"
+private const val SENDING = "sending"
 private const val CANCEL_DOWNLOAD = "cancel download"
 private const val RELEASE_PAGE = "release page"
 private const val AUTO_ASK = "firmware.ask"
 private const val AUTO_SHEET = "firmware.auto"
 private const val AUTO_TITLE = "auto update"
-private const val AUTO_INFO = "player updates can install by themselves at idle"
+private const val AUTO_INFO = "install player updates when the dap is not in use"
 private const val AUTO_PATH = "$PATH > $UPDATE_FIRMWARE"
 private const val TURN_ON = "turn on"
 private const val NOT_NOW = "not now"
@@ -75,7 +76,7 @@ data class FirmwareView(
 
 enum class FwNote { Ready, Installs, Confirm, DevBuild, OtherDap, RateLimited, Unsigned, BadSig }
 
-enum class SendKind(val word: String) { Image("firmware"), Package("player") }
+enum class SendKind(val word: String) { Image("firmware"), Package("player update") }
 
 enum class SendState { Sending, Checking, Paused }
 
@@ -99,7 +100,7 @@ fun mbText(bytes: Long): String = String.format(Locale.ROOT, "%.1f", bytes / 1_0
 fun sizeText(bytes: Long) = if (bytes < 0) "size unknown" else "${mbText(bytes)} mb"
 
 fun firmwareText(v: FirmwareView, p: PlayerView) = when {
-    v.send.isNotEmpty() -> sendValue(v.send, v.kind)
+    v.send.isNotEmpty() -> sendValue(v)
     v.downloading -> v.download
     v.ready && !v.older -> "downloaded"
     v.tag != null && v.newer == true -> v.tag
@@ -107,7 +108,11 @@ fun firmwareText(v: FirmwareView, p: PlayerView) = when {
     else -> p.line
 }
 
-private fun sendValue(send: String, kind: SendKind) = send.removePrefix("${kind.word} ")
+private fun sendValue(v: FirmwareView) = when {
+    sendState(v) == SendState.Checking -> CHECKING
+    v.send.startsWith("${v.kind.word} ") -> "$SENDING ${v.send.removePrefix("${v.kind.word} ")}"
+    else -> v.send
+}
 
 internal class FwItem(val title: String, val value: String, val tag: String, val info: Boolean = false, val tap: (Int) -> Unit = {})
 
@@ -117,7 +122,7 @@ private fun pickFile(ctx: Ctx, sending: Boolean) = ctx.control.firmwareFile { p 
     val signing = ctx.device.has("updSig")
     val unsigned = (signing && !p.signed) || p.mismatch
     val send = updater && p.size > 0 && !unsigned && !sending
-    val info = listOf(sizeText(p.size), "board ${p.board ?: "unknown"}") + (if (unsigned) listOf(p.why ?: UNSIGNED_FIRMWARE) else emptyList()) +
+    val info = listOf(sizeText(p.size), p.board?.let { "for $it" } ?: "model unknown") + (if (unsigned) listOf(p.why ?: UNSIGNED_FIRMWARE) else emptyList()) +
         if (unsigned && signing && p.why == null) listOf(AUTO_PATH) else emptyList()
     ctx.sheet.open(p.name.ifEmpty { "firmware" }, if (send) listOf("send", CANCEL) else listOf(CANCEL), info = info, owner = FIRMWARE_SHEET, infoMixed = { info.map { it == AUTO_PATH } }, titleMixed = p.name.isNotEmpty()) {
         if (send && it == 0) ctx.control.firmwareSend(picked = true)
@@ -134,13 +139,13 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, player: PlayerView, cur
         add(FwItem("check", view.status, "check") { ctx.control.firmwareCheck() })
         val live = view.send.startsWith("${view.kind.word} ") && PushGate.receiver(ctx.device) && !ctx.device.cardDown
         val ended = player.title.isEmpty() && (view.note == FwNote.Installs || view.note == FwNote.Confirm)
-        val line = if (ended) "" else view.info.ifEmpty { if (live) DeviceState.RECEIVER else "" }
+        val line = if (ended) "" else view.info.ifEmpty { if (live) DeviceState.RECEIVER_MODE else "" }
         if (line.isNotEmpty()) add(FwItem(line, "", "info", info = true))
         if (view.note == FwNote.Unsigned) add(FwItem(AUTO_PATH, "", "card", info = true))
         if (view.note == FwNote.Ready) add(FwItem(PATH, "", "path", info = true))
         if (view.info == CARD_FULL && view.need > 0) add(FwItem("${view.need} mb needed", "", "need", info = true))
-        if (sending) add(FwItem(view.kind.word, sendValue(view.send, view.kind), "send") {
-            ctx.sheet.open(view.kind.word, listOf(STOP_SENDING, CANCEL), owner = SEND_SHEET, infoLines = { current().let { c -> listOf(sendValue(c.send, c.kind)) } }) {
+        if (sending) add(FwItem(view.kind.word, sendValue(view), "send") {
+            ctx.sheet.open(view.kind.word, listOf(STOP_SENDING, CANCEL), owner = SEND_SHEET, infoLines = { listOf(sendValue(current())) }) {
                 if (it == 0 && current().send.isNotEmpty()) ctx.control.firmwareStopSend()
             }
         })
@@ -161,7 +166,7 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, player: PlayerView, cur
                     view.downloading -> ctx.sheet.open(tag, listOf(CANCEL_DOWNLOAD), owner = DOWNLOAD_SHEET) { ctx.control.firmwareCancel() }
                     waiting -> {
                         val items = listOfNotNull("download", CANCEL, "delete".takeIf { !sending })
-                        ctx.sheet.open(tag, items, info = listOf(sizeText(view.size), "board ${board ?: "unknown"}"), owner = FIRMWARE_SHEET) {
+                        ctx.sheet.open(tag, items, info = listOf(sizeText(view.size), board?.let { "for $it" } ?: "model unknown"), owner = FIRMWARE_SHEET) {
                             when (items[it]) {
                                 "download" -> ctx.control.firmwareDownload()
                                 "delete" -> ctx.control.firmwareDelete()
@@ -170,7 +175,7 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, player: PlayerView, cur
                     }
                     view.ready && signing && !view.signed && !old -> {
                         val items = listOfNotNull(CANCEL, "delete".takeIf { !sending })
-                        val info = listOf(sizeText(view.size), "board ${board ?: "unknown"}", UNSIGNED_RELEASE, AUTO_PATH)
+                        val info = listOf(sizeText(view.size), board?.let { "for $it" } ?: "model unknown", UNSIGNED_RELEASE, AUTO_PATH)
                         ctx.sheet.open(tag, items, info = info, owner = FIRMWARE_SHEET, infoMixed = { info.map { it == AUTO_PATH } }) {
                             if (items[it] == "delete") ctx.control.firmwareDelete()
                         }
@@ -178,7 +183,7 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, player: PlayerView, cur
                     view.ready -> {
                         val send = ctx.device.has("update") && !sending && !old
                         val items = listOfNotNull("send".takeIf { send }, CANCEL, "delete".takeIf { !sending })
-                        ctx.sheet.open(tag, items, info = listOf(sizeText(view.size), "board ${board ?: "unknown"}"), owner = FIRMWARE_SHEET) {
+                        ctx.sheet.open(tag, items, info = listOf(sizeText(view.size), board?.let { "for $it" } ?: "model unknown"), owner = FIRMWARE_SHEET) {
                             when (items[it]) {
                                 "send" -> ctx.control.firmwareSend(picked = false)
                                 "delete" -> ctx.control.firmwareDelete()
@@ -199,7 +204,7 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, player: PlayerView, cur
             })
         }
         add(FwItem("pick file", "", "pick") {
-            if (signing) ctx.sheet.open("pick file", listOf("pick", CANCEL), info = listOf(PICK_HINT), owner = FIRMWARE_SHEET) { if (it == 0) pickFile(ctx, sending) } else pickFile(ctx, sending)
+            if (signing) ctx.sheet.open("pick file", listOf("pick", CANCEL), info = listOf(PICK_HINT), owner = FIRMWARE_SHEET, infoMixed = { listOf(true) }) { if (it == 0) pickFile(ctx, sending) } else pickFile(ctx, sending)
         })
         add(FwItem("auto check", if (view.checkDaily) ON else OFF, "auto") { i -> onOffSheet(ctx, "auto check", view.checkDaily, keep(i), FIRMWARE_SHEET) { ctx.control.firmwareSettings(it, view.prereleases) } })
         add(FwItem("early releases", if (view.prereleases) ON else OFF, "pre") { i -> onOffSheet(ctx, "early releases", view.prereleases, keep(i), FIRMWARE_SHEET) { ctx.control.firmwareSettings(view.checkDaily, it) } })
@@ -208,7 +213,7 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, player: PlayerView, cur
 
 private fun playerItems(ctx: Ctx, p: PlayerView, sending: Boolean): List<FwItem> = buildList {
     if (p.line.isNotEmpty()) add(FwItem(PLAYER, p.line, "player.line") {
-        if (p.built.isNotEmpty()) ctx.sheet.open(PLAYER, listOf(CANCEL), info = listOf("list built ${p.built.substringBefore('T')}"), owner = PLAYER_SHEET) {}
+        if (p.built.isNotEmpty()) ctx.sheet.open(PLAYER, listOf(CANCEL), info = listOf("updates as of ${p.built.substringBefore('T')}"), owner = PLAYER_SHEET) {}
     })
     if (p.title.isNotEmpty()) add(FwItem(p.title, p.value, "player") {
         if (p.cancelDownload) {

@@ -11,9 +11,9 @@ import net.seilent.funekit.screens.settings.SettingsRows
 const val NOTIFICATION = "notification"
 internal const val LEVEL_KEY = "level"
 internal const val NOTICE_KEY = "notice"
-internal const val BELOW_LEVEL = "below level"
+internal const val BELOW_LEVEL = "when low"
 private const val DAP_BATTERY = "dap battery"
-private const val LINK_NOTICE = "link notice"
+private const val LINK_NOTICE = "notification settings"
 private const val LEVEL_TITLE = "level"
 private const val LEVEL_MIN = 5
 private const val LEVEL_MAX = 50

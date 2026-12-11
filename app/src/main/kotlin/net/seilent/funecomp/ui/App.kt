@@ -75,8 +75,8 @@ import net.seilent.funekit.screens.music.lists.playlistsCount
 private const val ACCENT_KEY = "accentHue"
 private val PENDING = Any()
 private const val ACCENT_OFF_KEY = "accentOff"
-private const val BACKGROUND_INFO = "works with the screen off"
-private const val RECONNECT_INFO = "the link restarts by itself"
+private const val BACKGROUND_INFO = "stay connected with the screen off"
+private const val RECONNECT_INFO = "stay connected through app updates"
 private const val DETECTED = "detected"
 const val PROMPT_GUARD_MS = 1000L
 private const val PAIR = "pair"
@@ -282,7 +282,7 @@ fun App(
                     }
                 }
                 if (link.askBattery && link.phase == Phase.LIVE && grounded && !shell.sheet.shown && nav.pages.overlay == null) {
-                    shell.sheet.open("background", listOf("allow", "not now"), info = listOf(BACKGROUND_INFO), onDismiss = { control.backgroundLater() }, infoMixed = { listOf(true) }) {
+                    shell.sheet.open("background use", listOf("allow", "not now"), info = listOf(BACKGROUND_INFO), onDismiss = { control.backgroundLater() }, infoMixed = { listOf(true) }) {
                         if (it == 0) control.allowBackground() else control.backgroundLater()
                     }
                 }

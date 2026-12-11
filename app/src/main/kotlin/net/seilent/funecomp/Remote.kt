@@ -150,7 +150,7 @@ object Remote : Control, LinkPort {
     const val TAG = "Funecomp"
     const val RECEIVER = DeviceState.RECEIVER
     const val USB_DAC = DeviceState.USB_DAC
-    private val REFUSALS = setOf(RECEIVER, USB_DAC)
+    private val REFUSALS = mapOf(RECEIVER to DeviceState.RECEIVER_MODE, USB_DAC to DeviceState.USB_DAC_MODE)
     private val QUEUE_PLAYS = setOf(Enums.QueueCmd.playAt, Enums.QueueCmd.playNext, Enums.QueueCmd.add)
     private const val BACKDROP_SIDE = 2048
     private const val BOOT = "boot."
@@ -169,8 +169,8 @@ object Remote : Control, LinkPort {
     private const val PHONE_TARGET = "phoneTarget"
     private const val DEVICE_TARGETS = "deviceTargets"
     private const val TRANSITION_PAD_MS = 1_000L
-    private const val NOT_IN_FRONT = "phone app in background"
-    private const val NOTIFICATIONS_OFF = "notifications off"
+    private const val NOT_IN_FRONT = "phone app not open"
+    private const val NOTIFICATIONS_OFF = "phone notifications off"
     private const val IDS = "linkapi"
     private const val SENT_LOG = "artsent.tsv"
     private const val CARD_CHOICES = "artcard.tsv"
@@ -1797,7 +1797,7 @@ object Remote : Control, LinkPort {
     }
 
     private fun refused(code: Int?, text: String?) {
-        val line = text?.takeIf { code == Err.refused && it in REFUSALS } ?: return
+        val line = text?.takeIf { code == Err.refused }?.let { REFUSALS[it] } ?: return
         main.post { refusalToast.get()?.invoke(line, "") }
     }
 

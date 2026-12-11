@@ -52,9 +52,9 @@ fun updateProgress(v: UpdateView): ProgressView? = when {
 }
 
 fun updateClause(v: UpdateView): String? = when {
-    v.downloading -> "$UPDATE ${sendPercent(v.got, v.size)}%"
-    v.verifying -> "$UPDATE ${Apps.CHECKING_FILE}"
-    v.installing -> "$UPDATE $INSTALLING"
+    v.downloading -> "$DOWNLOADING ${sendPercent(v.got, v.size)}%"
+    v.verifying -> Apps.CHECKING_FILE
+    v.installing -> INSTALLING
     else -> null
 }
 

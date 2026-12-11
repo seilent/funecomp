@@ -402,10 +402,10 @@ object Players {
 
     private fun row(e: PlEntry?, version: String, board: String, value: String, built: String, page: String = "") = PlayerView(
         version = version,
-        title = e?.boards?.get(board)?.let { "$version, player for ${it.image}" } ?: "$version, player",
+        title = "$version, player update",
         line = listLine.takeIf { !listOffline }.orEmpty(),
         value = value,
-        info = e?.let { listOf(if (it.early) "early release" else "release", sizeText(it.boards[board]?.size ?: -1), "board $board") + it.notes }.orEmpty(),
+        info = e?.let { listOfNotNull(if (it.early) "early release" else null, sizeText(it.boards[board]?.size ?: -1), "for $board") + it.notes }.orEmpty(),
         notes = e?.notes?.size ?: 0,
         page = page,
         built = built,

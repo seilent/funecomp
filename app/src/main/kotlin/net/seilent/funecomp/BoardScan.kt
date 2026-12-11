@@ -304,8 +304,8 @@ class BoardScan(
     companion object {
         const val PERIOD_MS = 30_000L
         const val SDP_MS = 10_000L
-        const val PAIR_FAILED = "pair failed"
-        const val NO_PERMISSION = "no permission"
+        const val PAIR_FAILED = "could not pair"
+        const val NO_PERMISSION = "no bluetooth permission"
         const val PHONE_APP_OFF = "phone app off"
         const val PAIRING = "pairing"
     }

@@ -35,9 +35,6 @@ private const val MOVE_DOWN = "move down"
 private const val KEY = "key"
 private const val COPYRIGHT = "lyrics © their owners"
 private const val CLEAR_CACHE = "clear cache"
-private const val KEEP_CACHE = "keep cache"
-private const val CLEAR_PHOTOS = "clear photos"
-private const val KEEP_PHOTOS = "keep photos"
 private const val NO_PHOTOS = "no photos"
 
 @Composable
@@ -87,9 +84,9 @@ private fun photos(u: ArtCache.Usage) = "${u.photos} ${if (u.photos == 1) "photo
 
 private fun clearSheet(ctx: Ctx, label: String, u: ArtCache.Usage?, keep: Keep?, clear: () -> Unit) {
     if (u == null || u.photos == 0) {
-        ctx.sheet.open("clear $label?", listOf(KEEP_PHOTOS), info = listOf(NO_PHOTOS), keep = keep) {}
+        ctx.toast.show(label, NO_PHOTOS)
     } else {
-        ctx.sheet.open("clear $label?", listOf(CLEAR_PHOTOS, KEEP_PHOTOS), 1, listOf(photos(u)), keep = keep) { if (it == 0) clear() }
+        ctx.sheet.open("clear photos?", listOf(YES, NO), 1, listOf(photos(u)), keep = keep) { if (it == 0) clear() }
     }
 }
 
@@ -220,10 +217,10 @@ private fun ArtRows(ctx: Ctx, sources: Sources, onSources: (Sources) -> Unit, cr
                 focus = CLEAR_CACHE
                 val u = total ?: return@SettingsRow
                 val keep = ui.keep(list, i)
-                if (u.bytes == 0L) {
-                    ctx.sheet.open("$CLEAR_CACHE?", listOf(KEEP_CACHE), info = listOf(NO_PHOTOS), keep = keep) {}
+                if (u.photos == 0) {
+                    ctx.toast.show(CLEAR_CACHE, NO_PHOTOS)
                 } else {
-                    ctx.sheet.open("$CLEAR_CACHE?", listOf(CLEAR_CACHE, KEEP_CACHE), 1, listOf(photos(u)), keep = keep) { if (it == 0) clear(null) }
+                    ctx.sheet.open("$CLEAR_CACHE?", listOf(YES, NO), 1, listOf(photos(u)), keep = keep) { if (it == 0) clear(null) }
                 }
             }
         }

@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.IntentCompat
 import net.seilent.funecomp.push.Firmware
 import net.seilent.funecomp.push.FirmwareRefused
+import net.seilent.funecomp.push.Player
 import net.seilent.funecomp.push.Release
 import net.seilent.funecomp.push.Releases
 import net.seilent.funecomp.ui.MB_STEP
@@ -40,7 +41,7 @@ object Updates {
     private const val APK = "funecomp.apk"
     private const val REQUEST = 1
     const val ACTION_STATUS = "net.seilent.funecomp.UPDATE_STATUS"
-    const val ALLOW = "not allowed"
+    const val ALLOW = "install not allowed"
     private const val DOWNLOAD_FAILED = "download failed"
     private const val INSTALL_FAILED = "install failed"
     private const val INSTALL_CANCELLED = "install cancelled"
@@ -243,7 +244,7 @@ object Updates {
         if (apk == null) return Apps.DAMAGED
         if (mine == null || apk.packageName != mine.packageName) return "wrong file"
         val have = signers(apk)
-        if (have == null || have != signers(mine)) return "unknown key"
+        if (have == null || have != signers(mine)) return Player.UNKNOWN_KEY
         return if (apk.longVersionCode <= mine.longVersionCode) Apps.OLDER else null
     }
 

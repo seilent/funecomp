@@ -272,7 +272,7 @@ class Firmware(
             Releases.sha256Line(r.text) ?: throw FirmwareRefused(DAMAGED)
         }
         if (listed != null && a.digest != null && listed != a.digest) throw FirmwareRefused(DAMAGED)
-        return listed ?: a.digest ?: throw FirmwareRefused("can't verify")
+        return listed ?: a.digest ?: throw FirmwareRefused("not verified")
     }
 
     fun download(rel: Release, accept: ((File) -> FirmwareRefused?)? = null, run: HttpRun?, progress: (Long, Long) -> Unit = { _, _ -> }): File {

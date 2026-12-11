@@ -124,7 +124,7 @@ class Apps(
 
     fun pick(src: Source) = exec.execute {
         picked = src
-        set { it.copy(picked = "${src.id} ${src.name}", info = "") }
+        set { it.copy(picked = src.name.ifEmpty { src.id }, info = "") }
     }
 
     fun read(c: Context, uri: Uri, name: String) {
@@ -197,7 +197,7 @@ class Apps(
         when (bye) {
             Enums.ByeReason.refused, Enums.ByeReason.version, Enums.ByeReason.streaming -> {
                 drop()
-                set { it.copy(send = "", info = if (bye == Enums.ByeReason.streaming) STREAMING else byeText(bye)) }
+                set { it.copy(send = "", info = byeText(bye)) }
                 return@execute
             }
         }
@@ -301,7 +301,7 @@ class Apps(
         bulk = true
         val r = try {
             AppPush(s, p.src.id, p.src.version, p.src.size, p.src.sha, p.src.open, gate = { push === p && !p.cancelled && refusal() == null }, progress = { at ->
-                val t = "app ${if (p.src.size > 0) at * 100 / p.src.size else 0}%"
+                val t = "app sending ${if (p.src.size > 0) at * 100 / p.src.size else 0}%"
                 if (t != view.send) set { it.copy(send = t, info = "") }
             }, begun = { reply -> begun(p, reply) }).run()
         } catch (e: Exception) {
@@ -435,27 +435,26 @@ class Apps(
         const val CHECKING = "checking"
         const val INSTALLED = "installed"
         const val DECLINED = "declined"
-        const val EXPIRED = "expired"
+        const val EXPIRED = "no answer"
         const val PENDING = "update pending"
         const val NO_ANSWER = "no answer"
         const val SIGNATURE = "bad signature"
         const val OLDER = "older than installed"
         const val NO_ROOM = "no room"
-        const val BOARD = "wrong board"
-        const val DAMAGED = "damaged package"
-        const val NEWER = "update needed"
-        const val APP_BUSY = "app is busy"
+        const val BOARD = "not for this model"
+        const val DAMAGED = "file damaged"
+        const val NEWER = "not for this firmware"
+        const val APP_BUSY = "app busy"
         const val STORAGE_ERROR = "storage error"
         const val NOT_ON_CARD = "not on the card"
-        const val REMOVING = "app is being removed"
+        const val REMOVING = "removing"
         const val SEND_FAILED = "send failed"
         const val BUSY = "busy"
         const val OTHER_DAP = "send stopped"
-        const val STREAMING = "streaming"
-        const val NO_INSTALLER = "update needed"
-        const val BAD_PACKAGE = "not an app package"
-        const val FIRMWARE = "firmware sending"
-        const val SENDING = "app sending"
+        const val NO_INSTALLER = "firmware update needed"
+        const val BAD_PACKAGE = "not an app"
+        const val FIRMWARE = "sending an update"
+        const val SENDING = "sending an app"
         private const val THREAD = "apps"
         private const val PREFS = "apps"
         private const val TAKEN = "taken"

@@ -35,7 +35,7 @@ const val ONLINE_SCROBBLING = 2
 const val ONLINE_STREAMING = 3
 private const val EQ_HEADER = "eq"
 private const val CORRECTION_HEADER = "correction eq"
-private const val HEADPHONES_PIVOT = "headphones"
+private const val HEADPHONES_PIVOT = "jack"
 
 internal fun eqHeader(stage: EqStage): String = if (stage == EqStage.CORRECTION) CORRECTION_HEADER else EQ_HEADER
 

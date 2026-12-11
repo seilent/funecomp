@@ -37,7 +37,7 @@ object AutoEq {
     }
 
     fun parse(text: String, name: String): AutoEqResult {
-        if (text.toByteArray(Charsets.UTF_8).size > Tok.eq_fileMaxKib.toInt() * KIB) return AutoEqResult.Refused("file over ${Tok.eq_fileMaxKib.toInt()} kib")
+        if (text.toByteArray(Charsets.UTF_8).size > Tok.eq_fileMaxKib.toInt() * KIB) return AutoEqResult.Refused("file over ${Tok.eq_fileMaxKib.toInt()} kb")
         var preamp = 0.0
         val filters = ArrayList<EqFilter>()
         for (raw in text.lineSequence()) {
@@ -46,16 +46,16 @@ object AutoEq {
             val m = FILTER_LINE.find(line) ?: continue
             val n = m.groupValues[1]
             if (m.groupValues[2].equals("OFF", ignoreCase = true)) continue
-            val type = TYPES[m.groupValues[3].uppercase()] ?: return AutoEqResult.Refused("filter $n type ${m.groupValues[3].lowercase()}")
+            val type = TYPES[m.groupValues[3].uppercase()] ?: return AutoEqResult.Refused("band $n type not supported")
             val rest = m.groupValues[4]
-            val fc = FC.find(rest)?.let { num(it.groupValues[1]) } ?: return AutoEqResult.Refused("filter $n no fc")
-            val gain = GAIN.find(rest)?.let { num(it.groupValues[1]) } ?: return AutoEqResult.Refused("filter $n no gain")
-            val q = Q.find(rest)?.let { num(it.groupValues[1]) } ?: return AutoEqResult.Refused("filter $n no q")
+            val fc = FC.find(rest)?.let { num(it.groupValues[1]) } ?: return AutoEqResult.Refused("band $n frequency missing")
+            val gain = GAIN.find(rest)?.let { num(it.groupValues[1]) } ?: return AutoEqResult.Refused("band $n gain missing")
+            val q = Q.find(rest)?.let { num(it.groupValues[1]) } ?: return AutoEqResult.Refused("band $n q missing")
             filters += EqFilter(type, fc, gain, q)
         }
-        if (filters.isEmpty()) return AutoEqResult.Refused("no filters")
+        if (filters.isEmpty()) return AutoEqResult.Refused("no bands")
         val max = Tok.eq_bands.toInt()
-        if (filters.size > max) return AutoEqResult.Refused("${filters.size} filters, max $max")
+        if (filters.size > max) return AutoEqResult.Refused("${filters.size} bands, at most $max")
         val clamps = ArrayList<Clamp>()
         fun clamp(i: Int, field: String, v: Double, lo: Float, hi: Float): Double {
             val c = v.coerceIn(lo.toString().toDouble(), hi.toString().toDouble())

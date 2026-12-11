@@ -52,10 +52,9 @@ private const val SEARCH = "search"
 private const val CANCEL = "cancel"
 private const val APPLY = "apply"
 private const val REPLACE_TITLE = "replace preset?"
-private const val REPLACE = "replace preset"
-private const val KEEP = "keep preset"
 private const val USE = "select that profile"
 private const val SAVE_AS = "save as"
+private const val CLOSE = "close"
 const val SAVE_PRESET = "save preset"
 const val NAME_TAKEN = "name taken"
 const val NAME_NOT_ALLOWED = "name not allowed"
@@ -72,7 +71,7 @@ private const val STATE_TAG = "aeq.state"
 fun clampText(c: Clamp): String {
     val band = if (c.filter == AutoEq.PREAMP) "" else "band ${c.filter} "
     return band + when (c.field) {
-        AutoEq.FIELD_FC -> "fc ${freqText(c.from.toFloat())} to ${freqText(c.to.toFloat())}"
+        AutoEq.FIELD_FC -> "frequency ${freqText(c.from.toFloat())} to ${freqText(c.to.toFloat())}"
         AutoEq.FIELD_Q -> "q ${qText((c.from * 100).roundToInt())} to ${qText((c.to * 100).roundToInt())}"
         AutoEq.FIELD_GAIN -> "gain ${signed(c.from.toFloat(), true)} to ${signed(c.to.toFloat(), true)}"
         else -> "preamp ${signed(c.from.toFloat(), true)} to ${signed(c.to.toFloat(), true)}"
@@ -226,12 +225,12 @@ private fun DividerRow(letter: Int, onTap: () -> Unit) {
 }
 
 fun autoEqConfirm(ctx: Ctx, slot: String, name: String, text: String?, owner: Any, newCards: () -> Int) {
-    val r = if (text == null) AutoEqResult.Refused("not readable") else AutoEq.parse(text, name)
+    val r = if (text == null) AutoEqResult.Refused("unreadable") else AutoEq.parse(text, name)
     val presets = ctx.device.has("eqPresets")
     val eq = (r as? AutoEqResult.Ok)?.eq?.takeIf { presets && AutoEqName.validName(it.name) }
     if (eq == null) {
         val info = autoEqLines(r, presets)
-        ctx.sheet.open(name.ifEmpty { TITLE }, listOf(CANCEL), info = info, owner = owner, infoMixed = { info.map { true } }, titleMixed = name.isNotEmpty()) {}
+        ctx.sheet.open(name.ifEmpty { TITLE }, listOf(CLOSE), info = info, owner = owner, infoMixed = { info.map { true } }, titleMixed = name.isNotEmpty()) {}
         return
     }
     val ints = AutoEq.profile(eq)
@@ -261,7 +260,7 @@ private fun clash(ctx: Ctx, slot: String, name: String, ints: Profile, owner: An
     val hit = ctx.device.eq[slot]?.names.orEmpty().firstOrNull { AutoEqName.foldKey(it.name ?: "") == fold }
     when {
         hit == null -> ctx.toast.show(NOT_SAVED, NAME_TAKEN)
-        hit.preset == true -> ctx.sheet.open(REPLACE_TITLE, listOf(REPLACE, KEEP), 1, listOf(name), owner = owner, infoMixed = { listOf(true) }) { if (it == 0) savePreset(ctx, slot, name, ints, true, owner, newCards) }
+        hit.preset == true -> ctx.sheet.open(REPLACE_TITLE, listOf(YES, NO), 1, listOf(name), owner = owner, infoMixed = { listOf(true) }) { if (it == 0) savePreset(ctx, slot, name, ints, true, owner, newCards) }
         else -> ctx.sheet.open(name, listOf(USE, SAVE_AS), info = listOf(NAME_TAKEN), owner = owner, titleMixed = true) { i ->
             if (i == 0) {
                 ctx.control.eqSet(slot, key = hit.key)

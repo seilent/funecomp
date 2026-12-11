@@ -42,7 +42,7 @@ import net.seilent.funekit.screens.settings.valueSheet
 
 internal const val REMEDY = "settings > system > pair phone app"
 internal const val PHONE_APP_PATH = "settings > system > phone app"
-private const val PAIR_DEVICE = "pair a device"
+private const val PAIR_DEVICE = "pair a dap"
 private const val PAIRING = "pairing"
 private const val PAIRED = "paired"
 private const val DETECTED_VALUE = "detected"
@@ -51,8 +51,8 @@ private const val PAIR_HINT = "not paired"
 private const val NP_WHEN_IDLE = "now playing when idle"
 const val BLOCKED = "blocked"
 const val CREDITS = "credits"
-private const val NO_PICKED = "no picked images"
-private const val NO_BLOCKED = "no blocked images"
+private const val NO_PICKED = "no picked photos"
+private const val NO_BLOCKED = "no blocked photos"
 private const val NO_CREDITS = "no credits"
 internal const val CONNECTION_DAP = "dap"
 internal const val CONNECTION_SETTINGS = "settings"
@@ -60,22 +60,21 @@ internal const val CONNECTION_SETTINGS = "settings"
 fun byeText(reason: Int?) = when (reason) {
     Enums.ByeReason.refused -> "refused"
     Enums.ByeReason.companionOff -> "phone app off"
-    Enums.ByeReason.replaced -> "replaced"
+    Enums.ByeReason.replaced, Enums.ByeReason.streaming -> "in use"
     Enums.ByeReason.version -> "version"
     Enums.ByeReason.shutdown -> "shut down"
     Enums.ByeReason.bluetoothOff -> "dap bluetooth off"
-    null -> "not connected"
-    else -> "bye $reason"
+    else -> "not connected"
 }
 
 fun statusText(link: LinkView) = when {
-    !link.permission -> "no permission"
+    !link.permission -> "no bluetooth permission"
     link.bluetoothOff -> "bluetooth off"
     link.phase == Phase.LIVE -> "connected"
     link.phase == Phase.CONNECTING -> "connecting"
     link.phase == Phase.STOPPED -> byeText(link.bye)
     link.phase == Phase.DOWN -> byeText(link.bye)
-    link.device != null -> "stopped"
+    link.device != null -> "disconnected"
     else -> "not set"
 }
 
@@ -87,7 +86,7 @@ internal class ConnLine(val title: String, val value: String, val info: Boolean,
 
 internal fun connectionLines(link: LinkView, bonded: List<Bonded>, gated: Boolean, phoneAppPath: String?, update: UpdateView, npWhenIdle: Boolean): List<ConnLine> = buildList {
     fun add(title: String, value: String, tag: String, info: Boolean = false) = add(ConnLine(title, value, info, tag))
-    add("device", link.device ?: "not set", "device")
+    add("dap", link.device ?: "not set", "device")
     add("status", statusText(link), "status")
     if (phoneAppPath != null && link.bye == Enums.ByeReason.companionOff && link.phase != Phase.LIVE) add(phoneAppPath, "", "phoneapp", info = true)
     val remedy = link.bye == Enums.ByeReason.refused && link.phase != Phase.LIVE
@@ -96,7 +95,7 @@ internal fun connectionLines(link: LinkView, bonded: List<Bonded>, gated: Boolea
     if (remedy) add(REMEDY, "", "remedy", info = true) else if (hint) add(REMEDY, "", "pairpath", info = true)
     if (hint) add("bluetooth settings", "", "btsettings")
     if (gated) add("online", "", "online")
-    link.battery?.let { add("background", it.word, "background") }
+    link.battery?.let { add("background use", it.word, "background") }
     add("media controls", if (link.mediaControls) ON else OFF, "media")
     add(NOTIFICATION, "", "notification")
     add("reconnect after update", if (link.reconnect) ON else OFF, "reconnect")
@@ -159,7 +158,7 @@ internal fun ConnectionPage(ctx: Ctx, link: LinkView, gated: Boolean = false, ph
             ?: list.indexOfFirst { it.name == link.device || it.address == link.device }.coerceAtLeast(0)
         shownAt = list.map { it.address }
         shownRow = i
-        ctx.sheet.open("device", list.map { it.name }, at, owner = DEVICE_SHEET, itemValues = { list.map { it.value } }, keep = keep(i)) { list[it].act() }
+        ctx.sheet.open("dap", list.map { it.name }, at, owner = DEVICE_SHEET, itemValues = { list.map { it.value } }, keep = keep(i)) { list[it].act() }
     }
     IdleHold(ctx.idle, ctx.nav.top == Page.Connection && ctx.control.flight != null, LocalUptime.current)
     val rev = ctx.control.boardRev
@@ -182,7 +181,7 @@ internal fun ConnectionPage(ctx: Ctx, link: LinkView, gated: Boolean = false, ph
             "btsettings" -> { _ -> ctx.control.openBluetoothSettings() }
             "online" -> { _ -> ctx.nav.push(Page.Online()) }
             "background" -> { _ -> ctx.control.allowBackground() }
-            "media" -> { i -> onOffSheet(ctx, "phone media controls", link.mediaControls, keep(i)) { ctx.control.mediaControls(it) } }
+            "media" -> { i -> onOffSheet(ctx, "media controls", link.mediaControls, keep(i)) { ctx.control.mediaControls(it) } }
             "notification" -> { _ -> ctx.nav.push(Page.Notification) }
             "reconnect" -> { i -> onOffSheet(ctx, "reconnect after update", link.reconnect, keep(i)) { ctx.control.reconnect(it) } }
             "npidle" -> { i -> onOffSheet(ctx, NP_WHEN_IDLE, ctx.control.npWhenIdle(), keep(i)) { ctx.control.npWhenIdle(it) } }

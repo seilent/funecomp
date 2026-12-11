@@ -28,13 +28,13 @@ object UpdateNotice {
 
     fun firmware(c: Context, board: String, tag: String): Boolean {
         val nm = manager(c, FIRMWARE_CHANNEL, "Firmware update") ?: return false
-        nm.notify(board, FIRMWARE_ID, notice(c, "funeOS $tag for ${board.uppercase()}", UPDATE_FIRMWARE, FIRMWARE_CHANNEL, Main.firmware(c, board = board), FIRMWARE_REQUEST).build())
+        nm.notify(board, FIRMWARE_ID, notice(c, "fune $tag for ${board.uppercase()}", UPDATE_FIRMWARE, FIRMWARE_CHANNEL, Main.firmware(c, board = board), FIRMWARE_REQUEST).build())
         return true
     }
 
     fun player(c: Context, unit: String, version: String, board: String): Boolean {
         val nm = manager(c, FIRMWARE_CHANNEL, "Firmware update") ?: return false
-        nm.notify(unit, PLAYER_ID, notice(c, "funeOS $version for ${board.uppercase()}", PLAYER_UPDATE, FIRMWARE_CHANNEL, Main.firmware(c, unit = unit), PLAYER_REQUEST).build())
+        nm.notify(unit, PLAYER_ID, notice(c, "fune $version for ${board.uppercase()}", PLAYER_UPDATE, FIRMWARE_CHANNEL, Main.firmware(c, unit = unit), PLAYER_REQUEST).build())
         return true
     }
 

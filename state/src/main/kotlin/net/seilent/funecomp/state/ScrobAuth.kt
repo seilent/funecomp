@@ -41,12 +41,12 @@ object ScrobAuth {
     enum class Wifi(val word: String) {
         UNAVAILABLE("unavailable"),
         OFF("off"),
-        CLEARING("clearing"),
+        CLEARING("turning off"),
         NOT_PAIRED("not paired"),
         NOT_ALLOWED("not allowed"),
         WAITING("waiting"),
-        NOT_SENT("not sent"),
-        DAP("dap"),
+        NOT_SENT("failed"),
+        DAP("on"),
         PHONE("phone"),
     }
 

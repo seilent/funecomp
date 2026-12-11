@@ -22,11 +22,12 @@ import net.seilent.funekit.artist.Accounts
 import net.seilent.funekit.artist.AppPair
 
 private const val SIGN_OUT = "sign out"
-private const val KEEP_SIGNED_IN = "keep signed in"
 private const val CANCEL = "cancel"
 private const val ALLOW = "allow"
-private const val NEW_TOKEN = "new token"
-internal const val WIFI = "wi-fi"
+private const val CLOSE = "close"
+private const val NO_TOKEN = "no listenbrainz token"
+private const val TOKEN_REFUSED = "listenbrainz refused"
+internal const val WIFI = "wi-fi scrobbling"
 const val SCROBBLE_KEY = "scrobble"
 
 @Immutable
@@ -46,7 +47,7 @@ data class ScrobbleView(
 
     val lastFmRow: String
         get() = when {
-            signedIn && Accounts.LAST_FM in keyRefused -> if (accounts.own) "api key refused" else "app key refused"
+            signedIn && Accounts.LAST_FM in keyRefused -> if (accounts.own) "api key refused" else "unavailable"
             signedIn && (dapRefused and Accounts.LAST_FM_SENT) != 0 -> REFUSED_ON_DAP
             signedIn -> accounts.lastFmUser
             app.empty -> "unavailable"
@@ -64,9 +65,9 @@ data class ScrobbleView(
 
     val wifiWays: List<String>
         get() = buildList {
-            if (accounts.lastFm && !signedIn) add(Scrobbles.NOT_SIGNED_IN)
-            if (accounts.lastFm && signedIn && (dapRefused and Accounts.LAST_FM_SENT) != 0) add(REFUSED_ON_DAP)
-            if (accounts.listenBrainz && (accounts.token.isBlank() || (dapRefused and Accounts.LISTEN_BRAINZ_SENT) != 0)) add(NEW_TOKEN)
+            if (accounts.lastFm && !signedIn) add("last.fm not signed in")
+            if (accounts.lastFm && signedIn && (dapRefused and Accounts.LAST_FM_SENT) != 0) add("last.fm refused")
+            if (accounts.listenBrainz && (accounts.token.isBlank() || (dapRefused and Accounts.LISTEN_BRAINZ_SENT) != 0)) add(if (accounts.token.isBlank()) NO_TOKEN else TOKEN_REFUSED)
         }
 }
 
@@ -82,10 +83,10 @@ internal fun scrobbleItems(device: DeviceState, view: ScrobbleView, labels: Bool
         if (wifi != null) add(ScrobItem(WIFI, wifi.word, "wifi", info = wifi !in WIFI_SHEETS, tap = taps("wifi")))
     }
     if (labels) add(ScrobItem("last.fm", "", "label.lastfm", label = true))
-    add(ScrobItem("last.fm", if (a.lastFm) ON else OFF, "lastfm", tap = taps("lastfm")))
-    add(ScrobItem("user", view.lastFmRow, "account", tap = taps("account")))
+    add(ScrobItem(if (labels) "scrobble" else "last.fm", if (a.lastFm) ON else OFF, "lastfm", tap = taps("lastfm")))
+    add(ScrobItem("account", view.lastFmRow, "account", tap = taps("account")))
     if (labels) add(ScrobItem("listenbrainz", "", "label.listenbrainz", label = true))
-    add(ScrobItem("listenbrainz", if (a.listenBrainz) ON else OFF, "listenbrainz", tap = taps("listenbrainz")))
+    add(ScrobItem(if (labels) "scrobble" else "listenbrainz", if (a.listenBrainz) ON else OFF, "listenbrainz", tap = taps("listenbrainz")))
     add(ScrobItem("get token", view.tokenPage, "gettoken", tap = taps("gettoken")))
     add(ScrobItem("token", view.tokenRow, "token", tap = taps("token")))
     add(ScrobItem("queued", view.queued.toString(), "queued", info = true))
@@ -101,7 +102,7 @@ fun ScrobbleRows(ctx: Ctx, view: ScrobbleView, labels: Boolean = true) {
     val row = ctx.device.schema.rows.firstOrNull { it.key == SCROBBLE_KEY }.takeIf { ctx.device.hello != null }
     var focus by rememberSaveable { mutableStateOf(if (row != null) "dap" else "lastfm") }
     val a = view.accounts
-    fun signOut(service: String, keep: Keep) = ctx.sheet.open("$SIGN_OUT?", listOf(SIGN_OUT, KEEP_SIGNED_IN), 1, keep = keep) { if (it == 0) ctx.control.signOut(service) }
+    fun signOut(service: String, keep: Keep) = ctx.sheet.open("$SIGN_OUT?", listOf(YES, NO), 1, keep = keep) { if (it == 0) ctx.control.signOut(service) }
     fun entry(title: String, start: String, secret: Boolean, keep: Keep, done: (String) -> Unit) = ctx.sheet.openEntry(title, keep = keep) {
         key(title) {
             TextEntry(start, secret = secret) { t ->
@@ -145,8 +146,8 @@ fun ScrobbleRows(ctx: Ctx, view: ScrobbleView, labels: Boolean = true) {
             "wifi" -> { i ->
                 when (view.wifi) {
                     ScrobAuth.Wifi.NOT_ALLOWED -> ctx.sheet.open(WIFI, listOf(ALLOW, CANCEL), owner = wifiSheet, keep = keep(i)) { k, tap -> if (k == 0) ctx.control.scrobAllow(tap) { line -> if (line != null) ctx.toast.show(WIFI, line) } }
-                    ScrobAuth.Wifi.NOT_PAIRED -> ctx.sheet.open(WIFI, listOf(CANCEL), info = listOf(REMEDY), owner = wifiSheet, keep = keep(i), infoMixed = { listOf(true) }) {}
-                    ScrobAuth.Wifi.PHONE -> ctx.sheet.open(WIFI, listOf(CANCEL), info = view.wifiWays, owner = wifiSheet, keep = keep(i)) {}
+                    ScrobAuth.Wifi.NOT_PAIRED -> ctx.sheet.open(WIFI, listOf(CLOSE), info = listOf(REMEDY), owner = wifiSheet, keep = keep(i), infoMixed = { listOf(true) }) {}
+                    ScrobAuth.Wifi.PHONE -> ctx.sheet.open(WIFI, listOf(CLOSE), info = view.wifiWays, owner = wifiSheet, keep = keep(i)) {}
                     else -> {}
                 }
             }

@@ -23,7 +23,7 @@ internal fun appItems(ctx: Ctx, view: AppsView): List<AppItem> {
     return buildList {
         add(AppItem(PICK_APP, view.picked, "pick") { ctx.control.appFile() })
         if (view.send.isNotEmpty()) add(AppItem("app", view.send.removePrefix("app "), "send") {
-            ctx.sheet.open("app", listOf(CANCEL), owner = APPS_SHEET) { ctx.control.appStop() }
+            ctx.sheet.open("app", listOf(STOP_SENDING, CANCEL), owner = APPS_SHEET) { if (it == 0) ctx.control.appStop() }
         }) else if (view.picked.isNotEmpty()) add(AppItem(SEND_APP, "", "send") { ctx.control.appSend() })
         if (view.info.isNotEmpty()) add(AppItem(view.info, "", "info", info = true))
     }
@@ -41,6 +41,7 @@ fun AppsPage(ctx: Ctx, view: AppsView) {
         ctx.sheet.closeIf(APPS_SHEET)
         ctx.nav.popPage()
     }
+    LaunchedEffect(view.send.isEmpty()) { if (view.send.isEmpty()) ctx.sheet.closeIf(APPS_SHEET) }
     val items = appItems(ctx, view)
     val at = items.indexOfFirst { it.tag == focus }.coerceAtLeast(0)
     val own = LocalOwn.current

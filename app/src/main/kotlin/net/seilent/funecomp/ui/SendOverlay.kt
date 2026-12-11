@@ -42,9 +42,9 @@ import net.seilent.funekit.screens.host.Fit
 import net.seilent.funekit.screens.host.LocalBleed
 import net.seilent.funekit.screens.host.bleed
 
-private const val KEEP_LINKED = "keep linked"
+private const val KEEP_LINKED = "stay connected"
 private const val SENDING = "sending"
-private const val CHECKING = "checking"
+internal const val CHECKING = "checking"
 private const val PAUSED = "paused"
 
 @Immutable

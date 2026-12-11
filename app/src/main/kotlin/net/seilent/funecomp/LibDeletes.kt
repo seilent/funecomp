@@ -179,7 +179,7 @@ class LibDeletes(
     }
 
     companion object {
-        const val SCREEN_OFF = "screen off"
+        const val SCREEN_OFF = "dap screen off"
         private const val PLAYLIST = "playlist"
 
         internal fun unanswered(r: Session.Result) = when (r) {

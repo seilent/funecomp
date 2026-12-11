@@ -28,12 +28,12 @@ private const val CANCEL = "cancel"
 private const val SEND = "send"
 private const val SET = "set"
 private const val NOT_SET = "not set"
-private const val WAITING = "waiting"
+private const val STARTING = "starting"
+private const val SENDING = "sending"
 private const val SIGN_IN_ON_DAP = "sign in on the dap"
 private const val CUSTOM_KEYS = "custom keys"
 private const val SIGN_IN = "sign in"
 private const val SIGN_OUT = "sign out"
-private const val KEEP_SIGNED_IN = "keep signed in"
 private const val SIGNED_IN = "signed in"
 private const val NOT_SIGNED_IN = "not signed in"
 
@@ -67,7 +67,7 @@ private fun serviceLine(device: DeviceState, service: String): List<String> = wh
     else -> emptyList()
 }
 
-private fun removes(n: Long?): String? = n?.takeIf { it > 0 }?.let { if (it == 1L) "removes 1 download" else "removes $it downloads" }
+private fun removes(n: Long?): String? = n?.takeIf { it > 0 }?.let { if (it == 1L) "you lose 1 download" else "you lose $it downloads" }
 
 @Stable
 class KeyDraft(val service: String, val name: String, val names: List<String>) {
@@ -145,7 +145,7 @@ private fun signIn(ctx: Ctx, flow: KeysFlow, service: String, name: String) {
     val token = Any()
     flow.waiting = token
     val cancel = { ctx.control.svcStartCancel(service) }
-    ctx.sheet.open(name, listOf(CANCEL), info = listOf(WAITING), onDismiss = cancel, owner = token, titleMixed = true) { cancel() }
+    ctx.sheet.open(name, listOf(CANCEL), info = listOf(STARTING), onDismiss = cancel, owner = token, titleMixed = true) { cancel() }
     ctx.control.svcStart(service) { line ->
         ctx.sheet.closeIf(token)
         line?.let { ctx.toast.show(name, it) }
@@ -159,7 +159,7 @@ private fun signOutSheet(ctx: Ctx, flow: KeysFlow, service: String, name: String
     flow.confirm = service to account
     ctx.sheet.open(
         "$SIGN_OUT?",
-        listOf(SIGN_OUT, KEEP_SIGNED_IN),
+        listOf(YES, NO),
         1,
         owner = flow.signOut,
         infoLines = { listOfNotNull(account, removes(count())) },
@@ -200,7 +200,7 @@ private fun send(ctx: Ctx, flow: KeysFlow, d: KeyDraft) {
     flow.drop()
     ctx.control.secure(false)
     val token = Any()
-    ctx.sheet.open(d.name, listOf(CANCEL), info = listOf(WAITING), owner = token, titleMixed = true) {}
+    ctx.sheet.open(d.name, listOf(CANCEL), info = listOf(SENDING), owner = token, titleMixed = true) {}
     ctx.control.svcKeys(d.service, keys) { line ->
         ctx.sheet.closeIf(token)
         ctx.toast.show(d.name, line)

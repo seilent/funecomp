@@ -797,7 +797,7 @@ class Main : ComponentActivity() {
         const val EXTRA_LINK = "link"
         const val SCAN_ASKED = "scanAsked"
         const val BOARD_NAME = "^fune "
-        const val PAIR_A_DEVICE = "pair a device"
+        const val PAIR_A_DEVICE = "pair a dap"
         const val EXTRA_PAGE = "page"
         const val ACTION_OPEN = "net.seilent.funecomp.OPEN"
         const val ACTION_PICK_ART = "net.seilent.funecomp.PICK_ART"

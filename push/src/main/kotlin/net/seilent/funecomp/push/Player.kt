@@ -353,12 +353,12 @@ class Player(
     }
 
     companion object {
-        const val EMPTY = "no player updates"
+        const val EMPTY = "no updates"
         const val ONLY_EARLY = "only early releases"
         const val DEV_BUILD = "test firmware"
         const val UP_TO_DATE = "up to date"
-        const val UNKNOWN_KEY = "unknown key"
-        const val CLOCK_BEHIND = "clock behind"
+        const val UNKNOWN_KEY = "signed with an unknown key"
+        const val CLOCK_BEHIND = "phone clock behind"
         const val FEED_SIG = "feed sig"
         private const val FEED_SIG_SIZE = 72
         private const val ID = 8

@@ -485,7 +485,7 @@ internal fun eqPivots(device: DeviceState, slots: List<String>): List<String> {
     val labels = device.hello?.eqSlots.orEmpty().associate { it.key to it.label }
     val names = slots.map { s ->
         when (s) {
-            EqSlots.HEADPHONES, EqSlots.EAR_HEADPHONES -> "headphones"
+            EqSlots.HEADPHONES, EqSlots.EAR_HEADPHONES -> "jack"
             EqSlots.BLUETOOTH, EqSlots.EAR_BLUETOOTH -> "bluetooth"
             else -> (labels[s] ?: s).lowercase()
         }

@@ -135,7 +135,7 @@ data class DeviceState(
 
     val playRefusal: String? get() = when {
         cardDown -> CardView.REFUSED
-        playback.state.source == Enums.Source.phone -> RECEIVER
+        playback.state.source == Enums.Source.phone -> RECEIVER_MODE
         else -> null
     }
 
@@ -327,7 +327,9 @@ data class DeviceState(
     companion object {
         const val RECEIVER = "bluetooth receiver"
         const val USB_DAC = "usb dac"
-        const val CONFIRM = "pending"
+        const val RECEIVER_MODE = "in receiver mode"
+        const val USB_DAC_MODE = "in usb dac mode"
+        const val CONFIRM = "confirm on the dap"
         const val SVC = "svcLogin"
         const val ACCOUNT = "svcAccount"
         const val APP = "appPkg"

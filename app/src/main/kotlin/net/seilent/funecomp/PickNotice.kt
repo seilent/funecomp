@@ -20,7 +20,7 @@ object PickNotice {
 
     fun post(c: Context, target: PickFor): Boolean {
         val nm = c.getSystemService(NotificationManager::class.java) ?: return false
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Art pick", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Artist photos", NotificationManager.IMPORTANCE_DEFAULT))
         if (!nm.areNotificationsEnabled() || nm.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return false
         val nonce = UUID.randomUUID().toString()
         prefs(c).edit().putString(NONCE, nonce).apply()

@@ -80,6 +80,8 @@ import kotlin.math.roundToLong
 
 internal const val OFF = "off"
 internal const val ON = "on"
+internal const val YES = "yes"
+internal const val NO = "no"
 private const val LINE_MAX = 2
 
 class Keep(val list: LazyListState, val index: Int, val top: Float)
