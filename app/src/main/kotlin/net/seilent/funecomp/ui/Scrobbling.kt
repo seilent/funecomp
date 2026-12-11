@@ -145,7 +145,7 @@ fun ScrobbleRows(ctx: Ctx, view: ScrobbleView, labels: Boolean = true) {
             "wifi" -> { i ->
                 when (view.wifi) {
                     ScrobAuth.Wifi.NOT_ALLOWED -> ctx.sheet.open(WIFI, listOf(ALLOW, CANCEL), owner = wifiSheet, keep = keep(i)) { k, tap -> if (k == 0) ctx.control.scrobAllow(tap) { line -> if (line != null) ctx.toast.show(WIFI, line) } }
-                    ScrobAuth.Wifi.NOT_PAIRED -> ctx.sheet.open(WIFI, listOf(CANCEL), info = listOf(REMEDY), owner = wifiSheet, keep = keep(i)) {}
+                    ScrobAuth.Wifi.NOT_PAIRED -> ctx.sheet.open(WIFI, listOf(CANCEL), info = listOf(REMEDY), owner = wifiSheet, keep = keep(i), infoMixed = { listOf(true) }) {}
                     ScrobAuth.Wifi.PHONE -> ctx.sheet.open(WIFI, listOf(CANCEL), info = view.wifiWays, owner = wifiSheet, keep = keep(i)) {}
                     else -> {}
                 }

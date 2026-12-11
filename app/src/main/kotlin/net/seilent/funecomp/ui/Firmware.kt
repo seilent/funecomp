@@ -119,7 +119,7 @@ private fun pickFile(ctx: Ctx, sending: Boolean) = ctx.control.firmwareFile { p 
     val send = updater && p.size > 0 && !unsigned && !sending
     val info = listOf(sizeText(p.size), "board ${p.board ?: "unknown"}") + (if (unsigned) listOf(p.why ?: UNSIGNED_FIRMWARE) else emptyList()) +
         if (unsigned && signing && p.why == null) listOf(AUTO_PATH) else emptyList()
-    ctx.sheet.open(p.name.ifEmpty { "firmware" }, if (send) listOf("send", CANCEL) else listOf(CANCEL), info = info, owner = FIRMWARE_SHEET, titleMixed = p.name.isNotEmpty()) {
+    ctx.sheet.open(p.name.ifEmpty { "firmware" }, if (send) listOf("send", CANCEL) else listOf(CANCEL), info = info, owner = FIRMWARE_SHEET, infoMixed = { info.map { it == AUTO_PATH } }, titleMixed = p.name.isNotEmpty()) {
         if (send && it == 0) ctx.control.firmwareSend(picked = true)
     }
 }
@@ -170,7 +170,8 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, player: PlayerView, cur
                     }
                     view.ready && signing && !view.signed && !old -> {
                         val items = listOfNotNull(CANCEL, "delete".takeIf { !sending })
-                        ctx.sheet.open(tag, items, info = listOf(sizeText(view.size), "board ${board ?: "unknown"}", UNSIGNED_RELEASE, AUTO_PATH), owner = FIRMWARE_SHEET) {
+                        val info = listOf(sizeText(view.size), "board ${board ?: "unknown"}", UNSIGNED_RELEASE, AUTO_PATH)
+                        ctx.sheet.open(tag, items, info = info, owner = FIRMWARE_SHEET, infoMixed = { info.map { it == AUTO_PATH } }) {
                             if (items[it] == "delete") ctx.control.firmwareDelete()
                         }
                     }
@@ -214,7 +215,7 @@ private fun playerItems(ctx: Ctx, p: PlayerView, sending: Boolean): List<FwItem>
             ctx.sheet.open(p.version, listOf(CANCEL_DOWNLOAD), owner = PLAYER_SHEET) { ctx.control.playerCancel() }
         } else {
             val items = listOfNotNull("send".takeIf { p.send && !sending }, CANCEL, "delete".takeIf { p.delete && !sending }, RELEASE_PAGE.takeIf { p.page.isNotEmpty() })
-            ctx.sheet.open(p.version, items, info = p.info, owner = PLAYER_SHEET) {
+            ctx.sheet.open(p.version, items, info = p.info, owner = PLAYER_SHEET, infoMixed = { p.info.indices.map { it >= p.info.size - p.notes } }) {
                 when (items[it]) {
                     "send" -> ctx.control.playerSend(p.version)
                     "delete" -> ctx.control.playerDelete()
@@ -229,7 +230,7 @@ private fun autoUpdate(ctx: Ctx, value: String) = ctx.control.set(Firmwares.AUTO
     ctx.live().schema.rows.firstOrNull { it.key == Firmwares.AUTO_UPDATE }?.refused(code)?.let { ctx.toast.show(it.field, it.range) }
 }
 
-internal fun autoUpdateAsk(ctx: Ctx) = ctx.sheet.open(AUTO_TITLE, listOf(TURN_ON, NOT_NOW), info = listOf(AUTO_INFO, AUTO_PATH), owner = AUTO_ASK, guard = PROMPT_GUARD_MS) { if (it == 0) autoUpdate(ctx, ON) }
+internal fun autoUpdateAsk(ctx: Ctx) = ctx.sheet.open(AUTO_TITLE, listOf(TURN_ON, NOT_NOW), info = listOf(AUTO_INFO, AUTO_PATH), owner = AUTO_ASK, infoMixed = { listOf(true, true) }, guard = PROMPT_GUARD_MS) { if (it == 0) autoUpdate(ctx, ON) }
 
 internal fun autoUpdateAsking(ctx: Ctx) = ctx.sheet.owns(AUTO_ASK)
 

@@ -474,7 +474,10 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
     val all = state.info
     val drop = state.infoDrop
     val keep = all.indices.filter { i ->
-        !drop.getOrElse(i) { false } || measurer.measure(shown(all[i], if (state.infoMixed.getOrElse(i) { false }) Case.MIXED else Roles.dialogItem.case), itemStyle, softWrap = true, constraints = Constraints(maxWidth = slot(state.infoValues.getOrElse(i) { "" }).roundToInt())).lineCount <= LINE_MAX
+        val m = state.infoMixed.getOrElse(i) { false }
+        val room = slot(state.infoValues.getOrElse(i) { "" }).roundToInt()
+        val t = shown(all[i], if (m) Case.MIXED else Roles.dialogItem.case)
+        !drop.getOrElse(i) { false } || if (m) measurer.measure(t, itemStyle, softWrap = true, constraints = Constraints(maxWidth = room)).lineCount <= LINE_MAX else measurer.measure(t, itemStyle, softWrap = false).size.width <= room
     }
     val lines = keep.map { all[it] }
     val lineValues = keep.map { state.infoValues.getOrElse(it) { "" } }
@@ -482,11 +485,12 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
     val widths = lines.indices.map { slot(lineValues.getOrElse(it) { "" }).roundToInt() }
     val texts = remember(measurer, itemStyle, lines, mixed, widths, state.oneLine) {
         lines.mapIndexed { i, line ->
-            val t = shown(line, if (mixed.getOrElse(i) { false }) Case.MIXED else Roles.dialogItem.case)
-            if (state.oneLine) t else measurer.wrapped(t, itemStyle, widths[i])
+            val m = mixed.getOrElse(i) { false }
+            val t = shown(line, if (m) Case.MIXED else Roles.dialogItem.case)
+            if (state.oneLine || !m) t else measurer.wrapped(t, itemStyle, widths[i])
         }
     }
-    val layouts = texts.mapIndexed { i, t -> measurer.measure(t, itemStyle, overflow = TextOverflow.Clip, softWrap = !state.oneLine, maxLines = if (state.oneLine) 1 else LINE_MAX, constraints = Constraints(maxWidth = widths[i])) }
+    val layouts = texts.mapIndexed { i, t -> measurer.measure(t, itemStyle, overflow = TextOverflow.Clip, softWrap = false, maxLines = if (state.oneLine) 1 else LINE_MAX, constraints = Constraints(maxWidth = widths[i])) }
     val heights = layouts.map { pitch + (it.getLineBottom(it.lineCount - 1) - it.getLineBottom(0)).roundToInt() }
     val wanted = edge + titleH + heights.sum() + state.items.size * pitch + edge
     val panelH = minOf(wanted, screenH)

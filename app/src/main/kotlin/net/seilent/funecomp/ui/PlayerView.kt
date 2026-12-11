@@ -9,6 +9,7 @@ data class PlayerView(
     val title: String = "",
     val value: String = "",
     val info: List<String> = emptyList(),
+    val notes: Int = 0,
     val send: Boolean = false,
     val delete: Boolean = false,
     val cancelDownload: Boolean = false,

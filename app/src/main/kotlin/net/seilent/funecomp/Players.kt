@@ -406,6 +406,7 @@ object Players {
         line = listLine.takeIf { !listOffline }.orEmpty(),
         value = value,
         info = e?.let { listOf(if (it.early) "early release" else "release", sizeText(it.boards[board]?.size ?: -1), "board $board") + it.notes }.orEmpty(),
+        notes = e?.notes?.size ?: 0,
         page = page,
         built = built,
     )

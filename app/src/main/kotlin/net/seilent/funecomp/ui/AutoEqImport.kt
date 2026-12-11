@@ -230,11 +230,13 @@ fun autoEqConfirm(ctx: Ctx, slot: String, name: String, text: String?, owner: An
     val presets = ctx.device.has("eqPresets")
     val eq = (r as? AutoEqResult.Ok)?.eq?.takeIf { presets && AutoEqName.validName(it.name) }
     if (eq == null) {
-        ctx.sheet.open(name.ifEmpty { TITLE }, listOf(CANCEL), info = autoEqLines(r, presets), owner = owner, titleMixed = name.isNotEmpty()) {}
+        val info = autoEqLines(r, presets)
+        ctx.sheet.open(name.ifEmpty { TITLE }, listOf(CANCEL), info = info, owner = owner, infoMixed = { info.map { true } }, titleMixed = name.isNotEmpty()) {}
         return
     }
     val ints = AutoEq.profile(eq)
-    ctx.sheet.open(name, listOf(APPLY, CANCEL), info = autoEqLines(r, true), owner = owner, titleMixed = true) { if (it == 0) savePreset(ctx, slot, name, ints, false, owner, newCards) }
+    val info = autoEqLines(r, true)
+    ctx.sheet.open(name, listOf(APPLY, CANCEL), info = info, owner = owner, infoMixed = { info.map { true } }, titleMixed = true) { if (it == 0) savePreset(ctx, slot, name, ints, false, owner, newCards) }
 }
 
 private fun savePreset(ctx: Ctx, slot: String, name: String, ints: Profile, replace: Boolean, owner: Any, newCards: () -> Int) {

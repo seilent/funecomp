@@ -163,7 +163,7 @@ private fun signOutSheet(ctx: Ctx, flow: KeysFlow, service: String, name: String
         1,
         owner = flow.signOut,
         infoLines = { listOfNotNull(account, removes(count())) },
-        infoMixed = named,
+        infoMixed = { listOf(true, true) },
         infoDrop = named,
     ) { if (it == 0) signOut(ctx, service, name, account.orEmpty(), count()) }
 }

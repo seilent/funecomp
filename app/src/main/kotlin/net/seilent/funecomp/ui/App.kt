@@ -282,12 +282,12 @@ fun App(
                     }
                 }
                 if (link.askBattery && link.phase == Phase.LIVE && grounded && !shell.sheet.shown && nav.pages.overlay == null) {
-                    shell.sheet.open("background", listOf("allow", "not now"), info = listOf(BACKGROUND_INFO), onDismiss = { control.backgroundLater() }) {
+                    shell.sheet.open("background", listOf("allow", "not now"), info = listOf(BACKGROUND_INFO), onDismiss = { control.backgroundLater() }, infoMixed = { listOf(true) }) {
                         if (it == 0) control.allowBackground() else control.backgroundLater()
                     }
                 }
                 if (link.askReconnect && link.phase == Phase.LIVE && grounded && !shell.sheet.shown && nav.pages.overlay == null) {
-                    shell.sheet.open("reconnect after update", listOf("on", "off"), info = listOf(RECONNECT_INFO), onDismiss = { control.reconnect(false) }) {
+                    shell.sheet.open("reconnect after update", listOf("on", "off"), info = listOf(RECONNECT_INFO), onDismiss = { control.reconnect(false) }, infoMixed = { listOf(true) }) {
                         control.reconnect(it == 0)
                     }
                 }
