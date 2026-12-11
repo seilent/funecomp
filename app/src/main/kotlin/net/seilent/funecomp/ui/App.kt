@@ -200,17 +200,21 @@ fun App(
                 }
             }
             val cutAsk = remember(nav) { intArrayOf(-1) }
+            val kits = remember(nav) { mutableListOf<KitOverlay>() }
             SideEffect {
                 shell.sheet.page = { if (nav.pages.moving && nav.pages.asked != cutAsk[0]) PENDING else nav.top }
                 shell.sheet.stacked = {
-                    nav.pages.open(KitOverlay(OverKind.Sheet).also { shell.sheet.kit = it }) {
+                    if (!nav.pages.moving) kits.retainAll { it === nav.pages.overlay }
+                    nav.pages.open(KitOverlay(OverKind.Sheet).also { shell.sheet.kit = it; kits += it }) {
                         shell.arbiter?.cancel()
                         if (nav.pages.top?.let { s -> shell.host?.isNp(s) } == true) shell.music.np.cancelTouch()
                     }
                 }
                 shell.sheet.cut = {
                     val busy = nav.pages.moving
-                    if (busy) nav.pages.close() else nav.pages.cut()
+                    val up = nav.pages.overlay
+                    kits.forEach { if (it !== up) nav.pages.cutOverlay(it) else if (busy) nav.pages.close() else nav.pages.cut() }
+                    kits.clear()
                     cutAsk[0] = if (busy) -1 else nav.pages.asked
                 }
                 shell.sheet.ready = { nav.pages.overlay?.moving(nav.pages.clock) != true }
