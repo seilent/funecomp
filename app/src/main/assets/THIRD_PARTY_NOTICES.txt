@@ -1,6 +1,6 @@
 funeCOMP third party notices
 
-funeCOMP and funekit (kit/) are GPL-3.0-or-later, in LICENSE. The APK also carries the parts below.
+funeCOMP and funeKIT (kit/) are GPL-3.0-or-later, in LICENSE. The APK also carries the parts below.
 
 AndroidX, Jetpack Compose                       Apache-2.0
 Kotlin standard library 2.4.10                  Apache-2.0, kotlin.time BSD-3-Clause

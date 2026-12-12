@@ -56,12 +56,12 @@ funeCOMP sends the device's plays to Last.fm and ListenBrainz: Online > scrobbli
 ## Related Projects
 
 - [funeOS](https://github.com/seilent/funeos): the music player firmware funeCOMP connects to
-- [funekit](https://github.com/seilent/funekit): the UI kit funeCOMP builds with, as the `kit/` submodule
+- [funeKIT](https://github.com/seilent/funekit): the UI kit funeCOMP builds with, as the `kit/` submodule
 
 ## Build
 
 Clone with `git clone --recurse-submodules`: the UI kit is the `kit/` submodule
-([funekit](https://github.com/seilent/funekit)). Set `ANDROID_HOME` to the Android SDK.
+([funeKIT](https://github.com/seilent/funekit)). Set `ANDROID_HOME` to the Android SDK.
 
 ```
 ./gradlew assembleRelease
