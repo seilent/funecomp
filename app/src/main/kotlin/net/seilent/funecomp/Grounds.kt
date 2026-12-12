@@ -13,7 +13,6 @@ import net.seilent.funekit.kit.Scheme
 object Grounds {
     private const val KEY = "background"
     private const val BLACK = "black"
-    private const val GRAY = "gray"
     private const val STORED = "background."
     private const val EXTRA = "black"
     private const val FEATURE = "settings"
@@ -24,7 +23,7 @@ object Grounds {
 
     private fun scheme(word: String?) = if (word == BLACK) Scheme.Black else Scheme.Dark
 
-    fun wanted(s: SettingsMirror) = scheme(if (s.rev < 0) stored else s.values[KEY])
+    fun wanted(s: SettingsMirror) = scheme(if (s.rev < 0) stored else s.values[KEY] ?: BLACK)
 
     fun known(d: DeviceState) = d.settings.rev >= 0 || !d.has(FEATURE)
 
@@ -36,7 +35,7 @@ object Grounds {
 
     fun store(c: Context, dap: String, s: SettingsMirror) {
         if (s.rev < 0) return
-        val word = s.values[KEY] ?: GRAY
+        val word = s.values[KEY] ?: BLACK
         synchronized(lock) {
             val p = prefs(c)
             if (p.getString(STORED + dap, null) != word) p.edit().putString(STORED + dap, word).apply()
