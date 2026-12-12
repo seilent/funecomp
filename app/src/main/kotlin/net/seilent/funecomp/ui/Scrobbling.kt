@@ -14,7 +14,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import net.seilent.funecomp.Scrobbles
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.ScrobAuth
@@ -173,7 +172,7 @@ fun ScrobbleRows(ctx: Ctx, view: ScrobbleView, labels: Boolean = true) {
             if (l.label) {
                 SectionLabel(l.title)
             } else {
-                SettingsRow(l.title, l.value, Modifier.enter().testTag("scrobble.${l.tag}"), focused = at == i, info = l.info) {
+                SettingsRow(l.title, l.value, Modifier.enter(), tag = "scrobble.${l.tag}", focused = at == i, info = l.info) {
                     if (!l.info) {
                         own.focus = i
                         focus = l.tag

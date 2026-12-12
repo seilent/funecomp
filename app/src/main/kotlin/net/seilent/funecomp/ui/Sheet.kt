@@ -63,6 +63,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import net.seilent.funecomp.DriveSeam
 import net.seilent.funecomp.Tap
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Ink
@@ -84,10 +85,13 @@ internal const val ON = "on"
 internal const val YES = "yes"
 internal const val NO = "no"
 private const val LINE_MAX = 2
+private const val SHEET_TAG = "sheet"
 
 class Keep(val list: LazyListState, val index: Int, val top: Float)
 
 internal data class DrawnLine(val text: String, val mixed: Boolean, val value: String)
+
+internal data class DrawnSheet(val title: String, val items: List<String>, val lines: List<DrawnLine>, val values: List<String>, val focus: Int)
 
 fun Ui.keep(list: LazyListState, index: Int) = Keep(list, index, px(contentTop) + scale.headerDrop)
 
@@ -117,7 +121,7 @@ class SheetState {
     val infoDrop: List<Boolean> get() = lineDrop()
     val itemValues: List<String> get() = values()
     val itemMixed: List<Boolean> get() = itemCase()
-    internal var drawn by mutableStateOf<List<DrawnLine>?>(null)
+    internal var drawn by mutableStateOf<DrawnSheet?>(null)
     var focus by mutableIntStateOf(0)
     var entry by mutableStateOf<(@Composable () -> Unit)?>(null)
         private set
@@ -320,6 +324,7 @@ private suspend fun AwaitPointerEventScope.held(state: SheetState) {
     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
     if (!state.armed) return
     down.consume()
+    DriveSeam.hit(SHEET_TAG, down.uptimeMillis, down.id.value)
     do {
         val e = awaitPointerEvent(PointerEventPass.Initial)
         e.changes.forEach { it.consume() }
@@ -490,7 +495,7 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
     val lines = keep.map { all[it] }
     val lineValues = keep.map { state.infoValues.getOrElse(it) { "" } }
     val mixed = keep.map { state.infoMixed.getOrElse(it) { false } }
-    SideEffect { state.drawn = lines.indices.map { DrawnLine(lines[it], mixed[it], lineValues[it]) } }
+    SideEffect { state.drawn = DrawnSheet(state.title, state.items, lines.indices.map { DrawnLine(lines[it], mixed[it], lineValues[it]) }, itemValues, state.focus) }
     val widths = lines.indices.map { slot(lineValues.getOrElse(it) { "" }).roundToInt() }
     val texts = remember(measurer, itemStyle, lines, mixed, widths, state.oneLine) {
         lines.mapIndexed { i, line ->
@@ -523,13 +528,13 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
     val scrolled = lines.size - fixed
     val slop = remember(ui) { Slop(px(Tok.touchSlop, ui.scale.touchPpu).toFloat(), px(Tok.gesture_swipe, ui.scale.touchPpu).toFloat()) }
     val list = remember(state.title, state.items, state.shown) { LazyListState(firstRow(state.focus + scrolled, scrolled + state.items.size, state.items.size, listRows)) }
-    Box(Modifier.fillMaxSize().testTag("sheet").pointerInput(state) { awaitEachGesture { held(state) } }) {
+    Box(Modifier.fillMaxSize().testTag(SHEET_TAG).then(DriveSeam.taken(SHEET_TAG)).pointerInput(state) { awaitEachGesture { held(state) } }) {
         val b = LocalBleed.current
         Box(Modifier.fillMaxSize().bleed(b).background(Ink.bg.copy(alpha = Tok.scrim_sheet_alpha * p)).scrimTap(slop, state))
         Box(Modifier.fillMaxSize().drawWithContent { clipRect(-b.left.toFloat(), 0f, size.width + b.right, size.height) { this@drawWithContent.drawContent() } }) {
             Box(
                 Modifier.offset { IntOffset(0, panelY.roundToInt()) }.size(w.dp(), panelH.dp()).bleed(Bleed(b.left, 0, b.right, 0))
-                    .alpha(p).background(Color(Tok.color_bgElevated)).press({}),
+                    .alpha(p).background(Color(Tok.color_bgElevated)).then(DriveSeam.taken("sheet.panel")).press({}),
             )
             Box(
                 Modifier.offset { IntOffset(0, panelY.roundToInt()) }.size(w.dp(), panelH.dp())
@@ -549,7 +554,7 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
                     CompositionLocalProvider(LocalScrolling provides scrolling) {
                         val feed = remember { FlingFeed() }
                         LazyColumn(
-                            Modifier.fillMaxSize().flingFeed(feed).testTag("sheet.list"),
+                            Modifier.fillMaxSize().flingFeed(feed).testTag("sheet.list").then(DriveSeam.list("sheet.list")),
                             state = list,
                             flingBehavior = rememberFling(Tok.motion_listFlingRetention, Tok.motion_listFlingStop, feed),
                         ) {
@@ -566,7 +571,7 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
                                     Modifier.size(w.dp(), pitch.dp()).press({
                                         state.press(i)
                                         if (!state.shown) step.keep()
-                                    }, press = press, step = step).semantics { onClick { state.click(i) } }.testTag("sheet.item.$i"),
+                                    }, press = press, step = step, tag = "sheet.item.$i").semantics { onClick { state.click(i) } },
                                 ) {
                                     val entry = state.entry
                                     if (entry != null) {

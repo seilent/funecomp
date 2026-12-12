@@ -27,7 +27,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -41,6 +40,7 @@ import net.seilent.funekit.artist.AutoEqList
 import net.seilent.funekit.core.AutoEq as AutoEqName
 import net.seilent.funekit.core.Section
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.touch.idWord
 import net.seilent.funekit.screens.host.Bleed
 import net.seilent.funekit.screens.host.Fit
 import net.seilent.funekit.screens.host.IdleHold
@@ -178,7 +178,7 @@ fun AutoEqPage(ctx: Ctx, page: Page.AutoEq, ime: WindowInsets, box: Fit, bleed: 
                             }
                             is AutoEqList.Hit -> {
                                 val e = item.row.entry
-                                ListRow(e.name, Modifier.testTag("aeq.row.${e.name}"), e.source, focused = focus == item.key, onTap = {
+                                ListRow(e.name, secondary = e.source, focused = focus == item.key, tag = "aeq.row.${idWord(e.name)}", onTap = {
                                     focus = item.key
                                     val seen = newCards()
                                     ctx.control.autoEqProfile(e) { text -> if (newCards() == seen) autoEqConfirm(ctx, page.slot, AutoEqName.name(e.name), text, token, newCards) }
@@ -219,7 +219,7 @@ private fun DividerRow(letter: Int, onTap: () -> Unit) {
     val ui = LocalUi.current
     val h = ui.px(Tok.rowHeight)
     val l = Section.letter(letter)
-    Box(Modifier.size(ui.px(ui.w).dp(), h.dp()).press({ onTap() }).testTag("aeq.div.$l")) {
+    Box(Modifier.size(ui.px(ui.w).dp(), h.dp()).press({ onTap() }, tag = "aeq.div.$l")) {
         RoleText(l, Roles.letterGlyph, Modifier.atBaseline(ui.px(Tok.hubEdge), h - ui.px(Tok.letterInsetBaseline)))
     }
 }

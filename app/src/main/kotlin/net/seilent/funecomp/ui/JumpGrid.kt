@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.rememberTextMeasurer
+import net.seilent.funecomp.DriveSeam
 import net.seilent.funekit.core.Section
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Ink
@@ -317,6 +318,7 @@ fun JumpGrid(avail: Set<Int>, focus: Int, open: Boolean, scroll: ScrollState, on
                         val top = scroll.value == 0
                         var low = first.position.y
                         var live = if (!calm || scroll.isScrollInProgress) JUMP_NONE else hit(first.position.x, first.position.y)
+                        if (live != JUMP_NONE) DriveSeam.hit(jumpTag(live), first.uptimeMillis, first.id.value)
                         val pressable = live != JUMP_NONE && (live != JUMP_EXIT || press.kit != null)
                         if (pressable) press.down(live, first.uptimeMillis)
                         while (true) {
@@ -343,7 +345,7 @@ fun JumpGrid(avail: Set<Int>, focus: Int, open: Boolean, scroll: ScrollState, on
                             }
                         }
                     }
-                }.verticalScroll(scroll, flingBehavior = rememberFling(feed = feed)).then(if (open) Modifier.testTag("jump") else Modifier),
+                }.verticalScroll(scroll, flingBehavior = rememberFling(feed = feed)).then(if (open) Modifier.testTag("jump").then(DriveSeam.list("jump")) else Modifier),
             ) {
                 Box(Modifier.size(ui.px(ui.w).dp(), ui.px(g.content).dp())) {
                     if (g.searchCell) {
@@ -419,13 +421,15 @@ private fun JumpTarget(i: Int, x: Float, y: Float, tile: Float, on: Boolean, has
         Modifier.at(x, y).size(tile.dp()).semanticsWhile(shown) {
             selected = on
             if (has) onClick(label) { act.value(i); true }
-            testTag = when (i) {
-                JUMP_EXIT -> "jump.exit"
-                JUMP_SEARCH -> "jump.search"
-                else -> "jump.$i"
-            }
+            testTag = jumpTag(i)
         },
     )
+}
+
+private fun jumpTag(i: Int): String = when (i) {
+    JUMP_EXIT -> "jump.exit"
+    JUMP_SEARCH -> "jump.search"
+    else -> "jump.$i"
 }
 
 @Composable

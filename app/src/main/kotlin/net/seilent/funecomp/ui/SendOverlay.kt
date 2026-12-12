@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +30,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import net.seilent.funecomp.DriveSeam
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.dialogPivot
@@ -46,6 +48,7 @@ private const val KEEP_LINKED = "stay connected"
 private const val SENDING = "sending"
 internal const val CHECKING = "checking"
 private const val PAUSED = "paused"
+private const val SEND_TAG = "send"
 
 @Immutable
 data class ProgressView(val word: String, val state: String, val line: String = "", val sent: Long = 0, val total: Long = 0, val bar: Boolean = true, val stop: String? = null)
@@ -101,6 +104,7 @@ fun SendOverlay(shell: Shell, view: ProgressView?, page: Fit, bleed: Bleed, stop
         if (!wanted && h != null && nav.pages.overlay === h) nav.pages.cutOverlay(h)
     }
     val o = held
+    SideEffect { shell.sendHeld = o }
     BackHandler(o != null) {}
     if (o == null || o.revision == 0) return
     SendLayer(o, view, still && !o.closing, { uptime() - guardAt >= PROMPT_GUARD_MS && !o.closing }, stop, { nav.pages.clock }, page, bleed)
@@ -162,11 +166,14 @@ private fun SendLayer(o: KitOverlay, view: ProgressView?, rest: Boolean, armed: 
     val v = drawn ?: return
     val fill = if (v.total > 0) (v.sent.toFloat() / v.total).coerceIn(0f, 0.99f) else 0f
     Box(
-        Modifier.fillMaxSize().testTag("send").pointerInput(o) {
+        Modifier.fillMaxSize().testTag(SEND_TAG).then(DriveSeam.taken(SEND_TAG)).pointerInput(o) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 val pass = if (armed()) PointerEventPass.Main else PointerEventPass.Initial
-                if (pass == PointerEventPass.Initial) down.consume()
+                if (pass == PointerEventPass.Initial) {
+                    down.consume()
+                    DriveSeam.hit(SEND_TAG, down.uptimeMillis, down.id.value)
+                }
                 do {
                     val e = awaitPointerEvent(pass)
                     e.changes.forEach { it.consume() }
@@ -191,7 +198,7 @@ private fun SendLayer(o: KitOverlay, view: ProgressView?, rest: Boolean, armed: 
                         RoleText("${mbText(v.sent)} / ${sizeText(v.total)}", role, Modifier.atBaseline(ui.px(ui.w) - edge, step, ax = 1f).testTag("send.mb"))
                     }
                     v.stop?.let { word ->
-                        SettingsRow(word, "", Modifier.at(0f, top + ui.px(Tok.settingsPitch)).testTag("send.stop"), focused = true) {
+                        SettingsRow(word, "", Modifier.at(0f, top + ui.px(Tok.settingsPitch)), tag = "send.stop", focused = true) {
                             if (armed()) stop()
                         }
                     }

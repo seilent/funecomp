@@ -23,6 +23,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -35,6 +36,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import net.seilent.funecomp.DriveSeam
 import net.seilent.funecomp.Grounds
 import net.seilent.funecomp.Links
 import net.seilent.funecomp.Lyrics
@@ -60,6 +62,7 @@ import net.seilent.funekit.kit.motion.Overlay as KitOverlay
 import net.seilent.funekit.kit.stack.Phase as StackPhase
 import net.seilent.funekit.kit.toastPlace
 import net.seilent.funekit.kit.touch.Arbiter
+import net.seilent.funekit.kit.touch.TouchPhase
 import net.seilent.funekit.screens.host.Bleed
 import net.seilent.funekit.screens.host.Fits
 import net.seilent.funekit.screens.host.HostBox
@@ -121,6 +124,7 @@ class Shell(
     internal var host: MusicHost<Screen>? = null
     internal var frame: FrameApp? = null
     internal var arbiter: Arbiter? = null
+    internal var sendHeld: KitOverlay? = null
 }
 
 @Composable
@@ -178,12 +182,31 @@ fun App(
     music: MusicSource? = control.music ?: Links.music,
 ) {
     val density = LocalDensity.current
-    val root = Modifier.pointerInput(shell) {
+    val view = LocalView.current
+    val root = Modifier.pointerInput(shell, view) {
         awaitPointerEventScope {
+            var held: PointerId? = null
+            var downAt = 0L
             while (true) {
-                if (awaitPointerEvent(PointerEventPass.Initial).changes.any { it.changedToDown() }) {
+                val e = awaitPointerEvent(PointerEventPass.Initial)
+                if (e.changes.any { it.changedToDown() }) {
                     shell.shuffle.end()
                 }
+                val c = e.changes.firstOrNull { if (held == null) it.changedToDown() else it.id == held } ?: continue
+                val phase = when {
+                    held == null -> TouchPhase.Down
+                    c.pressed -> continue
+                    c.isConsumed -> TouchPhase.Cancel
+                    else -> TouchPhase.Up
+                }
+                if (phase == TouchPhase.Down) {
+                    held = c.id
+                    downAt = c.uptimeMillis
+                } else {
+                    held = null
+                }
+                val at = IntArray(2).also(view::getLocationOnScreen)
+                DriveSeam.touch(phase, c.position.x + at[0], c.position.y + at[1], downAt, c.id.value, c.uptimeMillis)
             }
         }
     }
@@ -351,7 +374,6 @@ fun App(
             val ledRows = rememberLedRows(ctx, settingRows, liveDevice)
             val fit = rememberSubFit(fits.home.scale)
             val linkNow by rememberUpdatedState(link)
-            val sendingNow by rememberUpdatedState(sendProgress(firmware, link.installing) != null || updateProgress(update) != null)
             MusicFrame(ctx, shell, fits, bleed, split, accent, volume, settingRows, notificationRows, usbDacRows, ledRows, { homeItems(device, link, fit) }, { p, st ->
                 when (p) {
                     Page.Connection -> connectionModel(connectionLines(link, control.bonded(), shell.gated, PHONE_APP_PATH, update, control.npWhenIdle()), st, device)
@@ -385,7 +407,7 @@ fun App(
                     Sheet(shell.sheet, remember(ime, insets) { ime.exclude(insets) })
                     Toast(shell.toast, held, (up?.kind == OverKind.Volume) || (up?.kind == OverKind.Dlg) || shell.toast.grid, shell.sheet.shown || atTop || (ime.getBottom(density) > 0), nav.pages.top?.let { s -> shell.host?.isNp(s) } == true)
                 }
-            }, link = { linkNow }, sending = { sendingNow }) {
+            }, link = { linkNow }) {
                 BackHandler(shell.sheet.shown) {
                     if (shell.sheet.armed) return@BackHandler
                     nav.pages.backed()

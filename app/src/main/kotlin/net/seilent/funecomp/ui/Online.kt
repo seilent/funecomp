@@ -15,7 +15,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import net.seilent.funecomp.Lyrics
 import net.seilent.funecomp.sources.YouTubeArt
 import net.seilent.funecomp.state.DeviceState
@@ -179,7 +178,7 @@ private fun ArtRows(ctx: Ctx, sources: Sources, onSources: (Sources) -> Unit, cr
     Rows(ui.contentTop, list) {
         itemsIndexed(sources.order, key = { _, id -> "src $id" }) { i, id ->
             val keep = ui.keep(list, i)
-            SettingsRow(Sources.label(id), sourceValue(sources, id), Modifier.enter().testTag("art.src.$id"), focused = at == i, onLong = {
+            SettingsRow(Sources.label(id), sourceValue(sources, id), Modifier.enter(), tag = "art.src.$id", focused = at == i, onLong = {
                 own.focus = i
                 focus = tags[i]
                 usage?.let { u -> clearSheet(ctx, Sources.label(id), u[id], keep) { clear(id) } }
@@ -204,7 +203,7 @@ private fun ArtRows(ctx: Ctx, sources: Sources, onSources: (Sources) -> Unit, cr
         lists.forEachIndexed { k, (title, entries, target) ->
             item(key = title) {
                 val i = sources.order.size + k
-                SettingsRow(title, "${entries.size}", Modifier.enter().testTag("art.$title"), focused = at == i) {
+                SettingsRow(title, "${entries.size}", Modifier.enter(), tag = "art.$title", focused = at == i) {
                     own.focus = i
                     focus = title
                     ctx.nav.push(target)
@@ -213,7 +212,7 @@ private fun ArtRows(ctx: Ctx, sources: Sources, onSources: (Sources) -> Unit, cr
         }
         item(key = CLEAR_CACHE) {
             val i = tags.size - 1
-            SettingsRow(CLEAR_CACHE, total?.let { sizeText(it.bytes) } ?: "", Modifier.enter().testTag("art.clear"), focused = at == i) {
+            SettingsRow(CLEAR_CACHE, total?.let { sizeText(it.bytes) } ?: "", Modifier.enter(), tag = "art.clear", focused = at == i) {
                 focus = CLEAR_CACHE
                 val u = total ?: return@SettingsRow
                 val keep = ui.keep(list, i)
@@ -240,12 +239,12 @@ fun LyricsRows(ctx: Ctx, sources: LyricSources) {
     Rows(ui.contentTop, list) {
         itemsIndexed(ids, key = { _, id -> "lyr $id" }) { i, id ->
             val on = sources.on(id)
-            SettingsRow(id, if (on) ON else OFF, Modifier.enter().testTag("lyr.src.$id"), focused = at == i) {
+            SettingsRow(id, if (on) ON else OFF, Modifier.enter(), tag = "lyr.src.$id", focused = at == i) {
                 own.focus = i
                 focus = id
                 sourceSheet(ctx, id, on, i, ids.size, null, ui.keep(list, i), { ctx.control.lyricSource(id, it) }, { ctx.control.lyricMove(id, it) })
             }
         }
-        item(key = COPYRIGHT) { SettingsRow(COPYRIGHT, "", Modifier.enter().testTag("lyrics.copyright"), info = true) }
+        item(key = COPYRIGHT) { SettingsRow(COPYRIGHT, "", Modifier.enter(), tag = "lyrics.copyright", info = true) }
     }
 }

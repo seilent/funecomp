@@ -377,7 +377,7 @@ internal class OwnSides(private val measurer: TextMeasurer, private val fonts: F
 }
 
 @Composable
-internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split: NpSplit?, accent: AccentState, volume: VolumeLevel, settings: SettingsRows, notification: SettingsRows, usbDac: SettingsRows, led: SettingsRows, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, src: MusicSource?, art: BackdropArt?, picks: List<ArtPicks.Pick>, cancel: () -> Unit, onRing: () -> Unit, over: @Composable () -> Unit, link: () -> LinkView, sending: () -> Boolean, pages: @Composable () -> Unit) {
+internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split: NpSplit?, accent: AccentState, volume: VolumeLevel, settings: SettingsRows, notification: SettingsRows, usbDac: SettingsRows, led: SettingsRows, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, src: MusicSource?, art: BackdropArt?, picks: List<ArtPicks.Pick>, cancel: () -> Unit, onRing: () -> Unit, over: @Composable () -> Unit, link: () -> LinkView, pages: @Composable () -> Unit) {
     val nav = ctx.nav
     val measurer = rememberTextMeasurer()
     val fonts = LocalFontFamilyResolver.current
@@ -566,7 +566,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
     }
     val view = LocalView.current
     DisposableEffect(shell, a, nav.pages, nav.gate, host, home, view, lifecycle) {
-        val off = DriveSeam.attach(DriveParts(a, nav, host, home, shell, view, lifecycle, { ctxNow }, link, sending))
+        val off = DriveSeam.attach(DriveParts(a, nav, host, home, shell, view, lifecycle, { ctxNow }, link))
         onDispose { off() }
     }
     val np = shell.music.np

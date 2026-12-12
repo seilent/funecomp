@@ -38,6 +38,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import net.seilent.funecomp.DriveSeam
 import net.seilent.funekit.Scale
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Ink
@@ -53,6 +54,7 @@ import net.seilent.funekit.Roles as KitRoles
 private const val MS_PER_S = 1000f
 private const val SWIPE_DX = 10
 private const val SWIPE_DY = 14
+private const val HUB = "hub"
 
 @Stable
 class Entrance {
@@ -114,6 +116,7 @@ fun Modifier.pivotSwipe(slop: Float, swipe: Float, count: Int, active: () -> Int
             if (!decided && abs(dx) > slop && abs(dx) > abs(dy)) {
                 decided = true
                 slots?.cut()
+                DriveSeam.hit(HUB, down.uptimeMillis, down.id.value)
             }
             if (decided) c.consume()
             if (!decided && abs(dy) > slop) break
@@ -187,7 +190,7 @@ fun HubPage(
     val slots = LocalPressSlots.current
     val swipe = if (pivots.size > 1) Modifier.pivotSwipe(ui.px(Tok.touchSlop), ui.px(Tok.gesture_swipe), pivots.size, { current }, slots, pane, onPivot) else Modifier
     val drop = ui.scale.headerDrop
-    Box(Modifier.fillMaxSize().bleed(Bleed(top = drop)).then(swipe).testTag("hub.$header")) {
+    Box(Modifier.fillMaxSize().bleed(Bleed(top = drop)).then(swipe).testTag(HUB)) {
         Box(Modifier.fillMaxSize().padding(top = drop.toFloat().dp())) {
             PageSurface()
             Box(

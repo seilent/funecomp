@@ -21,7 +21,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.gen.Enums
@@ -215,7 +214,7 @@ internal fun ConnectionPage(ctx: Ctx, link: LinkView, gated: Boolean = false, ph
                     OwnList(scroll)
                     Rows(ui.contentTop, scroll) {
                         itemsIndexed(lines, key = { _, l -> l.tag }) { i, l ->
-                            SettingsRow(l.title, l.value, Modifier.enter().testTag("conn.${l.tag}"), focused = at == i, info = l.info) {
+                            SettingsRow(l.title, l.value, Modifier.enter(), tag = "conn.${l.tag}", focused = at == i, info = l.info) {
                                 own.focus = i
                                 focus = l.tag
                                 l.tap(i)
@@ -243,7 +242,7 @@ private fun UnitRows(ctx: Ctx, scope: CoroutineScope) {
     OwnList(list)
     Rows(ui.contentTop, list) {
         itemsIndexed(rows, key = { _, r -> r.key.orEmpty() }) { i, r ->
-            SettingsRow(r.label ?: r.key.orEmpty(), ctx.device.unitValue(r), Modifier.enter().testTag("conn.unit.${r.key}"), focused = at == i, info = !r.editable()) {
+            SettingsRow(r.label ?: r.key.orEmpty(), ctx.device.unitValue(r), Modifier.enter(), tag = "conn.unit.${r.key}", focused = at == i, info = !r.editable()) {
                 own.focus = i
                 focus = r.key
                 val key = r.key ?: return@SettingsRow
@@ -373,7 +372,7 @@ fun ArtPickedPage(ctx: Ctx, picks: List<ArtPicks.Pick>, missing: Set<String> = e
     ArtList(ctx, PICKED, picks.map { "picked ${it.key} ${it.at}" }, NO_PICKED) { j, m, focused, take ->
         val p = picks[j]
         val broken = p.kind != ArtPicks.NONE && p.failedAt != null
-        CreditRow(p.name, pickLines(p, missing), m.testTag("art.picked.$j"), focused = focused) {
+        CreditRow(p.name, pickLines(p, missing), m, tag = "art.picked.$j", focused = focused) {
             take()
             val items = listOf(UNDO_PICK) + if (broken) listOf(TRY_AGAIN) else emptyList()
             ctx.sheet.open(p.name, items) { k -> if (k == 0) ctx.control.undoPick(p) else ctx.control.tryAgain(p) }
@@ -385,7 +384,7 @@ fun ArtPickedPage(ctx: Ctx, picks: List<ArtPicks.Pick>, missing: Set<String> = e
 fun ArtBlockedPage(ctx: Ctx, blocked: List<ArtBlocks.Record>) {
     ArtList(ctx, BLOCKED, blocked.map { "blocked ${it.javaClass.simpleName} ${it.key} ${it.at}" }, NO_BLOCKED) { j, m, focused, take ->
         val r = blocked[j]
-        CreditRow(r.name, blockLines(r), m.testTag("art.blocked.$j"), focused = focused) {
+        CreditRow(r.name, blockLines(r), m, tag = "art.blocked.$j", focused = focused) {
             take()
             ctx.sheet.open(r.name, listOf("unblock")) { ctx.control.unblock(r) }
         }
@@ -397,7 +396,7 @@ fun ArtCreditsPage(ctx: Ctx, credits: List<ArtCache.Entry>, onCredit: (ArtCache.
     val shown = credits.mapNotNull { e -> e.credit?.let { e to it } }
     ArtList(ctx, CREDITS, shown.map { "credit ${it.first.key}" }, NO_CREDITS) { j, m, focused, take ->
         val (e, c) = shown[j]
-        CreditRow(e.name, listOf(c.author, c.license), m.testTag("art.credit.$j"), focused = focused) {
+        CreditRow(e.name, listOf(c.author, c.license), m, tag = "art.credit.$j", focused = focused) {
             take()
             if (c.page.startsWith("https://")) onCredit(e)
         }
@@ -405,7 +404,7 @@ fun ArtCreditsPage(ctx: Ctx, credits: List<ArtCache.Entry>, onCredit: (ArtCache.
 }
 
 @Composable
-fun CreditRow(primary: String, lines: List<String>, modifier: Modifier = Modifier, focused: Boolean = false, onTap: () -> Unit) {
+fun CreditRow(primary: String, lines: List<String>, modifier: Modifier = Modifier, tag: String? = null, focused: Boolean = false, onTap: () -> Unit) {
     val ui = LocalUi.current
     val rowW = ui.px(ui.w)
     val textX = ui.px(Tok.hubEdge)
@@ -414,7 +413,7 @@ fun CreditRow(primary: String, lines: List<String>, modifier: Modifier = Modifie
     val c by animateColorAsState(white(if (focused) Roles.listPrimary.alpha else Roles.listPrimary.dim), tween(Tok.motion_focusAlpha.toInt()), label = "credit")
     val secondary = textStyle(Roles.listSecondary, white(Roles.listSecondary.alpha))
     val press = rememberPress()
-    Pressable({ onTap() }, modifier, press = press) {
+    Pressable({ onTap() }, modifier, press = press, tag = tag) {
         Layout(
             content = {
                 RoleText(primary, Roles.listPrimary, Modifier, color = c, glow = press.word)

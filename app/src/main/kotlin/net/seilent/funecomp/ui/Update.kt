@@ -11,7 +11,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import net.seilent.funecomp.Apps
 
 const val UPDATE_APP = "update app"
@@ -109,7 +108,7 @@ fun UpdatePage(ctx: Ctx, view: UpdateView) {
     HubPage(UPDATE, { ctx.nav.pop() }, count = updateText(view)) {
         Rows(ui.contentTop, list) {
             itemsIndexed(items, key = { _, l -> l.tag }) { i, l ->
-                SettingsRow(l.title, l.value, Modifier.enter().testTag("update.${l.tag}"), focused = at == i, info = l.info) {
+                SettingsRow(l.title, l.value, Modifier.enter(), tag = "update.${l.tag}", focused = at == i, info = l.info) {
                     own.focus = i
                     focus = l.tag
                     l.tap()

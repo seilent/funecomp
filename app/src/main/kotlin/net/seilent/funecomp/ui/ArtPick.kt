@@ -49,6 +49,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.roundToInt
+import net.seilent.funecomp.DriveSeam
 import net.seilent.funecomp.art.Forward
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.push.ArtPusher
@@ -64,6 +65,7 @@ import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.tileGlow
+import net.seilent.funekit.kit.touch.idWord
 import net.seilent.funekit.screens.host.IdleHold
 import net.seilent.funekit.screens.host.LocalBleed
 import net.seilent.funekit.screens.host.bleed
@@ -97,6 +99,7 @@ private const val NO_IMAGES = "no photos"
 private const val YOUTUBE_UNAVAILABLE = "youtube search failed"
 private const val CANCEL = "cancel"
 private const val STATE_TAG = "pick.state"
+private const val PREVIEW = "pick.preview"
 private const val IME_KEY = "ime"
 private const val YOUTUBE_SEARCH = YouTubeArt.SEARCH
 
@@ -193,7 +196,7 @@ fun PickPreviewPage(ctx: Ctx, page: Page.PickPreview) {
             val down = win.height < src.height
             val shownAt = at
             Box(
-                Modifier.size(frameW.dp(), photoH.dp()).testTag("pick.preview").pointerInput(page, shownAt, across, down, scale) {
+                Modifier.size(frameW.dp(), photoH.dp()).testTag(PREVIEW).pointerInput(page, shownAt, across, down, scale) {
                     if (!across && !down) return@pointerInput
                     val move = { d: Float ->
                         if (ctx.nav.top == page && !ctx.nav.pages.moving) {
@@ -201,7 +204,7 @@ fun PickPreviewPage(ctx: Ctx, page: Page.PickPreview) {
                             windows[shownAt] = if (across) Offset((o.x - d / scale).coerceIn(0f, (src.width - win.width).toFloat()), o.y) else Offset(o.x, (o.y - d / scale).coerceIn(0f, (src.height - win.height).toFloat()))
                         }
                     }
-                    if (across) detectHorizontalDragGestures { c, d -> c.consume(); move(d) } else detectVerticalDragGestures { c, d -> c.consume(); move(d) }
+                    if (across) detectHorizontalDragGestures(onDragStart = { DriveSeam.hit(PREVIEW) }) { c, d -> c.consume(); move(d) } else detectVerticalDragGestures(onDragStart = { DriveSeam.hit(PREVIEW) }) { c, d -> c.consume(); move(d) }
                 }.drawBehind {
                     val o = windows[shownAt] ?: home
                     drawImage(src, IntOffset(o.x.roundToInt(), o.y.roundToInt()), IntSize(win.width, win.height), IntOffset(((frameW - dw) / 2).roundToInt(), ((photoH - dh) / 2).roundToInt()), IntSize(dw.roundToInt(), dh.roundToInt()))
@@ -210,7 +213,7 @@ fun PickPreviewPage(ctx: Ctx, page: Page.PickPreview) {
             Box(Modifier.at(0f, bandTop).size((frameW / 2).dp(), band.dp()).systemGestureExclusion().testTag("pick.exclude"))
             Box(Modifier.at(frameW / 2, bandTop).size((frameW / 2).dp(), band.dp()).systemGestureExclusion().testTag("pick.exclude"))
         } else {
-            shown.image?.let { Image(it, null, Modifier.size(frameW.dp(), photoH.dp()).testTag("pick.preview"), contentScale = ContentScale.Fit) }
+            shown.image?.let { Image(it, null, Modifier.size(frameW.dp(), photoH.dp()).testTag(PREVIEW), contentScale = ContentScale.Fit) }
         }
         BackRing { ctx.nav.pop() }
         val pickPress = rememberPress()
@@ -227,16 +230,16 @@ fun PickPreviewPage(ctx: Ctx, page: Page.PickPreview) {
                 val under = ctx.nav.stack.getOrNull(ctx.nav.stack.size - 2)
                 ctx.nav.pop()
                 if (page.fromBrowse && under == Page.Browse(page.target)) ctx.nav.pop()
-            }, press = pickPress).testTag("pick.label"),
+            }, press = pickPress, tag = "pick.label"),
             glow = pickPress.word,
         )
         if (two) {
             RoleText(shown.offer.label, Roles.dialogItem, Modifier.atBaseline(x, top).testTag("pick.source"), alpha = Roles.dialogItem.dim)
-            RoleText(NEXT_IMAGE, Roles.dialogItem, Modifier.atBaseline(x + pick.size.width + ui.px(PICK_GAP), baseline).press({ at = (at + 1) % page.previews.size }, press = nextPress).testTag("pick.next"), glow = nextPress.word)
+            RoleText(NEXT_IMAGE, Roles.dialogItem, Modifier.atBaseline(x + pick.size.width + ui.px(PICK_GAP), baseline).press({ at = (at + 1) % page.previews.size }, press = nextPress, tag = "pick.next"), glow = nextPress.word)
         }
         if (moved) {
             val rx = x + pick.size.width + ui.px(PICK_GAP) + if (two) next.size.width + ui.px(PICK_GAP) else 0f
-            RoleText(RESET, Roles.dialogItem, Modifier.atBaseline(rx, baseline).press({ windows.remove(at) }, press = resetPress).testTag("pick.reset"), glow = resetPress.word)
+            RoleText(RESET, Roles.dialogItem, Modifier.atBaseline(rx, baseline).press({ windows.remove(at) }, press = resetPress, tag = "pick.reset"), glow = resetPress.word)
         }
     }
 }
@@ -509,7 +512,7 @@ fun BrowsePage(ctx: Ctx, page: Page.Browse, ime: WindowInsets) {
                                 item.tiles.forEachIndexed { c, b ->
                                     val n = item.row * cols + c
                                     val at = item.section to n
-                                    ArtTile(b, grid, s.focus == at, Modifier.at(grid.x(c).toFloat(), 0f).testTag("pick.tile.${item.section}.$n")) {
+                                    ArtTile(b, grid, s.focus == at, Modifier.at(grid.x(c).toFloat(), 0f), tag = "pick.tile.${idWord(item.section)}.$n") {
                                         s.focus = at
                                         resolving(ctx, target, fromBrowse = true) { done -> ctx.control.takeTile(b.tile, done) }
                                     }
@@ -535,13 +538,13 @@ private fun BrowseHead(section: String, g: HubGrid) {
 }
 
 @Composable
-fun ArtTile(b: BrowseTile, g: HubGrid, focused: Boolean, modifier: Modifier = Modifier, onTap: () -> Unit) {
+fun ArtTile(b: BrowseTile, g: HubGrid, focused: Boolean, modifier: Modifier = Modifier, tag: String? = null, onTap: () -> Unit) {
     val ui = LocalUi.current
     val side = g.tile.toFloat()
     val edge = ui.px(Tok.focus_border)
     val c by animateColorAsState(white(if (focused) Tok.alpha_full else Roles.gridCaption.alpha), tween(Tok.motion_focusAlpha.toInt()), label = "caption")
     val press = rememberPress()
-    Pressable({ onTap() }, modifier.size(side.dp(), g.cellH.toFloat().dp()), press = press) {
+    Pressable({ onTap() }, modifier.size(side.dp(), g.cellH.toFloat().dp()), press = press, tag = tag) {
         Box(Modifier.size(side.dp()).background(Color(Tok.color_tile))) {
             Image(b.image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }

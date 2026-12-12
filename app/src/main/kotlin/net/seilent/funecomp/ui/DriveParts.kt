@@ -16,5 +16,4 @@ internal class DriveParts(
     val lifecycle: Lifecycle,
     val ctx: () -> Ctx,
     val link: () -> LinkView,
-    val sending: () -> Boolean,
 )

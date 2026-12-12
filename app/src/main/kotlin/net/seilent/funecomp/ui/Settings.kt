@@ -46,6 +46,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import net.seilent.funecomp.DriveSeam
 import net.seilent.funecomp.proto.AboutLine
 import net.seilent.funecomp.proto.Row
 import net.seilent.funecomp.proto.gen.Enums
@@ -72,6 +73,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val BALANCE_KEY = "balance"
+private const val ENTRY = "entry"
 private const val ACCENT_KEY = "accentHue"
 private const val ACCENT_OFF_KEY = "accentOff"
 private const val EQ_KEY = "eq"
@@ -562,7 +564,7 @@ fun SecretEntry(start: String, done: (String) -> Unit) {
                 })
             }
         },
-        modifier = Modifier.focusRequester(focus).testTag("entry"),
+        modifier = Modifier.focusRequester(focus).testTag(ENTRY),
         onRelease = { it.text.clear() },
         update = {
             it.typeface = face
@@ -605,7 +607,7 @@ fun Entry(start: String, unit: String = "", keyboard: KeyboardType = KeyboardTyp
                 val t = if (v.text == value.text || extras == null) v.text else entryText(v.text, extras, decimals)
                 if (t != null) value = v.copy(text = t)
             },
-            Modifier.focusRequester(focus).width(IntrinsicSize.Min).testTag("entry"),
+            Modifier.focusRequester(focus).width(IntrinsicSize.Min).testTag(ENTRY).then(DriveSeam.taken(ENTRY)),
             textStyle = style,
             singleLine = true,
             cursorBrush = SolidColor(Accent),

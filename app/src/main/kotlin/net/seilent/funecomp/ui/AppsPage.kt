@@ -10,7 +10,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 
 const val PICK_APP = "pick file"
 const val SEND_APP = "send"
@@ -50,7 +49,7 @@ fun AppsPage(ctx: Ctx, view: AppsView) {
     HubPage("apps", { ctx.nav.pop() }) {
         Rows(ui.contentTop, list) {
             itemsIndexed(items, key = { _, l -> l.tag }) { i, l ->
-                SettingsRow(l.title, l.value, Modifier.enter().testTag("apps.${l.tag}"), focused = at == i, info = l.info) {
+                SettingsRow(l.title, l.value, Modifier.enter(), tag = "apps.${l.tag}", focused = at == i, info = l.info) {
                     own.focus = i
                     focus = l.tag
                     l.tap(i)

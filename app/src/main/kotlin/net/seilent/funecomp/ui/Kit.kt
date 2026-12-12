@@ -83,6 +83,7 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sign
+import net.seilent.funecomp.DriveSeam
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.hostGround
 import net.seilent.funekit.kit.rememberCovers
@@ -105,13 +106,14 @@ private const val NS_PER_S = 1_000_000_000L
 @Composable
 fun Float.dp() = with(LocalDensity.current) { this@dp.toDp() }
 
-fun Modifier.press(onTap: (Offset) -> Unit, onLong: (() -> Unit)? = null, press: PressState? = null, onDown: () -> Unit = {}, step: PressedStep? = null) = composed {
+fun Modifier.press(onTap: (Offset) -> Unit, onLong: (() -> Unit)? = null, press: PressState? = null, onDown: () -> Unit = {}, step: PressedStep? = null, tag: String? = null) = composed {
     val tap by rememberUpdatedState(onTap)
     val long by rememberUpdatedState(onLong)
     val down by rememberUpdatedState(onDown)
     val hasLong = onLong != null
+    val taken = if (tag == null) Modifier else DriveSeam.taken(tag)
     if (press == null && step == null) {
-        pointerInput(hasLong) {
+        taken.pointerInput(hasLong) {
             detectTapGestures(
                 onPress = {
                     down()
@@ -123,10 +125,10 @@ fun Modifier.press(onTap: (Offset) -> Unit, onLong: (() -> Unit)? = null, press:
         }
     } else {
         val scrolling = LocalScrolling.current
-        val gesture = pointerInput(hasLong, press, step, scrolling) { pressGesture(press, step, hasLong, scrolling, { long?.invoke() }, { down() }) { tap(it) } }
+        val gesture = taken.pointerInput(hasLong, press, step, scrolling) { pressGesture(press, step, hasLong, scrolling, { long?.invoke() }, { down() }) { tap(it) } }
         if (press == null) gesture else gesture.pressGlow(LocalUi.current, press.word) { press }
     }
-}
+}.then(if (tag == null) Modifier else Modifier.testTag(tag))
 
 private sealed interface Outcome {
     class Up(val change: PointerInputChange) : Outcome
@@ -195,8 +197,8 @@ private suspend fun PointerInputScope.pressGesture(press: PressState?, step: Pre
 }
 
 @Composable
-fun Pressable(onTap: (Offset) -> Unit, modifier: Modifier = Modifier, onLong: (() -> Unit)? = null, onDown: () -> Unit = {}, press: PressState = rememberPress(), step: PressedStep? = null, content: @Composable () -> Unit) {
-    Box(modifier.press(onTap, onLong, press, onDown, step)) { content() }
+fun Pressable(onTap: (Offset) -> Unit, modifier: Modifier = Modifier, onLong: (() -> Unit)? = null, onDown: () -> Unit = {}, press: PressState = rememberPress(), step: PressedStep? = null, tag: String? = null, content: @Composable () -> Unit) {
+    Box(modifier.press(onTap, onLong, press, onDown, step, tag)) { content() }
 }
 
 @Composable
@@ -229,14 +231,14 @@ fun HeaderWord(text: String, role: Role, x: Float, tracking: Float, tag: String 
         RoleText(text, role, Modifier.atBaseline(x, drop + ui.px(Tok.page_headerBaseline)).testTag("$tag.word"), color = white(if (step.on) Tok.alpha_full else role.alpha), tracking = tracking)
     }
     val tap = if (onBack == null) {
-        Modifier
+        Modifier.testTag(tag)
     } else {
         Modifier.press({
             step.hold(Tok.motion_leave.toLong())
             onBack()
-        }, step = step)
+        }, step = step, tag = tag)
     }
-    Box(Modifier.at(left, -drop).size(max(0f, right - left).dp(), (drop + tapEnd).dp()).then(tap).testTag(tag))
+    Box(Modifier.at(left, -drop).size(max(0f, right - left).dp(), (drop + tapEnd).dp()).then(tap))
 }
 
 @Composable
@@ -286,8 +288,8 @@ fun PivotStrip(labels: List<String>, active: Int, onPick: (Int) -> Unit, land: I
                 lifted[0] = true
                 step.hold(Tok.motion_pivotStrip.toLong())
                 onPick(i)
-            }, onDown = { lifted[0] = false }, step = step)
-            RoleText(l, role, Modifier.atBaseline(row + positions[i], ui.px(ui.pivotBaseline)).then(pick).testTag("pivot.$l"), color = white(if (step.on && (i == active || !lifted[0])) Tok.alpha_full else role.alpha))
+            }, onDown = { lifted[0] = false }, step = step, tag = "pivot.$l")
+            RoleText(l, role, Modifier.atBaseline(row + positions[i], ui.px(ui.pivotBaseline)).then(pick), color = white(if (step.on && (i == active || !lifted[0])) Tok.alpha_full else role.alpha))
         }
     }
 }
@@ -440,7 +442,7 @@ fun Rows(
         CompositionLocalProvider(LocalScrolling provides scrolling) {
             val feed = remember { FlingFeed() }
             LazyColumn(
-                Modifier.fillMaxSize().flingFeed(feed).testTag("rows"),
+                Modifier.fillMaxSize().flingFeed(feed).testTag("rows").then(DriveSeam.list("rows")),
                 state = state,
                 contentPadding = PaddingValues(bottom = bottom.dp()),
                 flingBehavior = rememberFling(Tok.motion_listFlingRetention, Tok.motion_listFlingStop, feed),
@@ -466,8 +468,8 @@ fun StateRow(text: String, tag: String, onTap: (() -> Unit)? = null) {
     val ui = LocalUi.current
     val h = ui.px(Tok.rowHeight)
     val step = rememberStep()
-    val tap = if (onTap == null) Modifier else Modifier.press({ onTap() }, step = step)
-    Box(Modifier.size(ui.px(ui.w).dp(), h.dp()).then(tap).testTag(tag)) {
+    val tap = if (onTap == null) Modifier.testTag(tag) else Modifier.press({ onTap() }, step = step, tag = tag)
+    Box(Modifier.size(ui.px(ui.w).dp(), h.dp()).then(tap)) {
         RoleText(text, Roles.listPrimary, Modifier.at(ui.px(Tok.hubEdge), h / 2, ay = 0.5f), alpha = if (step.on) Tok.alpha_full else Tok.alpha_low)
     }
 }
@@ -478,6 +480,7 @@ fun ListRow(
     modifier: Modifier = Modifier,
     secondary: String = "",
     focused: Boolean = false,
+    tag: String? = null,
     onTap: () -> Unit = {},
 ) {
     val ui = LocalUi.current
@@ -490,7 +493,7 @@ fun ListRow(
         label = "row",
     )
     val press = rememberPress()
-    Pressable({ onTap() }, modifier.size(rowW.dp(), rowH.dp()), press = press) {
+    Pressable({ onTap() }, modifier.size(rowW.dp(), rowH.dp()), press = press, tag = tag) {
         Layout(
             content = {
                 RoleText(primary, Roles.listPrimary, Modifier.layoutId(ROW_PRIMARY).testTag(ROW_PRIMARY), color = c, glow = press.word)
@@ -515,6 +518,7 @@ fun SettingsRow(
     title: String,
     value: String,
     modifier: Modifier = Modifier,
+    tag: String? = null,
     focused: Boolean = false,
     editing: Boolean = false,
     info: Boolean = false,
@@ -549,7 +553,7 @@ fun SettingsRow(
     Pressable({
         if (!focused && !info) step.hold(Tok.motion_focusAlpha.toLong())
         onTap(it.x / rowW)
-    }, modifier.size(rowW.dp(), rowH.dp()), onLong, press = press, step = if (info) null else step) {
+    }, modifier.size(rowW.dp(), rowH.dp()), onLong, press = press, step = if (info) null else step, tag = tag) {
         val valueColor = vc
         val fonts = LocalFontFamilyResolver.current
         val density = LocalDensity.current
@@ -605,7 +609,7 @@ fun SearchField(text: String, onChange: (String) -> Unit, tag: String, ime: ImeA
     BasicTextField(
         text,
         onChange,
-        Modifier.atBaseline(ui.px(Tok.hubEdge), ui.px(ui.pivotBaseline)).width(ui.px(ui.w - 2 * Tok.hubEdge).dp()).then(modifier).onFocusChanged { focused = it.isFocused }.testTag(tag),
+        Modifier.atBaseline(ui.px(Tok.hubEdge), ui.px(ui.pivotBaseline)).width(ui.px(ui.w - 2 * Tok.hubEdge).dp()).then(modifier).onFocusChanged { focused = it.isFocused }.testTag(tag).then(DriveSeam.taken(tag)),
         textStyle = textStyle(Roles.listPrimary, white(Roles.listPrimary.alpha)),
         singleLine = true,
         cursorBrush = SolidColor(Accent),

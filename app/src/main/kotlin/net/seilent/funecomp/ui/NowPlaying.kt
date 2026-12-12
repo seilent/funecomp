@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.platform.testTag
 import net.seilent.funekit.artist.ArtCache
 import net.seilent.funekit.gen.Tok
 
@@ -24,7 +23,7 @@ fun BackRing(ring: Float = Tok.backRing, stroke: Float? = null, x: Float = Tok.b
     val press = rememberPress()
     Box(
         Modifier.size(ui.px(x + ring).dp(), ui.px(y + ring).dp()).drawWithContent { clipRect(0f, 0f, ui.px(ui.w), ui.px(ui.h)) { this@drawWithContent.drawContent() } }
-            .press({ onBack() }, press = press).testTag("back"),
+            .press({ onBack() }, press = press, tag = "back"),
     ) {
         Box(Modifier.at(ui.px(x), ui.px(y), unbounded = true)) { Ring(ring, GlyphName.BACK, Look.Focus(true), press = press, tag = "back", stroke = stroke, glyphSize = glyph) }
     }
