@@ -3,13 +3,11 @@ package net.seilent.funecomp.ui
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -28,6 +26,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -44,6 +44,7 @@ import net.seilent.funecomp.sources.ArtSources
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.HomeShuffle
 import net.seilent.funecomp.state.LibKey
+import net.seilent.funekit.Platform
 import net.seilent.funekit.artist.ArtBlocks
 import net.seilent.funekit.artist.ArtCache
 import net.seilent.funekit.artist.ArtPicks
@@ -59,6 +60,7 @@ import net.seilent.funekit.kit.motion.Overlay as KitOverlay
 import net.seilent.funekit.kit.stack.Phase as StackPhase
 import net.seilent.funekit.kit.toastPlace
 import net.seilent.funekit.kit.touch.Arbiter
+import net.seilent.funekit.screens.host.Bleed
 import net.seilent.funekit.screens.host.Fits
 import net.seilent.funekit.screens.host.HostBox
 import net.seilent.funekit.screens.host.IdleClock
@@ -121,6 +123,16 @@ class Shell(
     internal var arbiter: Arbiter? = null
 }
 
+@Composable
+internal fun rememberHostEdges(): () -> Bleed {
+    val view = LocalView.current
+    return remember(view) { hostEdges(view) }
+}
+
+private fun hostEdges(view: View): () -> Bleed = {
+    Platform.hostInsets(view)?.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())?.let { Bleed(it.left, it.top, it.right, it.bottom) } ?: Bleed()
+}
+
 data class HomeItem(override val word: String, override val sub: String, val page: Page) : HomeEntry
 
 fun homeItems(device: DeviceState, link: LinkView, fit: (List<String>) -> String): List<HomeItem> {
@@ -154,7 +166,7 @@ fun App(
     galleryMissing: Set<String> = emptySet(),
     scrobbleLabels: Boolean = true,
     svc: SvcView = SvcView(),
-    insets: WindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
+    edges: () -> Bleed = rememberHostEdges(),
     headerDrop: Int = 0,
     ime: WindowInsets = WindowInsets.ime,
     liveDevice: () -> DeviceState = { device },
@@ -175,7 +187,8 @@ fun App(
             }
         }
     }
-    HostBox(root, insets, headerDrop = headerDrop) { fits, bleed, split ->
+    HostBox(root, edges, headerDrop = headerDrop) { fits, bleed, split ->
+        val insets = remember(bleed) { WindowInsets(bleed.left, bleed.top, bleed.right, bleed.bottom) }
         val ui = remember(fits.boxPage) { Ui.of(fits.boxPage.scale, fits.boxPage.box) }
         val pageUi = remember(fits.page) { Ui.of(fits.page.scale, fits.page.box) }
         val accent = device.settings.values.let { v -> AccentState(accentFor(v[ACCENT_KEY]?.toIntOrNull()), v[ACCENT_OFF_KEY]?.let { it == "on" } ?: (ACCENT_KEY !in v)) }
