@@ -85,3 +85,10 @@ their licenses and notices.
 
 Issues and pull requests are off for now. funeCOMP is still in active development, with bugs and optimization left to
 do. Bug reports open once development slows down.
+
+## Support Me
+
+fune is a hobby project that I work on in my free time. Any support is greatly appreciated! Every donation goes toward
+buying more DAPs for my GAS, I mean more device support.
+
+[Support me on Ko-fi](https://ko-fi.com/seilent)
