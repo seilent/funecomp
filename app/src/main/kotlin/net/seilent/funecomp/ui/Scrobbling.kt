@@ -136,7 +136,7 @@ fun ScrobbleRows(ctx: Ctx, view: ScrobbleView, labels: Boolean = true) {
             "lastfm" -> { i -> onOffSheet(ctx, "last.fm", a.lastFm, keep(i)) { ctx.control.scrobble(a.copy(lastFm = it)) } }
             "account" -> { i ->
                 if (view.signedIn) {
-                    ctx.sheet.open(a.lastFmUser, listOf(SIGN_OUT), keep = keep(i), titleMixed = true) { signOut(Accounts.LAST_FM, keep(i)) }
+                    ctx.sheet.open(a.lastFmUser, listOf(SIGN_OUT), keep = keep(i), titleMixed = true, named = SheetNames(ACCOUNT_SHEET)) { signOut(Accounts.LAST_FM, keep(i)) }
                 } else {
                     ctx.control.lastFmSignIn()
                 }
@@ -154,7 +154,7 @@ fun ScrobbleRows(ctx: Ctx, view: ScrobbleView, labels: Boolean = true) {
             "token" -> { i ->
                 fun change(k: Keep) = entry("listenbrainz token", a.token, true, k) { if (it.isNotEmpty()) ctx.control.listenBrainzToken(it) }
                 if (a.token.isNotBlank()) {
-                    ctx.sheet.open(a.listenBrainzUser.ifBlank { "listenbrainz" }, listOf("change token", SIGN_OUT), keep = keep(i), titleMixed = a.listenBrainzUser.isNotBlank()) { if (it == 0) change(keep(i)) else signOut(Accounts.LISTEN_BRAINZ, keep(i)) }
+                    ctx.sheet.open(a.listenBrainzUser.ifBlank { "listenbrainz" }, listOf("change token", SIGN_OUT), keep = keep(i), titleMixed = a.listenBrainzUser.isNotBlank(), named = SheetNames(ACCOUNT_SHEET)) { if (it == 0) change(keep(i)) else signOut(Accounts.LISTEN_BRAINZ, keep(i)) }
                 } else {
                     change(keep(i))
                 }

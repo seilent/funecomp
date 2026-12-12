@@ -2,10 +2,17 @@ package net.seilent.funecomp.drive
 
 import android.view.View
 import androidx.lifecycle.Lifecycle
+import net.seilent.funecomp.sources.ArtSources
+import net.seilent.funecomp.ui.CONNECTION_DAP
+import net.seilent.funecomp.ui.CONNECTION_SETTINGS
 import net.seilent.funecomp.ui.DriveParts
+import net.seilent.funecomp.ui.ONLINE_PIVOTS
+import net.seilent.funecomp.ui.STREAMING
 import net.seilent.funecomp.ui.Screen
+import net.seilent.funecomp.ui.connectionUnitRows
 import net.seilent.funecomp.ui.settingText
 import net.seilent.funecomp.ui.statusText
+import net.seilent.funekit.artist.LyricSources
 import net.seilent.funekit.drive.Drive
 import net.seilent.funekit.drive.DriveHost
 import net.seilent.funekit.drive.DriveLine
@@ -33,8 +40,17 @@ private const val ON = "on"
 private const val OFF = "off"
 private val LAYERS = setOf("sheet", "send", "toast")
 private val PASSES = setOf("toast", "pick.focus")
-private val KEPT = setOf("art.clear", "art.picked", "art.blocked", "art.credits", "lyrics.copyright")
-private val KEPT_UNDER = listOf("conn.", "apps.", "update.", "fw.", "art.src.", "lyr.src.", "send.", "pivot.")
+private val KEPT = (
+    listOf("device", "status", "phoneapp", "pairhint", "remedy", "pairpath", "btsettings", "online", "background", "media", "notification", "reconnect", "npidle", "update", "disconnect").map { "conn.$it" } +
+    listOf("pick", "send", "info").map { "apps.$it" } +
+    listOf("check", "info", "release").map { "update.$it" } +
+    listOf("check", "info", "card", "path", "need", "send", "release", "autoupdate", "pick", "auto", "pre", "player.line", "player").map { "fw.$it" } +
+    listOf("state", "line", "pct", "mb", "stop").map { "send.$it" } +
+    (listOf(CONNECTION_DAP, CONNECTION_SETTINGS) + ONLINE_PIVOTS + STREAMING).map { "pivot.$it" } +
+    ArtSources.ORDER.map { "art.src.$it" } +
+    LyricSources.ORDER.map { "lyr.src.$it" } +
+    listOf("art.clear", "art.picked", "art.blocked", "art.credits", "lyrics.copyright")
+).toSet()
 
 private var generations = 0L
 
@@ -42,8 +58,6 @@ internal fun compDrive(parts: DriveParts): () -> Unit {
     generations++
     return Drive.attach(CompHost(parts, generations), CompWindow(parts))
 }
-
-private fun kept(tag: String): Boolean = tag in KEPT || KEPT_UNDER.any { tag.startsWith(it) }
 
 private fun ownId(top: Screen.Own): String = OWN + top.page::class.simpleName.orEmpty().lowercase()
 
@@ -90,19 +104,23 @@ private class CompHost(private val parts: DriveParts, override val generation: L
                 if (key in twice) continue
                 add(DriveNode(UNIT + key, r.label ?: key, d.settingText(r, d.settings.values[key], 0), emptyMap(), null))
             }
-            addAll(Tags.read(parts.view, page, LAYERS, ::kept))
+            val units = connectionUnitRows(d).mapNotNull { it.key }.map { "conn.unit.$it" }.toSet()
+            addAll(Tags.read(parts.view, page, LAYERS) { it in KEPT || it in units })
         }
     }
 
     override fun sheet(): DriveSheet? {
         if (!parts.shell.sheet.shown) return null
         val d = parts.shell.sheet.drawn ?: return null
-        return DriveSheet(true, d.title, d.items, d.lines.map { DriveLine(it.text, it.mixed, it.value) }, d.values, d.focus)
+        val n = d.names
+        val items = if (n?.items == true) d.items.indices.map { "$it" } else d.items
+        val lines = d.lines.map { if (n != null && it.at in n.lines) DriveLine("", it.mixed) else DriveLine(it.text, it.mixed, it.value) }
+        return DriveSheet(true, n?.kind ?: d.title, items, lines, d.values, d.focus)
     }
 
     override fun toast(): List<String> {
         val t = parts.shell.toast
-        return if (t.up && t.title.isNotEmpty()) listOf(t.title) else emptyList()
+        return if (t.up) listOf(t.title.ifEmpty { t.artist }).filter { it.isNotEmpty() } else emptyList()
     }
 
     override fun settings(): Map<String, String> = mapOf(NP_WHEN_IDLE to if (parts.ctx().control.npWhenIdle()) ON else OFF)

@@ -104,7 +104,7 @@ class KeysFlow {
 fun loginSheet(ctx: Ctx, l: SvcLogins.Login, owner: Any) {
     val seen = { ctx.control.svcSeen(l.service, l.seq) }
     val info = listOfNotNull(l.host, l.userCode?.takeIf { it.isNotEmpty() })
-    ctx.sheet.open(serviceName(ctx.device, l.service), listOf(OPEN, CANCEL), info = info, onDismiss = seen, owner = owner, infoMixed = { info.map { true } }, titleMixed = true) {
+    ctx.sheet.open(serviceName(ctx.device, l.service), listOf(OPEN, CANCEL), info = info, onDismiss = seen, owner = owner, infoMixed = { info.map { true } }, titleMixed = true, named = SheetNames(lines = if (l.userCode.isNullOrEmpty()) emptySet() else setOf(info.lastIndex))) {
         seen()
         if (it == 0) {
             l.host?.let { h -> ctx.control.svcKnown(l.service, h) }
@@ -164,6 +164,7 @@ private fun signOutSheet(ctx: Ctx, flow: KeysFlow, service: String, name: String
         infoLines = { listOfNotNull(account, removes(count())) },
         infoMixed = { listOf(true, true) },
         infoDrop = named,
+        named = SheetNames(lines = if (account == null) emptySet() else setOf(0)),
     ) { if (it == 0) signOut(ctx, service, name, account.orEmpty(), count()) }
 }
 

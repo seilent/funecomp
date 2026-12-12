@@ -157,7 +157,7 @@ internal fun ConnectionPage(ctx: Ctx, link: LinkView, gated: Boolean = false, ph
             ?: list.indexOfFirst { it.name == link.device || it.address == link.device }.coerceAtLeast(0)
         shownAt = list.map { it.address }
         shownRow = i
-        ctx.sheet.open("dap", list.map { it.name }, at, owner = DEVICE_SHEET, itemValues = { list.map { it.value } }, keep = keep(i)) { list[it].act() }
+        ctx.sheet.open("dap", list.map { it.name }, at, owner = DEVICE_SHEET, itemValues = { list.map { it.value } }, keep = keep(i), named = SheetNames(items = true)) { list[it].act() }
     }
     IdleHold(ctx.idle, ctx.nav.top == Page.Connection && ctx.control.flight != null, LocalUptime.current)
     val rev = ctx.control.boardRev
@@ -274,7 +274,7 @@ fun artSheet(ctx: Ctx, held: BackdropArt?, picks: List<ArtPicks.Pick> = emptyLis
 
 private fun photoSheet(ctx: Ctx, e: ArtCache.Entry, items: List<String>, target: PickFor, pick: ArtPicks.Pick?, c: Conflict?) {
     val info = listOfNotNull(CARD_IMAGE_LINE.takeIf { c != null }, listOfNotNull(Sources.label(e.source), e.credit?.author?.takeIf { it.isNotBlank() }).joinToString(", "))
-    ctx.sheet.open(e.name, items, info = info, owner = ArtSheet, titleMixed = true) {
+    ctx.sheet.open(e.name, items, info = info, owner = ArtSheet, titleMixed = true, named = SheetNames(PHOTO_SHEET, lines = setOf(info.lastIndex))) {
         when (items[it]) {
             KEEP_CARD_IMAGE -> c?.let { k -> ctx.control.keepCard(k.name, k.mbid) }
             USE_PHONE_IMAGE -> ctx.control.usePhone(target, e)
@@ -303,7 +303,7 @@ fun backdropHold(ctx: Ctx, art: () -> BackdropArt?, picks: List<ArtPicks.Pick>, 
 
 private fun unitSheet(ctx: Ctx, p: UnitPhoto) {
     val items = if (p.drawn) listOf(BLOCK_IMAGE, PICK_IMAGE) else listOf(PICK_IMAGE)
-    ctx.sheet.open(p.name, items, owner = ArtSheet, titleMixed = true) {
+    ctx.sheet.open(p.name, items, owner = ArtSheet, titleMixed = true, named = SheetNames(PHOTO_SHEET)) {
         when (items[it]) {
             BLOCK_IMAGE -> ctx.control.blockUnit(p.name, p.mbid)
             PICK_IMAGE -> pickSheet(ctx, p.artist)
@@ -375,7 +375,7 @@ fun ArtPickedPage(ctx: Ctx, picks: List<ArtPicks.Pick>, missing: Set<String> = e
         CreditRow(p.name, pickLines(p, missing), m, tag = "art.picked.$j", focused = focused) {
             take()
             val items = listOf(UNDO_PICK) + if (broken) listOf(TRY_AGAIN) else emptyList()
-            ctx.sheet.open(p.name, items) { k -> if (k == 0) ctx.control.undoPick(p) else ctx.control.tryAgain(p) }
+            ctx.sheet.open(p.name, items, named = SheetNames(PHOTO_SHEET)) { k -> if (k == 0) ctx.control.undoPick(p) else ctx.control.tryAgain(p) }
         }
     }
 }
@@ -386,7 +386,7 @@ fun ArtBlockedPage(ctx: Ctx, blocked: List<ArtBlocks.Record>) {
         val r = blocked[j]
         CreditRow(r.name, blockLines(r), m, tag = "art.blocked.$j", focused = focused) {
             take()
-            ctx.sheet.open(r.name, listOf("unblock")) { ctx.control.unblock(r) }
+            ctx.sheet.open(r.name, listOf("unblock"), named = SheetNames(PHOTO_SHEET)) { ctx.control.unblock(r) }
         }
     }
 }

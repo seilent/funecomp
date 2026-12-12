@@ -86,12 +86,16 @@ internal const val YES = "yes"
 internal const val NO = "no"
 private const val LINE_MAX = 2
 private const val SHEET_TAG = "sheet"
+internal const val PHOTO_SHEET = "artist photo"
+internal const val ACCOUNT_SHEET = "account"
 
 class Keep(val list: LazyListState, val index: Int, val top: Float)
 
-internal data class DrawnLine(val text: String, val mixed: Boolean, val value: String)
+data class SheetNames(val kind: String? = null, val items: Boolean = false, val lines: Set<Int> = emptySet())
 
-internal data class DrawnSheet(val title: String, val items: List<String>, val lines: List<DrawnLine>, val values: List<String>, val focus: Int)
+internal data class DrawnLine(val text: String, val mixed: Boolean, val value: String, val at: Int)
+
+internal data class DrawnSheet(val title: String, val items: List<String>, val lines: List<DrawnLine>, val values: List<String>, val focus: Int, val names: SheetNames?)
 
 fun Ui.keep(list: LazyListState, index: Int) = Keep(list, index, px(contentTop) + scale.headerDrop)
 
@@ -122,6 +126,8 @@ class SheetState {
     val itemValues: List<String> get() = values()
     val itemMixed: List<Boolean> get() = itemCase()
     internal var drawn by mutableStateOf<DrawnSheet?>(null)
+    internal var names: SheetNames? = null
+        private set
     var focus by mutableIntStateOf(0)
     var entry by mutableStateOf<(@Composable () -> Unit)?>(null)
         private set
@@ -172,8 +178,9 @@ class SheetState {
         keep: Keep? = null,
         guard: Long = 0L,
         mark: () -> Int = { -1 },
+        named: SheetNames? = null,
         pick: (Int) -> Unit,
-    ): Boolean = open(title, items, focus, info, onDismiss, owner, infoValues, itemValues, infoMixed, infoDrop, itemMixed, titleMixed, infoLines, keep, guard, mark = mark) { i, _ -> pick(i) }
+    ): Boolean = open(title, items, focus, info, onDismiss, owner, infoValues, itemValues, infoMixed, infoDrop, itemMixed, titleMixed, infoLines, keep, guard, mark = mark, named = named) { i, _ -> pick(i) }
 
     fun open(
         title: String,
@@ -193,6 +200,7 @@ class SheetState {
         guard: Long = 0L,
         oneLine: Boolean = false,
         mark: () -> Int = { -1 },
+        named: SheetNames? = null,
         pick: (Int, Tap) -> Unit,
     ): Boolean {
         if (!settled()) return false
@@ -204,6 +212,7 @@ class SheetState {
         stoppedClose = false
         opened++
         drawn = null
+        names = named
         this.marked = mark
         this.keep = keep
         this.title = title
@@ -236,6 +245,7 @@ class SheetState {
         stoppedClose = false
         opened++
         drawn = null
+        names = null
         this.marked = { -1 }
         this.keep = keep
         this.title = title
@@ -495,7 +505,7 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
     val lines = keep.map { all[it] }
     val lineValues = keep.map { state.infoValues.getOrElse(it) { "" } }
     val mixed = keep.map { state.infoMixed.getOrElse(it) { false } }
-    SideEffect { state.drawn = DrawnSheet(state.title, state.items, lines.indices.map { DrawnLine(lines[it], mixed[it], lineValues[it]) }, itemValues, state.focus) }
+    SideEffect { state.drawn = DrawnSheet(state.title, state.items, lines.indices.map { DrawnLine(lines[it], mixed[it], lineValues[it], keep[it]) }, itemValues, state.focus, state.names) }
     val widths = lines.indices.map { slot(lineValues.getOrElse(it) { "" }).roundToInt() }
     val texts = remember(measurer, itemStyle, lines, mixed, widths, state.oneLine) {
         lines.mapIndexed { i, line ->
