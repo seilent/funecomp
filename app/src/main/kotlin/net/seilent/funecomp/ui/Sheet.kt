@@ -27,6 +27,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -86,6 +87,8 @@ private const val LINE_MAX = 2
 
 class Keep(val list: LazyListState, val index: Int, val top: Float)
 
+internal data class DrawnLine(val text: String, val mixed: Boolean, val value: String)
+
 fun Ui.keep(list: LazyListState, index: Int) = Keep(list, index, px(contentTop) + scale.headerDrop)
 
 val LocalSheet = staticCompositionLocalOf<SheetState?> { null }
@@ -114,6 +117,7 @@ class SheetState {
     val infoDrop: List<Boolean> get() = lineDrop()
     val itemValues: List<String> get() = values()
     val itemMixed: List<Boolean> get() = itemCase()
+    internal var drawn by mutableStateOf<List<DrawnLine>?>(null)
     var focus by mutableIntStateOf(0)
     var entry by mutableStateOf<(@Composable () -> Unit)?>(null)
         private set
@@ -195,6 +199,7 @@ class SheetState {
         openedOn = page()
         stoppedClose = false
         opened++
+        drawn = null
         this.marked = mark
         this.keep = keep
         this.title = title
@@ -226,6 +231,7 @@ class SheetState {
         openedOn = page()
         stoppedClose = false
         opened++
+        drawn = null
         this.marked = { -1 }
         this.keep = keep
         this.title = title
@@ -484,6 +490,7 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
     val lines = keep.map { all[it] }
     val lineValues = keep.map { state.infoValues.getOrElse(it) { "" } }
     val mixed = keep.map { state.infoMixed.getOrElse(it) { false } }
+    SideEffect { state.drawn = lines.indices.map { DrawnLine(lines[it], mixed[it], lineValues[it]) } }
     val widths = lines.indices.map { slot(lineValues.getOrElse(it) { "" }).roundToInt() }
     val texts = remember(measurer, itemStyle, lines, mixed, widths, state.oneLine) {
         lines.mapIndexed { i, line ->

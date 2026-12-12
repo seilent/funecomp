@@ -337,6 +337,8 @@ fun App(
             RowEdits(shell)
             val ledRows = rememberLedRows(ctx, settingRows, liveDevice)
             val fit = rememberSubFit(fits.home.scale)
+            val linkNow by rememberUpdatedState(link)
+            val sendingNow by rememberUpdatedState(sendProgress(firmware, link.installing) != null || updateProgress(update) != null)
             MusicFrame(ctx, shell, fits, bleed, split, accent, volume, settingRows, notificationRows, usbDacRows, ledRows, { homeItems(device, link, fit) }, { p, st ->
                 when (p) {
                     Page.Connection -> connectionModel(connectionLines(link, control.bonded(), shell.gated, PHONE_APP_PATH, update, control.npWhenIdle()), st, device)
@@ -370,7 +372,7 @@ fun App(
                     Sheet(shell.sheet, remember(ime, insets) { ime.exclude(insets) })
                     Toast(shell.toast, held, (up?.kind == OverKind.Volume) || (up?.kind == OverKind.Dlg) || shell.toast.grid, shell.sheet.shown || atTop || (ime.getBottom(density) > 0), nav.pages.top?.let { s -> shell.host?.isNp(s) } == true)
                 }
-            }) {
+            }, link = { linkNow }, sending = { sendingNow }) {
                 BackHandler(shell.sheet.shown) {
                     if (shell.sheet.armed) return@BackHandler
                     nav.pages.backed()

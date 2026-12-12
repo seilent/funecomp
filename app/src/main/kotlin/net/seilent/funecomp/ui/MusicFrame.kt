@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import net.seilent.funecomp.DriveSeam
 import net.seilent.funecomp.KitPhoneLyrics
 import net.seilent.funecomp.Links
 import net.seilent.funecomp.Remote
@@ -376,7 +377,7 @@ internal class OwnSides(private val measurer: TextMeasurer, private val fonts: F
 }
 
 @Composable
-internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split: NpSplit?, accent: AccentState, volume: VolumeLevel, settings: SettingsRows, notification: SettingsRows, usbDac: SettingsRows, led: SettingsRows, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, src: MusicSource?, art: BackdropArt?, picks: List<ArtPicks.Pick>, cancel: () -> Unit, onRing: () -> Unit, over: @Composable () -> Unit, pages: @Composable () -> Unit) {
+internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split: NpSplit?, accent: AccentState, volume: VolumeLevel, settings: SettingsRows, notification: SettingsRows, usbDac: SettingsRows, led: SettingsRows, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, src: MusicSource?, art: BackdropArt?, picks: List<ArtPicks.Pick>, cancel: () -> Unit, onRing: () -> Unit, over: @Composable () -> Unit, link: () -> LinkView, sending: () -> Boolean, pages: @Composable () -> Unit) {
     val nav = ctx.nav
     val measurer = rememberTextMeasurer()
     val fonts = LocalFontFamilyResolver.current
@@ -564,6 +565,10 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
         }
     }
     val view = LocalView.current
+    DisposableEffect(shell, a, nav.pages, nav.gate, host, home, view, lifecycle) {
+        val off = DriveSeam.attach(DriveParts(a, nav, host, home, shell, view, lifecycle, { ctxNow }, link, sending))
+        onDispose { off() }
+    }
     val np = shell.music.np
     val screenOn = rest && npOn && np.lyricsShown() && ctx.device.playback.state.playing == true && lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
     DisposableEffect(view, screenOn) {

@@ -14,5 +14,10 @@
             android:name=".PlayerSite"
             android:authorities="${applicationId}.plsite"
             android:exported="false" />
+        <provider
+            android:name=".drive.DriveEntry"
+            android:authorities="${applicationId}.drive"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
     </application>
 </manifest>
