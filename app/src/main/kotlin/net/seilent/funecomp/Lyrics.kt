@@ -219,7 +219,7 @@ object Lyrics {
 
     private fun tag(h: LyricsPlan.Held) = key(h.title, h.artists.joinToString(", ").ifEmpty { h.artist }, h.album, null)
 
-    private fun tags(c: Context) = tags ?: LyricTags(File(c.filesDir, TAGS), "${BuildConfig.KIT_PIN} ${NetEase.LOOKUP}", Scrobbles::syncDir) { Log.w(Remote.TAG, it) }.also { tags = it }
+    private fun tags(c: Context) = tags ?: LyricTags(File(c.filesDir, TAGS), "${Lrclib.LOOKUP} ${NetEase.LOOKUP}", Scrobbles::syncDir) { Log.w(Remote.TAG, it) }.also { tags = it }
 
     private fun recorded(unit: String?, track: Long) = unit?.let { tags?.get(it, track) }
 
