@@ -264,7 +264,7 @@ class LinkView internal constructor(private val core: LinkCore, override val gen
             if (i >= minOf(offset + count.toLong(), total) || i == at) break
             at = i
         }
-        return Page(g, offset, total.toInt(), items.map { Rows.queue(core, it, g) }, core.withEpoch(rev.coerceAtLeast(0)))
+        return Page(g, offset, total.toInt(), items.map { Rows.queue(core, it, g) }, core.queueRevision(rev.coerceAtLeast(0)))
     }
 
     override suspend fun sections(listing: Listing): ByteArray = core.read { serial -> runs(listing, serial) }

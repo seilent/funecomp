@@ -65,8 +65,9 @@ class LinkPlayer(private val core: LinkCore) : Player {
         val old = _state.value
         val fresh = playerState(old, s, now)
         val at = now * NANOS
-        val moved = fresh.track != old.track || (fresh.index != old.index && fresh.queueRevision == old.queueRevision)
-        val still = !moved && !fresh.playing && fresh.anchor.frame == 0L && fresh.queueRevision == old.queueRevision
+        val queued = LinkCore.queueBase(fresh.queueRevision) != LinkCore.queueBase(old.queueRevision)
+        val moved = fresh.track != old.track || (fresh.index != old.index && !queued)
+        val still = !moved && !fresh.playing && fresh.anchor.frame == 0L && !queued
         val end = was != null && still && old.playing && fresh.track != null && old.durationMs > 0 && old.anchor.ms(at) >= old.durationMs - END_MS
         ended = end || (ended && still)
         val p = when {
@@ -77,11 +78,11 @@ class LinkPlayer(private val core: LinkCore) : Player {
         }
         last = s
         if (was != null) {
-            if (p.queueRevision != old.queueRevision) _events.tryEmit(EngineEvent.QueueChanged)
+            if (queued) _events.tryEmit(EngineEvent.QueueChanged)
             if ((moved || end) && old.track != null && old.durationMs > 0 && old.anchor.ms(at) >= old.durationMs - END_MS) _events.tryEmit(EngineEvent.Ended(old.track!!))
             val drop = old.anchor.ms(at) > p.anchor.ms(at) + END_MS
             val again = !moved && p.repeat == Repeat.One && p.track != null && drop
-            val replayed = !moved && p.playing && p.queueRevision != old.queueRevision && (!old.playing || drop)
+            val replayed = !moved && p.playing && queued && (!old.playing || drop)
             if ((moved || again || replayed) && p.track != null) _events.tryEmit(EngineEvent.Started(p.track!!))
         }
         _state.update { cur -> p.copy(origin = cur.origin) }
@@ -118,7 +119,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
         }
         return old.copy(
             queueSize = slots,
-            queueRevision = core.withEpoch(core.revs.value.queue),
+            queueRevision = core.queueRevision(core.revs.value.queue),
             index = if (slots > 0) (s.slot ?: 0L).toInt() else -1,
             track = s.library,
             playing = playing,
@@ -318,7 +319,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
     }
 
     private fun rev(revision: Long): Long {
-        if (core.epochOf(revision) != core.epoch.value) throw Stale(revision)
+        if (!core.queueCurrent(revision)) throw Stale(revision)
         return revision and LinkCore.LOW
     }
 

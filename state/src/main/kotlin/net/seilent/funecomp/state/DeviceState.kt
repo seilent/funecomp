@@ -237,7 +237,12 @@ data class DeviceState(
         val started = s.playing == true && old.playing != true
         val gateAt = if (started || (old.output != null && s.output != old.output)) now else playback.gateAt
         val stoppedAt = if (s.playing == true) null else if (old.playing == true || playback.stoppedAt == null) now else playback.stoppedAt
-        val q = if (s.queueRev != null && s.queueRev != queue.rev) QueueMirror(s.queueRev) else queue
+        val swapped = old.snapRev != null && s.snapRev != null && s.snapRev != old.snapRev
+        val q = when {
+            swapped -> QueueMirror(s.queueRev ?: queue.rev)
+            s.queueRev != null && s.queueRev != queue.rev -> QueueMirror(s.queueRev)
+            else -> queue
+        }
         val rev = s.libRev
         val l = when {
             s.snapRev != null && s.snapRev != lib.snap -> LibMirror(rev ?: lib.rev, snap = s.snapRev, byAlbum = artistsSet)

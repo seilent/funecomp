@@ -192,6 +192,10 @@ class LinkCore(
 
     internal fun epochOf(v: Long): Long = v ushr 32
 
+    internal fun queueRevision(rev: Long): Long = ((epoch.value and EPOCH_LOW) shl 32) or (rev and LOW) or ((revs.value.snap and SNAP_LOW) shl SNAP_SHIFT)
+
+    internal fun queueCurrent(v: Long): Boolean = (v ushr 32) and EPOCH_LOW == epoch.value and EPOCH_LOW
+
     internal suspend fun awaitLive(): Long {
         live.value.takeIf { it != 0L }?.let { return it }
         if (currentCoroutineContext()[FailFast] != null) return liveNow()
@@ -354,7 +358,7 @@ class LinkCore(
         return when (listing) {
             Listing.Playlists, is Listing.PlaylistTracks, Listing.Favorites -> withEpoch(r.lib)
             Listing.Pins, Listing.History, Listing.NewAlbums -> withEpoch(r.qp)
-            Listing.Queue -> withEpoch(r.queue)
+            Listing.Queue -> queueRevision(r.queue)
             else -> 0L
         }
     }
@@ -489,6 +493,11 @@ class LinkCore(
 
     companion object {
         const val LOW = 0xFFFFFFFFL
+        private const val SNAP_SHIFT = 48
+        private const val SNAP_LOW = 0x7FFFL
+        private const val EPOCH_LOW = 0xFFFFL
+
+        fun queueBase(revision: Long): Long = revision and ((1L shl SNAP_SHIFT) - 1)
         const val BUSY_MS = 30_000L
         private const val RESCAN = "rescan"
         private const val SCANNING = "SCANNING"

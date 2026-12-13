@@ -38,7 +38,7 @@ object PushGate {
 
     fun artKey(d: DeviceState, rule: PhoneArtRule = PHONE_ART_RULE): List<Any?> {
         val s = d.playback.state
-        return listOf(s.artists, s.output, s.queueRev, s.slot, phoneArt(d, rule))
+        return listOf(s.artists, s.output, s.queueRev, s.snapRev, s.slot, phoneArt(d, rule))
     }
 
     fun card(d: DeviceState): Boolean = d.cardDown

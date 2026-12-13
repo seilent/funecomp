@@ -40,6 +40,7 @@ import net.seilent.funecomp.DriveSeam
 import net.seilent.funecomp.Grounds
 import net.seilent.funecomp.Links
 import net.seilent.funecomp.Lyrics
+import net.seilent.funecomp.linkapi.LinkCore
 import net.seilent.funecomp.proto.HelloReply
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.sources.ArtSources
@@ -271,12 +272,12 @@ fun App(
             val lifecycle = LocalLifecycleOwner.current.lifecycle
             val main = remember { Handler(Looper.getMainLooper()) }
             suspend fun ringPlay(s: MusicSource): Boolean {
-                val rev = s.player.state.value.queueRevision
+                val rev = LinkCore.queueBase(s.player.state.value.queueRevision)
                 val done = CompletableDeferred<Boolean>()
                 val t = shell.shuffle.tap { done.complete(it) }
                 control.action(Enums.ActionCmd.shuffleLibrary) { code, _ -> main.post { shell.shuffle.replied(t, code) } }
                 return coroutineScope {
-                    val land = launch { s.player.state.first { it.queueRevision != rev }.let { p -> shell.shuffle.landed(t, p.playing && p.shuffle) } }
+                    val land = launch { s.player.state.first { LinkCore.queueBase(it.queueRevision) != rev }.let { p -> shell.shuffle.landed(t, p.playing && p.shuffle) } }
                     done.await().also { land.cancel() }
                 }
             }
