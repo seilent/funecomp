@@ -12,7 +12,6 @@ import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.push.ArtPusher
 import net.seilent.funecomp.push.FullPush
 import net.seilent.funecomp.push.Origins
-import net.seilent.funecomp.push.Releases
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.LibKey
 import net.seilent.funekit.artist.Art
@@ -48,7 +47,6 @@ class Forward(
     private val full: FullPush? = null,
     private val refetch: Refetch? = null,
     private val sent: (ArtPusher.Took) -> Unit = {},
-    private val evicts: (String?) -> Boolean = { evictsAtCap(it) },
     private val mine: (String, String?, Set<Long>) -> Boolean,
     private val picked: () -> (String, String?) -> Boolean = { { _, _ -> false } },
     private val chosen: (String, String?) -> Boolean = { _, _ -> false },
@@ -319,7 +317,7 @@ class Forward(
         if (retagging() && s.hello?.has("imgOrigin") == true) retag(s, library, keep) else null
 
     private fun capped(s: Session, size: Long = 0): ArtPusher.Stop? {
-        if (!evicts(s.hello?.version)) return null
+        if ((s.hello?.minor ?: -1) >= CAP_DROPPED_MINOR) return null
         val epoch = device().card.epoch
         val kept = filled?.takeIf { it.first === s && it.second == epoch }
         val bytes = (if (kept != null) kept.third else when (val r = s.call(Msg.IMG_LIST, Req.imgList(0, 1))) {
@@ -1045,16 +1043,13 @@ class Forward(
     companion object {
         const val QUEUE_AHEAD = 5L
         const val CAP_BYTES = 128L shl 20
-        const val CAP_DROPPED = "v0.4.5"
-        const val DEV_VERSION = "dev"
+        const val CAP_DROPPED_MINOR = 23
         val PLACEHOLDERS = setOf("unknown artist", "null")
         const val CREDITS_EVERY = 20
         private const val MAX_RESTARTS = 3
         private const val PAUSE_STEP_MS = 100L
 
         private fun real(name: String) = name.trim().lowercase() !in PLACEHOLDERS
-
-        fun evictsAtCap(version: String?, dropped: String? = CAP_DROPPED): Boolean = version != DEV_VERSION && Releases.newer(dropped ?: return true, version) != false
 
         fun playingArtists(st: State): List<Pair<String, String?>> = if (st.book == true) emptyList() else ArtPusher.order(st)
 
