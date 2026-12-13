@@ -254,6 +254,7 @@ class NetEase(
         private const val OK = 200L
         private const val RULE = "rule=1"
         private const val NAMES = "names=2"
+        const val LOOKUP = "$RULE $NAMES"
         private const val MIN_LINES = 5
         private val HEADERS = mapOf("Referer" to "https://music.163.com/", "Content-Type" to "application/x-www-form-urlencoded")
 

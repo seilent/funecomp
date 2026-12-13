@@ -25,6 +25,8 @@ val lastFm = lastFmFile.takeIf { it.exists() && !noLastFm }?.let { f ->
 
 fun lastFmValue(name: String) = "\"" + lastFm?.getProperty(name)?.trim()?.takeIf { lastFmHex.matches(it) }.orEmpty() + "\""
 
+val kitPin = (providers.fileContents(rootProject.layout.projectDirectory.file("kit.pin")).asText.get().lines().firstOrNull { it.startsWith("commit ") } ?: error("kit.pin has no commit line")).substringAfter(' ').trim()
+
 android {
     namespace = "net.seilent.funecomp"
     compileSdk = 36
@@ -37,6 +39,7 @@ android {
         versionName = "0.4.7"
         buildConfigField("String", "LASTFM_KEY", "\"\"")
         buildConfigField("String", "LASTFM_SECRET", "\"\"")
+        buildConfigField("String", "KIT_PIN", "\"$kitPin\"")
     }
 
     signingConfigs {
