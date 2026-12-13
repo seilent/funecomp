@@ -103,9 +103,8 @@ class NetEase(
         val hit = "${q.key}.ne.lrc"
         val txt = "${q.key}.ne.txt"
         val miss = "${q.key}.ne.miss"
-        store.read(hit)?.let { h ->
-            val t = cached(h)
-            if (t != null && !rejected(store, q.key, t)) return Lrclib.Found(t, true, LyricSources.NETEASE)
+        store.read(hit)?.let { cached(it, LOOKUP) }?.let { t ->
+            if (!rejected(store, q.key, t)) return Lrclib.Found(t, true, LyricSources.NETEASE)
             store.delete(hit)
         }
         store.read(miss)?.let { m ->
@@ -123,15 +122,17 @@ class NetEase(
         val found = lookup(q, d, run)
         when {
             found == null -> {
+                store.delete(hit)
                 store.delete(txt)
                 store.save(miss, "${clock()}\n$RULE\n$NAMES")
             }
             found.synced -> {
-                store.save(hit, "$RULE\n${found.text}")
+                store.save(hit, "$LOOKUP\n${found.text}")
                 store.delete(txt)
                 store.delete(miss)
             }
             else -> {
+                store.delete(hit)
                 store.save(txt, "$RULE\n${found.text}")
                 store.save(miss, "${clock()}\n$RULE\n$NAMES")
             }
@@ -139,7 +140,7 @@ class NetEase(
         return found
     }
 
-    private fun cached(text: String): String? = if (text.startsWith("$RULE\n")) text.substring(RULE.length + 1) else null
+    private fun cached(text: String, head: String = RULE): String? = if (text.startsWith("$head\n")) text.substring(head.length + 1) else null
 
     private fun rejected(store: LyricStore, key: String, text: String): Boolean {
         val v = NeMix.check(text) as? NeMix.Verdict.Reject ?: return false
@@ -157,7 +158,7 @@ class NetEase(
             try {
                 val text = files.read(name) ?: continue
                 val nl = text.indexOf('\n')
-                if (nl < 0 || !ruled(text.substring(0, nl))) continue
+                if (nl < 0 || !ruled(text.substring(0, nl).substringBefore(' '))) continue
                 val key = name.substring(0, name.length - ".ne.lrc".length)
                 if (!rejected(files, key, text.substring(nl + 1))) continue
                 files.delete(name)
