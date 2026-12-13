@@ -274,7 +274,7 @@ fun artSheet(ctx: Ctx, held: BackdropArt?, picks: List<ArtPicks.Pick> = emptyLis
 
 private fun photoSheet(ctx: Ctx, e: ArtCache.Entry, items: List<String>, target: PickFor, pick: ArtPicks.Pick?, c: Conflict?) {
     val info = listOfNotNull(CARD_IMAGE_LINE.takeIf { c != null }, listOfNotNull(Sources.label(e.source), e.credit?.author?.takeIf { it.isNotBlank() }).joinToString(", "))
-    ctx.sheet.open(e.name, items, info = info, owner = ArtSheet, titleMixed = true, named = SheetNames(PHOTO_SHEET, lines = setOf(info.lastIndex))) {
+    ctx.sheet.open(e.name, items, info = info, owner = ArtSheet, infoMixed = { listOf(c != null) }, titleMixed = true, named = SheetNames(PHOTO_SHEET, lines = setOf(info.lastIndex))) {
         when (items[it]) {
             KEEP_CARD_IMAGE -> c?.let { k -> ctx.control.keepCard(k.name, k.mbid) }
             USE_PHONE_IMAGE -> ctx.control.usePhone(target, e)
