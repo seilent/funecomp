@@ -51,11 +51,11 @@ class NetEase(
         var ended = false
         private var strict = false
 
-        fun songs(title: String, artist: String): List<Song> {
-            val songs = search("$title $artist").toMutableList()
-            if (songs.none { abs(it.dt - durationMs) <= NEAR_MS }) {
-                val ids = songs.map { it.id }.toSet()
-                songs += search(title).filter { it.id !in ids }
+        fun songs(title: String, artist: String): List<Pair<Song, Boolean>> {
+            val songs = search("$title $artist").mapTo(ArrayList()) { it to false }
+            if (songs.none { abs(it.first.dt - durationMs) <= NEAR_MS }) {
+                val ids = songs.map { it.first.id }.toSet()
+                songs += search(title).filter { it.id !in ids }.map { it to true }
             }
             return songs
         }
@@ -186,16 +186,17 @@ class NetEase(
         val device = q.artists.firstOrNull { it.isNotBlank() } ?: q.artist
         val artist = pair?.second ?: device
         val tc = core(title)
-        val first = if (tc.isEmpty()) null else g.loop(g.songs(title, artist).filter { g.matches(it, tc) }.map { it to null }, 1)
+        val c = LyricNames.clean(q.track, q.artist)
+        val keys = evidence(q, c)
+        val first = if (tc.isEmpty()) null else g.loop(g.songs(title, artist).filter { g.matches(it.first, tc) }
+            .mapNotNull { (s, alone) -> if (alone) credited(s, keys)?.let { s to it } else s to null }, 1)
         if (g.ended) return null
         if (first?.found?.synced == true || g.asked == CAP) return picked(first)
-        val c = LyricNames.clean(q.track, q.artist)
         val other = c.artist ?: c.tags.firstOrNull() ?: device
         val oc = core(c.title)
         if (c.title.isEmpty() || (c.title == title && other == artist) || oc.isEmpty()) return picked(first)
-        val keys = evidence(q, c)
-        val candidates = g.songs(c.title, other).filter { g.matches(it, oc) && it.id !in g.tried }
-            .mapNotNull { s -> s.artists.firstOrNull { LyricNames.artistKey(it) in keys }?.let { s to it } }
+        val candidates = g.songs(c.title, other).map { it.first }.filter { g.matches(it, oc) && it.id !in g.tried }
+            .mapNotNull { s -> credited(s, keys)?.let { s to it } }
         val second = g.loop(candidates, 2)
         return picked(if (second?.found?.synced == true) second else first ?: second)
     }
@@ -204,6 +205,8 @@ class NetEase(
         val parts = c.artist?.split(',', '、', '&', '×')?.filter { it.isNotBlank() }.orEmpty()
         return (parts + c.tags + q.artists + q.artist + listOfNotNull(Names.bare(q.artist))).map(LyricNames::artistKey).filter { it.isNotEmpty() }.toSet()
     }
+
+    private fun credited(s: Song, keys: Set<String>) = s.artists.firstOrNull { LyricNames.artistKey(it) in keys }
 
     private fun picked(p: Pick?): Lrclib.Found? {
         if (p != null) log("netease pick ${p.id} lookup ${p.lookup} ${if (p.found.synced) "synced" else "plain"}${p.evidence?.let { " evidence $it" } ?: ""}")
@@ -253,7 +256,7 @@ class NetEase(
         const val CAP = 3
         private const val OK = 200L
         private const val RULE = "rule=1"
-        private const val NAMES = "names=4"
+        private const val NAMES = "names=5"
         const val LOOKUP = "$RULE $NAMES"
         private const val MIN_LINES = 5
         private val HEADERS = mapOf("Referer" to "https://music.163.com/", "Content-Type" to "application/x-www-form-urlencoded")
