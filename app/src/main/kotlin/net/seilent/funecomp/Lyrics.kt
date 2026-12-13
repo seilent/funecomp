@@ -57,6 +57,7 @@ object Lyrics {
     private var netease: NetEase? = null
     private var tags: LyricTags? = null
     private val done = HashSet<Pair<Long, String>>()
+    private val said = HashSet<String>()
     private val attempts = HashMap<Pair<Pair<Long, String>, Long?>, Int>()
     private val refused = HashSet<Triple<String, String, Pair<Long, String>>>()
     private val repeats = setOf(Err.refused, Err.badValue, Err.tooBig, Err.crc, Err.unknown)
@@ -167,6 +168,7 @@ object Lyrics {
         if (doneGen != gen) {
             done.clear()
             attempts.clear()
+            said.clear()
             doneGen = gen
         }
         val l = lrclib ?: return
@@ -191,7 +193,13 @@ object Lyrics {
             emptyList()
         }
         val markedIds = marked.mapTo(HashSet()) { it.first.track }
-        val checks = if (unit == null) emptyList() else held.filter { h -> h.track !in markedIds && recorded(unit, h.track).let { it == null || it.tag != tag(h) || it.old } }
+        val checks = if (unit == null) emptyList() else held.filter { h ->
+            if (h.track in markedIds) return@filter false
+            val r = recorded(unit, h.track)
+            if (r == null || r.tag != tag(h) || r.old) return@filter true
+            once("lyrics ${java.lang.Long.toUnsignedString(h.track)} checked before, ${r.crc ?: "none"}")
+            false
+        }
         val checkIds = checks.mapTo(HashSet()) { it.track }
         val wants = LyricsPlan.wants(d) { it.track in markedIds || it.track in checkIds || tried(it) in skip }
         for ((h, reason) in marked.filter { it.first.playing }) if (!replace(h, reason, gen, card, l, n, spec, version, unit, at)) return
@@ -354,25 +362,38 @@ object Lyrics {
         val chain = chain(Lrclib.Query(h.title, h.artist, h.album, h.durationMs, h.artists), t, l, n) ?: return false
         if (!on) return false
         val got = chain.found
-        if (got?.synced != true && chain.outcome.values.any { it != LyricChain.Outcome.Answered }) return true
+        if (got?.synced != true && chain.outcome.values.any { it != LyricChain.Outcome.Answered }) {
+            once("lyrics $id check later, ${if (got == null) "none found" else "plain found"}, ${chain.outcome.entries.joinToString(", ") { "${it.key} ${it.value.javaClass.simpleName.lowercase()}" }}")
+            return true
+        }
         val bytes = got?.text?.toByteArray(Charsets.UTF_8)
         if (bytes != null && bytes.size > Proto.lrcMaxBytes) {
             Log.i(Remote.TAG, "lyrics $id: ${bytes.size} bytes over ${Proto.lrcMaxBytes}, kept")
             done += t
             return true
         }
-        if (now().field != at.field) return false
+        if (now().field != at.field) {
+            once("lyrics $id check later, rev moved")
+            return false
+        }
         val r = Remote.lyrGet(h.track)
         if (gen != generation) return false
         val shown = when (r) {
             is LyrGet.Outcome.Lines -> r
             is LyrGet.Outcome.None -> {
+                Log.i(Remote.TAG, "lyrics $id kept, dap copy empty")
                 record(unit, h.track, tag, null)
                 done += t
                 return true
             }
-            is LyrGet.Outcome.Failed -> if (r.code == Err.notFound) null else return answered(h, r.code ?: NO_REPLY, n, spec, version, at)
-            else -> return answered(h, NO_REPLY, n, spec, version, at)
+            is LyrGet.Outcome.Failed -> if (r.code == Err.notFound) null else {
+                Log.i(Remote.TAG, "lyrics $id check, dap read error ${r.code ?: "none"}")
+                return answered(h, r.code ?: NO_REPLY, n, spec, version, at)
+            }
+            else -> {
+                Log.i(Remote.TAG, "lyrics $id check, dap read unanswered")
+                return answered(h, NO_REPLY, n, spec, version, at)
+            }
         }
         val off = shown?.offsetMs ?: 0
         val base = shown?.let { textCrc(it.kind, it.lines) }
@@ -382,6 +403,7 @@ object Lyrics {
         if (got != null && bytes != null) {
             val same = shown != null && lines(got.text, off) == (shown.kind to shown.lines)
             if (same || !ours && (off != 0 || !got.synced && shown?.kind == Enums.LyricsKind.synced)) {
+                Log.i(Remote.TAG, "lyrics $id kept, ${if (same) "same" else if (off != 0) "offset set" else "dap copy synced, fetch plain"}")
                 record(unit, h.track, tag, if (same) crc(got) else null)
                 done += t
                 return true
@@ -407,16 +429,25 @@ object Lyrics {
                 done += t
                 return true
             }
-            if (now().field != at.field) return false
+            if (now().field != at.field) {
+                once("lyrics $id check later, rev moved")
+                return false
+            }
+            Log.i(Remote.TAG, "lyrics $id none found, copy ours")
             val (code, _, text) = del(h.track, if (was?.tag != tag) "tags changed" else "lookup changed")
             if (gen != generation) return false
             if (code == Err.readOnly) return stop(gen, card, text)
             if (code == OK) record(unit, h.track, tag, null)
             return answered(h, code, n, spec, version, at)
         }
+        Log.i(Remote.TAG, "lyrics $id none found, ${if (shown == null) "dap holds none" else if (ours) "kept, link below 1.15" else "kept, copy not ours"}")
         record(unit, h.track, tag, null)
         done += t
         return true
+    }
+
+    private fun once(line: String) {
+        if (said.add(line)) Log.i(Remote.TAG, line)
     }
 
     private fun answered(h: LyricsPlan.Held, code: Int, n: NetEase, spec: String, version: String, at: Rev): Boolean {
