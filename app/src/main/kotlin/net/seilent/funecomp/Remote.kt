@@ -352,6 +352,7 @@ object Remote : Control, LinkPort {
             bye = null
             installing = false
             everLive = false
+            bluetoothOff = false
             phase(Phase.CONNECTING)
             Log.i(TAG, "link $spec")
             wake(context)
@@ -390,7 +391,7 @@ object Remote : Control, LinkPort {
     }
 
     fun bluetooth(on: Boolean) {
-        val l = link ?: return
+        val l = synchronized(lock) { link?.takeIf { spec?.startsWith("rfcomm:") == true } } ?: return
         if (on == !bluetoothOff) return
         bluetoothOff = !on
         if (!on) installing = false
