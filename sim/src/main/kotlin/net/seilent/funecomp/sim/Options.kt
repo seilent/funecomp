@@ -169,6 +169,7 @@ class Faults(specs: List<String>) {
     var eqHeadsetAt: Pair<String?, Long>? = null
     var lyricsLate: Long? = null
     val lyricsAbsent = HashSet<String>()
+    val lrcOwn = HashSet<String>()
     var delUntagged = false
     var delBeside = false
     var lyrGetAbsent = false
@@ -414,6 +415,7 @@ class Faults(specs: List<String>) {
                 "eq-headset-off" -> eqHeadsetAt = null to (v.removePrefix("@").toLongOrNull() ?: throw IllegalArgumentException("eq-headset-off: delay missing in $v"))
                 "lyrics-late" -> lyricsLate = v.toLong()
                 "lyrics-absent" -> lyricsAbsent += v
+                "lrc-own" -> lrcOwn += v
                 "del-untagged" -> delUntagged = true
                 "del-beside" -> delBeside = true
                 "lyrget-absent" -> lyrGetAbsent = true

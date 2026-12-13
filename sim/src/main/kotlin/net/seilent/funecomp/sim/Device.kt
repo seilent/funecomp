@@ -3484,10 +3484,12 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (parsed == null) return Answer.Fail(Err.badValue, "empty")
         if (!synced && hasSynced(track)) return Answer.Fail(Err.refused, "refused")
         opts.lrcDir?.let { File(it.apply { mkdirs() }, "${java.lang.Long.toUnsignedString(track)}.lrc").writeBytes(text) }
-        lyrs[track] = parsed
+        val own = lib.byId.getValue(track).title in faults.lrcOwn
+        if (!own) lyrs[track] = parsed
         val same = phone[track]?.contentEquals(text) == true
         phone[track] = text
         opts.log("stored lrc track=${java.lang.Long.toUnsignedString(track)} bytes=${text.size} kind=${if (synced) "synced" else "plain"}")
+        if (own) opts.log("lrc put track=${java.lang.Long.toUnsignedString(track)} not served")
         if (!same && offsets.remove(track) != null) opts.log("lyr offset reset track=${java.lang.Long.toUnsignedString(track)}")
         return Answer.Ok(lrcFlags(track), state = queue.getOrNull(slot) == track)
     }
