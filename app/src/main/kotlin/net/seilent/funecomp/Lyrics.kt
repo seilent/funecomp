@@ -50,9 +50,9 @@ object Lyrics {
     private var context: Context? = null
     private var lrclib: Lrclib? = null
     private var netease: NetEase? = null
-    private val done = HashSet<Long>()
-    private val attempts = HashMap<Long, Int>()
-    private val refused = HashSet<Triple<String, String, Long>>()
+    private val done = HashSet<Pair<Long, String>>()
+    private val attempts = HashMap<Pair<Long, String>, Int>()
+    private val refused = HashSet<Triple<String, String, Pair<Long, String>>>()
     private val repeats = setOf(Err.refused, Err.badValue, Err.tooBig, Err.crc, Err.unknown)
     private var doneGen = -1
     private var stopped: Pair<Int, Int>? = null
@@ -172,18 +172,23 @@ object Lyrics {
         refused.removeAll { it.first == spec && it.second != version }
         val skip = done + refused.filter { it.first == spec }.map { it.third }
         val marked = try {
-            LyricsPlan.held(d, skip).mapNotNull { h -> h.keys.firstNotNullOfOrNull { n.marked(key(h.title, it, h.album, h.durationMs)) }?.let { h to it } }
+            LyricsPlan.held(d) { tried(it) in skip }.mapNotNull { h -> h.keys.firstNotNullOfOrNull { n.marked(key(h.title, it, h.album, h.durationMs)) }?.let { h to it } }
         } catch (e: LyricsFileException) {
             Log.w(Remote.TAG, "nemix marker: $e")
             emptyList()
         }
-        val wants = LyricsPlan.wants(d, skip + marked.map { it.first.track })
+        val markedIds = marked.mapTo(HashSet()) { it.first.track }
+        val wants = LyricsPlan.wants(d) { it.track in markedIds || tried(it) in skip }
         for ((h, reason) in marked.filter { it.first.playing }) if (!replace(h, reason, gen, card, l, n, spec, version)) return
         for (w in wants) if (!want(w, gen, card, l, n, spec, version)) return
         for ((h, reason) in marked.filterNot { it.first.playing }) if (!replace(h, reason, gen, card, l, n, spec, version)) return
     }
 
     private fun key(title: String, artist: String, album: String?, durationMs: Long?) = Lrclib.Query(title, artist, album, durationMs).key
+
+    private fun tried(w: LyricsPlan.Want) = w.track to key(w.title, w.artist, w.album, w.durationMs)
+
+    private fun tried(h: LyricsPlan.Held) = h.track to key(h.title, h.artist, h.album, h.durationMs)
 
     private fun blocked(gen: Int): Boolean {
         if (gen != generation || !on || Remote.phase != Phase.LIVE) return true
@@ -195,12 +200,12 @@ object Lyrics {
         return sources.ordered.all { breakers.getValue(it).open }
     }
 
-    private fun chain(q: Lrclib.Query, track: Long, l: Lrclib, n: NetEase): LyricChain.Chain? {
+    private fun chain(q: Lrclib.Query, t: Pair<Long, String>, l: Lrclib, n: NetEase): LyricChain.Chain? {
         val chain = try {
             LyricChain(sources, { l.get(it, run = null) }, { n.get(it, run = null) }) { breakers.getValue(it).open }.get(q)
         } catch (e: LyricsFileException) {
             Log.w(Remote.TAG, "lyrics ${q.track}: $e")
-            done += track
+            done += t
             return null
         }
         for ((id, o) in chain.outcome) {
@@ -218,31 +223,34 @@ object Lyrics {
 
     private fun want(w: LyricsPlan.Want, gen: Int, card: Int, l: Lrclib, n: NetEase, spec: String, version: String): Boolean {
         if (blocked(gen)) return false
-        val chain = chain(Lrclib.Query(w.title, w.artist, w.album, w.durationMs, w.artists), w.track, l, n) ?: return false
+        val t = tried(w)
+        val chain = chain(Lrclib.Query(w.title, w.artist, w.album, w.durationMs, w.artists), t, l, n) ?: return false
         if (!on) return false
         val found = chain.found
         if (found == null || !found.synced && !w.plain) {
-            if (chain.outcome.values.all { it == LyricChain.Outcome.Answered }) done += w.track
+            if (chain.outcome.values.all { it == LyricChain.Outcome.Answered }) done += t
             return true
         }
         val bytes = found.text.toByteArray(Charsets.UTF_8)
         if (bytes.size > Proto.lrcMaxBytes) {
             Log.i(Remote.TAG, "lyrics ${w.title}: ${bytes.size} bytes over ${Proto.lrcMaxBytes}, skipped")
-            done += w.track
+            done += t
             return true
         }
         val (code, text) = send(w.track, bytes, found, gen) ?: return false
         if (code == Err.readOnly) return stop(gen, card, text)
         if (code == Err.busy || code == Err.noCard || code == NO_REPLY) return true
-        done += w.track
-        if (code in repeats) refused += Triple(spec, version, w.track)
+        if (code == Err.staleRev && again(t)) return true
+        done += t
+        if (code in repeats) refused += Triple(spec, version, t)
         if (code == OK) n.unmark(listOf(w.artist, w.artists.joinToString(", ")).distinct().map { key(w.title, it, w.album, w.durationMs) })
         return true
     }
 
     private fun replace(h: LyricsPlan.Held, reason: String, gen: Int, card: Int, l: Lrclib, n: NetEase, spec: String, version: String): Boolean {
         if (blocked(gen)) return false
-        val chain = chain(Lrclib.Query(h.title, h.artist, h.album, h.durationMs, h.artists), h.track, l, n) ?: return false
+        val t = tried(h)
+        val chain = chain(Lrclib.Query(h.title, h.artist, h.album, h.durationMs, h.artists), t, l, n) ?: return false
         if (!on) return false
         var found = chain.found
         if (found?.synced != true && chain.outcome.values.any { it != LyricChain.Outcome.Answered }) return true
@@ -257,7 +265,7 @@ object Lyrics {
             send(h.track, bytes, found, gen) ?: return false
         } else if (!LyricsFetch.lyrflags(Remote.device)) {
             Log.i(Remote.TAG, "lrc del $id kept, link below 1.15")
-            done += h.track
+            done += t
             return true
         } else {
             if (found != null && !revKnown()) return false
@@ -266,13 +274,13 @@ object Lyrics {
             when (shown) {
                 Shown.Clean -> {
                     Log.i(Remote.TAG, "lrc del $id skipped, dap copy clean")
-                    done += h.track
+                    done += t
                     unmark(h, n)
                     return true
                 }
                 Shown.Glyphs -> {
                     Log.i(Remote.TAG, "lrc del $id kept, dap copy glyphs only")
-                    done += h.track
+                    done += t
                     return true
                 }
                 Shown.Bad -> {}
@@ -286,7 +294,7 @@ object Lyrics {
                 send(h.track, bytes, found, gen) ?: return false
             } else {
                 Log.i(Remote.TAG, "lrc del $id verdict ${if (flags != null) "gone" else "kept"}")
-                done += h.track
+                done += t
                 if (flags != null) unmark(h, n)
                 return true
             }
@@ -296,23 +304,26 @@ object Lyrics {
     }
 
     private fun answered(h: LyricsPlan.Held, code: Int, n: NetEase, spec: String, version: String): Boolean {
+        val t = tried(h)
         when {
             code == OK -> {
-                done += h.track
+                done += t
                 unmark(h, n)
             }
             code == Err.noCard -> {}
-            code == Err.busy || code == NO_REPLY -> {
-                val t = (attempts[h.track] ?: 0) + 1
-                attempts[h.track] = t
-                if (t >= TRIES) done += h.track
-            }
+            code == Err.busy || code == Err.staleRev || code == NO_REPLY -> if (!again(t)) done += t
             else -> {
-                done += h.track
-                if (code in repeats) refused += Triple(spec, version, h.track)
+                done += t
+                if (code in repeats) refused += Triple(spec, version, t)
             }
         }
         return true
+    }
+
+    private fun again(t: Pair<Long, String>): Boolean {
+        val a = (attempts[t] ?: 0) + 1
+        attempts[t] = a
+        return a < TRIES
     }
 
     private sealed interface Shown {
