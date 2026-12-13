@@ -12,6 +12,7 @@ import net.seilent.funekit.artist.LyricStore
 import net.seilent.funekit.artist.LyricsFileException
 import net.seilent.funekit.artist.Names
 import net.seilent.funekit.artist.RateLimiter
+import net.seilent.funekit.core.Lrc
 import java.io.File
 import java.io.IOException
 import java.text.Normalizer
@@ -92,9 +93,23 @@ class NetEase(
 
     data class Swept(val files: Int, val rejected: Int, val errors: Int = 0)
 
+    data class Hit(val id: Long, val title: String, val artist: String, val durationMs: Long?)
+
+    sealed interface Checked {
+        data class Synced(val text: String) : Checked
+
+        enum class Left(val word: String) : Checked { Plain("plain"), NoLyric("nolyric"), Instrumental("instrumental"), Uncollected("uncollected"), Empty("empty"), OverCap("over cap") }
+    }
+
     private val files = FileStore(dir)
 
-    private val api = Api(http, "funecomp/$version (https://github.com/seilent/funecomp)", RateLimiter(INTERVAL_MS, mono), sleep, tries = TRIES, jitter = { random.nextDouble() * JITTER })
+    private val agent = "funecomp/$version (https://github.com/seilent/funecomp)"
+
+    private val limiter = RateLimiter(INTERVAL_MS, mono)
+
+    private val api = Api(http, agent, limiter, sleep, tries = TRIES, jitter = { random.nextDouble() * JITTER })
+
+    private val hand = Api(http, agent, limiter, sleep, tries = HAND_TRIES, jitter = { random.nextDouble() * JITTER })
 
     @Synchronized
     fun get(q: Lrclib.Query, store: LyricStore = files, run: HttpRun?): Lrclib.Found? {
@@ -178,6 +193,29 @@ class NetEase(
     @Synchronized
     fun unmark(keys: Collection<String>) = keys.forEach { files.delete("$it.ne.bad") }
 
+    fun hits(title: String, artist: String?, run: HttpRun?): List<Hit> {
+        val q = if (artist.isNullOrBlank()) title else "$title $artist"
+        val j = once(SEARCH, mapOf("s" to q, "type" to "1", "limit" to "10", "offset" to "0"), run)
+        return j["result"]["songs"].list.mapNotNull { s ->
+            val id = s["id"].long ?: return@mapNotNull null
+            Hit(id, s["name"].str ?: "", s["ar"][0]["name"].str ?: "", s["dt"].long?.takeIf { it > 0 })
+        }
+    }
+
+    fun lyricOf(id: Long, run: HttpRun?): Checked {
+        val j = once(LYRIC, mapOf("id" to id.toString(), "lv" to "1", "tv" to "-1"), run)
+        if (j["nolyric"].bool == true) return Checked.Left.NoLyric
+        if (j["uncollected"].bool == true) return Checked.Left.Uncollected
+        val raw = j["lrc"]["lyric"].str ?: ""
+        if ("纯音乐" in raw) return Checked.Left.Instrumental
+        val found = text(raw) ?: return Checked.Left.Empty
+        if (!found.synced) return Checked.Left.Plain
+        val bytes = found.text.toByteArray(Charsets.UTF_8)
+        if (bytes.size > Lrc.CAP) return Checked.Left.OverCap
+        if (Lrc.parse(bytes).have != Lrc.Have.Synced) return Checked.Left.Empty
+        return Checked.Synced(found.text)
+    }
+
     private fun ruled(line: String) = line.startsWith("rule=") && line.length > 5 && line.substring(5).all { it in '0'..'9' }
 
     private fun lookup(q: Lrclib.Query, durationMs: Long, run: HttpRun?): Lrclib.Found? {
@@ -234,8 +272,10 @@ class NetEase(
         return text(raw)?.let { Lyric.Body(it) } ?: Lyric.Skip
     }
 
-    private fun post(url: String, form: Map<String, String>, run: HttpRun?): J? {
-        val r = api.post(url, form, HEADERS, run) ?: return null
+    private fun once(url: String, form: Map<String, String>, run: HttpRun?): J = post(url, form, run, hand) ?: throw IOException("no answer: $url")
+
+    private fun post(url: String, form: Map<String, String>, run: HttpRun?, through: Api = api): J? {
+        val r = through.post(url, form, HEADERS, run) ?: return null
         val j = try {
             J.parse(r.text)
         } catch (e: IllegalArgumentException) {
@@ -252,6 +292,7 @@ class NetEase(
         private const val INTERVAL_MS = 1500L
         private const val JITTER = 0.3
         private const val TRIES = 4
+        private const val HAND_TRIES = 1
         private const val NEAR_MS = 5000L
         private const val MATCH_MS = 3000L
         const val CAP = 3
