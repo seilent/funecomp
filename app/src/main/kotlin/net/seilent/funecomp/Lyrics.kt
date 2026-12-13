@@ -57,7 +57,7 @@ object Lyrics {
     private var netease: NetEase? = null
     private var tags: LyricTags? = null
     private val done = HashSet<Pair<Long, String>>()
-    private val attempts = HashMap<Pair<Long, String>, Int>()
+    private val attempts = HashMap<Pair<Pair<Long, String>, Long?>, Int>()
     private val refused = HashSet<Triple<String, String, Pair<Long, String>>>()
     private val repeats = setOf(Err.refused, Err.badValue, Err.tooBig, Err.crc, Err.unknown)
     private var doneGen = -1
@@ -174,6 +174,7 @@ object Lyrics {
         val c = context ?: return
         val d = Remote.device
         if (!d.has("lyrics") || Remote.phase != Phase.LIVE) return
+        val at = rev(d)
         val card = d.card.epoch
         if (stopped == gen to card) return
         val spec = Remote.linkSpec ?: ""
@@ -193,11 +194,11 @@ object Lyrics {
         val checks = if (unit == null) emptyList() else held.filter { h -> h.track !in markedIds && recorded(unit, h.track).let { it == null || it.tag != tag(h) || it.old } }
         val checkIds = checks.mapTo(HashSet()) { it.track }
         val wants = LyricsPlan.wants(d) { it.track in markedIds || it.track in checkIds || tried(it) in skip }
-        for ((h, reason) in marked.filter { it.first.playing }) if (!replace(h, reason, gen, card, l, n, spec, version, unit)) return
-        for (h in checks.filter { it.playing }) if (!check(h, gen, card, l, n, spec, version, unit)) return
-        for (w in wants) if (!want(w, gen, card, l, n, spec, version, unit)) return
-        for ((h, reason) in marked.filterNot { it.first.playing }) if (!replace(h, reason, gen, card, l, n, spec, version, unit)) return
-        for (h in checks.filterNot { it.playing }) if (!check(h, gen, card, l, n, spec, version, unit)) return
+        for ((h, reason) in marked.filter { it.first.playing }) if (!replace(h, reason, gen, card, l, n, spec, version, unit, at)) return
+        for (h in checks.filter { it.playing }) if (!check(h, gen, card, l, n, spec, version, unit, at)) return
+        for (w in wants) if (!want(w, gen, card, l, n, spec, version, unit, at)) return
+        for ((h, reason) in marked.filterNot { it.first.playing }) if (!replace(h, reason, gen, card, l, n, spec, version, unit, at)) return
+        for (h in checks.filterNot { it.playing }) if (!check(h, gen, card, l, n, spec, version, unit, at)) return
     }
 
     private fun key(title: String, artist: String, album: String?, durationMs: Long?) = Lrclib.Query(title, artist, album, durationMs).key
@@ -262,7 +263,7 @@ object Lyrics {
         return chain
     }
 
-    private fun want(w: LyricsPlan.Want, gen: Int, card: Int, l: Lrclib, n: NetEase, spec: String, version: String, unit: String?): Boolean {
+    private fun want(w: LyricsPlan.Want, gen: Int, card: Int, l: Lrclib, n: NetEase, spec: String, version: String, unit: String?, at: Rev): Boolean {
         if (blocked(gen)) return false
         val t = tried(w)
         val chain = chain(Lrclib.Query(w.title, w.artist, w.album, w.durationMs, w.artists), t, l, n) ?: return false
@@ -278,17 +279,17 @@ object Lyrics {
             done += t
             return true
         }
-        val (code, text) = send(w.track, bytes, found, gen, unit, tag(w)) ?: return false
+        val (code, text) = send(w.track, bytes, found, gen, unit, tag(w), at) ?: return false
         if (code == Err.readOnly) return stop(gen, card, text)
         if (code == Err.busy || code == Err.noCard || code == NO_REPLY) return true
-        if (code == Err.staleRev && again(t)) return true
+        if (code == Err.staleRev && again(t, at)) return true
         done += t
         if (code in repeats) refused += Triple(spec, version, t)
         if (code == OK) n.unmark(listOf(w.artist, w.artists.joinToString(", ")).distinct().map { key(w.title, it, w.album, w.durationMs) })
         return true
     }
 
-    private fun replace(h: LyricsPlan.Held, reason: String, gen: Int, card: Int, l: Lrclib, n: NetEase, spec: String, version: String, unit: String?): Boolean {
+    private fun replace(h: LyricsPlan.Held, reason: String, gen: Int, card: Int, l: Lrclib, n: NetEase, spec: String, version: String, unit: String?, at: Rev): Boolean {
         if (blocked(gen)) return false
         val t = tried(h)
         val chain = chain(Lrclib.Query(h.title, h.artist, h.album, h.durationMs, h.artists), t, l, n) ?: return false
@@ -303,13 +304,13 @@ object Lyrics {
         }
         val id = java.lang.Long.toUnsignedString(h.track)
         val (code, text) = if (found != null && bytes != null && (found.synced || !h.synced)) {
-            send(h.track, bytes, found, gen, unit, tag(h)) ?: return false
+            send(h.track, bytes, found, gen, unit, tag(h), at) ?: return false
         } else if (!LyricsFetch.lyrflags(Remote.device)) {
             Log.i(Remote.TAG, "lrc del $id kept, link below 1.15")
             done += t
             return true
         } else {
-            if (found != null && !revKnown()) return false
+            if (found != null && !at.known()) return false
             val shown = shown(h.track)
             if (gen != generation) return false
             when (shown) {
@@ -325,14 +326,15 @@ object Lyrics {
                     return true
                 }
                 Shown.Bad -> {}
-                is Shown.Failed -> return answered(h, shown.code, n, spec, version)
+                is Shown.Failed -> return answered(h, shown.code, n, spec, version, at)
             }
+            if (now().field != at.field) return false
             val (del, flags, line) = del(h.track, reason)
             if (gen != generation) return false
             if (del != OK) {
                 del to line
             } else if (found != null && bytes != null) {
-                send(h.track, bytes, found, gen, unit, tag(h)) ?: return false
+                send(h.track, bytes, found, gen, unit, tag(h), at) ?: return false
             } else {
                 Log.i(Remote.TAG, "lrc del $id verdict ${if (flags != null) "gone" else "kept"}")
                 done += t
@@ -341,10 +343,10 @@ object Lyrics {
             }
         }
         if (code == Err.readOnly) return stop(gen, card, text)
-        return answered(h, code, n, spec, version)
+        return answered(h, code, n, spec, version, at)
     }
 
-    private fun check(h: LyricsPlan.Held, gen: Int, card: Int, l: Lrclib, n: NetEase, spec: String, version: String, unit: String?): Boolean {
+    private fun check(h: LyricsPlan.Held, gen: Int, card: Int, l: Lrclib, n: NetEase, spec: String, version: String, unit: String?, at: Rev): Boolean {
         if (blocked(gen)) return false
         val t = tried(h)
         val tag = tag(h)
@@ -359,6 +361,7 @@ object Lyrics {
             done += t
             return true
         }
+        if (now().field != at.field) return false
         val r = Remote.lyrGet(h.track)
         if (gen != generation) return false
         val shown = when (r) {
@@ -368,8 +371,8 @@ object Lyrics {
                 done += t
                 return true
             }
-            is LyrGet.Outcome.Failed -> if (r.code == Err.notFound) null else return answered(h, r.code ?: NO_REPLY, n, spec, version)
-            else -> return answered(h, NO_REPLY, n, spec, version)
+            is LyrGet.Outcome.Failed -> if (r.code == Err.notFound) null else return answered(h, r.code ?: NO_REPLY, n, spec, version, at)
+            else -> return answered(h, NO_REPLY, n, spec, version, at)
         }
         val off = shown?.offsetMs ?: 0
         val base = shown?.let { textCrc(it.kind, it.lines) }
@@ -392,9 +395,9 @@ object Lyrics {
             val prior = was ?: unit?.let { tags?.raw(it, h.track) }
             val why = if (prior == null) "no record, copy differs" else if (was == null && !prior.old) "record expired" else if (prior.tag != tag) "tags changed" else "lookup changed"
             Log.i(Remote.TAG, "lyrics $id replaced, $why")
-            val (code, text) = send(h.track, bytes, got, gen, unit, tag) ?: return false
+            val (code, text) = send(h.track, bytes, got, gen, unit, tag, at) ?: return false
             if (code == Err.readOnly) return stop(gen, card, text)
-            return answered(h, code, n, spec, version)
+            return answered(h, code, n, spec, version, at)
         }
         if (ours && LyricsFetch.lyrflags(Remote.device)) {
             val unasked = LyricSources.ORDER.filter { chain.outcome[it] != LyricChain.Outcome.Answered }
@@ -404,18 +407,19 @@ object Lyrics {
                 done += t
                 return true
             }
+            if (now().field != at.field) return false
             val (code, _, text) = del(h.track, if (was?.tag != tag) "tags changed" else "lookup changed")
             if (gen != generation) return false
             if (code == Err.readOnly) return stop(gen, card, text)
             if (code == OK) record(unit, h.track, tag, null)
-            return answered(h, code, n, spec, version)
+            return answered(h, code, n, spec, version, at)
         }
         record(unit, h.track, tag, null)
         done += t
         return true
     }
 
-    private fun answered(h: LyricsPlan.Held, code: Int, n: NetEase, spec: String, version: String): Boolean {
+    private fun answered(h: LyricsPlan.Held, code: Int, n: NetEase, spec: String, version: String, at: Rev): Boolean {
         val t = tried(h)
         when {
             code == OK -> {
@@ -423,7 +427,7 @@ object Lyrics {
                 unmark(h, n)
             }
             code == Err.noCard -> {}
-            code == Err.busy || code == Err.staleRev || code == NO_REPLY -> if (!again(t)) done += t
+            code == Err.busy || code == Err.staleRev || code == NO_REPLY -> if (!again(t, at)) done += t
             else -> {
                 done += t
                 if (code in repeats) refused += Triple(spec, version, t)
@@ -432,9 +436,10 @@ object Lyrics {
         return true
     }
 
-    private fun again(t: Pair<Long, String>): Boolean {
-        val a = (attempts[t] ?: 0) + 1
-        attempts[t] = a
+    private fun again(t: Pair<Long, String>, at: Rev): Boolean {
+        val k = t to at.field
+        val a = (attempts[k] ?: 0) + 1
+        attempts[k] = a
         return a < TRIES
     }
 
@@ -464,16 +469,25 @@ object Lyrics {
         return false
     }
 
-    private fun revKnown() = Remote.device.lib.snap != null || Remote.device.playback.state.libRev != null || Remote.device.hello?.libRev != null
+    private data class Rev(val snap: Long?, val rev: Long?) {
+        val field get() = snap ?: rev
+
+        fun known() = field != null
+    }
+
+    private fun rev(d: DeviceState) = Rev(d.playback.state.snapRev ?: d.lib.snap, d.playback.state.libRev ?: d.hello?.libRev)
+
+    private fun now() = rev(Remote.device)
 
     private fun unmark(h: LyricsPlan.Held, n: NetEase) = n.unmark(h.keys.map { key(h.title, it, h.album, h.durationMs) })
 
-    private fun send(track: Long, bytes: ByteArray, found: Lrclib.Found, gen: Int, unit: String?, tag: String): Pair<Int, String?>? {
-        val snap = Remote.device.lib.snap
-        val rev = if (snap != null) null else Remote.device.playback.state.libRev ?: Remote.device.hello?.libRev ?: return null
+    private fun send(track: Long, bytes: ByteArray, found: Lrclib.Found, gen: Int, unit: String?, tag: String, at: Rev): Pair<Int, String?>? {
+        val snap = at.snap
+        val rev = if (snap != null) null else at.rev ?: return null
         if (gen != generation) return null
         val (code, text) = put(track, rev, snap, bytes, found.synced, found.source)
         if (gen != generation) return null
+        if (code == Err.staleRev && now().field != at.field) return null
         if (code == null) record(unit, track, tag, crc(found))
         return (code ?: OK) to text
     }
