@@ -228,11 +228,12 @@ object Req {
         u32(Tags.ArtGet.have, have)
     }
 
-    fun lyrGet(track: Long?, offset: Long, have: Long?, phoneFile: Long? = null) = tlv {
+    fun lyrGet(track: Long?, offset: Long, have: Long?, phoneFile: Long? = null, haveFull: Long? = null) = tlv {
         u64(Tags.LyrGet.track, track)
         u32(Tags.LyrGet.offset, offset)
         u32(Tags.LyrGet.have, have)
         u64(Tags.LyrGet.phoneFile, phoneFile)
+        u32(Tags.LyrGet.haveFull, haveFull)
     }
 
     fun lrcPut(track: Long?, libRev: Long?, text: ByteArray, crc: Long, snapRev: Long? = null, phoneFile: Long? = null) = tlv {
@@ -242,6 +243,15 @@ object Req {
         bytes(Tags.LrcPut.text, text)
         u32(Tags.LrcPut.crc, crc)
         u64(Tags.LrcPut.phoneFile, phoneFile)
+    }
+
+    fun lrcDoc(track: Long?, libRev: Long?, rawBytes: Long, data: ByteArray, crc: Long, snapRev: Long? = null) = tlv {
+        u64(Tags.LrcDoc.track, track)
+        u32(Tags.LrcDoc.libRev, libRev)
+        u32(Tags.LrcDoc.snapRev, snapRev)
+        u32(Tags.LrcDoc.rawBytes, rawBytes)
+        bytes(Tags.LrcDoc.data, data)
+        u32(Tags.LrcDoc.crc, crc)
     }
 
     fun lrcDel(track: Long?, phoneFile: Long? = null) = tlv {

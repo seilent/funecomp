@@ -5,6 +5,7 @@ import net.seilent.funecomp.proto.gen.Feature
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.proto.gen.Tags
+import java.io.ByteArrayOutputStream
 import java.util.zip.CRC32
 
 object Groups {
@@ -383,6 +384,9 @@ data class State(
     val appsWord: String? = null,
     val scrobParked: Int? = null,
     val scrobWord: String? = null,
+    val lyricsSyl: Int? = null,
+    val lyricsCrcFull: Long? = null,
+    val isrc: String? = null,
 ) {
     val library: Long? get() = track?.takeIf { it != 0L && service == null }
 
@@ -456,6 +460,9 @@ data class State(
         str(Tags.State.appsWord, appsWord)
         u8(Tags.State.scrobParked, scrobParked)
         str(Tags.State.scrobWord, scrobWord)
+        u8(Tags.State.lyricsSyl, lyricsSyl)
+        u32(Tags.State.lyricsCrcFull, lyricsCrcFull)
+        str(Tags.State.isrc, isrc)
     }
 
     companion object {
@@ -529,6 +536,9 @@ data class State(
             n.str(Tags.State.appsWord),
             n.int(Tags.State.scrobParked),
             n.str(Tags.State.scrobWord),
+            n.int(Tags.State.lyricsSyl),
+            n.long(Tags.State.lyricsCrcFull),
+            n.str(Tags.State.isrc),
         )
     }
 }
@@ -785,6 +795,8 @@ data class QueueItem(
     val service: String? = null,
     val serviceKey: Long? = null,
     val book: Boolean? = null,
+    val lyricsSyl: Int? = null,
+    val isrc: String? = null,
 ) {
     val library: Long? get() = track?.takeIf { it != 0L && service == null }
 
@@ -801,6 +813,8 @@ data class QueueItem(
         str(Tags.QueueItem.service, service)
         u64(Tags.QueueItem.serviceKey, serviceKey)
         bool(Tags.QueueItem.book, book)
+        u8(Tags.QueueItem.lyricsSyl, lyricsSyl)
+        str(Tags.QueueItem.isrc, isrc)
     }
 
     val size: Int get() = TlvWriter().rec(Tags.Queue.item) { write(this) }.size
@@ -824,7 +838,7 @@ data class Queue(val rev: Long, val page: PageInfo, val items: List<QueueItem>) 
                     it.long(Tags.QueueItem.track), it.str(Tags.QueueItem.title), it.strs(Tags.QueueItem.artists), it.strs(Tags.QueueItem.mbids),
                     it.str(Tags.QueueItem.album), it.long(Tags.QueueItem.durationMs), it.bool(Tags.QueueItem.lyrics),
                     it.bool(Tags.QueueItem.lyricsPlain), it.long(Tags.QueueItem.phoneFile), it.str(Tags.QueueItem.service), it.long(Tags.QueueItem.serviceKey),
-                    it.bool(Tags.QueueItem.book),
+                    it.bool(Tags.QueueItem.book), it.int(Tags.QueueItem.lyricsSyl), it.str(Tags.QueueItem.isrc),
                 )
             },
         )
@@ -1050,13 +1064,68 @@ data class ArtBlock(val cmd: Int?, val name: String?, val mbid: String?, val crc
     }
 }
 
-data class LyrLine(val ms: Long?, val text: String) {
+data class LyrWord(val byte: Int, val ms: Int, val end: Int, val joins: Boolean) {
+    companion object {
+        private const val SIZE = 10
+
+        fun pack(words: List<LyrWord>): ByteArray {
+            val o = ByteArrayOutputStream(words.size * SIZE)
+            for (w in words) {
+                val v = w.byte or (if (w.joins) 0x8000 else 0)
+                o.write(v)
+                o.write(v ushr 8)
+                for (x in intArrayOf(w.ms, w.end)) for (i in 0 until 4) o.write(x ushr (8 * i))
+            }
+            return o.toByteArray()
+        }
+
+        fun unpack(b: ByteArray): List<LyrWord> {
+            if (b.size % SIZE != 0) throw ProtoException("badValue", "words has ${b.size} bytes, wants a multiple of $SIZE")
+            fun le(at: Int, n: Int): Int {
+                var v = 0
+                for (i in n - 1 downTo 0) v = (v shl 8) or (b[at + i].toInt() and 0xFF)
+                return v
+            }
+            return List(b.size / SIZE) { k ->
+                val v = le(k * SIZE, 2)
+                LyrWord(v and 0x7FFF, le(k * SIZE + 2, 4), le(k * SIZE + 6, 4), v and 0x8000 != 0)
+            }
+        }
+    }
+}
+
+data class LyrRole(val kind: Int?, val text: String, val words: List<LyrWord> = emptyList()) {
+    fun write(o: TlvWriter) = o.apply {
+        enum(Tags.LyrRole.kind, kind)
+        str(Tags.LyrRole.text, text)
+        if (words.isNotEmpty()) bytes(Tags.LyrRole.words, LyrWord.pack(words))
+    }
+
+    companion object {
+        fun from(n: Node) = LyrRole(n.int(Tags.LyrRole.kind), n.str(Tags.LyrRole.text) ?: "", n.bytes(Tags.LyrRole.words)?.let { LyrWord.unpack(it) } ?: emptyList())
+    }
+}
+
+data class LyrLine(val ms: Long?, val text: String, val endMs: Int? = null, val words: List<LyrWord> = emptyList(), val roles: List<LyrRole> = emptyList()) {
     fun write(o: TlvWriter) = o.apply {
         u32(Tags.LyrLine.ms, ms)
         str(Tags.LyrLine.text, text)
+        i32(Tags.LyrLine.endMs, endMs)
+        if (words.isNotEmpty()) bytes(Tags.LyrLine.words, LyrWord.pack(words))
+        roles.forEach { r -> rec(Tags.LyrLine.role) { r.write(this) } }
     }
 
     val size: Int get() = TlvWriter().rec(Tags.LyrGetReply.line) { write(this) }.size
+
+    companion object {
+        fun from(n: Node) = LyrLine(
+            n.long(Tags.LyrLine.ms),
+            n.str(Tags.LyrLine.text) ?: "",
+            n.int(Tags.LyrLine.endMs),
+            n.bytes(Tags.LyrLine.words)?.let { LyrWord.unpack(it) } ?: emptyList(),
+            n.nodes(Tags.LyrLine.role).map { LyrRole.from(it) },
+        )
+    }
 }
 
 data class ArtPick(val name: String?, val mbid: String?) {
@@ -1078,7 +1147,7 @@ data class ArtPickReply(val shown: Boolean?) {
     }
 }
 
-data class LyrGetReply(val crc: Long?, val kind: Int?, val total: Long?, val offset: Long?, val more: Boolean?, val lines: List<LyrLine>, val offsetMs: Int? = null) {
+data class LyrGetReply(val crc: Long?, val kind: Int?, val total: Long?, val offset: Long?, val more: Boolean?, val lines: List<LyrLine>, val offsetMs: Int? = null, val crcFull: Long? = null) {
     fun encode() = tlv {
         u32(Tags.LyrGetReply.crc, crc)
         enum(Tags.LyrGetReply.kind, kind)
@@ -1087,6 +1156,7 @@ data class LyrGetReply(val crc: Long?, val kind: Int?, val total: Long?, val off
         bool(Tags.LyrGetReply.more, more)
         lines.forEach { l -> rec(Tags.LyrGetReply.line) { l.write(this) } }
         i32(Tags.LyrGetReply.offsetMs, offsetMs)
+        u32(Tags.LyrGetReply.crcFull, crcFull)
     }
 
     companion object {
@@ -1096,8 +1166,9 @@ data class LyrGetReply(val crc: Long?, val kind: Int?, val total: Long?, val off
             n.long(Tags.LyrGetReply.total),
             n.long(Tags.LyrGetReply.offset),
             n.bool(Tags.LyrGetReply.more),
-            n.nodes(Tags.LyrGetReply.line).map { LyrLine(it.long(Tags.LyrLine.ms), it.str(Tags.LyrLine.text) ?: "") },
+            n.nodes(Tags.LyrGetReply.line).map { LyrLine.from(it) },
             n.int(Tags.LyrGetReply.offsetMs),
+            n.long(Tags.LyrGetReply.crcFull),
         )
     }
 }
@@ -1110,14 +1181,15 @@ data class LyrOffsetReply(val ms: Int) {
     }
 }
 
-data class LrcReply(val lyrics: Boolean?, val lyricsPlain: Boolean?) {
+data class LrcReply(val lyrics: Boolean?, val lyricsPlain: Boolean?, val lyricsSyl: Int? = null) {
     fun encode() = tlv {
         bool(Tags.LrcPutReply.lyrics, lyrics)
         bool(Tags.LrcPutReply.lyricsPlain, lyricsPlain)
+        u8(Tags.LrcPutReply.lyricsSyl, lyricsSyl)
     }
 
     companion object {
-        fun from(n: Node) = LrcReply(n.bool(Tags.LrcPutReply.lyrics), n.bool(Tags.LrcPutReply.lyricsPlain))
+        fun from(n: Node) = LrcReply(n.bool(Tags.LrcPutReply.lyrics), n.bool(Tags.LrcPutReply.lyricsPlain), n.int(Tags.LrcPutReply.lyricsSyl))
     }
 }
 
@@ -1406,6 +1478,33 @@ fun lyricsCrc(kind: Int, lines: List<LyrLine>): Long {
         }
         c.update(l.text.toByteArray(Charsets.UTF_8))
         c.update(0x0A)
+    }
+    return c.value
+}
+
+fun lyricsCrcFull(kind: Int, lines: List<LyrLine>): Long {
+    if (kind != Enums.LyricsKind.synced) return lyricsCrc(kind, lines)
+    val c = CRC32()
+    fun le(v: Long, n: Int) {
+        for (i in 0 until n) c.update((v ushr (8 * i)).toInt() and 0xFF)
+    }
+    fun piece(text: String, words: List<LyrWord>) {
+        val t = text.toByteArray(Charsets.UTF_8)
+        le(t.size.toLong(), 2)
+        c.update(t)
+        le(words.size.toLong(), 2)
+        c.update(LyrWord.pack(words))
+    }
+    c.update(kind)
+    for (l in lines) {
+        le(l.ms ?: 0, 4)
+        le((l.endMs ?: -1).toLong(), 4)
+        piece(l.text, l.words)
+        c.update(l.roles.size)
+        for (r in l.roles) {
+            c.update(r.kind ?: 0)
+            piece(r.text, r.words)
+        }
     }
     return c.value
 }
