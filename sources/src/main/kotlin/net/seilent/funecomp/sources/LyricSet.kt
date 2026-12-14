@@ -3,6 +3,8 @@ package net.seilent.funecomp.sources
 import net.seilent.funekit.artist.LyricSources
 
 object LyricSet {
+    class Hit(val title: String, val artist: String, val durationMs: Long?, val text: String)
+
     const val LRCRED = "lrcred"
     const val LYRICSPLUS = "lyricsplus"
     const val UNISON = "unison"

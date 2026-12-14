@@ -299,10 +299,10 @@ object Lyrics {
         else -> "code $code"
     }
 
-    private fun plugins(store: LyricStore?): Map<String, (Lrclib.Query) -> Lrclib.Found?> = buildMap<String, (Lrclib.Query) -> Lrclib.Found?> {
-        lrcred?.let { s -> put(LyricSet.LRCRED) { q -> if (store == null) s.get(q, run = null) else s.get(q, store, null) } }
-        lyricsplus?.let { s -> put(LyricSet.LYRICSPLUS) { q -> if (store == null) s.get(q, run = null) else s.get(q, store, null) } }
-        unison?.let { s -> put(LyricSet.UNISON) { q -> if (store == null) s.get(q, run = null) else s.get(q, store, null) } }
+    private fun plugins(store: LyricStore?, once: Boolean = false): Map<String, (Lrclib.Query) -> Lrclib.Found?> = buildMap<String, (Lrclib.Query) -> Lrclib.Found?> {
+        lrcred?.let { s -> put(LyricSet.LRCRED) { q -> if (store == null) s.get(q, run = null, once = once) else s.get(q, store, null) } }
+        lyricsplus?.let { s -> put(LyricSet.LYRICSPLUS) { q -> if (store == null) s.get(q, run = null, once = once) else s.get(q, store, null) } }
+        unison?.let { s -> put(LyricSet.UNISON) { q -> if (store == null) s.get(q, run = null, once = once) else s.get(q, store, null) } }
     }
 
     private fun blocked(gen: Int): Boolean {
@@ -315,9 +315,9 @@ object Lyrics {
         return sources.ordered.all { breakers.getValue(it).open }
     }
 
-    private fun chain(q: Lrclib.Query, t: Pair<Long, String>, l: Lrclib, n: NetEase, s: LyricSources = sources): LyricChain.Chain? {
+    private fun chain(q: Lrclib.Query, t: Pair<Long, String>, l: Lrclib, n: NetEase, s: LyricSources = sources, once: Boolean = false): LyricChain.Chain? {
         val chain = try {
-            LyricChain(s, { l.get(it, run = null) }, { n.get(it, run = null) }, plugins(null), LyricSet.SYLLABLE, LrcForms.level(caps())) { breakers.getValue(it).open }.get(q)
+            LyricChain(s, { l.get(it, run = null) }, { n.get(it, run = null) }, plugins(null, once), LyricSet.SYLLABLE, LrcForms.level(caps())) { breakers.getValue(it).open }.get(q)
         } catch (e: LyricsFileException) {
             Log.w(Remote.TAG, "lyrics ${q.track}: $e")
             done += t
@@ -431,7 +431,7 @@ object Lyrics {
         val t = tried(h)
         val tag = tag(h)
         val id = java.lang.Long.toUnsignedString(h.track)
-        val chain = chain(query(h), t, l, n) ?: return false
+        val chain = chain(query(h), t, l, n, once = true) ?: return false
         if (!on) return false
         val got = chain.found
         if (got?.synced != true && chain.outcome.values.any { it != LyricChain.Outcome.Answered }) {
@@ -546,7 +546,7 @@ object Lyrics {
             return true
         }
         val stored = h.level ?: return true
-        val chain = chain(query(h), t, l, n, sources.copy(lrclib = false, netease = false)) ?: return false
+        val chain = chain(query(h), t, l, n, sources.copy(lrclib = false, netease = false), true) ?: return false
         if (!on) return false
         val found = chain.found
         val form = found?.takeIf { it.synced }?.let { LrcForms.first(it.text, LrcForms.Caps.Doc) }

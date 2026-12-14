@@ -33,9 +33,13 @@ internal class SylFetch(
     unread: Boolean,
     private val log: (String) -> Unit,
 ) {
+    private val agent = "funecomp/$version (https://github.com/seilent/funecomp)"
+
     private val limiter = RateLimiter(INTERVAL_MS, mono)
 
-    private val api = Api(http, "funecomp/$version (https://github.com/seilent/funecomp)", limiter, sleep, tries = TRIES, jitter = { random.nextDouble() * JITTER }, unread = unread)
+    private val api = Api(http, agent, limiter, sleep, tries = TRIES, jitter = { random.nextDouble() * JITTER }, unread = unread)
+
+    private val hand = Api(http, agent, limiter, sleep, tries = HAND_TRIES, jitter = { random.nextDouble() * JITTER }, unread = unread)
 
     fun language(): String = lang()
 
@@ -52,7 +56,7 @@ internal class SylFetch(
             if (lines.getOrNull(1) == "$RULE $part" && clock() - (lines[0].trim().toLongOrNull() ?: 0) in 0 until Lrclib.MISS_MS) return null
         }
         val text = try {
-            text(name, lookup())
+            convert(name, lookup())
         } catch (e: Miss) {
             log("$id $name miss ${e.why}")
             null
@@ -67,7 +71,7 @@ internal class SylFetch(
         return text?.let { Lrclib.Found(it, true) }
     }
 
-    private fun text(name: String, lines: List<Lrc.Line>): String {
+    fun convert(name: String, lines: List<Lrc.Line>): String {
         val w = Lrc.write(lines) ?: line(lines).also { log("$id $name line form") }
         val t = if (w.toByteArray(Charsets.UTF_8).size <= Lrc.CAP) w else fit(w) ?: throw Miss("over cap")
         val b = t.toByteArray(Charsets.UTF_8)
@@ -77,9 +81,9 @@ internal class SylFetch(
         return t
     }
 
-    fun body(step: String, url: String, run: HttpRun?): String? {
+    fun body(step: String, url: String, run: HttpRun?, once: Boolean = false): String? {
         val r = try {
-            api.download(url, MAX_BODY, run) { _, _ -> false }
+            (if (once) hand else api).download(url, MAX_BODY, run) { _, _ -> false }
         } catch (e: HttpTooBig) {
             throw Miss("$step over ${e.maxBytes} bytes")
         } catch (e: HttpUnread) {
@@ -94,7 +98,7 @@ internal class SylFetch(
         return r?.body?.decodeToString()?.removePrefix("\uFEFF")
     }
 
-    fun json(step: String, url: String, run: HttpRun?): J? = body(step, url, run)?.let {
+    fun json(step: String, url: String, run: HttpRun?, once: Boolean = false): J? = body(step, url, run, once)?.let {
         try {
             J.parse(it)
         } catch (_: IllegalArgumentException) {
@@ -107,6 +111,7 @@ internal class SylFetch(
         private const val INTERVAL_MS = 1500L
         private const val JITTER = 0.3
         private const val TRIES = 4
+        private const val HAND_TRIES = 1
         private const val MAX_BODY = 1 shl 20
         private val CODE = Regex("^http ([0-9]+):")
     }

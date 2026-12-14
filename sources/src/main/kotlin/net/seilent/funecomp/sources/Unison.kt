@@ -34,22 +34,28 @@ class Unison(
     private val fetch = SylFetch(LyricSet.UNISON, LOOKUP, http, version, line, fit, lang, clock, sleep, mono, random, true, log)
 
     @Synchronized
-    fun get(q: Lrclib.Query, store: LyricStore = files, run: HttpRun?): Lrclib.Found? {
+    fun get(q: Lrclib.Query, store: LyricStore = files, run: HttpRun?, once: Boolean = false): Lrclib.Found? {
         if (!enabled()) return null
         val d = q.durationMs ?: return null
-        return fetch.get(store, "${q.key}.un") { lookup(q, d, run) }
+        return fetch.get(store, "${q.key}.un") { lookup(q, d, run, once) }
     }
 
-    private fun lookup(q: Lrclib.Query, durationMs: Long, run: HttpRun?): List<Lrc.Line> {
-        val data = answer(q.track, q.artist, durationMs, run) ?: throw Miss("404")
+    private fun lookup(q: Lrclib.Query, durationMs: Long, run: HttpRun?, once: Boolean): List<Lrc.Line> {
+        val data = answer(q.track, q.artist, durationMs, run, false, once) ?: throw Miss("404")
         if (data["confidence"].str == LOW) throw Miss("confidence low")
         if (!LyricMatch.title(data["song"].str, q.track) || !LyricMatch.artistIn(data["artist"].str, q.artist)) throw Miss("no match")
         return Ttml.lines(data["lyrics"].str ?: throw Miss("no lyrics"), fetch.language())
     }
 
-    private fun answer(title: String, artist: String, durationMs: Long, run: HttpRun?): J? {
+    fun hit(title: String, artist: String, durationMs: Long, run: HttpRun?): LyricSet.Hit? = try {
+        answer(title, artist, durationMs, run, true, true)?.let { data -> LyricSet.Hit(data["song"].str ?: "", data["artist"].str ?: "", null, fetch.convert("hand", Ttml.lines(data["lyrics"].str ?: throw Miss("no lyrics"), fetch.language()))) }
+    } catch (_: Miss) {
+        null
+    }
+
+    private fun answer(title: String, artist: String, durationMs: Long, run: HttpRun?, hand: Boolean, once: Boolean): J? {
         val j = try {
-            fetch.json("lyrics", "$BASE/lyrics?song=${Api.enc(title)}&artist=${Api.enc(artist)}&duration=${LyricMatch.seconds(durationMs)}", run) ?: throw Miss("none")
+            fetch.json(if (hand) "hand lyrics" else "lyrics", "$BASE/lyrics?song=${Api.enc(title)}&artist=${Api.enc(artist)}&duration=${LyricMatch.seconds(durationMs)}", run, once) ?: if (hand) throw IOException("unison lyrics none") else throw Miss("none")
         } catch (e: HttpUnread) {
             if (e.code == NOT_FOUND) return null
             throw IOException("unison http ${e.code}")
