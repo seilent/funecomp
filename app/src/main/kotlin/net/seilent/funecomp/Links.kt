@@ -12,7 +12,7 @@ import net.seilent.funecomp.linkapi.LinkPlayer
 import net.seilent.funecomp.linkapi.LinkPlaylists
 import net.seilent.funecomp.linkapi.LinkQuickplay
 import net.seilent.funecomp.linkapi.LinkVolume
-import net.seilent.funekit.artist.LyricSources
+import net.seilent.funecomp.sources.LyricSet
 import net.seilent.funekit.screens.host.VolumeLevel
 import net.seilent.funekit.screens.music.MusicSource
 import kotlin.coroutines.CoroutineContext
@@ -27,7 +27,7 @@ object Links {
     fun volume(core: LinkCore): VolumeLevel = Level(LinkVolume(core))
 
     fun music(core: LinkCore, work: CoroutineContext = Dispatchers.IO): MusicSource =
-        MusicSource(LinkLibrary(core), LinkPlayer(core), LinkQuickplay(core), LinkFavorites(core, npShown.asStateFlow()), LinkPlaylists(core), LinkLyrics(core, lyricsFetch.asStateFlow(), npShown.asStateFlow(), work, LyricPicks::dap) { on -> withContext(Dispatchers.Main) { LyricSources.ORDER.forEach { Lyrics.set(it, on) } } })
+        MusicSource(LinkLibrary(core), LinkPlayer(core), LinkQuickplay(core), LinkFavorites(core, npShown.asStateFlow()), LinkPlaylists(core), LinkLyrics(core, lyricsFetch.asStateFlow(), npShown.asStateFlow(), work, LyricPicks::dap) { on -> withContext(Dispatchers.Main) { LyricSet.ORDER.forEach { Lyrics.set(it, on) } } })
 }
 
 private class Level(private val v: LinkVolume) : VolumeLevel {

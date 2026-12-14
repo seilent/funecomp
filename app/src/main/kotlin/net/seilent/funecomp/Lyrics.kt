@@ -7,14 +7,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import net.seilent.funecomp.link.LyrGet
+import net.seilent.funecomp.linkapi.LinkLyrics
 import net.seilent.funecomp.proto.LrcReply
 import net.seilent.funecomp.proto.LyrLine
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.proto.lyricsCrc
+import net.seilent.funecomp.sources.LrcRed
+import net.seilent.funecomp.sources.LyricSet
+import net.seilent.funecomp.sources.LyricsPlus
 import net.seilent.funecomp.sources.NeMix
 import net.seilent.funecomp.sources.NetEase
+import net.seilent.funecomp.sources.Unison
 import net.seilent.funecomp.state.CardView
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.LyricsFetch
@@ -26,6 +31,7 @@ import net.seilent.funekit.artist.Http
 import net.seilent.funekit.artist.Lrclib
 import net.seilent.funekit.artist.LyricChain
 import net.seilent.funekit.artist.LyricSources
+import net.seilent.funekit.artist.LyricStore
 import net.seilent.funekit.artist.LyricsFileException
 import net.seilent.funekit.artist.MemoryStore
 import net.seilent.funekit.artist.Sweep
@@ -60,12 +66,18 @@ object Lyrics {
     private const val NOT_CHANGED = "lyrics not changed"
     private const val OWN = "song lyrics kept"
     const val HAND = "hand"
-    internal val breakers = LyricSources.ORDER.associateWith { Sweep.Breaker({ SystemClock.elapsedRealtime() }, BREAKER_TRIP, BREAKER_PAUSE_MS) }
+    internal val breakers = LyricSet.ORDER.associateWith { Sweep.Breaker({ SystemClock.elapsedRealtime() }, BREAKER_TRIP, BREAKER_PAUSE_MS) }
     @Volatile private var exec = executor()
     private var context: Context? = null
     internal var lrclib: Lrclib? = null
         private set
     internal var netease: NetEase? = null
+        private set
+    internal var lrcred: LrcRed? = null
+        private set
+    internal var lyricsplus: LyricsPlus? = null
+        private set
+    internal var unison: Unison? = null
         private set
     private var tags: LyricTags? = null
     @Volatile internal var picks: PhonePicks? = null
@@ -81,7 +93,7 @@ object Lyrics {
     private val queued = AtomicBoolean(false)
     @Volatile private var generation = 0
 
-    val DEFAULT = LyricSources(lrclib = true, netease = true)
+    val DEFAULT = LyricSources(lrclib = true, netease = true, order = LyricSet.ORDER, plugins = LyricSet.SYLLABLE.associateWith { true })
 
     var sources by mutableStateOf(DEFAULT)
         private set
@@ -93,13 +105,19 @@ object Lyrics {
         val app = c.applicationContext
         context = app
         val p = prefs(app)
-        sources = LyricSources(p.getBoolean(LyricSources.LRCLIB, true), p.getBoolean(LyricSources.NETEASE, true), LyricSources.order(p.getString(ORDER, null)))
+        sources = LyricSources(p.getBoolean(LyricSources.LRCLIB, true), p.getBoolean(LyricSources.NETEASE, true), LyricSources.order(p.getString(ORDER, null), LyricSet.ORDER), LyricSet.SYLLABLE.associateWith { p.getBoolean(it, true) })
         val version = app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "0"
         val dir = File(app.filesDir, "lyrics")
         val net = http ?: UrlHttp()
         lrclib = Lrclib(dir, net, Agents.of(version), { sources.lrclib })
         val n = NetEase(dir, net, version, { sources.netease }, log = { Log.i(Remote.TAG, it) })
         netease = n
+        val line = { ls: List<Lrc.Line> -> LinkLyrics.text(ls.map { LyrLine(it.ms, it.text) }) }
+        val fit = { t: String -> LrcForms.first(t, LrcForms.Caps.Cap)?.text }
+        val log: (String) -> Unit = { Log.i(Remote.TAG, it) }
+        lrcred = LrcRed(dir, net, version, { sources.on(LyricSet.LRCRED) }, line, fit, log = log)
+        lyricsplus = LyricsPlus(dir, net, version, { sources.on(LyricSet.LYRICSPLUS) }, line, fit, log = log)
+        unison = Unison(dir, net, version, { sources.on(LyricSet.UNISON) }, line, fit, log = log)
         picks = PhonePicks(File(app.filesDir, PICKS), Scrobbles::syncDir) { Log.w(Remote.TAG, it) }
         if (p.getInt(NEMIX, 0) < NeMix.VERSION) {
             try {
@@ -125,6 +143,9 @@ object Lyrics {
         context = null
         lrclib = null
         netease = null
+        lrcred = null
+        lyricsplus = null
+        unison = null
         tags = null
         picks = null
         sources = DEFAULT
@@ -134,9 +155,13 @@ object Lyrics {
 
     fun set(id: String, on: Boolean) {
         val c = context ?: return
-        if (id !in LyricSources.ORDER) return
+        if (id !in LyricSet.ORDER) return
         prefs(c).edit().putBoolean(id, on).apply()
-        sources = if (id == LyricSources.LRCLIB) sources.copy(lrclib = on) else sources.copy(netease = on)
+        sources = when (id) {
+            LyricSources.LRCLIB -> sources.copy(lrclib = on)
+            LyricSources.NETEASE -> sources.copy(netease = on)
+            else -> sources.copy(plugins = sources.plugins + (id to on))
+        }
         Remote.phoneLyrics.sources(if (on) null else id)
         if (!on) return
         try {
@@ -219,9 +244,11 @@ object Lyrics {
         }
         val checkIds = checks.mapTo(HashSet()) { it.track }
         val wants = LyricsPlan.wants(d) { it.track in markedIds || it.track in checkIds || tried(it) in skip }
+        val upgrades = if (d.lyricsSyl) LyricsPlan.upgrades(d) { it.track in markedIds || it.track in checkIds || tried(it) in skip } else emptyList()
         for ((h, reason) in marked.filter { it.first.playing }) if (!replace(h, reason, gen, card, l, n, spec, version, unit, at)) return
         for (h in checks.filter { it.playing }) if (!check(h, gen, card, l, n, spec, version, unit, at)) return
         for (w in wants) if (!want(w, gen, card, l, n, spec, version, unit, at)) return
+        for (h in upgrades) if (!upgrade(h, gen, card, l, n, spec, version, unit, at)) return
         for ((h, reason) in marked.filterNot { it.first.playing }) if (!replace(h, reason, gen, card, l, n, spec, version, unit, at)) return
         for (h in checks.filterNot { it.playing }) if (!check(h, gen, card, l, n, spec, version, unit, at)) return
     }
@@ -237,7 +264,7 @@ object Lyrics {
     private fun tag(h: LyricsPlan.Held) = key(h.title, h.artists.joinToString(", ").ifEmpty { h.artist }, h.album, null)
 
     @Synchronized
-    private fun tags(c: Context) = tags ?: LyricTags(File(c.filesDir, TAGS), "${Lrclib.LOOKUP} ${NetEase.LOOKUP}", Scrobbles::syncDir) { Log.w(Remote.TAG, it) }.also { tags = it }
+    private fun tags(c: Context) = tags ?: LyricTags(File(c.filesDir, TAGS), "${Lrclib.LOOKUP} ${NetEase.LOOKUP} ${LyricSet.LOOKUP}", Scrobbles::syncDir) { Log.w(Remote.TAG, it) }.also { tags = it }
 
     private fun recorded(unit: String?, track: Long) = unit?.let { tags?.get(it, track) }
 
@@ -258,6 +285,26 @@ object Lyrics {
 
     private fun crc(f: Lrclib.Found): Long? = lines(f.text, 0)?.let { (kind, l) -> textCrc(kind, l) }
 
+    private fun main(lines: List<LyrLine>) = lines.map { LyrLine(it.ms, it.text) }
+
+    private fun query(w: LyricsPlan.Want) = Lrclib.Query(w.title, w.artist, w.album, w.durationMs, w.artists, LyricSet.isrc(w.isrc))
+
+    private fun query(h: LyricsPlan.Held) = Lrclib.Query(h.title, h.artist, h.album, h.durationMs, h.artists, LyricSet.isrc(h.isrc))
+
+    private fun caps() = if (Remote.device.lyricsSyl) LrcForms.Caps.Doc else LrcForms.Caps.Put
+
+    private fun word(code: Int) = when (code) {
+        OK -> "ok"
+        NO_REPLY -> "no reply"
+        else -> "code $code"
+    }
+
+    private fun plugins(store: LyricStore?): Map<String, (Lrclib.Query) -> Lrclib.Found?> = buildMap<String, (Lrclib.Query) -> Lrclib.Found?> {
+        lrcred?.let { s -> put(LyricSet.LRCRED) { q -> if (store == null) s.get(q, run = null) else s.get(q, store, null) } }
+        lyricsplus?.let { s -> put(LyricSet.LYRICSPLUS) { q -> if (store == null) s.get(q, run = null) else s.get(q, store, null) } }
+        unison?.let { s -> put(LyricSet.UNISON) { q -> if (store == null) s.get(q, run = null) else s.get(q, store, null) } }
+    }
+
     private fun blocked(gen: Int): Boolean {
         if (gen != generation || !on || Remote.phase != Phase.LIVE) return true
         val bulk = Remote.bulkSending()
@@ -268,9 +315,9 @@ object Lyrics {
         return sources.ordered.all { breakers.getValue(it).open }
     }
 
-    private fun chain(q: Lrclib.Query, t: Pair<Long, String>, l: Lrclib, n: NetEase): LyricChain.Chain? {
+    private fun chain(q: Lrclib.Query, t: Pair<Long, String>, l: Lrclib, n: NetEase, s: LyricSources = sources): LyricChain.Chain? {
         val chain = try {
-            LyricChain(sources, { l.get(it, run = null) }, { n.get(it, run = null) }) { breakers.getValue(it).open }.get(q)
+            LyricChain(s, { l.get(it, run = null) }, { n.get(it, run = null) }, plugins(null), LyricSet.SYLLABLE, LrcForms.level(caps())) { breakers.getValue(it).open }.get(q)
         } catch (e: LyricsFileException) {
             Log.w(Remote.TAG, "lyrics ${q.track}: $e")
             done += t
@@ -293,20 +340,19 @@ object Lyrics {
         if (blocked(gen)) return false
         recorded(unit, w.track)?.takeIf { it.hand }?.let { unhand(unit, w.track, it, "copy gone") }
         val t = tried(w)
-        val chain = chain(Lrclib.Query(w.title, w.artist, w.album, w.durationMs, w.artists), t, l, n) ?: return false
+        val chain = chain(query(w), t, l, n) ?: return false
         if (!on) return false
         val found = chain.found
         if (found == null || !found.synced && !w.plain) {
             if (chain.outcome.values.all { it == LyricChain.Outcome.Answered }) done += t
             return true
         }
-        val bytes = found.text.toByteArray(Charsets.UTF_8)
-        if (bytes.size > Proto.lrcMaxBytes) {
-            Log.i(Remote.TAG, "lyrics ${w.title}: ${bytes.size} bytes over ${Proto.lrcMaxBytes}, skipped")
+        if (LrcForms.first(found.text, caps()) == null) {
+            Log.i(Remote.TAG, "lyrics ${java.lang.Long.toUnsignedString(w.track)}: ${found.text.toByteArray(Charsets.UTF_8).size} bytes, no form fits, skipped")
             done += t
             return true
         }
-        val (code, text) = send(w.track, bytes, found, gen, unit, tag(w), at) ?: return false
+        val (code, text) = send(w.track, found, gen, unit, tag(w), at) ?: return false
         if (code == Err.readOnly) return stop(gen, card, text)
         if (code == Err.busy || code == Err.noCard || code == NO_REPLY) return true
         if (code == Err.staleRev && again(t, at)) return true
@@ -320,19 +366,24 @@ object Lyrics {
         if (blocked(gen)) return false
         hand(h, gen, n, spec, version, unit, at)?.let { return it }
         val t = tried(h)
-        val chain = chain(Lrclib.Query(h.title, h.artist, h.album, h.durationMs, h.artists), t, l, n) ?: return false
+        val id = java.lang.Long.toUnsignedString(h.track)
+        val stored = h.level
+        if (stored != null && stored > 0) {
+            Log.i(Remote.TAG, "lrc del $id skipped, dap copy level $stored")
+            done += t
+            unmark(h, n)
+            return true
+        }
+        val chain = chain(query(h), t, l, n) ?: return false
         if (!on) return false
         var found = chain.found
         if (found?.synced != true && chain.outcome.values.any { it != LyricChain.Outcome.Answered }) return true
-        var bytes = found?.text?.toByteArray(Charsets.UTF_8)
-        if (bytes != null && bytes.size > Proto.lrcMaxBytes) {
-            Log.i(Remote.TAG, "lyrics ${h.title}: ${bytes.size} bytes over ${Proto.lrcMaxBytes}, skipped")
+        if (found != null && LrcForms.first(found.text, caps()) == null) {
+            Log.i(Remote.TAG, "lyrics $id: ${found.text.toByteArray(Charsets.UTF_8).size} bytes, no form fits, skipped")
             found = null
-            bytes = null
         }
-        val id = java.lang.Long.toUnsignedString(h.track)
-        val (code, text) = if (found != null && bytes != null && (found.synced || !h.synced)) {
-            send(h.track, bytes, found, gen, unit, tag(h), at) ?: return false
+        val (code, text) = if (found != null && (found.synced || !h.synced)) {
+            send(h.track, found, gen, unit, tag(h), at) ?: return false
         } else if (!LyricsFetch.lyrflags(Remote.device)) {
             Log.i(Remote.TAG, "lrc del $id kept, link below 1.15")
             done += t
@@ -361,8 +412,8 @@ object Lyrics {
             if (gen != generation) return false
             if (del != OK) {
                 del to line
-            } else if (found != null && bytes != null) {
-                send(h.track, bytes, found, gen, unit, tag(h), at) ?: return false
+            } else if (found != null) {
+                send(h.track, found, gen, unit, tag(h), at) ?: return false
             } else {
                 Log.i(Remote.TAG, "lrc del $id verdict ${if (flags != null) "gone" else "kept"}")
                 done += t
@@ -380,22 +431,29 @@ object Lyrics {
         val t = tried(h)
         val tag = tag(h)
         val id = java.lang.Long.toUnsignedString(h.track)
-        val chain = chain(Lrclib.Query(h.title, h.artist, h.album, h.durationMs, h.artists), t, l, n) ?: return false
+        val chain = chain(query(h), t, l, n) ?: return false
         if (!on) return false
         val got = chain.found
         if (got?.synced != true && chain.outcome.values.any { it != LyricChain.Outcome.Answered }) {
             once("lyrics $id check later, ${if (got == null) "none found" else "plain found"}, ${chain.outcome.entries.joinToString(", ") { "${it.key} ${it.value.javaClass.simpleName.lowercase()}" }}")
             return true
         }
-        val bytes = got?.text?.toByteArray(Charsets.UTF_8)
-        if (bytes != null && bytes.size > Proto.lrcMaxBytes) {
-            Log.i(Remote.TAG, "lyrics $id: ${bytes.size} bytes over ${Proto.lrcMaxBytes}, kept")
+        val form = got?.let { LrcForms.first(it.text, caps()) }
+        if (got != null && form == null) {
+            Log.i(Remote.TAG, "lyrics $id: ${got.text.toByteArray(Charsets.UTF_8).size} bytes, no form fits, kept")
             done += t
             return true
         }
         if (now().field != at.field) {
             once("lyrics $id check later, rev moved")
             return false
+        }
+        val stored = h.level
+        if (got != null && form != null && got.synced && stored != null && form.level > stored && landed(unit, h.track, got) != stored) {
+            val (code, text) = send(h.track, got, gen, unit, tag, at) ?: return false
+            Log.i(Remote.TAG, "lyrics upgrade $id $stored -> ${form.level} ${got.source} -> ${word(code)}")
+            if (code == Err.readOnly) return stop(gen, card, text)
+            return answered(h, code, n, spec, version, at)
         }
         val r = Remote.lyrGet(h.track)
         if (gen != generation) return false
@@ -421,11 +479,18 @@ object Lyrics {
         val was = recorded(unit, h.track)
         val ours = base != null && was?.crc == base
         val relook = ours && was != null && was.old && was.tag == tag
-        if (got != null && bytes != null) {
-            val same = shown != null && lines(got.text, off) == (shown.kind to shown.lines)
+        if (got != null && form != null) {
+            val same = shown != null && lines(got.text, off) == (shown.kind to main(shown.lines))
             if (same || !ours && (off != 0 || !got.synced && shown?.kind == Enums.LyricsKind.synced)) {
                 Log.i(Remote.TAG, "lyrics $id kept, ${if (same) "same" else if (off != 0) "offset set" else "dap copy synced, fetch plain"}")
                 record(unit, h.track, tag, if (same) crc(got) else null)
+                done += t
+                return true
+            }
+            val above = stored != null && stored > form.level
+            if (!ours && above) {
+                Log.i(Remote.TAG, "lyrics $id kept, dap copy level $stored")
+                record(unit, h.track, tag, null)
                 done += t
                 return true
             }
@@ -437,13 +502,19 @@ object Lyrics {
                 done += t
                 return true
             }
+            if (above) {
+                Log.i(Remote.TAG, "lyrics $id kept, $why, dap copy level $stored")
+                record(unit, h.track, tag, base)
+                done += t
+                return true
+            }
             Log.i(Remote.TAG, "lyrics $id replaced, $why")
-            val (code, text) = send(h.track, bytes, got, gen, unit, tag, at) ?: return false
+            val (code, text) = send(h.track, got, gen, unit, tag, at) ?: return false
             if (code == Err.readOnly) return stop(gen, card, text)
             return answered(h, code, n, spec, version, at)
         }
         if (ours && LyricsFetch.lyrflags(Remote.device)) {
-            val unasked = LyricSources.ORDER.filter { chain.outcome[it] != LyricChain.Outcome.Answered }
+            val unasked = LyricSet.ORDER.filter { chain.outcome[it] != LyricChain.Outcome.Answered }
             if (relook && unasked.isNotEmpty()) {
                 Log.i(Remote.TAG, "lyrics $id kept, lookup changed, ${unasked.joinToString(", ")} off")
                 record(unit, h.track, tag, base)
@@ -465,6 +536,34 @@ object Lyrics {
         record(unit, h.track, tag, null)
         done += t
         return true
+    }
+
+    private fun upgrade(h: LyricsPlan.Held, gen: Int, card: Int, l: Lrclib, n: NetEase, spec: String, version: String, unit: String?, at: Rev): Boolean {
+        if (blocked(gen)) return false
+        val t = tried(h)
+        if (kept(unit, h.track)) {
+            done += t
+            return true
+        }
+        val stored = h.level ?: return true
+        val chain = chain(query(h), t, l, n, sources.copy(lrclib = false, netease = false)) ?: return false
+        if (!on) return false
+        val found = chain.found
+        val form = found?.takeIf { it.synced }?.let { LrcForms.first(it.text, LrcForms.Caps.Doc) }
+        if (found == null || form == null || form.level <= stored) {
+            if (chain.outcome.values.all { it == LyricChain.Outcome.Answered || it == LyricChain.Outcome.NotAsked }) done += t
+            return true
+        }
+        val id = java.lang.Long.toUnsignedString(h.track)
+        if (landed(unit, h.track, found) == stored) {
+            Log.i(Remote.TAG, "lyrics upgrade $id $stored -> ${form.level} ${found.source} -> landed $stored before")
+            done += t
+            return true
+        }
+        val (code, text) = send(h.track, found, gen, unit, tag(h), at) ?: return false
+        Log.i(Remote.TAG, "lyrics upgrade $id $stored -> ${form.level} ${found.source} -> ${word(code)}")
+        if (code == Err.readOnly) return stop(gen, card, text)
+        return answered(h, code, n, spec, version, at)
     }
 
     private fun hand(h: LyricsPlan.Held, gen: Int, n: NetEase, spec: String, version: String, unit: String?, at: Rev): Boolean? {
@@ -565,20 +664,25 @@ object Lyrics {
 
     private fun unmark(h: LyricsPlan.Held, n: NetEase) = n.unmark(h.keys.map { key(h.title, it, h.album, h.durationMs) })
 
-    private fun send(track: Long, bytes: ByteArray, found: Lrclib.Found, gen: Int, unit: String?, tag: String, at: Rev): Pair<Int, String?>? {
+    private fun send(track: Long, found: Lrclib.Found, gen: Int, unit: String?, tag: String, at: Rev): Pair<Int, String?>? {
         if (kept(unit, track)) return KEPT to null
         val snap = at.snap
         val rev = if (snap != null) null else at.rev ?: return null
         if (gen != generation) return null
-        val (code, text) = put(track, rev, snap, bytes, found.synced, found.source)
+        val (code, text) = put(track, rev, snap, found, found.source)
         if (gen != generation) return null
         if (code == Err.staleRev && now().field != at.field) return null
-        if (code == null) record(unit, track, tag, crc(found))
+        if (code == null && unit != null) tags?.put(unit, track, tag, crc(found), sum(found), LyricsPlan.held(Remote.device) { false }.firstOrNull { it.track == track }?.level)
         return (code ?: OK) to text
     }
 
-    private fun del(track: Long, reason: String, unit: String?): Triple<Int, LrcReply?, String?> {
-        if (kept(unit, track)) return Triple(KEPT, null, null)
+    private fun sum(f: Lrclib.Found) = CRC32().apply { update(f.text.toByteArray(Charsets.UTF_8)) }.value
+
+    private fun landed(unit: String?, track: Long, f: Lrclib.Found) = recorded(unit, track)?.takeIf { it.sent == sum(f) }?.landed
+
+    private fun del(track: Long, reason: String, unit: String?): Triple<Int, LrcReply?, String?> = if (kept(unit, track)) Triple(KEPT, null, null) else drop(track, reason)
+
+    private fun drop(track: Long, reason: String): Triple<Int, LrcReply?, String?> {
         val latch = CountDownLatch(1)
         val code = AtomicReference<Triple<Int, LrcReply?, String?>>(Triple(NO_REPLY, null, null))
         Remote.lrcDel(track, reason) { c, flags, text ->
@@ -592,22 +696,62 @@ object Lyrics {
     fun pick(track: Long, h: LyricsPlan.Held?, source: String, text: String): LyricPicked {
         val id = java.lang.Long.toUnsignedString(track)
         val mine = lines(text, 0) ?: return LyricPicked.Empty
-        val bytes = text.toByteArray(Charsets.UTF_8)
-        val sent = { a: Rev, ms: Long -> put(track, if (a.snap != null) null else a.rev, a.snap, bytes, true, HAND, ms) }
+        val form = LrcForms.first(text, caps())
+        if (form == null) {
+            Log.i(Remote.TAG, "lyrics pick $id ${text.toByteArray(Charsets.UTF_8).size} bytes, no form fits")
+            return LyricPicked.Empty
+        }
+        val found = Lrclib.Found(text, true, HAND)
+        val sent = { a: Rev, ms: Long -> put(track, if (a.snap != null) null else a.rev, a.snap, found, HAND, ms) }
         val at = now()
         if (!at.known()) {
             Log.i(Remote.TAG, "lyrics pick $id $source -> no rev")
             return LyricPicked.Toast(NOT_CHANGED)
         }
         picking += track
+        var deleted = false
+        var refill = false
         try {
-            val first = sent(at, TimeUnit.SECONDS.toMillis(PUT_WAIT_S))
-            val (code, line) = if (first.first != Err.staleRev) first else {
-                val end = SystemClock.elapsedRealtime() + TimeUnit.SECONDS.toMillis(PUT_WAIT_S)
-                moved(at, end)?.let { sent(it, end - SystemClock.elapsedRealtime()) } ?: first
+            val wait = TimeUnit.SECONDS.toMillis(PUT_WAIT_S)
+            var cur = at
+            val go = {
+                val first = sent(cur, wait)
+                if (first.first != Err.staleRev) first else {
+                    val end = SystemClock.elapsedRealtime() + wait
+                    moved(cur, end)?.let {
+                        cur = it
+                        sent(it, end - SystemClock.elapsedRealtime())
+                    } ?: first
+                }
             }
+            val wipe = {
+                val (del, _, line) = drop(track, "hand pick")
+                deleted = del == OK
+                if (del != OK) del to line else go()
+            }
+            val stored = LyricsPlan.held(Remote.device) { false }.firstOrNull { it.track == track }?.level
+            var got = if (stored != null && stored > form.level) {
+                Log.i(Remote.TAG, "lyrics pick $id dap copy level $stored")
+                wipe()
+            } else {
+                go()
+            }
+            if (!deleted && got.first == Err.refused && got.second?.let { Remote.REFUSALS[it] } == null) {
+                Log.i(Remote.TAG, "lyrics pick $id refused, dap copy level hidden")
+                got = wipe()
+            }
+            val failed = got.first
+            if (deleted && failed != null) {
+                Log.i(Remote.TAG, "lyrics pick $id copy deleted, put ${word(failed)}, once more")
+                got = sent(cur, wait)
+            }
+            val (code, line) = got
             if (code != null) {
                 Log.i(Remote.TAG, "lyrics pick $id $source -> ${if (code == NO_REPLY) "no reply" else "code $code"}")
+                if (deleted) {
+                    Log.i(Remote.TAG, "lyrics pick $id copy deleted, put ${word(code)}")
+                    refill = true
+                }
                 return LyricPicked.Toast(
                     when (code) {
                         Err.noCard -> CardView.REFUSED
@@ -633,7 +777,7 @@ object Lyrics {
                 }
             }
             val own = when (val r = Remote.lyrGet(track)) {
-                is LyrGet.Outcome.Lines -> lines(text, r.offsetMs ?: 0) != (r.kind to r.lines)
+                is LyrGet.Outcome.Lines -> lines(text, r.offsetMs ?: 0) != (r.kind to main(r.lines))
                 is LyrGet.Outcome.None -> true
                 else -> {
                     Log.i(Remote.TAG, "lyrics pick $id shown copy unread, ${(r as? LyrGet.Outcome.Failed)?.code?.let { "code $it" } ?: "no reply"}")
@@ -644,6 +788,15 @@ object Lyrics {
             return if (own) LyricPicked.Toast(OWN) else LyricPicked.Done
         } finally {
             picking -= track
+            if (refill) {
+                try {
+                    exec.execute {
+                        done.removeAll { it.first == track }
+                        poke()
+                    }
+                } catch (_: RejectedExecutionException) {
+                }
+            }
         }
     }
 
@@ -680,18 +833,35 @@ object Lyrics {
         val n = netease ?: return PhoneLyrics.Found.Unavailable
         if (Remote.phase != Phase.LIVE) return PhoneLyrics.Found.Unavailable
         val store = MemoryStore()
-        return PhoneLyrics.ask(a, sources, { l.get(it, store, null) }, { n.get(it, store, null) }, { breakers.getValue(it).open }, { id, failed -> breakers.getValue(id).result(failed) }) { Log.w(Remote.TAG, it) }
+        return PhoneLyrics.ask(a, sources, { l.get(it, store, null) }, { n.get(it, store, null) }, plugins(store), { breakers.getValue(it).open }, { id, failed -> breakers.getValue(id).result(failed) }) { Log.w(Remote.TAG, it) }
     }
 
-    private fun put(track: Long, libRev: Long?, snapRev: Long?, bytes: ByteArray, synced: Boolean, source: String, waitMs: Long = TimeUnit.SECONDS.toMillis(PUT_WAIT_S)): Pair<Int?, String?> {
-        val latch = CountDownLatch(1)
-        val code = AtomicReference<Pair<Int?, String?>>(NO_REPLY to null)
-        Remote.lrcPut(track, libRev, snapRev, bytes, CRC32().apply { update(bytes) }.value, synced, source) { c, text ->
-            code.set(c to text)
-            latch.countDown()
+    private fun put(track: Long, libRev: Long?, snapRev: Long?, found: Lrclib.Found, source: String, waitMs: Long = TimeUnit.SECONDS.toMillis(PUT_WAIT_S)): Pair<Int?, String?> {
+        val id = java.lang.Long.toUnsignedString(track)
+        var last: Pair<Int?, String?> = Err.tooBig to null
+        for (f in LrcForms.forms(found.text, caps())) {
+            if (!f.fits) {
+                Log.i(Remote.TAG, "lyrics trim $id ${f.step} ${f.bytes.size}/${f.z?.size ?: "-"}${if (f.cut) " cut" else ""}")
+                continue
+            }
+            val latch = CountDownLatch(1)
+            val code = AtomicReference<Pair<Int?, String?>>(NO_REPLY to null)
+            val reply = { c: Int?, text: String? ->
+                code.set(c to text)
+                latch.countDown()
+            }
+            val z = f.z
+            if (z != null) Remote.lrcDoc(track, libRev, snapRev, f.bytes, z, f.level, source, reply) else Remote.lrcPut(track, libRev, snapRev, f.bytes, CRC32().apply { update(f.bytes) }.value, found.synced, source, reply)
+            latch.await(waitMs, TimeUnit.MILLISECONDS)
+            val got = code.get()
+            if (got.first != Err.tooBig || Remote.device.hello?.minor == Proto.minor) return got
+            if (source != HAND && track in picking) {
+                Log.i(Remote.TAG, "lyrics $id kept, hand pick")
+                return KEPT to null
+            }
+            last = got
         }
-        latch.await(waitMs, TimeUnit.MILLISECONDS)
-        return code.get()
+        return last
     }
 
     private fun executor() = Executors.newSingleThreadScheduledExecutor { Thread(it, "lyrics").apply { isDaemon = true } }

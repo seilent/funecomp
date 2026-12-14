@@ -8,6 +8,7 @@ import net.seilent.funecomp.linkapi.LinkLyrics
 import net.seilent.funecomp.proto.LyrLine
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.gen.Enums
+import net.seilent.funecomp.sources.LyricSet
 import net.seilent.funecomp.state.LyricsFetch
 import net.seilent.funecomp.state.PhoneKey
 import net.seilent.funekit.artist.Lrclib
@@ -236,6 +237,7 @@ class PhoneLyrics(
             sources: LyricSources,
             lrclib: (Lrclib.Query) -> Lrclib.Found?,
             netease: (Lrclib.Query) -> Lrclib.Found?,
+            plugins: Map<String, (Lrclib.Query) -> Lrclib.Found?>,
             open: (String) -> Boolean,
             result: (String, Boolean) -> Unit,
             log: (String) -> Unit = {},
@@ -244,7 +246,7 @@ class PhoneLyrics(
             val known = a.durationMs.takeIf { it > 0 }
             val unknown = { id: String -> id == LyricSources.NETEASE && known == null }
             val fit = { f: Lrclib.Found? -> f?.takeIf { it.text.toByteArray(Charsets.UTF_8).size <= Lrc.CAP } }
-            val c = LyricChain(sources, { fit(lrclib(it)) }, { fit(netease(it)) }) { open(it) || unknown(it) }
+            val c = LyricChain(sources, { fit(lrclib(it)) }, { fit(netease(it)) }, plugins.mapValues { (_, f) -> { q: Lrclib.Query -> fit(f(q)) } }, LyricSet.SYLLABLE, LrcForms.level(LrcForms.Caps.Cap)) { open(it) || unknown(it) }
                 .get(Lrclib.Query(a.key.title, a.key.artist, null, known, a.artists))
             for ((id, o) in c.outcome) {
                 when (o) {

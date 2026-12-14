@@ -182,6 +182,8 @@ data class DeviceState(
 
     val books: Boolean get() = both(Feature.books)
 
+    val lyricsSyl: Boolean get() = both(Feature.lyricsSyl)
+
     val quickplay: Boolean get() = both(Feature.quickplay)
 
     val rowPages: Boolean get() = both(Feature.rowPages)

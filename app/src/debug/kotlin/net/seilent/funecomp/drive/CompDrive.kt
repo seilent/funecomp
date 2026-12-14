@@ -3,6 +3,7 @@ package net.seilent.funecomp.drive
 import android.view.View
 import androidx.lifecycle.Lifecycle
 import net.seilent.funecomp.sources.ArtSources
+import net.seilent.funecomp.sources.LyricSet
 import net.seilent.funecomp.ui.CONNECTION_DAP
 import net.seilent.funecomp.ui.CONNECTION_SETTINGS
 import net.seilent.funecomp.ui.DriveParts
@@ -12,7 +13,6 @@ import net.seilent.funecomp.ui.Screen
 import net.seilent.funecomp.ui.connectionUnitRows
 import net.seilent.funecomp.ui.settingText
 import net.seilent.funecomp.ui.statusText
-import net.seilent.funekit.artist.LyricSources
 import net.seilent.funekit.drive.Drive
 import net.seilent.funekit.drive.DriveHost
 import net.seilent.funekit.drive.DriveLine
@@ -48,7 +48,7 @@ private val KEPT = (
     listOf("state", "line", "pct", "mb", "stop").map { "send.$it" } +
     (listOf(CONNECTION_DAP, CONNECTION_SETTINGS) + ONLINE_PIVOTS + STREAMING).map { "pivot.$it" } +
     ArtSources.ORDER.map { "art.src.$it" } +
-    LyricSources.ORDER.map { "lyr.src.$it" } +
+    LyricSet.ORDER.map { "lyr.src.$it" } +
     listOf("art.clear", "art.picked", "art.blocked", "art.credits", "lyrics.copyright")
 ).toSet()
 

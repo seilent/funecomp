@@ -139,11 +139,12 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import java.util.zip.CRC32
 
 val LINK_FEATURES = Groups.mask(
     "artBlock", "artPick", "imgOrigin", "playLog", "imgSource", "liveRows", "svcLogin", "svcAccount", "eqSlots", "eqStages", "appPkg", "trackArtist",
     "libDelete", "cardLog", "scrobWifi", "books", "libSections", "quickplay", "playlistEdit", "trackInfo", "artistSongs", "rowPages", "about",
-    "playerPkg", "pkgGo",
+    "playerPkg", "pkgGo", "lyricsSyl",
 )
 
 object Remote : Control, LinkPort {
@@ -1649,6 +1650,24 @@ object Remote : Control, LinkPort {
         s.request(Msg.LRC_PUT, Req.lrcPut(track, libRev, text, crc, snapRev)) { r ->
             if (r is Session.Result.Ok) offset?.replaced(track)
             Log.i(TAG, "lrc put ${java.lang.Long.toUnsignedString(track)} ${text.size} ${if (synced) "synced" else "plain"} $source -> ${if (r is Session.Result.Failed) "error ${r.error.code}" else r.javaClass.simpleName.lowercase()}")
+            done(
+                when (r) {
+                    is Session.Result.Ok -> null
+                    is Session.Result.Failed -> r.error.code
+                    is Session.Result.Unsupported -> Err.unknown
+                    else -> -1
+                },
+                (r as? Session.Result.Failed)?.error?.text,
+            )
+        }
+    }
+
+    fun lrcDoc(track: Long, libRev: Long?, snapRev: Long?, raw: ByteArray, data: ByteArray, level: Int, source: String, done: (Int?, String?) -> Unit) {
+        val s = link?.session ?: return done(-1, null)
+        s.request(Msg.LRC_DOC, Req.lrcDoc(track, libRev, raw.size.toLong(), data, CRC32().apply { update(raw) }.value, snapRev)) { r ->
+            val flags = (r as? Session.Result.Ok)?.let { LrcReply.fromDoc(it.body) }
+            if (flags != null) offset?.replaced(track)
+            Log.i(TAG, "lrc doc ${java.lang.Long.toUnsignedString(track)} ${raw.size}/${data.size} level $level $source -> ${if (r is Session.Result.Failed) "error ${r.error.code}" else r.javaClass.simpleName.lowercase()}${flags?.lyricsSyl?.let { " syl $it" } ?: ""}")
             done(
                 when (r) {
                     is Session.Result.Ok -> null
