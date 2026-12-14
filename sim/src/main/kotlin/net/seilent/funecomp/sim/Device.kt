@@ -552,6 +552,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private val greeted = HashSet<Out>()
     private val scrobLogs = HashMap<Long, ScrobLog>()
     private val scrobShown = HashMap<Out, Pair<Long, Int>>()
+    private val lyrShown = HashMap<Out, List<Any?>>()
+    private val queueLyrShown = HashMap<Out, HashMap<Int, List<Any?>>>()
     private var delWait = false
     private var delGone: Set<Long> = emptySet()
     private var delGuard: Set<Long> = emptySet()
@@ -1056,7 +1058,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val svc = row?.service?.takeIf { svcApp(out) }
         val scrob = if (out != null && scrobBit(out)) scrobNow().also { scrobShown[out] = it } else null
         val parked = if (both(out, Feature.about)) scrobParked() else 0
-        stream.over(State(
+        val s = stream.over(State(
             source, output, row?.takeIf { !chapter || bookPeer }?.let { rowTrack(it) }, row?.title, row?.artist, row?.artists.orEmpty(),
             row?.mbids.orEmpty(), row?.durationMs, position(), sample, sent, playing, shuffle, repeat,
             volume, maxVolume, bat, queueRev, slot.toLong(), queue.size.toLong(), lib.rev, row?.album, sleepLeft(),
@@ -1094,7 +1096,14 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             lyricsSyl = if (both(out, Feature.lyricsSyl) && t != null && !unread) storeLevel(t.id) else null,
             lyricsCrcFull = if (both(out, Feature.lyricsSyl) && t != null && !unread) served(t.id)?.crcFull else null,
             isrc = if (both(out, Feature.lyricsSyl) && t != null) isrc(t) else null,
-        )).encode()
+        ))
+        if (out != null && both(out, Feature.lyricsSyl)) {
+            val shown = listOf(s.lyricsSyl, s.lyricsCrcFull, s.isrc)
+            if (lyrShown.put(out, shown) != shown && t != null) {
+                opts.log("state lyrics track=${java.lang.Long.toUnsignedString(t.id)} syl=${s.lyricsSyl ?: "-"} crcfull=${s.lyricsCrcFull?.let { "%08x".format(it) } ?: "-"} isrc=${s.isrc ?: "-"}")
+            }
+        }
+        s.encode()
     }
 
     private fun battery() = opts.battery.at(now() - started)
@@ -1240,6 +1249,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         cardLostSent.remove(out)
         helloAt.remove(out)
         scrobShown.remove(out)
+        lyrShown.remove(out)
+        queueLyrShown.remove(out)
         greeted.remove(out)
         peerApp.remove(out)
         if (pushOut === out) pushOut = null
@@ -2570,12 +2581,21 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 else -> QueueItem(id, t?.title)
             }
         }
+        val shown = queueLyrShown.getOrPut(out) { HashMap() }
+        shown.keys.removeAll { it >= items.size }
         val end = minOf(items.size, offset + count)
         val fixed = Queue(queueRev, PageInfo(0, 0, false), emptyList()).encode().size + 8
         var at = offset
         do {
             val n = PageInfo.fill(items.map { it.size }, at, fixed, count = end - at)
             send(out, Msg.QUEUE, Queue(queueRev, PageInfo(at.toLong(), items.size.toLong(), at + n < items.size), items.subList(at, at + n)).encode())
+            for (slot in at until at + n) {
+                val item = items[slot]
+                val now = listOf(item.lyricsSyl, item.isrc)
+                if (shown.put(slot, now) != now && (item.lyricsSyl != null || item.isrc != null)) {
+                    opts.log("queue lyrics slot=$slot track=${java.lang.Long.toUnsignedString(queue[slot])} lyricsSyl=${item.lyricsSyl ?: "-"} isrc=${item.isrc ?: "-"}")
+                }
+            }
             at += n
         } while (at < end)
     }
@@ -3562,6 +3582,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val same = phone[track]?.contentEquals(text) == true
         phone[track] = text
         opts.log("stored lrc track=${java.lang.Long.toUnsignedString(track)} bytes=${text.size} kind=${if (synced) "synced" else "plain"}")
+        if (both(out, Feature.lyricsSyl) && opts.minor >= 15) storeLevel(track)?.let { opts.log("lrc reply track=${java.lang.Long.toUnsignedString(track)} syl=$it") }
         if (own) opts.log("lrc put track=${java.lang.Long.toUnsignedString(track)} not served")
         if (!same && offsets.remove(track) != null) opts.log("lyr offset reset track=${java.lang.Long.toUnsignedString(track)}")
         return Answer.Ok(lrcFlags(track, both(out, Feature.lyricsSyl)), state = queue.getOrNull(slot) == track)
