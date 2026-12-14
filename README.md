@@ -38,8 +38,8 @@ fanart.tv runs only with your own fanart.tv key: Online > art > FANART.TV > KEY.
 
 ## Lyrics
 
-funeCOMP looks up lyrics on the phone and sends them to the device. LRCLIB and NetEase are on by default: Online >
-lyrics.
+Lyrics are looked up on the phone and sent to the device. LRCLIB, NetEase, lrc.red, LyricsPlus and Unison are on by
+default: Online > lyrics. Lyrics timed by the syllable are picked over lyrics timed by the line.
 
 ## Scrobbling
 
