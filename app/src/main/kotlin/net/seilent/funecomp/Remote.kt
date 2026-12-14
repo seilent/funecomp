@@ -150,7 +150,7 @@ object Remote : Control, LinkPort {
     const val TAG = "Funecomp"
     const val RECEIVER = DeviceState.RECEIVER
     const val USB_DAC = DeviceState.USB_DAC
-    private val REFUSALS = mapOf(RECEIVER to DeviceState.RECEIVER_MODE, USB_DAC to DeviceState.USB_DAC_MODE)
+    internal val REFUSALS = mapOf(RECEIVER to DeviceState.RECEIVER_MODE, USB_DAC to DeviceState.USB_DAC_MODE)
     private val QUEUE_PLAYS = setOf(Enums.QueueCmd.playAt, Enums.QueueCmd.playNext, Enums.QueueCmd.add)
     private const val BACKDROP_SIDE = 2048
     private const val BOOT = "boot."

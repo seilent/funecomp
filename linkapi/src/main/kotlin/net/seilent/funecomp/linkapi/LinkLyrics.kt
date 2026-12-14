@@ -26,10 +26,11 @@ import net.seilent.funecomp.state.OffsetSend
 import net.seilent.funekit.api.Card
 import net.seilent.funekit.api.Disconnected
 import net.seilent.funekit.api.LyricCopy
+import net.seilent.funekit.api.LyricSearch
 import net.seilent.funekit.api.Lyrics
 import kotlin.coroutines.CoroutineContext
 
-class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boolean>, private val shown: StateFlow<Boolean>, private val work: CoroutineContext = Dispatchers.IO, private val fetching: suspend (Boolean) -> Unit) : Lyrics {
+class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boolean>, private val shown: StateFlow<Boolean>, private val work: CoroutineContext = Dispatchers.IO, private val picks: (Long) -> LyricSearch? = { null }, private val fetching: suspend (Boolean) -> Unit) : Lyrics {
     private class Edit(val send: OffsetSend) {
         val settled = MutableStateFlow(true)
         @Volatile var failed: Int? = null
@@ -256,6 +257,8 @@ class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boole
     }
 
     override suspend fun setFetch(on: Boolean) = fetching(on)
+
+    override fun search(track: Long): LyricSearch? = picks(track)
 
     companion object {
         private const val SECOND = 1000L

@@ -27,7 +27,7 @@ object Links {
     fun volume(core: LinkCore): VolumeLevel = Level(LinkVolume(core))
 
     fun music(core: LinkCore, work: CoroutineContext = Dispatchers.IO): MusicSource =
-        MusicSource(LinkLibrary(core), LinkPlayer(core), LinkQuickplay(core), LinkFavorites(core, npShown.asStateFlow()), LinkPlaylists(core), LinkLyrics(core, lyricsFetch.asStateFlow(), npShown.asStateFlow(), work) { on -> withContext(Dispatchers.Main) { LyricSources.ORDER.forEach { Lyrics.set(it, on) } } })
+        MusicSource(LinkLibrary(core), LinkPlayer(core), LinkQuickplay(core), LinkFavorites(core, npShown.asStateFlow()), LinkPlaylists(core), LinkLyrics(core, lyricsFetch.asStateFlow(), npShown.asStateFlow(), work, LyricPicks::dap) { on -> withContext(Dispatchers.Main) { LyricSources.ORDER.forEach { Lyrics.set(it, on) } } })
 }
 
 private class Level(private val v: LinkVolume) : VolumeLevel {

@@ -12,7 +12,7 @@ class LyricTags(
     private val dirSync: (File) -> Unit = {},
     private val log: (String) -> Unit = {},
 ) {
-    data class Row(val tag: String, val crc: Long?, val at: Long = 0, val old: Boolean = false)
+    data class Row(val tag: String, val crc: Long?, val at: Long = 0, val old: Boolean = false, val hand: Boolean = false)
 
     private val rows = LinkedHashMap<Pair<String, Long>, Row>()
     private var lines = 0
@@ -34,8 +34,15 @@ class LyricTags(
 
     @Synchronized
     fun put(unit: String, track: Long, tag: String, crc: Long?) {
-        val k = unit to track
-        val r = Row(tag, crc, if (crc == null) System.currentTimeMillis() else 0)
+        if (rows[unit to track]?.hand != true) write(unit to track, Row(tag, crc, if (crc == null) System.currentTimeMillis() else 0))
+    }
+
+    @Synchronized
+    fun hand(unit: String, track: Long, tag: String, crc: Long?, on: Boolean, was: Row? = null) {
+        if (was == null || rows[unit to track] == was) write(unit to track, Row(tag, crc, hand = on))
+    }
+
+    private fun write(k: Pair<String, Long>, r: Row) {
         if (rows[k] == r) return
         put(k, r)
         if (lines >= COMPACT) save() else append(k, r)
@@ -58,10 +65,11 @@ class LyricTags(
         lines = read.size
         for (line in read) {
             val p = line.split('\t')
-            if (p.size != FIELDS || p[2].isEmpty()) continue
+            val hand = p.size == FIELDS + 1 && p[FIELDS] == HAND
+            if (p.size != FIELDS && !hand || p[2].isEmpty()) continue
             val track = p[1].toULongOrNull()?.toLong() ?: continue
             val k = Tsv.unescape(p[0]) to track
-            val r = if (p[3].startsWith(NONE)) none(p[2], p[3]) else ours(p[2], p[3])
+            val r = if (p[3].startsWith(NONE)) none(p[2], p[3]) else ours(p[2], p[3])?.copy(hand = hand)
             if (r == null) rows.remove(k) else put(k, r)
         }
     }
@@ -82,7 +90,7 @@ class LyricTags(
 
     private fun line(k: Pair<String, Long>, r: Row): String {
         val s = if (r.old) "" else " $stamp"
-        return listOf(Tsv.escape(k.first), java.lang.Long.toUnsignedString(k.second), r.tag, r.crc?.let { "$it$s" } ?: "$NONE${r.at}$s").joinToString("\t", postfix = "\n")
+        return (listOf(Tsv.escape(k.first), java.lang.Long.toUnsignedString(k.second), r.tag, r.crc?.let { "$it$s" } ?: "$NONE${r.at}$s") + listOfNotNull(HAND.takeIf { r.hand })).joinToString("\t", postfix = "\n")
     }
 
     private fun append(k: Pair<String, Long>, r: Row) {
@@ -112,5 +120,6 @@ class LyricTags(
         private const val COMPACT = 2 * MAX_ROWS
         private const val FIELDS = 4
         private const val NONE = "-"
+        private const val HAND = "hand"
     }
 }
