@@ -8,6 +8,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.sources.NetEase
 import net.seilent.funecomp.state.LyricsPlan
+import net.seilent.funecomp.state.PhoneKey
 import net.seilent.funecomp.ui.Phase
 import net.seilent.funekit.api.LyricFind
 import net.seilent.funekit.api.LyricHit
@@ -19,6 +20,7 @@ import net.seilent.funekit.artist.LyricSources
 import net.seilent.funekit.core.Lrc
 import java.io.IOException
 import java.util.concurrent.Executors
+import java.util.zip.CRC32
 
 object LyricPicks {
     private const val SOURCE_HITS = 10
@@ -37,6 +39,17 @@ object LyricPicks {
         val held = LyricsPlan.held(d) { false }.firstOrNull { it.playing }
         return Handle(java.lang.Long.toUnsignedString(track), s.title, s.artist ?: s.artists.joinToString(", ").ifEmpty { null }, Proto.lrcMaxBytes) { source, text ->
             Lyrics.pick(track, held, source, text)
+        }
+    }
+
+    fun phone(key: PhoneKey): LyricSearch? {
+        if (!Lyrics.on || Remote.phase != Phase.LIVE) return null
+        val crc = CRC32().apply { update("${key.title}\n${key.artist}".toByteArray(Charsets.UTF_8)) }.value
+        val id = "phone:${java.lang.Long.toHexString(crc)}"
+        return Handle(id, key.title, key.artist, Lrc.CAP) { source, text ->
+            Remote.phoneLyrics.pick(key, text)
+            Log.i(Remote.TAG, "phone lyrics $id -> hand $source")
+            LyricPicked.Done
         }
     }
 

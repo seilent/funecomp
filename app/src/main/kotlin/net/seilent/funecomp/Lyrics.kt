@@ -46,6 +46,7 @@ object Lyrics {
     private const val ORDER = "order"
     private const val NEMIX = "nemix"
     private const val TAGS = "lyrictags.tsv"
+    private const val PICKS = "phonepicks.tsv"
     private const val TRIES = 2
     private const val PUT_WAIT_S = 30L
     private const val DRAIN_S = 2L
@@ -67,6 +68,8 @@ object Lyrics {
     internal var netease: NetEase? = null
         private set
     private var tags: LyricTags? = null
+    @Volatile internal var picks: PhonePicks? = null
+        private set
     private val picking = ConcurrentHashMap.newKeySet<Long>()
     private val done = HashSet<Pair<Long, String>>()
     private val said = HashSet<String>()
@@ -97,6 +100,7 @@ object Lyrics {
         lrclib = Lrclib(dir, net, Agents.of(version), { sources.lrclib })
         val n = NetEase(dir, net, version, { sources.netease }, log = { Log.i(Remote.TAG, it) })
         netease = n
+        picks = PhonePicks(File(app.filesDir, PICKS), Scrobbles::syncDir) { Log.w(Remote.TAG, it) }
         if (p.getInt(NEMIX, 0) < NeMix.VERSION) {
             try {
                 exec.execute {
@@ -122,6 +126,7 @@ object Lyrics {
         lrclib = null
         netease = null
         tags = null
+        picks = null
         sources = DEFAULT
         Remote.phoneLyrics.clear()
         network()

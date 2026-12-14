@@ -295,7 +295,7 @@ object Remote : Control, LinkPort {
     private var transition: ScheduledFuture<*>? = null
     @Volatile private var thumbs: ThumbWorker? = null
     @Volatile private var precache: Precache? = null
-    val phoneLyrics: PhoneLyrics = PhoneLyrics(Lyrics::phone, Lyrics::phoneChain, { phoneKit.poke() }) { Log.i(TAG, it) }
+    val phoneLyrics: PhoneLyrics = PhoneLyrics(Lyrics::phone, Lyrics::phoneChain, { phoneKit.poke() }, { Lyrics.picks }) { Log.i(TAG, it) }
     override val phoneKit: KitPhoneLyrics = KitPhoneLyrics(phoneLyrics, { device.playback.state }, Links.npShown)
     val phoneCover = PhoneCover({ crc, cancel -> link?.session?.let { ArtGet(it, cancel).run(PhoneCover.PHONE_TRACK, Proto.artMaxPx) } }, log = { Log.i(TAG, it) })
     @Volatile private var offset: OffsetEdit? = null

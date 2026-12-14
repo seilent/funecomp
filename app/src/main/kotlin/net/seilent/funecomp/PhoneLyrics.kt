@@ -26,6 +26,7 @@ class PhoneLyrics(
     private val run: (() -> Unit) -> Boolean,
     private val chain: (Ask) -> Found,
     private val poke: () -> Unit,
+    private val picks: () -> PhonePicks?,
     private val log: (String) -> Unit = {},
 ) {
     data class Ask(val key: PhoneKey, val durationMs: Long, val artists: List<String>)
@@ -103,29 +104,36 @@ class PhoneLyrics(
         return c
     }
 
-    fun see(s: State, now: Long, shown: Boolean): Long? = synchronized(lock) {
+    fun see(s: State, now: Long, shown: Boolean): Long? {
         val key = PhoneKey.of(s)
-        if (key == null) {
-            seen = null
-            settled = null
+        val pick = key?.takeIf { shown }?.let { picks()?.get(it) }
+        synchronized(lock) {
+            if (key == null) {
+                seen = null
+                settled = null
+                return null
+            }
+            if (key != seen) {
+                seen = key
+                seenAt = now
+            }
+            val wait = SETTLE_MS - (now - seenAt)
+            if (wait > 0) return wait
+            if (settled != key) {
+                settled = key
+                if (entries[key]?.kind == Kind.Unavailable) entries.remove(key)
+            }
+            if (shown) want(Ask(key, s.durationMs ?: 0, s.artists), pick)
             return null
         }
-        if (key != seen) {
-            seen = key
-            seenAt = now
-        }
-        val wait = SETTLE_MS - (now - seenAt)
-        if (wait > 0) return wait
-        if (settled != key) {
-            settled = key
-            if (entries[key]?.kind == Kind.Unavailable) entries.remove(key)
-        }
-        if (shown) want(Ask(key, s.durationMs ?: 0, s.artists))
-        return null
     }
 
-    private fun want(a: Ask) {
+    private fun want(a: Ask, pick: String?) {
         val e = entries[a.key]
+        if (pick != null && e?.source != Lyrics.HAND) {
+            entries[a.key] = stored(Found.Copy(pick, Lyrics.HAND), a, e)
+            return
+        }
         val again = e != null && e.kind == Kind.Miss && a.durationMs > 0 && a.durationMs != e.askedMs && e.reasks < REASKS
         if (e != null && !again) return
         queued?.let { entries.remove(it.key) }
@@ -174,6 +182,18 @@ class PhoneLyrics(
         val parsed = Lrc.parse(body)
         if (parsed.have == Lrc.Have.None) return Entry(Kind.Miss, askedMs = a.durationMs, reasks = prev?.reasks ?: 0)
         return Entry(Kind.Copy, parsed, CRC32().apply { update(body) }.value, got.source, a.durationMs, prev?.reasks ?: 0)
+    }
+
+    fun pick(key: PhoneKey, text: String) {
+        synchronized(lock) {
+            gen++
+            if (queued?.key == key) queued = null
+            val prev = entries[key]
+            entries[key] = stored(Found.Copy(text, Lyrics.HAND), Ask(key, prev?.askedMs ?: 0, emptyList()), prev)
+            offset(key, 0)
+        }
+        picks()?.put(key, text)
+        poke()
     }
 
     fun retry() {

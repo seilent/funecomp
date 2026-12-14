@@ -52,6 +52,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import net.seilent.funecomp.DriveSeam
 import net.seilent.funecomp.KitPhoneLyrics
 import net.seilent.funecomp.Links
+import net.seilent.funecomp.LyricPicks
 import net.seilent.funecomp.Remote
 import net.seilent.funecomp.linkapi.LinkLibrary
 import net.seilent.funecomp.linkapi.LinkLyrics
@@ -64,6 +65,7 @@ import net.seilent.funecomp.state.LibDelete
 import net.seilent.funecomp.state.PhoneKey
 import net.seilent.funecomp.windowCarry
 import net.seilent.funekit.api.Kind
+import net.seilent.funekit.api.LyricSearch
 import net.seilent.funekit.artist.ArtPicks
 import net.seilent.funekit.kept
 import net.seilent.funekit.kit.Band
@@ -201,6 +203,8 @@ class FrameApp(
     override val phoneLyrics: NpPhoneLyrics? = phoneKit?.let { pk ->
         object : NpPhoneLyrics by pk {
             override fun offset(t: PhoneTrack): KitOffsetEdit? = pk.key()?.let(phoneEdit)?.also { handed = it }
+
+            override fun search(t: PhoneTrack): LyricSearch? = pk.key()?.let(LyricPicks::phone)
         }
     }
 
