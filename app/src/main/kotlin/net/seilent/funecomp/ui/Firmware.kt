@@ -116,7 +116,7 @@ private fun sendValue(v: FirmwareView) = when {
 internal class FwItem(val title: String, val value: String, val tag: String, val info: Boolean = false, val tap: (Int) -> Unit = {})
 
 private fun pickFile(ctx: Ctx, sending: Boolean) = ctx.control.firmwareFile { p ->
-    if (ctx.live().updater == false) return@firmwareFile
+    if (ctx.live().hello?.has("update") == false) return@firmwareFile
     val updater = ctx.device.has("update")
     val signing = ctx.device.has("updSig")
     val unsigned = (signing && !p.signed) || p.mismatch
@@ -202,7 +202,7 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, player: PlayerView, cur
                 onOffSheet(ctx, title, autoValue == ON, keep(i), AUTO_SHEET) { autoUpdate(ctx, if (it) ON else OFF) }
             })
         }
-        add(FwItem("pick file", "", "pick") {
+        if (ctx.device.hello?.has("update") != false) add(FwItem("pick file", "", "pick") {
             if (signing) ctx.sheet.open("pick file", listOf("pick", CANCEL), info = listOf(PICK_HINT), owner = FIRMWARE_SHEET, infoMixed = { listOf(true) }) { if (it == 0) pickFile(ctx, sending) } else pickFile(ctx, sending)
         })
         add(FwItem("auto check", if (view.checkDaily) ON else OFF, "auto") { i -> onOffSheet(ctx, "auto check", view.checkDaily, keep(i), FIRMWARE_SHEET) { ctx.control.firmwareSettings(it, view.prereleases) } })

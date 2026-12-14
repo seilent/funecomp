@@ -174,7 +174,7 @@ data class DeviceState(
         else -> this
     }
 
-    fun withHello(h: HelloReply, app: Long = 0) = DeviceState(hello = h, lib = LibMirror(h.libRev, snap = h.snapRev), appFeatures = app, updater = h.has("update"), installer = if (h.minor >= APP_MINOR) h.has(APP) else null)
+    fun withHello(h: HelloReply, app: Long = 0) = DeviceState(hello = h, lib = LibMirror(h.libRev, snap = h.snapRev), appFeatures = app, updater = h.has("update") || h.has("playerPkg"), installer = if (h.minor >= APP_MINOR) h.has(APP) else null)
 
     fun unlinked() = copy(hello = null, logins = SvcLogins(), accounts = null)
 

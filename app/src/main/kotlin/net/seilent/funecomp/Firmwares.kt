@@ -365,7 +365,7 @@ object Firmwares {
             return
         }
         if (moved) versioned(version)
-        if (!updater) return
+        if (!updater) return imageless()
         if (checkedSig.let { it != null && it != updSig }) check()
     }
 
@@ -395,7 +395,16 @@ object Firmwares {
         run?.cancel()
         run = null
         set { it.copy(tag = null, size = 0, order = null, downloading = false, download = "", ready = false, signed = false, sigListed = false, info = if (it.note == FwNote.OtherDap) it.info else "") }
-        if (updater != false) check()
+        check()
+    }
+
+    private fun imageless() {
+        release = null
+        checked = board
+        checkedSig = updSig
+        run?.cancel()
+        run = null
+        set { it.copy(status = "", tag = null, size = 0, order = null, downloading = false, download = "", ready = false, signed = false, sigListed = false, info = if (it.note == FwNote.OtherDap || it.send.isNotEmpty() || it.info == pkgInfo) it.info else "") }
     }
 
     private fun versioned(version: String?) = set { v ->
@@ -416,7 +425,7 @@ object Firmwares {
     }
 
     fun state() {
-        if (context == null || updater == false) return
+        if (context == null || updater == false && (pending?.pkg == null || !Remote.device.has("playerPkg"))) return
         if (pending == null || sending || Remote.device.playback.state.battery == null) return
         cardWait?.let { if (Remote.device.card.epoch <= it) return }
         cardWait = null
@@ -826,6 +835,7 @@ object Firmwares {
 
     fun check(background: Boolean = false) {
         if (context == null || firmware == null) return
+        if (updater == false) return imageless()
         if (!checking.compareAndSet(false, true)) {
             if (!background && quiet) {
                 replay.set(true)
@@ -857,6 +867,7 @@ object Firmwares {
         val sig = updSig
         val v: (FirmwareView) -> FirmwareView = try {
             val r = Checks.request(c, Checks.FIRMWARE) { f.check(b, ver, prefs(c).getBoolean(PRE, true), sig) }
+            if (updater == false) return false
             if (r is Firmware.Check.RateLimited || b == board && ver == version) awaiting?.let { e ->
                 awaiting = null
                 released(e, r, ver)
@@ -892,6 +903,7 @@ object Firmwares {
                 forget(a)
             }
             Log.w(Remote.TAG, "firmware check: $e ${(e as? FirmwareRefused)?.step.orEmpty()}")
+            if (updater == false) return false
             if (background) upd { it } else if (full(e)) upd { it.copy(status = "", info = line(it, PHONE_FULL)) } else upd { it.copy(status = Firmware.failure(e)) }
         }
         set(v)
