@@ -15,12 +15,15 @@ import net.seilent.funecomp.link.LyrGet
 import net.seilent.funecomp.link.Session
 import net.seilent.funecomp.proto.LyrLine
 import net.seilent.funecomp.proto.LyrOffsetReply
+import net.seilent.funecomp.proto.LyrWord
 import net.seilent.funecomp.proto.Req
 import net.seilent.funecomp.proto.State
+import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Feature
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
+import net.seilent.funecomp.proto.lyricsCrcFull
 import net.seilent.funecomp.state.LyricsFetch
 import net.seilent.funecomp.state.OffsetSend
 import net.seilent.funekit.api.Card
@@ -28,6 +31,8 @@ import net.seilent.funekit.api.Disconnected
 import net.seilent.funekit.api.LyricCopy
 import net.seilent.funekit.api.LyricSearch
 import net.seilent.funekit.api.Lyrics
+import net.seilent.funekit.core.Lrc
+import net.seilent.funekit.core.write
 import kotlin.coroutines.CoroutineContext
 
 class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boolean>, private val shown: StateFlow<Boolean>, private val work: CoroutineContext = Dispatchers.IO, private val picks: (Long) -> LyricSearch? = { null }, private val fetching: suspend (Boolean) -> Unit) : Lyrics {
@@ -40,7 +45,7 @@ class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boole
     private val _revision = MutableStateFlow(0L)
     override val revision: StateFlow<Long> = _revision.asStateFlow()
     private val edits = HashMap<Long, Edit>()
-    private var crc: Pair<Long, Long?>? = null
+    private var crc: Pair<Long, Pair<Long?, Long?>>? = null
     private var snap: Long? = null
     private var present = true
     private val last = MutableStateFlow<State?>(null)
@@ -83,7 +88,7 @@ class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boole
         if (was != null && snap != was) _revision.value++
         val track = s.library ?: return
         if (landed?.first != track) landed = null
-        val seen = track to s.lyricsCrc
+        val seen = track to (s.lyricsCrc to s.lyricsCrcFull)
         if (crc?.first == track && crc != seen) moved(track)
         crc = seen
         if (s.lyrics != true) return
@@ -125,12 +130,12 @@ class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boole
             }
             val code = when (got) {
                 is LyrGet.Outcome.Lines -> {
-                    if (s.library == track && s.lyricsCrc != null && got.crc != s.lyricsCrc) {
+                    if (s.library == track && (s.lyricsCrc != null && got.crc != s.lyricsCrc || s.lyricsCrcFull != null && lyricsCrcFull(got.kind, got.lines) != s.lyricsCrcFull)) {
                         askAgain(serial)
                         return null
                     }
                     failedOn = null
-                    return LyricCopy(text(got.lines), got.offsetMs ?: 0)
+                    return LyricCopy(written(got.lines), got.offsetMs ?: 0)
                 }
                 LyrGet.Outcome.Cancelled -> {
                     tries = 0
@@ -265,5 +270,19 @@ class LinkLyrics(private val core: LinkCore, override val fetch: StateFlow<Boole
         private const val MINUTE = 60_000L
 
         fun text(lines: List<LyrLine>): String = lines.joinToString("\n") { l -> l.ms?.let { "[%02d:%02d.%02d]%s".format(it / MINUTE, it / SECOND % 60, it % SECOND / 10, l.text) } ?: l.text }
+
+        fun written(lines: List<LyrLine>): String {
+            if (lines.none { it.words.isNotEmpty() || it.roles.isNotEmpty() }) return text(lines)
+            return Lrc.write(lines.map { l -> Lrc.Line(l.ms ?: 0, l.text, words(l.words), l.endMs ?: -1, l.roles.mapNotNull { r -> kind(r.kind)?.let { Lrc.Role(it, r.text, words(r.words)) } }) }) ?: text(lines)
+        }
+
+        private fun words(w: List<LyrWord>) = w.map { Lrc.Word(it.byte, it.ms, it.end, it.joins) }
+
+        private fun kind(k: Int?): Lrc.RoleKind? = when (k) {
+            Enums.LyrRole.translit -> Lrc.RoleKind.Translit
+            Enums.LyrRole.translation -> Lrc.RoleKind.Translation
+            Enums.LyrRole.background -> Lrc.RoleKind.Background
+            else -> null
+        }
     }
 }

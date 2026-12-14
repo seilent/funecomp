@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import net.seilent.funecomp.linkapi.LinkLyrics
 import net.seilent.funecomp.proto.LyrLine
+import net.seilent.funecomp.proto.LyrRole
+import net.seilent.funecomp.proto.LyrWord
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.sources.LyricSet
@@ -15,6 +17,8 @@ import net.seilent.funekit.artist.Lrclib
 import net.seilent.funekit.artist.LyricChain
 import net.seilent.funekit.artist.LyricSources
 import net.seilent.funekit.core.Lrc
+import net.seilent.funekit.core.cut
+import net.seilent.funekit.core.write
 import net.seilent.funekit.screens.music.nowplaying.PhoneLyrics as NpPhoneLyrics
 import net.seilent.funekit.screens.music.nowplaying.PhoneTrack
 import java.util.concurrent.Executors
@@ -96,7 +100,9 @@ class PhoneLyrics(
         val shift = offsets[key] ?: 0
         served?.let { (k, o, c) -> if (k == key && o == shift && c.crc == e.crc) return c }
         val p = e.copy!!
-        val c = if (p.have == Lrc.Have.Synced) {
+        val c = if (p.have == Lrc.Have.Synced && syllables(p.lines)) {
+            LyricsFetch.Copy(e.crc!!, Enums.LyricsKind.synced, Lrc.shift(p.lines, shift.toLong()).map { record(Lrc.cut(it)) })
+        } else if (p.have == Lrc.Have.Synced) {
             LyricsFetch.Copy(e.crc!!, Enums.LyricsKind.synced, Lrc.shift(p.lines, shift.toLong()).map { LyrLine(it.ms, Lrc.cut(it.text)) })
         } else {
             LyricsFetch.Copy(e.crc!!, Enums.LyricsKind.plain, p.plain.map { LyrLine(null, Lrc.cut(it)) })
@@ -180,8 +186,9 @@ class PhoneLyrics(
 
     private fun stored(got: Found.Copy, a: Ask, prev: Entry?): Entry {
         val body = got.text.toByteArray(Charsets.UTF_8)
-        val parsed = Lrc.parse(body)
-        if (parsed.have == Lrc.Have.None) return Entry(Kind.Miss, askedMs = a.durationMs, reasks = prev?.reasks ?: 0)
+        val p = Lrc.parse(body)
+        if (p.have == Lrc.Have.None) return Entry(Kind.Miss, askedMs = a.durationMs, reasks = prev?.reasks ?: 0)
+        val parsed = if (syllables(p.lines) && Lrc.write(p.lines) == null) p.copy(lines = p.lines.map { Lrc.Line(it.ms, it.text) }) else p
         return Entry(Kind.Copy, parsed, CRC32().apply { update(body) }.value, got.source, a.durationMs, prev?.reasks ?: 0)
     }
 
@@ -227,6 +234,18 @@ class PhoneLyrics(
         const val COPIES = 16
         const val OFFSETS = 64
         const val REASKS = 2
+
+        fun syllables(lines: List<Lrc.Line>) = lines.any { it.words.isNotEmpty() || it.roles.isNotEmpty() }
+
+        private fun record(l: Lrc.Line) = LyrLine(l.ms, l.text, l.endMs.takeIf { it >= 0 }, words(l.words), l.roles.map { LyrRole(kind(it.kind), it.text, words(it.words)) })
+
+        private fun kind(k: Lrc.RoleKind) = when (k) {
+            Lrc.RoleKind.Translit -> Enums.LyrRole.translit
+            Lrc.RoleKind.Translation -> Enums.LyrRole.translation
+            Lrc.RoleKind.Background -> Enums.LyrRole.background
+        }
+
+        private fun words(w: List<Lrc.Word>) = w.map { LyrWord(it.byte, it.ms, it.end, it.joins) }
 
         private fun <K, V> lru(cap: Int) = object : LinkedHashMap<K, V>(cap, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>) = size > cap
@@ -304,6 +323,7 @@ class KitPhoneLyrics(
     override suspend fun lyrics(t: PhoneTrack): String? {
         val key = key()?.takeIf { it.title == t.title && it.artist == t.artist } ?: return null
         val p = phone.entry(key)?.takeIf { it.has }?.copy ?: return null
+        if (p.have == Lrc.Have.Synced && PhoneLyrics.syllables(p.lines)) return Lrc.write(p.lines.map { Lrc.cut(it) }) ?: LinkLyrics.text(p.lines.map { LyrLine(it.ms, Lrc.cut(it.text)) })
         return LinkLyrics.text(if (p.have == Lrc.Have.Synced) p.lines.map { LyrLine(it.ms, Lrc.cut(it.text)) } else p.plain.map { LyrLine(null, Lrc.cut(it)) })
     }
 
