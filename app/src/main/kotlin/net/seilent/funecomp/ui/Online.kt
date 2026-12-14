@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import net.seilent.funecomp.Lyrics
+import net.seilent.funecomp.sources.LyricSet
 import net.seilent.funecomp.sources.YouTubeArt
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funekit.artist.ArtBlocks
@@ -100,7 +101,7 @@ internal fun onlineModel(st: OwnState, start: Int, device: DeviceState, sources:
     val pivot = words.indexOf(st.pivot).takeIf { it >= 0 } ?: start.takeIf { it < words.size } ?: ONLINE_ART
     fun row(i: Int, title: String, value: String) = OwnRow.Setting(title, value, focused = i == st.focus)
     val rows = when (pivot) {
-        ONLINE_LYRICS -> lyrics.order.mapIndexed { i, id -> row(i, id, if (lyrics.on(id)) ON else OFF) } + OwnRow.Setting(COPYRIGHT, "")
+        ONLINE_LYRICS -> lyrics.order.mapIndexed { i, id -> row(i, LyricSet.label(id), if (lyrics.on(id)) ON else OFF) } + OwnRow.Setting(COPYRIGHT, "")
         ONLINE_SCROBBLING -> scrobbleRows(scrobble, st)
         ONLINE_STREAMING -> services(device).mapIndexed { i, s -> row(i, s.name?.takeIf { it.isNotBlank() } ?: s.id.orEmpty(), accountValue(device, s.id.orEmpty())) }
         else -> {
@@ -239,10 +240,10 @@ fun LyricsRows(ctx: Ctx, sources: LyricSources) {
     Rows(ui.contentTop, list) {
         itemsIndexed(ids, key = { _, id -> "lyr $id" }) { i, id ->
             val on = sources.on(id)
-            SettingsRow(id, if (on) ON else OFF, Modifier.enter(), tag = "lyr.src.$id", focused = at == i) {
+            SettingsRow(LyricSet.label(id), if (on) ON else OFF, Modifier.enter(), tag = "lyr.src.$id", focused = at == i) {
                 own.focus = i
                 focus = id
-                sourceSheet(ctx, id, on, i, ids.size, null, ui.keep(list, i), { ctx.control.lyricSource(id, it) }, { ctx.control.lyricMove(id, it) })
+                sourceSheet(ctx, LyricSet.label(id), on, i, ids.size, null, ui.keep(list, i), { ctx.control.lyricSource(id, it) }, { ctx.control.lyricMove(id, it) })
             }
         }
         item(key = COPYRIGHT) { SettingsRow(COPYRIGHT, "", Modifier.enter(), tag = "lyrics.copyright", info = true) }
