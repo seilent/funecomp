@@ -29,7 +29,8 @@ object LyricPicks {
     private const val OFF = "off"
     private const val PAUSED = "paused"
     private const val FAILED = "failed"
-    private val CODE = Regex("^http ([0-9]+):")
+    private val CODE = Regex("\\bhttp ([0-9]+)\\b")
+    private val KIND = Regex("^(?:${LyricSet.LRCRED}|${LyricSet.LYRICSPLUS}|${LyricSet.UNISON}) (busy|denied)$")
     private val rounds = executor("lyricpick")
     private val stores = executor("lyricstore")
     @Volatile private var table: Map<String, String> = emptyMap()
@@ -285,7 +286,7 @@ object LyricPicks {
         Log.i(Remote.TAG, "lyrics search $id cancelled")
     }
 
-    private fun what(e: IOException) = e.javaClass.simpleName + (e.message?.let { CODE.find(it) }?.let { " ${it.groupValues[1]}" } ?: "")
+    internal fun what(e: IOException) = e.javaClass.simpleName + (e.message?.let { CODE.find(it) ?: KIND.find(it) }?.let { " ${it.groupValues[1]}" } ?: "")
 
     private fun stored(id: String, source: String, text: String, fit: (String) -> Int?, cancelled: Boolean, put: (String, String) -> LyricPicked): LyricPicked {
         if (cancelled) {

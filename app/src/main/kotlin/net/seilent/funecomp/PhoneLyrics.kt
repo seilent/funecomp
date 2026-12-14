@@ -164,7 +164,7 @@ class PhoneLyrics(
             chain(a)
         } catch (t: Throwable) {
             if (t is VirtualMachineError) throw t
-            log("phone lyrics ${a.key.title}: $t")
+            log("phone lyrics: ${t.javaClass.simpleName}")
             Found.Unavailable
         }
         val kept = synchronized(lock) {
@@ -180,7 +180,7 @@ class PhoneLyrics(
             }
             true
         }
-        log("phone lyrics ${a.key.title} -> ${if (kept) entry(a.key)?.kind?.name?.lowercase() else "dropped"}")
+        log("phone lyrics -> ${if (kept) entry(a.key)?.kind?.name?.lowercase() else "dropped"}")
         poke()
     }
 
@@ -271,7 +271,7 @@ class PhoneLyrics(
                 when (o) {
                     LyricChain.Outcome.Answered -> result(id, false)
                     is LyricChain.Outcome.Failed -> {
-                        log("phone lyrics $id ${a.key.title}: ${o.e}")
+                        log("phone lyrics $id: ${LyricPicks.what(o.e)}")
                         result(id, true)
                     }
                     else -> {}

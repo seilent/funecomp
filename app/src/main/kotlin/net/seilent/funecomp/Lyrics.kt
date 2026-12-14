@@ -319,7 +319,7 @@ object Lyrics {
         val chain = try {
             LyricChain(s, { l.get(it, run = null) }, { n.get(it, run = null) }, plugins(null, once), LyricSet.SYLLABLE, LrcForms.level(caps())) { breakers.getValue(it).open }.get(q)
         } catch (e: LyricsFileException) {
-            Log.w(Remote.TAG, "lyrics ${q.track}: $e")
+            Log.w(Remote.TAG, "lyrics ${java.lang.Long.toUnsignedString(t.first)}: ${LyricPicks.what(e)}")
             done += t
             return null
         }
@@ -327,7 +327,7 @@ object Lyrics {
             when (o) {
                 LyricChain.Outcome.Answered -> breakers.getValue(id).result(false)
                 is LyricChain.Outcome.Failed -> {
-                    Log.w(Remote.TAG, "lyrics $id ${q.track}: ${o.e}")
+                    Log.w(Remote.TAG, "lyrics $id ${java.lang.Long.toUnsignedString(t.first)}: ${LyricPicks.what(o.e)}")
                     breakers.getValue(id).result(true)
                 }
                 else -> {}
