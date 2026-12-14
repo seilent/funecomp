@@ -8,6 +8,7 @@ import net.seilent.funecomp.proto.HelloReply
 import net.seilent.funecomp.proto.Lib
 import net.seilent.funecomp.proto.LibRow
 import net.seilent.funecomp.proto.Live
+import net.seilent.funecomp.proto.LrcReply
 import net.seilent.funecomp.proto.Node
 import net.seilent.funecomp.proto.Profile
 import net.seilent.funecomp.proto.Queue
@@ -315,6 +316,14 @@ data class DeviceState(
         val base = if (q.rev == queue.rev) queue.items else emptyMap()
         val items = base + q.items.mapIndexed { i, it -> q.page.offset + i to it }
         return copy(queue = QueueMirror(q.rev, q.page.total, items.filterKeys { it < q.page.total }))
+    }
+
+    fun withLyrics(track: Long, r: LrcReply): DeviceState {
+        if (r.lyrics == null && r.lyricsPlain == null) return this
+        val s = playback.state
+        val p = if (s.library == track) playback.copy(state = s.copy(lyrics = r.lyrics, lyricsPlain = r.lyricsPlain, lyricsSyl = r.lyricsSyl)) else playback
+        val items = queue.items.mapValues { (_, q) -> if (q.library == track) q.copy(lyrics = r.lyrics, lyricsPlain = r.lyricsPlain, lyricsSyl = r.lyricsSyl) else q }
+        return copy(playback = p, queue = queue.copy(items = items))
     }
 
     fun withLib(l: Lib): DeviceState {

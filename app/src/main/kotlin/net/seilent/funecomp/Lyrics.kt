@@ -338,6 +338,7 @@ object Lyrics {
 
     private fun want(w: LyricsPlan.Want, gen: Int, card: Int, l: Lrclib, n: NetEase, spec: String, version: String, unit: String?, at: Rev): Boolean {
         if (blocked(gen)) return false
+        if (w.track in picking) return true
         recorded(unit, w.track)?.takeIf { it.hand }?.let { unhand(unit, w.track, it, "copy gone") }
         val t = tried(w)
         val chain = chain(query(w), t, l, n) ?: return false

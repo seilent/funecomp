@@ -1648,7 +1648,10 @@ object Remote : Control, LinkPort {
     fun lrcPut(track: Long, libRev: Long?, snapRev: Long?, text: ByteArray, crc: Long, synced: Boolean, source: String, done: (Int?, String?) -> Unit) {
         val s = link?.session ?: return done(-1, null)
         s.request(Msg.LRC_PUT, Req.lrcPut(track, libRev, text, crc, snapRev)) { r ->
-            if (r is Session.Result.Ok) offset?.replaced(track)
+            if (r is Session.Result.Ok) {
+                offset?.replaced(track)
+                update { it.withLyrics(track, LrcReply.from(r.body)) }
+            }
             Log.i(TAG, "lrc put ${java.lang.Long.toUnsignedString(track)} ${text.size} ${if (synced) "synced" else "plain"} $source -> ${if (r is Session.Result.Failed) "error ${r.error.code}" else r.javaClass.simpleName.lowercase()}")
             done(
                 when (r) {
@@ -1666,7 +1669,10 @@ object Remote : Control, LinkPort {
         val s = link?.session ?: return done(-1, null)
         s.request(Msg.LRC_DOC, Req.lrcDoc(track, libRev, raw.size.toLong(), data, CRC32().apply { update(raw) }.value, snapRev)) { r ->
             val flags = (r as? Session.Result.Ok)?.let { LrcReply.fromDoc(it.body) }
-            if (flags != null) offset?.replaced(track)
+            if (flags != null) {
+                offset?.replaced(track)
+                update { it.withLyrics(track, flags) }
+            }
             Log.i(TAG, "lrc doc ${java.lang.Long.toUnsignedString(track)} ${raw.size}/${data.size} level $level $source -> ${if (r is Session.Result.Failed) "error ${r.error.code}" else r.javaClass.simpleName.lowercase()}${flags?.lyricsSyl?.let { " syl $it" } ?: ""}")
             done(
                 when (r) {
@@ -1683,7 +1689,8 @@ object Remote : Control, LinkPort {
     fun lrcDel(track: Long, reason: String, done: (Int?, LrcReply?, String?) -> Unit) {
         val s = link?.session ?: return done(-1, null, null)
         s.request(Msg.LRC_DEL, Req.lrcDel(track)) { r ->
-            val flags = (r as? Session.Result.Ok)?.let { LrcReply.from(it.body) }?.takeIf { it.lyrics != null || it.lyricsPlain != null }
+            val flags = (r as? Session.Result.Ok)?.let { LrcReply.fromDel(it.body) }?.takeIf { it.lyrics != null || it.lyricsPlain != null }
+            if (flags != null) update { it.withLyrics(track, flags) }
             Log.i(TAG, "lrc del ${java.lang.Long.toUnsignedString(track)} $reason -> ${if (r is Session.Result.Failed) "error ${r.error.code}" else r.javaClass.simpleName.lowercase()}${flags?.let { " flags ${it.lyrics == true} ${it.lyricsPlain == true}" } ?: ""}")
             done(
                 when (r) {

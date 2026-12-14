@@ -1191,6 +1191,8 @@ data class LrcReply(val lyrics: Boolean?, val lyricsPlain: Boolean?, val lyricsS
         fun from(n: Node) = LrcReply(n.bool(Tags.LrcPutReply.lyrics), n.bool(Tags.LrcPutReply.lyricsPlain), n.int(Tags.LrcPutReply.lyricsSyl))
 
         fun fromDoc(n: Node) = LrcReply(n.bool(Tags.LrcDocReply.lyrics), n.bool(Tags.LrcDocReply.lyricsPlain), n.int(Tags.LrcDocReply.lyricsSyl))
+
+        fun fromDel(n: Node) = LrcReply(n.bool(Tags.LrcDelReply.lyrics), n.bool(Tags.LrcDelReply.lyricsPlain))
     }
 }
 
