@@ -408,14 +408,14 @@ object Lyrics {
                 done += t
                 return true
             }
-            if (relook && !got.synced && shown?.kind == Enums.LyricsKind.synced) {
-                Log.i(Remote.TAG, "lyrics $id kept, lookup changed, dap copy synced, fetch plain")
+            val prior = was ?: unit?.let { tags?.raw(it, h.track) }
+            val why = if (prior == null) "no record, copy differs" else if (was == null && !prior.old) "record expired" else if (prior.tag != tag) "tags changed" else "lookup changed"
+            if (!got.synced && shown?.kind == Enums.LyricsKind.synced) {
+                Log.i(Remote.TAG, "lyrics $id kept, $why, dap copy synced, fetch plain")
                 record(unit, h.track, tag, base)
                 done += t
                 return true
             }
-            val prior = was ?: unit?.let { tags?.raw(it, h.track) }
-            val why = if (prior == null) "no record, copy differs" else if (was == null && !prior.old) "record expired" else if (prior.tag != tag) "tags changed" else "lookup changed"
             Log.i(Remote.TAG, "lyrics $id replaced, $why")
             val (code, text) = send(h.track, bytes, got, gen, unit, tag, at) ?: return false
             if (code == Err.readOnly) return stop(gen, card, text)
