@@ -15,6 +15,11 @@
             android:authorities="${applicationId}.plsite"
             android:exported="false" />
         <provider
+            android:name=".LyricSite"
+            android:authorities="${applicationId}.lyrsite"
+            android:exported="false"
+            android:initOrder="-1" />
+        <provider
             android:name=".drive.DriveEntry"
             android:authorities="${applicationId}.drive"
             android:exported="true"

@@ -74,6 +74,6 @@ class LrcRed(
 
     companion object {
         const val LOOKUP = "lrcred=1"
-        private const val BASE = "https://lrc.red"
+        const val BASE = "https://lrc.red"
     }
 }

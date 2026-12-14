@@ -58,6 +58,6 @@ class LyricsPlus(
 
     companion object {
         const val LOOKUP = "lyricsplus=1"
-        private const val BASE = "https://lyricsplus.binimum.org"
+        const val BASE = "https://lyricsplus.binimum.org"
     }
 }

@@ -68,7 +68,7 @@ class Unison(
 
     companion object {
         const val LOOKUP = "unison=1"
-        private const val BASE = "https://unison.boidu.dev"
+        const val BASE = "https://unison.boidu.dev"
         private const val NOT_FOUND = 404
         private const val LOW = "low"
         private const val TTML = "ttml"

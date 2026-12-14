@@ -45,7 +45,7 @@ class PlayerSite : ContentProvider() {
         const val KEY = "key"
         const val FEED_KEY = "feedKey"
         private val LOOPBACK = setOf("127.0.0.1", "localhost")
-        private val SITE = Regex("http://(127\\.0\\.0\\.1|localhost):[0-9]{1,5}")
+        val SITE = Regex("http://(127\\.0\\.0\\.1|localhost):[0-9]{1,5}")
         private val POINT = Regex("04[0-9a-f]{128}")
 
         private fun point(p: SharedPreferences, k: String): String? {
