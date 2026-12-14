@@ -690,6 +690,7 @@ class Options(
         if (minor < 22) faults.features = faults.features and Groups.mask("web", "cardFiles", "libPages", "nowState", "rowPages").inv()
         if (minor < 23) faults.features = faults.features and Groups.mask("about").inv()
         if (minor < 26) faults.features = faults.features and Groups.mask("playerPkg").inv()
+        if (minor < 27) faults.features = faults.features and Groups.mask("lyricsSyl").inv()
         if (minor < 28) faults.features = faults.features and Groups.mask("pkgGo").inv()
         require(minor < 23 || !faults.oldBind) { "bind, bind-window and bind-ms model a unit below minor 23" }
         require(minor >= 23 || faults.bindPendingMs == 0L) { "bind-pending needs minor 23" }

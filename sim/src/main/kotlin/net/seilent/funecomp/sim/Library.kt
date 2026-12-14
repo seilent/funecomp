@@ -25,6 +25,7 @@ class Track(
     val serviceKey: Long? = null,
     val book: Boolean = false,
     val albumFixed: Boolean = false,
+    val isrc: String? = null,
 ) {
     fun mbidOf(name: String): String? = ArtKey.fold(name).let { key -> mbids.getOrNull(artists.indexOfFirst { ArtKey.fold(it) == key }) }?.takeIf { it.isNotEmpty() }
 }
@@ -403,13 +404,13 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
             return s.split("; ").map { it.trim { c -> c <= ' ' } }.filter { it.isNotEmpty() }.distinct()
         }
 
-        fun track(artist: String, album: String, title: String, no: Int, durationMs: Long, albumTag: String = "", mbids: List<String> = emptyList(), genre: String = "", service: String? = null, serviceKey: Long? = null, path: String? = null): Track {
+        fun track(artist: String, album: String, title: String, no: Int, durationMs: Long, albumTag: String = "", mbids: List<String> = emptyList(), genre: String = "", service: String? = null, serviceKey: Long? = null, path: String? = null, isrc: String? = null): Track {
             val albumArtist = albumTag.ifEmpty { artist }
             val folder = path?.substringBeforeLast('/', "") ?: "${albumArtist.trim()}/${album.trim()}"
             val file = path?.substringAfterLast('/') ?: "%02d %s.flac".format(no, title)
             val names = split(artist, albumTag).ifEmpty { if (service == null) listOf(albumTag.takeIf { it.isNotEmpty() && ArtKey.fold(it) != VARIOUS } ?: UNKNOWN) else emptyList() }
             val id = if (service == null) hash64("$folder/$file") else hash64("$service:${java.lang.Long.toUnsignedString(serviceKey ?: 0)}")
-            return Track(id, artist, names, album, albumArtist, title, durationMs, folder, file, names.indices.map { mbids.getOrElse(it) { "" }.trim() }, genre.trim(), no, service, serviceKey, albumFixed = albumTag.isNotEmpty())
+            return Track(id, artist, names, album, albumArtist, title, durationMs, folder, file, names.indices.map { mbids.getOrElse(it) { "" }.trim() }, genre.trim(), no, service, serviceKey, albumFixed = albumTag.isNotEmpty(), isrc = isrc)
         }
 
         const val BOOK_FIRST = 399L
@@ -432,7 +433,7 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
                 require(service == null || key != null) { "${f.name}: a service row needs a service key: $line" }
                 val path = p.getOrNull(9)?.trim()?.ifEmpty { null }
                 require(path == null || service == null) { "${f.name}: a service row takes no path: $line" }
-                track(p[0], p[1], p[2], n, p[3].toLong(), albumTag, p.getOrNull(5)?.split(';').orEmpty(), p.getOrElse(6) { "" }, service, key, path).also { t ->
+                track(p[0], p[1], p[2], n, p[3].toLong(), albumTag, p.getOrNull(5)?.split(';').orEmpty(), p.getOrElse(6) { "" }, service, key, path, p.getOrNull(10)?.trim()?.ifEmpty { null }).also { t ->
                     if (service == null) {
                         val at = path ?: "${t.folder}/${t.file}"
                         require(path == null || !path.startsWith('/')) { "${f.name}: the path $path starts with /, a card path is relative to its root: $line" }

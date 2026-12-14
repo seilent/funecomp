@@ -25,6 +25,8 @@ import net.seilent.funecomp.proto.LrcReply
 import net.seilent.funecomp.proto.LyrGetReply
 import net.seilent.funecomp.proto.LyrLine
 import net.seilent.funecomp.proto.LyrOffsetReply
+import net.seilent.funecomp.proto.LyrRole
+import net.seilent.funecomp.proto.LyrWord
 import net.seilent.funecomp.proto.Node
 import net.seilent.funecomp.proto.PageInfo
 import net.seilent.funecomp.proto.PkgAbort
@@ -58,6 +60,7 @@ import net.seilent.funecomp.proto.UpdAbort
 import net.seilent.funecomp.proto.UpdBeginReply
 import net.seilent.funecomp.proto.listView
 import net.seilent.funecomp.proto.lyricsCrc
+import net.seilent.funecomp.proto.lyricsCrcFull
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Feature
@@ -79,6 +82,8 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.zip.CRC32
+import java.util.zip.DataFormatException
+import java.util.zip.Inflater
 import javax.imageio.IIOImage
 import javax.imageio.ImageIO
 import javax.imageio.ImageWriteParam
@@ -190,23 +195,41 @@ private const val FAVORITES = "Playlists/favorites.m3u8"
 private const val FAVORITES_NAME = "favorites"
 private val SEARCH = setOf(Enums.View.searchArtists, Enums.View.searchAlbums, Enums.View.searchSongs)
 
-class Lyr(val kind: Int, val lines: List<LyrLine>) {
+class Lyr(val kind: Int, val lines: List<LyrLine>, private val parsed: List<Lrc.Line> = emptyList()) {
     val crc: Long = lyricsCrc(kind, lines)
 
-    fun shifted(by: Int): Lyr = if (kind != Enums.LyricsKind.synced) this else Lyr(kind, lines.map { it.copy(ms = ((it.ms ?: 0) - by).coerceAtLeast(0)) })
+    val level: Int = Lrc.level(parsed)
+
+    val records: List<LyrLine> by lazy { if (kind != Enums.LyricsKind.synced) lines else parsed.map { l -> Lrc.cut(l.text).let { t -> LyrLine(l.ms, t, l.endMs, under(l.words, t), l.roles.map { r -> Lrc.cut(r.text).let { rt -> LyrRole(role(r.kind), rt, under(r.words, rt)) } }) } } }
+
+    val crcFull: Long by lazy { lyricsCrcFull(kind, records) }
+
+    fun shifted(by: Int): Lyr = if (kind != Enums.LyricsKind.synced) this else Lyr(kind, lines.map { it.copy(ms = ((it.ms ?: 0) - by).coerceAtLeast(0)) }, Lrc.shift(parsed, by.toLong()))
 
     companion object {
         fun parse(bytes: ByteArray): Lyr? {
             val p = Lrc.parse(bytes)
-            if (p.lines.isNotEmpty()) return Lyr(Enums.LyricsKind.synced, p.lines.map { LyrLine(it.ms, cut(it.text)) })
+            if (p.lines.isNotEmpty()) return Lyr(Enums.LyricsKind.synced, p.lines.map { LyrLine(it.ms, cut(it.text)) }, p.lines)
             if (p.plain.isNotEmpty()) return Lyr(Enums.LyricsKind.plain, p.plain.map { LyrLine(null, cut(it)) })
             return null
         }
 
         private fun cut(s: String) = Req.cap(s, Proto.lyrLineMax)!!
+
+        private fun under(words: List<Lrc.Word>, text: String): List<LyrWord> {
+            val n = text.toByteArray(Charsets.UTF_8).size
+            return words.filter { it.byte < n }.map { LyrWord(it.byte, it.ms, it.end, it.joins) }
+        }
+
+        private fun role(k: Lrc.RoleKind) = when (k) {
+            Lrc.RoleKind.Translit -> Enums.LyrRole.translit
+            Lrc.RoleKind.Translation -> Enums.LyrRole.translation
+            Lrc.RoleKind.Background -> Enums.LyrRole.background
+        }
     }
 }
 private val MD5 = Regex("^[0-9a-f]{32}$")
+private val ISRC = Regex("^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$")
 private val PKG_NAME = Regex("[A-Za-z0-9_+][A-Za-z0-9._+-]*")
 private const val EQ_DIR = "/data/funeos/eq/"
 private const val GRAPHIC_DIR = "/data/funeos/eq/graphic/"
@@ -566,6 +589,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun hasPlain(id: Long) = lyrs[id]?.kind == Enums.LyricsKind.plain
 
+    private fun storeLevel(id: Long) = lyrs[id]?.takeIf { lib.byId[id]?.title !in faults.lrcOwn }?.level
+
+    private fun isrc(t: Track) = t.isrc?.takeIf { ISRC.matches(it) }
+
     class Art(val crc: Long, val w: Int, val h: Int, val bytes: ByteArray)
     private class Cached(val track: Long, val px: Int, val rev: Long, val art: Art)
     private class Encode(val track: Long, val px: Int, val rev: Long, val end: Long, val cover: Boolean) {
@@ -783,7 +810,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun landedRefusal(type: Int, b: Node, artHeld: Boolean): Answer.Fail? = when (type) {
         Msg.LYR_GET -> if (b.long(Tags.LyrGet.track) == cardLyrics) null else noCard()
-        Msg.PLAY, Msg.ACTION, Msg.LRC_PUT, Msg.LRC_DEL, Msg.LYR_OFFSET, Msg.IMG_BEGIN, Msg.IMG_END, Msg.IMG_DEL, Msg.IMG_TAG, Msg.UPD_BEGIN, Msg.UPD_END, Msg.PKG_BEGIN, Msg.PKG_END, Msg.APP_BEGIN, Msg.APP_END, Msg.QP_PIN, Msg.PL_EDIT -> noCard()
+        Msg.PLAY, Msg.ACTION, Msg.LRC_PUT, Msg.LRC_DOC, Msg.LRC_DEL, Msg.LYR_OFFSET, Msg.IMG_BEGIN, Msg.IMG_END, Msg.IMG_DEL, Msg.IMG_TAG, Msg.UPD_BEGIN, Msg.UPD_END, Msg.PKG_BEGIN, Msg.PKG_END, Msg.APP_BEGIN, Msg.APP_END, Msg.QP_PIN, Msg.PL_EDIT -> noCard()
         Msg.QUEUE_OP -> if (b.int(Tags.QueueOp.cmd) == Enums.QueueCmd.page && !faults.cardPage) null else noCard()
         Msg.TRANSPORT -> if (transportRefused(b.int(Tags.Transport.cmd))) noCard() else null
         Msg.IMG_LIST -> if (artHeld) noCard() else null
@@ -793,7 +820,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private fun oldRefusal(type: Int, b: Node, hold: Boolean): Answer.Fail? {
         val busy = Answer.Fail(Err.busy, "busy")
         return when (type) {
-            Msg.PLAY, Msg.QUEUE_OP, Msg.IMG_BEGIN, Msg.IMG_LIST, Msg.IMG_DEL, Msg.IMG_TAG, Msg.LRC_PUT -> if (hold) busy else null
+            Msg.PLAY, Msg.QUEUE_OP, Msg.IMG_BEGIN, Msg.IMG_LIST, Msg.IMG_DEL, Msg.IMG_TAG, Msg.LRC_PUT, Msg.LRC_DOC -> if (hold) busy else null
             Msg.UPD_BEGIN, Msg.PKG_BEGIN -> busy
             Msg.LYR_GET -> if (hold && b.long(Tags.LyrGet.track) != queue.getOrNull(slot)) busy else null
             Msg.ACTION -> when (b.int(Tags.Action.cmd)) {
@@ -1064,6 +1091,9 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             scrobRefused = scrob?.second,
             aboutLines = if (both(out, Feature.about)) aboutLive() else emptyList(),
             appsWord = if (both(out, Feature.about) && board.wifi) appsWord() else null,
+            lyricsSyl = if (both(out, Feature.lyricsSyl) && t != null && !unread) storeLevel(t.id) else null,
+            lyricsCrcFull = if (both(out, Feature.lyricsSyl) && t != null && !unread) served(t.id)?.crcFull else null,
+            isrc = if (both(out, Feature.lyricsSyl) && t != null) isrc(t) else null,
         )).encode()
     }
 
@@ -1591,9 +1621,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             Msg.IMG_DEL -> imgDel(body)
             Msg.IMG_TAG -> imgTag(body)
             Msg.ART_GET -> artGet(body)
-            Msg.LRC_PUT -> lrcPut(body)
+            Msg.LRC_PUT -> lrcPut(body, out)
+            Msg.LRC_DOC -> lrcDoc(body, out)
             Msg.LRC_DEL -> lrcDel(body)
-            Msg.LYR_GET -> lyrGet(body)
+            Msg.LYR_GET -> lyrGet(body, out)
             Msg.LYR_OFFSET -> lyrOffset(body)
             Msg.UPD_BEGIN -> updBegin(body, out)
             Msg.UPD_END -> updEnd(body)
@@ -2534,7 +2565,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             when {
                 t?.service != null -> QueueItem(rowTrack(t), t.title, t.artists, t.mbids, t.album, t.durationMs, service = t.service, serviceKey = t.serviceKey)
                 t?.book == true -> QueueItem(id, t.title, t.artists, t.mbids, t.album, t.durationMs, book = if (booksFor(out)) true else null)
-                v12 && t != null -> QueueItem(id, t.title, t.artists, t.mbids, t.album, t.durationMs, hasSynced(id), if (v14) hasPlain(id) else null)
+                v12 && t != null -> QueueItem(id, t.title, t.artists, t.mbids, t.album, t.durationMs, hasSynced(id), if (v14) hasPlain(id) else null, lyricsSyl = if (both(out, Feature.lyricsSyl)) storeLevel(id) else null, isrc = if (both(out, Feature.lyricsSyl)) isrc(t) else null)
                 v11 && t != null -> QueueItem(id, t.title, t.artists, t.mbids)
                 else -> QueueItem(id, t?.title)
             }
@@ -3470,7 +3501,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         return Art(crc(jpeg), s, s, jpeg)
     }
 
-    private fun lrcPut(b: Node): Answer {
+    private fun lrcPut(b: Node, out: Out): Answer {
         val track = b.long(Tags.LrcPut.track) ?: return Answer.Fail(Err.badValue, "no track")
         if (b.long(Tags.LrcPut.libRev) == null && (!v13 || b.long(Tags.LrcPut.snapRev) == null)) return Answer.Fail(Err.badValue, "no rev")
         revCode(b, Tags.LrcPut.libRev, Tags.LrcPut.snapRev, false, true)?.let { return revFail(it) }
@@ -3478,11 +3509,53 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val text = b.bytes(Tags.LrcPut.text) ?: return Answer.Fail(Err.badValue, "no text")
         if (text.size > Proto.lrcMaxBytes) return Answer.Fail(Err.tooBig, "too big")
         if (b.long(Tags.LrcPut.crc) != crc(text)) return Answer.Fail(Err.crc, "crc")
+        return stored(track, text, out)
+    }
+
+    private fun lrcDoc(b: Node, out: Out): Answer {
+        if (!both(out, Feature.lyricsSyl)) return Answer.Fail(Err.refused, "refused")
+        val track = b.long(Tags.LrcDoc.track) ?: return Answer.Fail(Err.badValue, "no track")
+        val data = b.bytes(Tags.LrcDoc.data) ?: return Answer.Fail(Err.badValue, "no data")
+        if (b.long(Tags.LrcDoc.libRev) == null && b.long(Tags.LrcDoc.snapRev) == null) return Answer.Fail(Err.badValue, "no rev")
+        val sum = b.long(Tags.LrcDoc.crc) ?: return Answer.Fail(Err.badValue, "no crc")
+        val raw = b.long(Tags.LrcDoc.rawBytes) ?: return Answer.Fail(Err.badValue, "no raw bytes")
+        if (raw > Proto.lrcDocMaxBytes || data.size > Proto.lrcDocMaxZ) return Answer.Fail(Err.tooBig, "too big")
+        revCode(b, Tags.LrcDoc.libRev, Tags.LrcDoc.snapRev, false, true)?.let { return revFail(it) }
+        if (track !in lib.byId) return Answer.Fail(Err.staleRev, "stale rev")
+        val text = inflate(data, raw.toInt()) ?: return Answer.Fail(Err.badValue, "bad value")
+        if (crc(text) != sum) return Answer.Fail(Err.crc, "crc")
+        opts.log("lrc doc track=${java.lang.Long.toUnsignedString(track)} raw=${text.size} data=${data.size}")
+        return stored(track, text, out)
+    }
+
+    private fun inflate(data: ByteArray, raw: Int): ByteArray? {
+        val f = Inflater()
+        try {
+            f.setInput(data)
+            val out = ByteArray(raw)
+            var n = 0
+            while (n < raw) {
+                val k = f.inflate(out, n, raw - n)
+                if (k == 0 && (f.finished() || f.needsInput() || f.needsDictionary())) return null
+                n += k
+            }
+            return out.takeIf { f.inflate(ByteArray(1)) == 0 && f.finished() && f.remaining == 0 }
+        } catch (_: DataFormatException) {
+            return null
+        } finally {
+            f.end()
+        }
+    }
+
+    private fun stored(track: Long, text: ByteArray, out: Out): Answer {
         val parsed = Lyr.parse(text)
         val synced = parsed?.kind == Enums.LyricsKind.synced
         if (!synced && !v14) return Answer.Fail(Err.badValue, "not synced lrc")
+        if (Lrc.parse(text).cut) return Answer.Fail(Err.tooBig, "too big")
         if (parsed == null) return Answer.Fail(Err.badValue, "empty")
         if (!synced && hasSynced(track)) return Answer.Fail(Err.refused, "refused")
+        val was = phone[track]?.let { Lyr.parse(it) }
+        if (synced && was != null && parsed.level < was.level) return Answer.Fail(Err.refused, "refused")
         opts.lrcDir?.let { File(it.apply { mkdirs() }, "${java.lang.Long.toUnsignedString(track)}.lrc").writeBytes(text) }
         val own = lib.byId.getValue(track).title in faults.lrcOwn
         if (!own) lyrs[track] = parsed
@@ -3491,10 +3564,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         opts.log("stored lrc track=${java.lang.Long.toUnsignedString(track)} bytes=${text.size} kind=${if (synced) "synced" else "plain"}")
         if (own) opts.log("lrc put track=${java.lang.Long.toUnsignedString(track)} not served")
         if (!same && offsets.remove(track) != null) opts.log("lyr offset reset track=${java.lang.Long.toUnsignedString(track)}")
-        return Answer.Ok(lrcFlags(track), state = queue.getOrNull(slot) == track)
+        return Answer.Ok(lrcFlags(track, both(out, Feature.lyricsSyl)), state = queue.getOrNull(slot) == track)
     }
 
-    private fun lrcFlags(track: Long) = if (opts.minor >= 15) LrcReply(hasSynced(track), hasPlain(track)).encode() else ByteArray(0)
+    private fun lrcFlags(track: Long, syl: Boolean = false) = if (opts.minor >= 15) LrcReply(hasSynced(track), hasPlain(track), if (syl) storeLevel(track) else null).encode() else ByteArray(0)
 
     private fun lrcDel(b: Node): Answer {
         val track = b.long(Tags.LrcDel.track) ?: return Answer.Fail(Err.badValue, "no track")
@@ -3514,25 +3587,27 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         return Answer.Ok(lrcFlags(track), state = had && queue.getOrNull(slot) == track)
     }
 
-    private fun lyrGet(b: Node): Answer {
+    private fun lyrGet(b: Node, out: Out): Answer {
         val track = b.long(Tags.LyrGet.track) ?: return Answer.Fail(Err.badValue, "no track")
         if (track !in lib.byId) return Answer.Fail(Err.staleRev, "stale rev")
         if (faults.lyrGetAbsent) return Answer.Fail(Err.notFound, "not found")
         val l = served(track) ?: return Answer.Fail(Err.notFound, "not found")
         val offset = b.long(Tags.LyrGet.offset) ?: 0
         val have = b.long(Tags.LyrGet.have)
+        val syl = both(out, Feature.lyricsSyl)
+        val full = b.long(Tags.LyrGet.haveFull)?.takeIf { syl }
         val id = java.lang.Long.toUnsignedString(track)
         val ms = offsetTag(track)
-        if (offset == 0L && have == l.crc) {
+        if (offset == 0L && (if (full != null) full == l.crcFull else have == l.crc)) {
             opts.log("lyr have track=$id")
-            return Answer.Ok(LyrGetReply(l.crc, l.kind, l.lines.size.toLong(), 0, false, emptyList(), ms).encode())
+            return Answer.Ok(LyrGetReply(l.crc, l.kind, l.lines.size.toLong(), 0, false, emptyList(), ms, l.crcFull.takeIf { syl }).encode())
         }
-        if (offset > 0 && have != null && have != l.crc) {
+        if (offset > 0 && (if (full != null) full != l.crcFull else have != null && have != l.crc)) {
             opts.log("lyr restart track=$id")
-            return lyrPage(id, l, 0, ms)
+            return lyrPage(id, l, 0, ms, syl)
         }
         if (offset >= l.lines.size) return Answer.Fail(Err.badValue, "offset over total")
-        return lyrPage(id, l, offset.toInt(), ms)
+        return lyrPage(id, l, offset.toInt(), ms, syl)
     }
 
     private fun lyrOffset(b: Node): Answer {
@@ -3552,13 +3627,18 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         return Answer.Ok(LyrOffsetReply(ms).encode(), state = ms != old && queue.getOrNull(slot) == track)
     }
 
-    private fun lyrPage(id: String, l: Lyr, at: Int, ms: Int?): Answer {
-        val total = l.lines.size.toLong()
-        val head = if (at == 0) LyrGetReply(l.crc, l.kind, total, 0, true, emptyList(), ms) else LyrGetReply(null, null, null, at.toLong(), true, emptyList())
-        val n = PageInfo.fill(l.lines.map { it.size }, at, head.encode().size)
-        val more = at + n < l.lines.size
+    private fun lyrPage(id: String, l: Lyr, at: Int, ms: Int?, syl: Boolean): Answer {
+        val recs = if (syl) l.records else l.lines
+        recs.firstOrNull { it.size > Proto.lyrRecMax }?.let {
+            opts.log("lyr record over ${Proto.lyrRecMax} track=$id bytes=${it.size}")
+            return Answer.Fail(Err.badValue, "bad value")
+        }
+        val total = recs.size.toLong()
+        val head = if (at == 0) LyrGetReply(l.crc, l.kind, total, 0, true, emptyList(), ms, l.crcFull.takeIf { syl }) else LyrGetReply(null, null, null, at.toLong(), true, emptyList())
+        val n = PageInfo.fill(recs.map { it.size }, at, head.encode().size)
+        val more = at + n < recs.size
         opts.log("lyr get track=$id offset=$at lines=$n total=$total")
-        return Answer.Ok(head.copy(more = more, lines = l.lines.subList(at, at + n)).encode())
+        return Answer.Ok(head.copy(more = more, lines = recs.subList(at, at + n)).encode())
     }
 
     private fun sha256(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
