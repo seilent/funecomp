@@ -3,6 +3,7 @@ package net.seilent.funecomp.ui
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.WindowInsets
@@ -108,6 +109,8 @@ class Shell(
     val npDue: Boolean get() = npOpens != npDone
     var volumeKey: ((Int) -> Unit)? = null
     var offsetEnd: (() -> Unit)? = null
+    var saverKey: ((KeyEvent) -> Boolean)? = null
+    var saverLand: (() -> Unit)? = null
     var plateShows by mutableIntStateOf(0)
         internal set
     internal var songArts = 0
@@ -135,7 +138,7 @@ internal fun rememberHostEdges(): () -> Bleed {
 }
 
 private fun hostEdges(view: View): () -> Bleed = {
-    Platform.hostInsets(view)?.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())?.let { Bleed(it.left, it.top, it.right, it.bottom) } ?: Bleed()
+    Platform.hostInsets(view)?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())?.let { Bleed(it.left, it.top, it.right, it.bottom) } ?: Bleed()
 }
 
 data class HomeItem(override val word: String, override val sub: String, val page: Page) : HomeEntry

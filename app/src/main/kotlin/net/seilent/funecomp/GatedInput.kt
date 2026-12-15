@@ -12,7 +12,7 @@ import android.view.WindowInsets
 import net.seilent.funekit.kit.stack.InputGate
 import net.seilent.funekit.screens.host.IdleClock
 
-internal fun gated(cb: Window.Callback, gate: InputGate, idle: IdleClock): Window.Callback = object : Window.Callback by cb {
+internal fun gated(cb: Window.Callback, gate: InputGate, idle: IdleClock, saver: (KeyEvent) -> Boolean): Window.Callback = object : Window.Callback by cb {
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         idle.touch(event.actionMasked, SystemClock.uptimeMillis())
         return gate.touch(event) { cb.dispatchTouchEvent(it) }
@@ -25,6 +25,7 @@ internal fun gated(cb: Window.Callback, gate: InputGate, idle: IdleClock): Windo
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         idle.key(event.action, event.keyCode, SystemClock.uptimeMillis())
+        if (saver(event)) return true
         return gate.key(event) { cb.dispatchKeyEvent(it) }
     }
 

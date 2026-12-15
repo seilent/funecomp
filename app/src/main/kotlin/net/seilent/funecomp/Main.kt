@@ -101,7 +101,14 @@ class Main : ComponentActivity() {
     private val gate = InputGate()
     private val idle = IdleClock(SystemClock.uptimeMillis())
     private val screens = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = idle.screen(intent.action == Intent.ACTION_SCREEN_ON, SystemClock.uptimeMillis())
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_DREAMING_STARTED) {
+                shell.saverLand?.invoke()
+                return
+            }
+            idle.screen(intent.action == Intent.ACTION_SCREEN_ON, SystemClock.uptimeMillis())
+            if (intent.action == Intent.ACTION_SCREEN_OFF) shell.saverLand?.invoke()
+        }
     }
     internal var shell by mutableStateOf(Shell(Nav(listOf(Page.Connection), gate), gated = true, front = false, idle = idle))
         private set
@@ -459,8 +466,11 @@ class Main : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         Platform.hostWindow(this)
         super.onCreate(savedInstanceState)
-        window.callback = gated(window.callback, gate, idle)
-        ContextCompat.registerReceiver(this, screens, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) }, ContextCompat.RECEIVER_NOT_EXPORTED)
+        window.callback = gated(window.callback, gate, idle) { shell.saverKey?.invoke(it) == true }
+        ContextCompat.registerReceiver(this, screens, IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_DREAMING_STARTED)
+        }, ContextCompat.RECEIVER_NOT_EXPORTED)
         idle.screen(getSystemService(PowerManager::class.java)?.isInteractive != false, SystemClock.uptimeMillis())
         bar = statusBar()
         sources = sources(this)
@@ -586,6 +596,7 @@ class Main : ComponentActivity() {
 
     override fun onPause() {
         idle.resumed(false, SystemClock.uptimeMillis())
+        shell.saverLand?.invoke()
         super.onPause()
         shell.front = false
         Updates.front = null

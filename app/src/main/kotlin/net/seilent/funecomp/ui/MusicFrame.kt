@@ -2,6 +2,8 @@ package net.seilent.funecomp.ui
 
 import android.os.SystemClock
 import android.util.Log
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -64,6 +66,7 @@ import net.seilent.funecomp.state.EqStage
 import net.seilent.funecomp.state.LibDelete
 import net.seilent.funecomp.state.PhoneKey
 import net.seilent.funecomp.windowCarry
+import net.seilent.funekit.Platform
 import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.LyricSearch
 import net.seilent.funekit.artist.ArtPicks
@@ -93,6 +96,7 @@ import net.seilent.funekit.kit.stack.PageLayer
 import net.seilent.funekit.kit.stack.PageSide
 import net.seilent.funekit.kit.stack.Phase
 import net.seilent.funekit.kit.stack.Turn
+import net.seilent.funekit.kit.stack.press
 import net.seilent.funekit.kit.stack.watchHeld
 import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.kit.touch.Gesture
@@ -120,6 +124,7 @@ import net.seilent.funekit.screens.host.PhoneSession
 import net.seilent.funekit.screens.host.Shown
 import net.seilent.funekit.screens.host.VolumeLevel
 import net.seilent.funekit.screens.host.npHasTrack
+import net.seilent.funekit.screens.host.playOf
 import net.seilent.funekit.screens.host.rememberHomeState
 import net.seilent.funekit.screens.host.rememberMusicHost
 import net.seilent.funekit.screens.music.MusicSource
@@ -187,6 +192,8 @@ class FrameApp(
     override val backdrop = MutableStateFlow<NpPicture?>(null)
 
     override val lyricsView: Boolean get() = true
+
+    override val mvOffered: Boolean get() = false
 
     override val lyricsMode: Boolean get() = mode()
 
@@ -524,6 +531,8 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
         shell.npDone = t
     }
     val playing = play(ctx.device.playback.state)
+    val offAfterMs = rememberOffAfter()
+    val saverGate = rememberUpdatedState(saverGate(ctx.device, link(), playOf(host.feed) == Play.Playing, host.saverShown, offAfterMs))
     val npStatus = remember(battery, playing) { StatusState("", battery, false, playing, false, -1, -1) }
     val heldTarget by rememberUpdatedState { o: Offset ->
         val from = nav.pages.turn?.from
@@ -542,6 +551,8 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
             }
         }
         shell.offsetEnd = { app.handed?.end() }
+        shell.saverKey = { e -> host.saverKey(e.press()) }
+        shell.saverLand = host::saverLand
     }
     DisposableEffect(nav.gate) {
         onDispose {
@@ -549,6 +560,8 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
             nav.gate.holds = null
             shell.volumeKey = null
             shell.offsetEnd = null
+            shell.saverKey = null
+            shell.saverLand = null
         }
     }
     val rest = nav.pages.phase == Phase.Rest
@@ -575,9 +588,15 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
     }
     val np = shell.music.np
     val screenOn = rest && npOn && np.lyricsShown() && ctx.device.playback.state.playing == true && lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
-    DisposableEffect(view, screenOn) {
-        view.keepScreenOn = screenOn
-        onDispose { view.keepScreenOn = false }
+    val window = LocalActivity.current?.window
+    DisposableEffect(window, screenOn) {
+        if (screenOn) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
+    val barsOff = host.saverShown
+    DisposableEffect(window, barsOff) {
+        if (barsOff) window?.let { Platform.systemBars(it, false) }
+        onDispose { if (barsOff) window?.let(::showBars) }
     }
     var pinned by remember { mutableStateOf(false) }
     LaunchedEffect(npOn, lifecycle, np) {
@@ -672,7 +691,9 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
             host.JumpHost({ null }, { _, _ -> })
             host.MenuOverlayHost()
             host.EntryHost()
+            host.SaverHost(saverGate)
             host.VolumeHost()
+            host.SaverInput()
         }
         over()
         host.ToastHost(hidden = nav.pages.overlay?.kind == OverKind.Volume)
