@@ -91,6 +91,7 @@ import net.seilent.funecomp.state.SvcLogins
 import net.seilent.funecomp.state.SvcOpens
 import net.seilent.funecomp.state.Wake
 import net.seilent.funecomp.ui.BackdropArt
+import net.seilent.funecomp.ui.BackdropRead
 import net.seilent.funecomp.ui.BrowseTile
 import net.seilent.funecomp.ui.Conflict
 import net.seilent.funecomp.ui.Control
@@ -236,6 +237,8 @@ object Remote : Control, LinkPort {
     var backdrop by mutableStateOf<BackdropArt?>(null)
         internal set
 
+    private var lastBackdropRead by mutableStateOf<BackdropRead?>(null)
+
     var credits by mutableStateOf<List<ArtCache.Entry>>(emptyList())
         private set
 
@@ -280,7 +283,6 @@ object Remote : Control, LinkPort {
     @Volatile private var forward: Forward? = null
     @Volatile private var artKey: List<Any?>? = null
     @Volatile private var backdropFor: List<String>? = null
-    @Volatile private var backdropOf: List<String>? = null
     @Volatile private var backdropRev = 0
     @Volatile private var shown = false
     private val trigger = AtomicInteger()
@@ -1383,11 +1385,15 @@ object Remote : Control, LinkPort {
         }
     }
 
+    override fun backdropRead() = lastBackdropRead
+
+    override fun backdropOf(image: ImageBitmap) = backdrop?.takeIf { it.image === image }?.artists
+
     private fun resetBackdrop() = synchronized(backdropLock) {
         backdropRev++
         backdrop = null
         backdropFor = null
-        backdropOf = null
+        lastBackdropRead = null
     }
 
     private fun blockedArt(a: ArtistArt, forget: () -> Unit) {
@@ -1577,11 +1583,11 @@ object Remote : Control, LinkPort {
         val found = s.artists.withIndex().firstNotNullOfOrNull { (i, n) -> a.cachedEntry(n, s.mbids.getOrNull(i))?.let { i to it } }
         val e = found?.second
         if (e == null) {
-            if (final || backdropOf != s.artists) {
+            if (final || backdrop?.artists != s.artists) {
                 synchronized(backdropLock) {
                     backdropFor = s.artists
                     backdrop = null
-                    backdropOf = null
+                    lastBackdropRead = BackdropRead(s.artists, false)
                 }
                 decoded.clear()
             }
@@ -1598,15 +1604,15 @@ object Remote : Control, LinkPort {
         synchronized(backdropLock) {
             if (rev != backdropRev || a.blocked(full)) return dropOthers(s.artists, rev)
             backdropFor = s.artists
-            backdropOf = s.artists
-            backdrop = BackdropArt(art.image, art.face, full, wrong, point = if (a.picked(full)) a.picks.byCache(full.key)?.let { a.picks.point(it) } else null)
+            backdrop = BackdropArt(art.image, art.face, full, wrong, point = if (a.picked(full)) a.picks.byCache(full.key)?.let { a.picks.point(it) } else null, artists = s.artists)
+            lastBackdropRead = BackdropRead(s.artists, true)
         }
         return true
     }
 
     private fun dropOthers(artists: List<String>, rev: Int): Boolean {
         synchronized(backdropLock) {
-            if (rev == backdropRev && backdropOf != artists) resetBackdrop()
+            if (rev == backdropRev && backdrop?.artists != artists) resetBackdrop()
         }
         return false
     }

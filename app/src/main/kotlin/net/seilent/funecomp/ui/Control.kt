@@ -177,6 +177,8 @@ interface Control {
     fun unblock(r: ArtBlocks.Record) {}
     fun clearArt(source: String?) {}
     fun artUsage(done: (Map<String?, ArtCache.Usage>) -> Unit) {}
+    fun backdropRead(): BackdropRead? = null
+    fun backdropOf(image: ImageBitmap): List<String>? = null
     fun pickLink(text: String, name: String, done: (Previewed) -> Unit): () -> Unit = {}
     fun pickGallery(done: (Previewed) -> Unit): () -> Unit = {}
     fun browse(name: String, mbid: String?, px: Int, sections: (List<String>) -> Unit, tile: (String, BrowseTile) -> Unit, sectionDone: (String) -> Unit, search: (BrowseFeed.Search) -> Unit, done: (Boolean) -> Unit): () -> Unit = {}

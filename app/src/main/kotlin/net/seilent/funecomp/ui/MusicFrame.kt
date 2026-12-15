@@ -164,6 +164,8 @@ class FrameApp(
     private val npWhenIdle: () -> Boolean = { false },
     private val artHold: () -> Boolean = { false },
     private val songArt: () -> Unit = {},
+    private val wanted: (Long?) -> Boolean = { true },
+    private val current: (NpPicture) -> Boolean = { true },
 ) : MusicApp<Screen> {
     var handed: OffsetEdit? = null
         private set
@@ -190,6 +192,10 @@ class FrameApp(
     override val phone = MutableStateFlow<PhoneSession?>(null)
 
     override val backdrop = MutableStateFlow<NpPicture?>(null)
+
+    override fun backdropWanted(track: Long?): Boolean = wanted(track)
+
+    override fun backdropCurrent(track: Long?, shown: NpPicture): Boolean = current(shown)
 
     override val lyricsView: Boolean get() = true
 
@@ -467,6 +473,8 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
                 shell.songArts++
                 shell.sheet.closeIf(ArtSheet)
             },
+            wanted = { t -> t != null && ctxNow.live().let { d -> d.settings.values[ARTIST_PHOTO] != "off" && ctxNow.control.backdropRead().let { r -> r == null || r.artists != d.playback.state.artists || r.found } } },
+            current = { p -> ctxNow.control.backdropOf(p.image) == ctxNow.live().playback.state.artists },
         )
     }
     LaunchedEffect(app) {
