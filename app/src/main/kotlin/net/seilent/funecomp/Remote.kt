@@ -181,7 +181,7 @@ object Remote : Control, LinkPort {
     private val ASK_ERRORS = mapOf(
         Err.badValue to "bad value",
         Err.busy to "busy",
-        Err.refused to "wrong artist not offered",
+        Err.refused to "wrong artist not available",
         Err.staleRev to "stale rev",
         Err.notFound to "not found",
     )
