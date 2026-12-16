@@ -214,7 +214,7 @@ fun App(
             }
         }
     }
-    HostBox(root, edges, headerDrop = headerDrop) { fits, bleed, split ->
+    HostBox(root, edges, headerDrop = headerDrop, saver = { Bleed() }) { fits, bleed, split ->
         val insets = remember(bleed) { WindowInsets(bleed.left, bleed.top, bleed.right, bleed.bottom) }
         val ui = remember(fits.boxPage) { Ui.of(fits.boxPage.scale, fits.boxPage.box) }
         val pageUi = remember(fits.page) { Ui.of(fits.page.scale, fits.page.box) }

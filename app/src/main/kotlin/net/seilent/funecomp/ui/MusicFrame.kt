@@ -601,7 +601,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
         if (screenOn) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
-    val barsOff = host.saverShown
+    val barsOff = host.saverSoon || host.saverShown
     DisposableEffect(window, barsOff) {
         if (barsOff) window?.let { Platform.systemBars(it, false) }
         onDispose { if (barsOff) window?.let(::showBars) }
