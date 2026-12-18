@@ -218,6 +218,7 @@ private fun ArtRows(ctx: Ctx, sources: Sources, onSources: (Sources) -> Unit, cr
                 val u = total ?: return@SettingsRow
                 val keep = ui.keep(list, i)
                 if (u.photos == 0) {
+                    if (u.bytes > 0) clear(null)
                     ctx.toast.show(CLEAR_CACHE, NO_PHOTOS)
                 } else {
                     ctx.sheet.open("$CLEAR_CACHE?", listOf(YES, NO), 1, listOf(photos(u)), keep = keep) { if (it == 0) clear(null) }
