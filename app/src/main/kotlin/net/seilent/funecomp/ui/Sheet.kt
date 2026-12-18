@@ -348,6 +348,7 @@ private fun Modifier.scrimTap(slop: Slop, state: SheetState) = pointerInput(slop
         d.consume()
         while (true) {
             val c = awaitPointerEvent().changes.firstOrNull { it.id == d.id } ?: return@awaitEachGesture
+            if (c.isConsumed) return@awaitEachGesture
             c.consume()
             if (!slop.tap(d.position.x, d.position.y, c.position.x, c.position.y)) return@awaitEachGesture
             if (!c.pressed) {
