@@ -83,6 +83,7 @@ import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.EqSlots
 import net.seilent.funecomp.state.LastSent
 import net.seilent.funecomp.state.LibKey
+import net.seilent.funecomp.state.LyricsPlan
 import net.seilent.funecomp.state.PhoneKey
 import net.seilent.funecomp.state.PushGate
 import net.seilent.funecomp.state.Reconnect
@@ -1725,6 +1726,12 @@ object Remote : Control, LinkPort {
 
     private fun askRev(view: Int) = device.lib.let { it.snapRev(view) ?: it.libRev(view) }
 
+    private fun queueAhead(s: State) {
+        val from = (s.slot ?: return) + 1
+        val n = minOf(LyricsPlan.AHEAD.toLong(), (s.slots ?: return) - from)
+        if (n > 0) send(Msg.QUEUE_OP, Req.queueOp(Enums.QueueCmd.page, offset = from, count = n), "queue page $from $n, library swapped")
+    }
+
     private fun unblock(block: String) = synchronized(asked) { blocks.remove(block) }
 
     private fun libAsk(view: Int, parent: String, offset: Long, count: Long, block: String, rev: Long?, first: Boolean, retry: Boolean = !first) {
@@ -2058,6 +2065,7 @@ object Remote : Control, LinkPort {
             if (type != Msg.STATE) return
             phoneKit.poke()
             val s = pushed!!
+            if (old.snapRev != null && s.snapRev != null && s.snapRev != old.snapRev) queueAhead(s)
             edit?.state(s, mark)
             phoneCover.state(s)
             pending?.take(Forward.phoneArtists(s))
