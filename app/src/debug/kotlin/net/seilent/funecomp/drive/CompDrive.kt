@@ -19,6 +19,7 @@ import net.seilent.funekit.drive.DriveLine
 import net.seilent.funekit.drive.DriveNode
 import net.seilent.funekit.drive.DriveSheet
 import net.seilent.funekit.drive.DriveWindow
+import net.seilent.funekit.drive.HostKey
 import net.seilent.funekit.drive.Tags
 import net.seilent.funekit.drive.screenId
 import net.seilent.funekit.kit.Menu
@@ -40,6 +41,7 @@ private const val ON = "on"
 private const val OFF = "off"
 private val LAYERS = setOf("sheet", "send", "toast")
 private val PASSES = setOf("toast", "pick.focus")
+private val KEYS = setOf(HostKey.MEDIA_NEXT, HostKey.MEDIA_FAST_FORWARD)
 private val KEPT = (
     listOf("device", "status", "phoneapp", "pairhint", "remedy", "pairpath", "btsettings", "online", "background", "media", "notification", "reconnect", "npidle", "update", "disconnect").map { "conn.$it" } +
     listOf("pick", "send", "info").map { "apps.$it" } +
@@ -89,6 +91,8 @@ private class CompHost(private val parts: DriveParts, override val generation: L
     override fun hostOverlay(): Boolean = parts.shell.sheet.shown || parts.shell.sendHeld?.let { it.revision != 0 } == true
 
     override fun passes(): Set<String> = PASSES
+
+    override fun keys(): Set<HostKey> = KEYS
 
     override fun own(): List<DriveNode> {
         val link = parts.link()
