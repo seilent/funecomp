@@ -142,6 +142,7 @@ import net.seilent.funekit.screens.music.overlay.SheetTarget
 import net.seilent.funekit.screens.music.pivotBy
 import net.seilent.funekit.screens.music.pivotPan
 import net.seilent.funekit.screens.music.pivotSwitch
+import net.seilent.funekit.screens.saver.rememberScreenOffAfter
 import net.seilent.funekit.screens.settings.HeaderLook
 import net.seilent.funekit.screens.settings.SETTINGS
 import net.seilent.funekit.screens.settings.SettingsId
@@ -539,7 +540,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
         shell.npDone = t
     }
     val playing = play(ctx.device.playback.state)
-    val offAfterMs = rememberOffAfter()
+    val offAfterMs = rememberScreenOffAfter()
     val saverGate = rememberUpdatedState(saverGate(ctx.device, link(), playOf(host.feed) == Play.Playing, host.saverShown, offAfterMs))
     val npStatus = remember(battery, playing) { StatusState("", battery, false, playing, false, -1, -1) }
     val heldTarget by rememberUpdatedState { o: Offset ->
