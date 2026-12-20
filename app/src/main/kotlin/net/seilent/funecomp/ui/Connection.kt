@@ -89,7 +89,8 @@ internal fun connectionLines(link: LinkView, bonded: List<Bonded>, gated: Boolea
     add("status", statusText(link), "status")
     if (phoneAppPath != null && link.bye == Enums.ByeReason.companionOff && link.phase != Phase.LIVE) add(phoneAppPath, "", "phoneapp", info = true)
     val remedy = link.bye == Enums.ByeReason.refused && link.phase != Phase.LIVE
-    val hint = link.permission && link.phase != Phase.LIVE && bonded.none { it.companion || it.name == link.device || it.address == link.device }
+    val unpaired = link.address?.let { a -> bonded.none { it.address.equals(a, ignoreCase = true) } } ?: bonded.none { it.companion }
+    val hint = link.permission && link.phase != Phase.LIVE && unpaired
     if (hint) add(PAIR_HINT, "", "pairhint", info = true)
     if (remedy) add(REMEDY, "", "remedy", info = true) else if (hint) add(REMEDY, "", "pairpath", info = true)
     if (hint) add("bluetooth settings", "", "btsettings")

@@ -49,6 +49,7 @@ data class LinkView(
     val askReconnect: Boolean = false,
     val bluetoothOff: Boolean = false,
     val installing: Boolean = false,
+    val address: String? = null,
 )
 
 @Immutable
