@@ -141,9 +141,10 @@ internal fun ConnectionPage(ctx: Ctx, link: LinkView, gated: Boolean = false, ph
     fun keep(i: Int) = ui.keep(scroll, i)
     var shownAt by remember { mutableStateOf(emptyList<String?>()) }
     var shownRow by remember { mutableIntStateOf(0) }
+    fun chosen(name: String, address: String?) = link.address?.let { address.equals(it, ignoreCase = true) } ?: (name == link.device || address == link.device)
     fun choices(): List<Choice> {
         val flight = ctx.control.flight
-        val boards = bonded.filter { (it.companion || it.name == link.device || it.address == link.device) && it.address != flight?.address }
+        val boards = bonded.filter { (it.companion || chosen(it.name, it.address)) && it.address != flight?.address }
         val waiting = ctx.control.detectedBoards().filter { d -> d.address != flight?.address && boards.none { it.address == d.address } }
         return buildList {
             boards.forEach { b -> add(Choice(b.name, b.address) { ctx.control.choose(b.address) }) }
@@ -155,7 +156,7 @@ internal fun ConnectionPage(ctx: Ctx, link: LinkView, gated: Boolean = false, ph
     fun deviceSheet(i: Int, focused: String?) {
         val list = choices()
         val at = list.indexOfFirst { it.address != null && it.address == focused }.takeIf { it >= 0 }
-            ?: list.indexOfFirst { it.name == link.device || it.address == link.device }.coerceAtLeast(0)
+            ?: list.indexOfFirst { chosen(it.name, it.address) }.coerceAtLeast(0)
         shownAt = list.map { it.address }
         shownRow = i
         ctx.sheet.open("dap", list.map { it.name }, at, owner = DEVICE_SHEET, itemValues = { list.map { it.value } }, keep = keep(i), named = SheetNames(items = true)) { list[it].act() }
@@ -174,7 +175,7 @@ internal fun ConnectionPage(ctx: Ctx, link: LinkView, gated: Boolean = false, ph
                 } else {
                     bonded = read()
                     val list = choices()
-                    if (list.size == 1 && list[0].address == null) ctx.control.pairDevice() else if (list.isNotEmpty()) deviceSheet(i, link.device)
+                    if (list.size == 1 && list[0].address == null) ctx.control.pairDevice() else if (list.isNotEmpty()) deviceSheet(i, link.address ?: link.device)
                 }
             }
             "status", "phoneapp", "remedy" -> tryAgain
