@@ -207,23 +207,40 @@ class Main : ComponentActivity() {
             scan.cancel()
             try {
                 cdm.associate(request, object : CompanionDeviceManager.Callback() {
+                    private var shown = false
+                    private var ended = false
+
                     @Suppress("OVERRIDE_DEPRECATION")
                     override fun onDeviceFound(sender: IntentSender) {
                         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                            ended = true
                             Remote.boards.picking = false
                             return
                         }
                         try {
                             associate.launch(IntentSenderRequest.Builder(sender).build())
+                            shown = true
                         } catch (_: IllegalStateException) {
+                            ended = true
                             Remote.boards.picking = false
                         }
                     }
 
-                    override fun onFailure(error: CharSequence?) = pickerFailed()
+                    override fun onFailure(error: CharSequence?) = failed(null)
 
-                    override fun onFailure(errorCode: Int, error: CharSequence?) {
-                        if (errorCode == CompanionDeviceManager.RESULT_USER_REJECTED || errorCode == CompanionDeviceManager.RESULT_CANCELED) Remote.boards.picking = false else pickerFailed()
+                    override fun onFailure(errorCode: Int, error: CharSequence?) = failed(errorCode)
+
+                    private fun failed(code: Int?) {
+                        if (ended) return
+                        ended = true
+                        when {
+                            code == CompanionDeviceManager.RESULT_DISCOVERY_TIMEOUT -> {
+                                Remote.boards.picking = false
+                                shell.toast.show(PAIR_A_DEVICE, REMEDY)
+                            }
+                            shown || code == CompanionDeviceManager.RESULT_USER_REJECTED || code == CompanionDeviceManager.RESULT_CANCELED -> Remote.boards.picking = false
+                            else -> pickerFailed()
+                        }
                     }
                 }, null)
             } catch (_: RuntimeException) {
