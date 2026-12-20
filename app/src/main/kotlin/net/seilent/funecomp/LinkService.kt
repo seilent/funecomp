@@ -17,13 +17,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
-import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.state.BatteryAlert
 import net.seilent.funecomp.ui.LinkView
@@ -70,20 +70,21 @@ class LinkService : Service() {
                     timer()
                 }
                 BluetoothA2dp.ACTION_PLAYING_STATE_CHANGED -> Remote.phoneAudio(intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1) == BluetoothA2dp.STATE_PLAYING)
-                BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED -> {
-                    val d = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
-                    } else {
-                        @Suppress("DEPRECATION")
-                        intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
-                    }
-                    if (d != null && d.address.equals(address, ignoreCase = true)) {
-                        sinkToDap = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1) == BluetoothProfile.STATE_CONNECTED
-                        refresh()
-                    }
+                BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED -> if (ours(intent)) {
+                    sinkToDap = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1) == BluetoothProfile.STATE_CONNECTED
+                    refresh()
+                }
+                BluetoothDevice.ACTION_BOND_STATE_CHANGED -> if (ours(intent) && intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR) == BluetoothDevice.BOND_BONDED && !Remote.boards.flight?.address.equals(address, ignoreCase = true)) {
+                    Remote.userAction()
+                    Remote.kick("bond")
                 }
             }
         }
+    }
+
+    private fun ours(i: Intent): Boolean {
+        val a = address ?: return false
+        return IntentCompat.getParcelableExtra(i, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)?.address.equals(a, ignoreCase = true)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -94,6 +95,7 @@ class LinkService : Service() {
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
             addAction(BluetoothA2dp.ACTION_PLAYING_STATE_CHANGED)
+            addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
         }
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
