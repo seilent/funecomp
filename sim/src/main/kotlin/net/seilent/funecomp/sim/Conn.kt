@@ -84,6 +84,8 @@ class Conn(
 
     override val phone: String get() = faults.phone
 
+    override val minor: Int get() = appMinor
+
     fun svcEnd(e: SvcLoginEnd) {
         push(Msg.SVC_LOGIN_END, e.encode())
         device.svcEnded(e)
@@ -174,7 +176,7 @@ class Conn(
             }
             is Answer.Fail -> {
                 a.before?.invoke(this)
-                error(f, a.code, a.text, a.refused, a.copy && appMinor >= COPY_MINOR)
+                error(f, a.code, a.text, a.refused, a.copy && appMinor >= COPY_MINOR, a.held)
                 a.then?.invoke(this)
             }
             is Answer.Later -> if (a.at != null) synchronized(lock) { laters += f to a } else device.svc.timer.schedule({
@@ -184,8 +186,8 @@ class Conn(
         }
     }
 
-    private fun error(f: Frame, code: Int, text: String, refused: List<String> = emptyList(), copy: Boolean = false) =
-        write(Frame(f.type, Proto.flagReply or Proto.flagError, f.seq, ErrorReply(code, text.ifEmpty { null }, refused, copy).encode()))
+    private fun error(f: Frame, code: Int, text: String, refused: List<String> = emptyList(), copy: Boolean = false, held: String? = null) =
+        write(Frame(f.type, Proto.flagReply or Proto.flagError, f.seq, ErrorReply(code, text.ifEmpty { null }, refused, copy, held).encode()))
 
     private fun writeError(f: Frame) {
         val named = appMinor >= ERR_MINOR && opts.minor >= ERR_MINOR

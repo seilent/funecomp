@@ -217,6 +217,9 @@ class Faults(specs: List<String>) {
     var pkgRefuse: Pair<Int, String>? = null
     val pkgRefuseLeft = AtomicInteger(0)
     var pkgKeep = false
+    var prompt: Pair<String, Long>? = null
+    var went: Triple<String, Long, Int>? = null
+    var goBackMs: Long? = null
     var pkgArm = false
     var pkgInstall = false
     var installRestart: Long? = null
@@ -475,6 +478,19 @@ class Faults(specs: List<String>) {
                     pkgRefuseLeft.set(p.getOrNull(2)?.let { it.toIntOrNull() ?: throw IllegalArgumentException("pkg-refuse: bad count in $v") } ?: 1)
                 }
                 "pkg-keep" -> pkgKeep = true
+                "prompt" -> {
+                    val p = v.split(':')
+                    val seq = p.getOrNull(1)?.toLongOrNull()?.takeIf { it in 1..0xFFFFFFFFL }
+                    if (p.size != 2 || p[0].isEmpty() || seq == null) throw IllegalArgumentException("prompt: <version>:<seq>, seq 1 to 4294967295, not $v")
+                    prompt = p[0] to seq
+                }
+                "went" -> {
+                    val p = v.split(':')
+                    val seq = p.getOrNull(1)?.toLongOrNull()?.takeIf { it in 1..0xFFFFFFFFL }
+                    val why = p.getOrNull(2)?.let { w -> Enums.PkgWhy.names.entries.firstOrNull { it.value == w }?.key }
+                    if (p.size != 3 || p[0].isEmpty() || seq == null || why == null) throw IllegalArgumentException("went: <version>:<seq>:<why>, seq 1 to 4294967295, why a PKG_WHY name, not $v")
+                    went = Triple(p[0], seq, why)
+                }
                 "pkg-arm" -> pkgArm = true
                 "pkg-install" -> pkgInstall = true
                 "install-restart" -> installRestart = v.toLongOrNull() ?: throw IllegalArgumentException("install-restart: delay missing in $v")
@@ -578,6 +594,8 @@ class Faults(specs: List<String>) {
                     replaceMs = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("replace: delay missing in $k")
                 } else if (k.startsWith("pkg-disarm@")) {
                     pkgDisarmMs = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("pkg-disarm: delay missing in $k")
+                } else if (k.startsWith("go-back@")) {
+                    goBackMs = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("go-back: delay missing in $k")
                 } else if (k.startsWith("pkg-end-late@")) {
                     pkgEndLateMs = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("pkg-end-late: delay missing in $k")
                 } else if (k.startsWith("arm-late@")) {

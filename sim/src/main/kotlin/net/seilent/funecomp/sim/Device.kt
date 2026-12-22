@@ -31,6 +31,7 @@ import net.seilent.funecomp.proto.Node
 import net.seilent.funecomp.proto.PageInfo
 import net.seilent.funecomp.proto.PkgAbort
 import net.seilent.funecomp.proto.PkgBeginReply
+import net.seilent.funecomp.proto.PkgWent
 import net.seilent.funecomp.proto.PlEditReply
 import net.seilent.funecomp.proto.PlStatement
 import net.seilent.funecomp.proto.PlayEntry
@@ -99,6 +100,8 @@ interface Out {
     fun bye(reason: Int, major: Int? = null, minor: Int? = null) {}
 
     val phone: String get() = "phone"
+
+    val minor: Int
 }
 
 private class Forms(val rows: List<Row>, val legacy: List<Row>, val live: String, val rich: List<Row>)
@@ -106,6 +109,8 @@ private class Forms(val rows: List<Row>, val legacy: List<Row>, val live: String
 private class Sent(val schema: Long, val legacy: Long, val live: Long)
 
 private class PartCopy(val inf: File, val want: String, val until: Long)
+
+private class WentLine(val version: String, val seq: Long, val why: Int)
 
 private class ScrobSet(val rev: Long, val enabled: Int, val logins: Int, var phone: String?, var confirmedS: Long, val auth: List<Pair<Int?, String>> = emptyList())
 
@@ -124,7 +129,7 @@ private class ScrobWin(val key: String, val log: Long, val entries: List<Listen>
 
 sealed class Answer {
     class Ok(val payload: ByteArray = ByteArray(0), val state: Boolean = false, val then: ((Out) -> Unit)? = null, val batch: Boolean = false) : Answer()
-    class Fail(val code: Int, val text: String, val refused: List<String> = emptyList(), val before: ((Out) -> Unit)? = null, val then: ((Out) -> Unit)? = null, val copy: Boolean = false) : Answer()
+    class Fail(val code: Int, val text: String, val refused: List<String> = emptyList(), val before: ((Out) -> Unit)? = null, val then: ((Out) -> Unit)? = null, val copy: Boolean = false, val held: String? = null) : Answer()
     class Later(val ms: Long, val at: Long? = null, val then: () -> Answer) : Answer()
 }
 
@@ -182,6 +187,10 @@ private const val PREPARING = "preparing"
 private const val GO_CHECK_MS = 1000L
 private const val PLAYER_GO = "player.go"
 private const val PLAYER_ARMED = "player.armed"
+private const val PLAYER_WENT = "player.went"
+private const val PLAYER_FLOOR = "player.floor"
+private const val PKG_STATE_MINOR = 39
+private const val BACK_MINOR = 42
 private const val LINK_KEY_MAX = 4096
 private const val LIBRARY_ORIGIN = ":library"
 private const val BOOK_ORIGIN = ":book:"
@@ -518,6 +527,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var goTick: java.util.concurrent.ScheduledFuture<*>? = null
     private var goHeld = Long.MIN_VALUE
     private var goDue = false
+    private var prompt: Pair<String, Long>? = faults.prompt
+    private var went: WentLine? = null
+    private var floor = 0L
+    private var goBack = true
     private var armLate = faults.armLateMs?.let { clock() + it } ?: Long.MIN_VALUE
     private val disarms = HashMap<String, Int>()
     private var favsBusy = faults.favsBusy
@@ -867,6 +880,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         delGuard = emptySet()
         delRescanAt = null
         faults.armLateMs?.let { armLate = clock() + it }
+        prompt = null
         runs++
     }
 
@@ -887,7 +901,28 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             pkgMinSeq = if (devBit(Feature.playerPkg)) pkgMinSeq() else null,
             pkgArmed = armedName(),
             pkgGoMin = if (devBit(Feature.pkgGo)) pkgGoMin() else null,
-        )
+            pkgPrompt = if (pkgStates()) promptShown()?.first else null,
+            pkgWent = if (pkgStates()) wentShown(out) else null,
+        ).also { h ->
+            if (pkgStates()) opts.log("hello pkg prompt ${h.pkgPrompt ?: "-"} went ${h.pkgWent?.version ?: "-"} ${h.pkgWent?.why?.let { Enums.PkgWhy.names[it] } ?: "-"}")
+        }
+    }
+
+    private fun pkgStates() = opts.minor >= PKG_STATE_MINOR && devBit(Feature.playerPkg)
+
+    private fun promptShown() = prompt?.takeIf { it.second > runningSeq() }
+
+    private fun wentShown(out: Out?): PkgWent? {
+        val w = went ?: return null
+        if (w.seq <= runningSeq() || w.version == go?.version || w.version == armed || w.version == promptShown()?.first) return null
+        if (w.why == Enums.PkgWhy.battery && !batteryLow() || w.why == Enums.PkgWhy.card && mounted()) return null
+        val old = minOf(out?.minor ?: opts.minor, opts.minor) < BACK_MINOR
+        val why = when {
+            old && w.why == Enums.PkgWhy.back -> Enums.PkgWhy.kept
+            old && w.why == Enums.PkgWhy.keep -> Enums.PkgWhy.other
+            else -> w.why
+        }
+        return PkgWent(w.version, w.seq, why)
     }
 
     private fun aboutFixed(): List<AboutLine> {
@@ -903,7 +938,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun runningSeq() = running?.seq ?: opts.updSeq
 
-    private fun pkgMinSeq() = minOf(maxOf(runningSeq() + 1, opts.pkgMinSeq ?: 0L), 0xffffffffL)
+    private fun pkgMinSeq() = minOf(maxOf(runningSeq() + 1, opts.pkgMinSeq ?: 0L, floor), 0xffffffffL)
 
     private fun pkgGoMin() = opts.pkgGoMin?.let { minOf(maxOf(runningSeq() + 1, it), pkgMinSeq()) } ?: pkgMinSeq()
 
@@ -3807,10 +3842,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         File(p.part.parentFile, "${pkgStage()}.inf").delete()
     }
 
-    private fun pkgRefused(size: Long?, code: Int, text: String, copy: Boolean = false): Answer {
+    private fun pkgRefused(size: Long?, code: Int, text: String, copy: Boolean = false, held: String? = null): Answer {
         pkg = null
-        opts.log("pkg begin size=${size ?: "none"} refused ${Err.names[code] ?: code} $text")
-        return Answer.Fail(code, text, copy = copy)
+        opts.log("pkg begin size=${size ?: "none"} refused ${Err.names[code] ?: code} $text${held?.let { " held $it" }.orEmpty()}")
+        return Answer.Fail(code, text, copy = copy, held = held)
     }
 
     private fun pkgHolds(f: File, size: Long, sig: ByteArray): Boolean {
@@ -3827,7 +3862,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private fun pkgBegin(b: Node, out: Out): Answer {
         val size = b.long(Tags.PkgBegin.size)
         val dir = opts.updDir ?: return pkgRefused(size, Err.refused, "no update dir")
-        if (clock() < goHeld || go != null && (goDue || !goWaits())) return pkgRefused(size, Err.busy, "busy")
+        if (clock() < goHeld) return pkgRefused(size, Err.busy, "busy")
+        go?.takeIf { goDue || !goWaits() }?.let { return pkgRefused(size, Err.busy, "busy", held = it.version.takeIf { pkgStates() }) }
         val sha = b.bytes(Tags.PkgBegin.sha)?.takeIf { it.size == 32 }?.joinToString("") { "%02x".format(it) }
         if (sha == null || b.str(Tags.PkgBegin.board) != board.name || size == null || size == 0L || size > 0xFFFFFFFFL) return pkgRefused(size, Err.badValue, "bad value")
         val sig = b.bytes(Tags.PkgBegin.sig)?.takeIf { it.size <= FwStatement.MAX } ?: return pkgRefused(size, Err.badSignature, DAMAGED)
@@ -3923,12 +3959,14 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             pkgDrop(p)
             opts.log("stored pkg file=${p.dest.path} sha256=${p.sha256}")
         }
+        if (went?.let { it.version != p.st.version || it.seq != p.st.seq } == true) wentPut(null)
         val on = prefs[MINOR_UPDATES] == "on"
         val goes = devBit(Feature.pkgGo) && b.bool(Tags.PkgEnd.go) == true
         val older = on && !goes && p.st.seq < pkgMinSeq()
         if (goes && p.st.seq < pkgGoMin()) return Answer.Fail(Err.badSignature, "older")
         if (goes) {
             go = p.st
+            unprompt(p.st.seq)
             armDrop()
             armLate = Long.MIN_VALUE
             goFile()?.writeText("funeos-player/${p.dest.name} ${sha256(p.sig)} ${p.st.seq}\n")
@@ -3944,23 +3982,28 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             }
             if (on) {
                 armed = p.st.version
+                unprompt(p.st.seq)
                 armLate = Long.MIN_VALUE
                 armFile()?.writeText("funeos-player/${p.dest.name} ${sha256(p.sig)}\n")
                 disarmIn(p.st.version)
+            } else {
+                prompt = p.st.version to p.st.seq
             }
             opts.log("pkg ${if (on) "armed" else "prompt"} ${p.st.version}")
         }
         if (faults.pkgInstall && !older) {
             running = p.st
+            unprompt(p.st.seq)
             armDrop()
             if (goes) goDrop()
         }
+        if (goes || on && !older) goBackIn()
         val after = faults.installRestart?.takeIf { on && !goes && !older && !faults.pkgInstall }
         if (after != null) {
             opts.log("pkg install restart ${p.st.version} in $after ms")
             return Answer.Ok(then = { o: Out ->
                 svc.timer.schedule({
-                    val due = synchronized(lock) { (armed == p.st.version).also { if (it) { running = p.st; armDrop() } } }
+                    val due = synchronized(lock) { (armed == p.st.version).also { if (it) { running = p.st; unprompt(p.st.seq); armDrop() } } }
                     if (due) {
                         opts.log("pkg installed ${p.st.version}")
                         o.bye(Enums.ByeReason.install)
@@ -4055,7 +4098,54 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private fun goInstall(g: PlStatement) {
         goDrop()
         running = g
+        unprompt(g.seq)
         opts.log("pkg installed ${g.version}")
+    }
+
+    private fun unprompt(seq: Long) {
+        if (prompt?.let { it.second <= seq } == true) prompt = null
+    }
+
+    private fun wentFile() = opts.updDir?.let { File(it, PLAYER_WENT) }
+
+    private fun floorFile() = opts.updDir?.let { File(it, PLAYER_FLOOR) }
+
+    private fun wentPut(w: WentLine?) {
+        went = w
+        val f = wentFile() ?: return
+        if (w == null) f.delete() else f.apply { parentFile.mkdirs() }.writeText("${w.version} ${w.seq} ${Enums.PkgWhy.names[w.why]}\n")
+    }
+
+    private fun wentRead(): WentLine? {
+        val p = wentFile()?.takeIf { it.isFile }?.readText()?.trim()?.split(' ')?.takeIf { it.size == 3 } ?: return null
+        val seq = p[1].toLongOrNull() ?: return null
+        val why = Enums.PkgWhy.names.entries.firstOrNull { it.value == p[2] }?.key ?: return null
+        return WentLine(p[0], seq, why)
+    }
+
+    private fun goBackIn() {
+        val ms = faults.goBackMs ?: return
+        if (!goBack) return
+        goBack = false
+        svc.timer.schedule({ goBackNow() }, ms, java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
+
+    private fun goBackNow() {
+        val outs = synchronized(lock) {
+            val top = listOfNotNull(marked(armFile(), 2)?.takeIf { it.version == armed }, go).maxByOrNull { it.seq } ?: return
+            if (went?.let { it.why == Enums.PkgWhy.back && it.seq > top.seq } != true) wentPut(WentLine(top.version, top.seq, Enums.PkgWhy.back))
+            armDrop()
+            goDrop()
+            running?.let { r ->
+                running = null
+                floor = r.seq + 1
+                floorFile()?.writeText("$floor\n")
+            }
+            opts.log("pkg back ${top.version}")
+            linked.keys.toList()
+        }
+        outs.forEach { it.bye(Enums.ByeReason.shutdown) }
+        restart()
     }
 
     private fun goTry(start: Boolean = false) {
@@ -4115,6 +4205,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     }
 
     init {
+        floor = floorFile()?.takeIf { it.isFile }?.readText()?.trim()?.toLongOrNull() ?: 0L
+        faults.went?.let { (v, seq, why) -> wentPut(WentLine(v, seq, why)) } ?: run { went = wentRead() }
         goRestore()
         armRestore()
         for ((ms, v) in faults.autoUpdates) svc.timer.schedule({ autoUpdate(v) }, ms, java.util.concurrent.TimeUnit.MILLISECONDS)
