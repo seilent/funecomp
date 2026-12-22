@@ -159,6 +159,8 @@ data class HelloReply(
     val pkgMinSeq: Long? = null,
     val pkgArmed: String? = null,
     val pkgGoMin: Long? = null,
+    val pkgPrompt: String? = null,
+    val pkgWent: PkgWent? = null,
 ) {
     fun has(group: String) = Groups.bit(group)?.let { (features ushr it) and 1L == 1L } ?: false
 
@@ -196,6 +198,8 @@ data class HelloReply(
         u32(Tags.HelloReply.pkgMinSeq, pkgMinSeq)
         str(Tags.HelloReply.pkgArmed, pkgArmed)
         u32(Tags.HelloReply.pkgGoMin, pkgGoMin)
+        str(Tags.HelloReply.pkgPrompt, pkgPrompt)
+        pkgWent?.let { w -> rec(Tags.HelloReply.pkgWent) { w.write(this) } }
     }
 
     companion object {
@@ -232,7 +236,21 @@ data class HelloReply(
             n.long(Tags.HelloReply.pkgMinSeq),
             n.str(Tags.HelloReply.pkgArmed),
             n.long(Tags.HelloReply.pkgGoMin),
+            n.str(Tags.HelloReply.pkgPrompt),
+            n.node(Tags.HelloReply.pkgWent)?.let { PkgWent.from(it) },
         )
+    }
+}
+
+data class PkgWent(val version: String?, val seq: Long?, val why: Int?) {
+    fun write(o: TlvWriter) = o.apply {
+        str(Tags.PkgWent.version, version)
+        u32(Tags.PkgWent.seq, seq)
+        enum(Tags.PkgWent.why, why)
+    }
+
+    companion object {
+        fun from(n: Node) = PkgWent(n.str(Tags.PkgWent.version), n.long(Tags.PkgWent.seq), n.int(Tags.PkgWent.why))
     }
 }
 
@@ -282,12 +300,13 @@ data class Bye(val reason: Int, val major: Int? = null, val minor: Int? = null) 
     }
 }
 
-data class ErrorReply(val code: Int, val text: String? = null, val refused: List<String> = emptyList(), val copy: Boolean = false) {
+data class ErrorReply(val code: Int, val text: String? = null, val refused: List<String> = emptyList(), val copy: Boolean = false, val heldGo: String? = null) {
     fun encode() = tlv {
         u8(Tags.Error.code, code)
         str(Tags.Error.text, text)
         refused.forEach { str(Tags.Error.refused, it) }
         bool(Tags.Error.copy, true.takeIf { copy })
+        str(Tags.Error.heldGo, heldGo)
     }
 
     companion object {
@@ -296,6 +315,7 @@ data class ErrorReply(val code: Int, val text: String? = null, val refused: List
             n.str(Tags.Error.text),
             n.strs(Tags.Error.refused),
             n.bool(Tags.Error.copy) == true,
+            n.str(Tags.Error.heldGo),
         )
     }
 }
