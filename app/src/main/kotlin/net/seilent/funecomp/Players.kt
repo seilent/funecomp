@@ -35,6 +35,7 @@ object Players {
     private const val REFUSED = "refused."
     private const val PUSHED = "pushed."
     private const val NOTIFIED = "playerNotified."
+    private const val BACK = "back."
     internal const val ON = "on"
     internal const val OFF = "off"
     internal const val GO = "go"
@@ -324,13 +325,30 @@ object Players {
             if (running >= seq || (t.goMin > seq && r.state != Firmwares.Pushed.Failed.word) || t.imageBuild != r.build) pr.edit().remove(PUSHED + u).commit()
             else r.takeIf { it.state == Firmwares.Pushed.Sent.word && (it.switch == ON || it.switch == GO) && t.armed != it.version }?.let { drop(c, u, it) }
         }
+        val w = t.went
+        if (w != null && w.why == Enums.PkgWhy.back) pr.edit().putString(BACK + u, "${w.version} ${w.seq}").commit()
+        else wentBack(c, u)?.takeIf { running >= it.seq || w?.version == it.version }?.let { pr.edit().remove(BACK + u).commit() }
+        val gone = wentBack(c, u)
         Checks.noticed(c, NOTIFIED + u)?.let { v ->
             val seq = FwSeq.seq(v)
-            if (running >= seq || t.minSeq > seq) {
+            if (running >= seq || t.minSeq > seq || v == gone?.version) {
                 UpdateNotice.clearPlayer(c, u)
                 Checks.notified(c, NOTIFIED + u, "")
             }
         }
+    }
+
+    private fun wentBack(c: Context, u: String): Player.Went? {
+        val p = prefs(c).getString(BACK + u, null)?.split(' ') ?: return null
+        val seq = p.getOrNull(1)?.toLongOrNull() ?: return null
+        return if (p.size == 2) Player.Went(p[0], seq, Enums.PkgWhy.back) else null
+    }
+
+    private fun asked(c: Context, u: String?, o: Player.Offer) = u?.let { Record.parse(prefs(c).getString(PUSHED + it, null)) }?.let { it.version == o.entry.version && it.sha256 == o.file.sha256 && it.word == ASKED } == true
+
+    private fun halt(c: Context, u: String, o: Player.Offer) {
+        val r = Record.parse(prefs(c).getString(PUSHED + u, null))?.takeIf { it.version == o.entry.version && it.sha256 == o.file.sha256 && it.word == SENDING } ?: return
+        prefs(c).edit().putString(PUSHED + u, Record(r.version, r.sha256, Firmwares.Pushed.Stopped.word, r.switch, r.build, r.released, r.line).toString()).commit()
     }
 
     private fun drop(c: Context, u: String, r: Record) = prefs(c).edit().putString(PUSHED + u, Record(r.version, r.sha256, r.state, if (r.switch == GO) DROP_GO else DROP, r.build, r.released, r.line).toString()).commit()
@@ -356,8 +374,11 @@ object Players {
         }
         val u = unit
         val k = p.pick(i, t, Firmwares.view.prereleases)
-        val want = (k as? Player.Pick.Found)?.offer
+        val found = (k as? Player.Pick.Found)?.offer
+        val backOffer = found?.takeIf { went(it)?.why == Enums.PkgWhy.back && !asked(c, u, it) }
+        val want = found?.takeIf { it !== backOffer }
         Firmwares.stopPackage { version, sha -> want != null && want.entry.version == version && want.file.sha256 == sha }
+        if (backOffer != null && u != null) halt(c, u, backOffer)
         when (k) {
             is Player.Pick.Line -> show(PlayerView(line = listLine.ifEmpty { k.text }, built = built))
             is Player.Pick.Armed -> {
@@ -383,6 +404,7 @@ object Players {
                     show(row(o.entry, o.entry.version, o.board, refusal.line, built, page = o.page))
                     return
                 }
+                if (u != null && wentBack(c, u)?.let { o.entry.seq > it.seq } == true) pr.edit().remove(BACK + u).commit()
                 var record = u?.let { Record.parse(pr.getString(PUSHED + it, null)) }
                 if (record != null && (record.version == o.entry.version && record.sha256 != o.file.sha256 || record.version != o.entry.version && FwSeq.seq(record.version) < o.entry.seq)) {
                     pr.edit().remove(PUSHED + u).commit()
@@ -428,7 +450,7 @@ object Players {
         else -> r.state
     }
 
-    private fun went(o: Player.Offer) = target?.went?.takeIf { it.version == o.entry.version && it.seq == o.entry.seq }
+    private fun went(o: Player.Offer) = listOfNotNull(target?.went, context?.let { c -> unit?.let { wentBack(c, it) } }).firstOrNull { it.version == o.entry.version && it.seq == o.entry.seq }
 
     private fun wentText(w: Player.Went, board: String) = when (w.why) {
         Enums.PkgWhy.file, Enums.PkgWhy.other -> UNREADABLE
@@ -465,7 +487,7 @@ object Players {
     )
 
     private fun notify(c: Context, u: String, o: Player.Offer) {
-        if (Checks.noticed(c, NOTIFIED + u) == o.entry.version) return
+        if (Checks.noticed(c, NOTIFIED + u) == o.entry.version || went(o)?.why == Enums.PkgWhy.back) return
         if (UpdateNotice.player(c, u, o.entry.version, o.board)) Checks.notified(c, NOTIFIED + u, o.entry.version)
     }
 
@@ -511,6 +533,7 @@ object Players {
         val pr = prefs(c)
         val record = Record.parse(pr.getString(PUSHED + u, null))?.takeIf { it.version == o.entry.version && it.sha256 == o.file.sha256 }
         if (k.sendOnly && record?.word != ASKED) return
+        if (record?.word != ASKED && went(o)?.why == Enums.PkgWhy.back) return
         if (record != null && !record.open && !record.released && (record.state != Firmwares.Pushed.Sent.word || record.switch != OFF && record.switch != DROP || turned != u)) return
         if (!fresh(c)) {
             if (Checks.take(c, Checks.PLAYER)) check(push = true)
