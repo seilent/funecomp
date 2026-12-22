@@ -112,6 +112,7 @@ class Shell(
     var saverKey: ((KeyEvent) -> Boolean)? = null
     var saverLand: (() -> Unit)? = null
     var screenOff: (() -> Unit)? = null
+    var saverShown: (() -> Boolean)? = null
     var plateShows by mutableIntStateOf(0)
         internal set
     internal var songArts = 0
@@ -236,6 +237,7 @@ fun App(
             val still = nav.pages.phase == StackPhase.Rest && !nav.pages.taken && !nav.pages.armed && !shell.sheet.shown
             LaunchedEffect(ground, still) {
                 if (still) {
+                    snapshotFlow { shell.saverShown?.invoke() == true }.first { !it }
                     while (nav.pages.moving) withFrameMillis {}
                     if (nav.pages.phase == StackPhase.Rest && !nav.pages.taken) Ink.scheme = ground
                 }
