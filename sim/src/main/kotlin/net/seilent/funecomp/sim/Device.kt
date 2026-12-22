@@ -131,7 +131,9 @@ sealed class Answer {
 private const val FULL_VOLUME = 255
 private const val VOLUME_SPAN = 132
 private const val ART_QUALITY = 0.85f
-private const val UPDATE_BATTERY_MIN = 50
+private const val UPDATE_BATTERY_MIN = 30
+private const val UPDATE_BATTERY_MIN_OLD = 50
+private const val BATTERY_MINOR = 29
 private const val PREV_RESTART_MS = 3000L
 private const val MIB = 1L shl 20
 private const val UPDATE_RESERVE = 64L shl 20
@@ -160,7 +162,8 @@ private const val ABOUT_BINARY = "/usr/bin/funeos"
 private const val ABOUT_PACKAGE = "/data/funeos/player/funeos"
 private const val ABOUT_OUTPUT = "44100 S16_LE"
 private const val DAMAGED = "file damaged"
-private const val BATTERY_LOW = "battery under $UPDATE_BATTERY_MIN%, charge or plug in first"
+private const val BATTERY_LOW = "battery under $UPDATE_BATTERY_MIN%, plug it in first"
+private const val BATTERY_LOW_OLD = "battery under $UPDATE_BATTERY_MIN_OLD%, charge or plug in first"
 private const val BOOK_SPEED = 150
 private val BOOK_SPEEDS = setOf(75, 100, 125, 150, 175, 200)
 private val DAC_TRANSPORT = setOf(Enums.TransportCmd.toggle, Enums.TransportCmd.play, Enums.TransportCmd.next, Enums.TransportCmd.prev, Enums.TransportCmd.seek, Enums.TransportCmd.skip, Enums.TransportCmd.speed)
@@ -1114,6 +1117,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     }
 
     private fun battery() = opts.battery.at(now() - started)
+
+    private fun batteryLow() = battery() < (if (opts.minor >= BATTERY_MINOR) UPDATE_BATTERY_MIN else UPDATE_BATTERY_MIN_OLD) && !opts.battery.charging
+
+    private fun batteryWhy() = if (opts.minor >= BATTERY_MINOR) BATTERY_LOW else BATTERY_LOW_OLD
 
     fun tick(out: Out) = synchronized(lock) {
         follow()
@@ -3718,9 +3725,9 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             }
             if (why != null) return Answer.Fail(Err.badSignature, why)
         }
-        if (battery() < UPDATE_BATTERY_MIN && !opts.battery.charging) {
-            opts.log("upd begin size=$size refused ${Err.names[Err.refused]} $BATTERY_LOW")
-            return Answer.Fail(Err.refused, BATTERY_LOW)
+        if (batteryLow()) {
+            opts.log("upd begin size=$size refused ${Err.names[Err.refused]} ${batteryWhy()}")
+            return Answer.Fail(Err.refused, batteryWhy())
         }
         val other = File(dir, if (board.name == "ap80") "ap80.upt" else "update.upt")
         if (other.exists()) return Answer.Fail(Err.badValue, "remove ${other.name}")
@@ -3824,7 +3831,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val sha = b.bytes(Tags.PkgBegin.sha)?.takeIf { it.size == 32 }?.joinToString("") { "%02x".format(it) }
         if (sha == null || b.str(Tags.PkgBegin.board) != board.name || size == null || size == 0L || size > 0xFFFFFFFFL) return pkgRefused(size, Err.badValue, "bad value")
         val sig = b.bytes(Tags.PkgBegin.sig)?.takeIf { it.size <= FwStatement.MAX } ?: return pkgRefused(size, Err.badSignature, DAMAGED)
-        if (opts.minor < GO_MINOR && battery() < UPDATE_BATTERY_MIN && !opts.battery.charging) return pkgRefused(size, Err.refused, BATTERY_LOW)
+        if (opts.minor < GO_MINOR && batteryLow()) return pkgRefused(size, Err.refused, batteryWhy())
         val goes = devBit(Feature.pkgGo) && b.bool(Tags.PkgBegin.go) == true
         val st = PlStatement.parse(sig) ?: return pkgRefused(size, Err.badSignature, DAMAGED)
         val trailer = sig.size + PlStatement.TAIL + st.notesSize + st.helperSize
@@ -4043,7 +4050,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (goTick == null) goTick = svc.timer.scheduleAtFixedRate({ goTry() }, GO_CHECK_MS, GO_CHECK_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 
-    private fun goWaits() = clock() < goHeld || battery() < UPDATE_BATTERY_MIN && !opts.battery.charging || edgeAt(now())?.mounted == false
+    private fun goWaits() = clock() < goHeld || batteryLow() || edgeAt(now())?.mounted == false
 
     private fun goInstall(g: PlStatement) {
         goDrop()
