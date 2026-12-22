@@ -107,7 +107,7 @@ class Main : ComponentActivity() {
                 return
             }
             idle.screen(intent.action == Intent.ACTION_SCREEN_ON, SystemClock.uptimeMillis())
-            if (intent.action == Intent.ACTION_SCREEN_OFF) shell.saverLand?.invoke()
+            if (intent.action == Intent.ACTION_SCREEN_OFF) screenOffPass()
         }
     }
     internal var shell by mutableStateOf(Shell(Nav(listOf(Page.Connection), gate), gated = true, front = false, idle = idle))
@@ -613,7 +613,7 @@ class Main : ComponentActivity() {
         Scrobbles.opener = null
         scan.stop()
         if (!isChangingConfigurations) {
-            if (getSystemService(PowerManager::class.java)?.isInteractive != false) firmwareTap = null
+            if (getSystemService(PowerManager::class.java)?.isInteractive != false) firmwareTap = null else screenOffPass()
             Remote.boards.away()
             shell.offsetEnd?.invoke()
             Remote.shown(false)
@@ -629,6 +629,11 @@ class Main : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         idle.focus(hasFocus, SystemClock.uptimeMillis())
+    }
+
+    private fun screenOffPass() {
+        shell.screenOff?.invoke()
+        shell.saverLand?.invoke()
     }
 
     private fun ride(): List<String> {

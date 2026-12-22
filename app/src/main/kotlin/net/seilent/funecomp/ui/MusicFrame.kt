@@ -562,6 +562,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
         shell.offsetEnd = { app.handed?.end() }
         shell.saverKey = { e -> host.saverKey(e.press()) }
         shell.saverLand = host::saverLand
+        shell.screenOff = host::screenOff
     }
     DisposableEffect(nav.gate) {
         onDispose {
@@ -571,6 +572,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
             shell.offsetEnd = null
             shell.saverKey = null
             shell.saverLand = null
+            shell.screenOff = null
         }
     }
     val rest = nav.pages.phase == Phase.Rest

@@ -111,6 +111,7 @@ class Shell(
     var offsetEnd: (() -> Unit)? = null
     var saverKey: ((KeyEvent) -> Boolean)? = null
     var saverLand: (() -> Unit)? = null
+    var screenOff: (() -> Unit)? = null
     var plateShows by mutableIntStateOf(0)
         internal set
     internal var songArts = 0
