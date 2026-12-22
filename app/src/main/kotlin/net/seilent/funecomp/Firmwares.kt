@@ -64,7 +64,8 @@ object Firmwares {
     private const val AUTO = "autoCheck"
     private const val PRE = "prereleases"
     private const val NOTIFIED = "firmwareNotified."
-    private const val DAP_MIN = 50
+    private const val DAP_MIN = 30
+    private const val DAP_MIN_OLD = 50
     private const val PHONE_MIN = 20
     private const val WAKE = "firmware"
     private const val WAKE_MS = 60_000L
@@ -79,6 +80,7 @@ object Firmwares {
     private const val PHONE_FULL = "phone storage full"
     private const val RESERVE = 64L shl 20
     private const val V051 = 5_001_000L
+    private const val V060 = 6_000_000L
     private const val BATTERY = "battery under "
     internal const val AUTO_UPDATE = "minorUpdates"
     const val INSTALLS = "update pending"
@@ -552,7 +554,9 @@ object Firmwares {
         return dap ?: if (phone) phoneLow(c) else null
     }
 
-    private fun dapLow(st: State) = "$BATTERY$DAP_MIN%".takeIf { (st.battery ?: 0) < DAP_MIN && st.charging != true }
+    private fun dapMin() = FwSeq.device(Remote.device.hello?.version).seq.let { if (it in 1 until V060) DAP_MIN_OLD else DAP_MIN }
+
+    private fun dapLow(st: State) = dapMin().let { m -> "$BATTERY$m%".takeIf { (st.battery ?: 0) < m && st.charging != true } }
 
     private fun dapBattery() = Remote.device.playback.state.let { it.battery to it.charging }
 
