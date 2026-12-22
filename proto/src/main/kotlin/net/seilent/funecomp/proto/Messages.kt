@@ -282,15 +282,21 @@ data class Bye(val reason: Int, val major: Int? = null, val minor: Int? = null) 
     }
 }
 
-data class ErrorReply(val code: Int, val text: String? = null, val refused: List<String> = emptyList()) {
+data class ErrorReply(val code: Int, val text: String? = null, val refused: List<String> = emptyList(), val copy: Boolean = false) {
     fun encode() = tlv {
         u8(Tags.Error.code, code)
         str(Tags.Error.text, text)
         refused.forEach { str(Tags.Error.refused, it) }
+        bool(Tags.Error.copy, true.takeIf { copy })
     }
 
     companion object {
-        fun from(n: Node) = ErrorReply(n.int(Tags.Error.code) ?: -1, n.str(Tags.Error.text), n.strs(Tags.Error.refused))
+        fun from(n: Node) = ErrorReply(
+            n.int(Tags.Error.code) ?: -1,
+            n.str(Tags.Error.text),
+            n.strs(Tags.Error.refused),
+            n.bool(Tags.Error.copy) == true,
+        )
     }
 }
 
