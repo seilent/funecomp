@@ -556,7 +556,9 @@ object Firmwares {
 
     private fun dapMin() = FwSeq.device(Remote.device.hello?.version).seq.let { if (it in 1 until V060) DAP_MIN_OLD else DAP_MIN }
 
-    private fun dapLow(st: State) = dapMin().let { m -> "$BATTERY$m%".takeIf { (st.battery ?: 0) < m && st.charging != true } }
+    internal fun dapFloor(m: Int = dapMin()) = "$BATTERY$m%"
+
+    private fun dapLow(st: State) = dapMin().let { m -> dapFloor(m).takeIf { (st.battery ?: 0) < m && st.charging != true } }
 
     private fun dapBattery() = Remote.device.playback.state.let { it.battery to it.charging }
 
@@ -729,7 +731,9 @@ object Firmwares {
             if (t != view.send || at / MB_STEP != view.sent / MB_STEP || at >= src.size) set { if (src.gone || src.stopped) it else it.copy(send = t, sent = at, total = src.size, paused = false) }
         }.run()
         val copying = got is UpdPush.Outcome.Failed && got.error?.code == Err.busy && got.error?.copy == true
-        val taken = again && !end && !copying && got is UpdPush.Outcome.Failed && got.error?.code == Err.busy
+        val heldGo = (got as? UpdPush.Outcome.Failed)?.error?.takeIf { it.code == Err.busy }?.heldGo
+        val taken = again && !end && !copying && got is UpdPush.Outcome.Failed && got.error?.code == Err.busy && (h.minor < Player.STATE_MINOR || heldGo == go?.version)
+        if (heldGo != null) Players.goHeld(src.unit, heldGo)
         Log.i(Remote.TAG, "$word send ${src.name} -> ${got.javaClass.simpleName.lowercase()}${(got as? UpdPush.Outcome.Failed)?.error?.let { " ${it.code} ${it.text}" }.orEmpty()}${if (taken) ", taken" else if (copying) ", copy" else ""}")
         val r = if (taken) UpdPush.Outcome.Done(src.size, 0) else got
         if (go != null && (end || taken)) {

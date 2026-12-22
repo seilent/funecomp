@@ -1,5 +1,6 @@
 package net.seilent.funecomp.push
 
+import net.seilent.funecomp.proto.PkgWent
 import net.seilent.funecomp.proto.PlStatement
 import net.seilent.funekit.artist.Http
 import net.seilent.funekit.artist.HttpRun
@@ -29,7 +30,11 @@ class Player(
         class Line(val text: String) : Pick
     }
 
-    class Target internal constructor(val board: String, val imageBuild: String, val version: String?, val minSeq: Long, val armed: String?, val goMin: Long, val go: Boolean)
+    class Target internal constructor(val board: String, val imageBuild: String, val version: String?, val minSeq: Long, val armed: String?, val goMin: Long, val go: Boolean, val prompt: String?, val went: Went?, val prompts: Boolean) {
+        fun arm(armed: String?) = Target(board, imageBuild, version, minSeq, armed, goMin, go, prompt, went, prompts)
+    }
+
+    class Went(val version: String, val seq: Long, val why: Int)
 
     class Offer internal constructor(val entry: PlEntry, val board: String, val file: PlFile, val rel: Release, val page: String)
 
@@ -111,13 +116,16 @@ class Player(
         if (!early && has.all { it.early }) return Pick.Line(ONLY_EARLY)
         val d = FwSeq.device(t.version)
         val armed = t.armed?.let { FwSeq.seq(it) }
+        val asked = t.prompt?.takeIf { FwSeq.seq(it) > d.seq }
+        val prompt = asked?.let { FwSeq.seq(it) }
         val pinned = has.filter { (early || !it.early) && it.boards.getValue(t.board).pin == t.imageBuild && it.seq > d.seq }
-        val best = pinned.filter { it.seq >= t.minSeq && (armed == null || it.seq > armed) }.maxByOrNull { it.seq }
+        val best = pinned.filter { it.seq >= t.minSeq && (armed == null || it.seq > armed) && (prompt == null || it.seq > prompt) }.maxByOrNull { it.seq }
         val band = pinned.filter { it.seq >= t.goMin && it.seq < t.minSeq }.maxByOrNull { it.seq }
         val under = pinned.filter { it.seq < t.goMin }.maxByOrNull { it.seq }
         return when {
             best != null -> Pick.Found(offer(best, t.board))
             t.armed != null -> Pick.Armed(t.armed)
+            asked != null -> Pick.Armed(asked)
             band != null -> Pick.Found(offer(band, t.board), sendOnly = true)
             under != null -> Pick.Under(offer(under, t.board))
             d.seq == 0L || d.suffixed -> Pick.Line(DEV_BUILD)
@@ -360,6 +368,7 @@ class Player(
         const val UNKNOWN_KEY = "signed with an unknown key"
         const val CLOCK_BEHIND = "phone clock behind"
         const val FEED_SIG = "feed sig"
+        const val STATE_MINOR = 39
         private const val FEED_SIG_SIZE = 72
         private const val ID = 8
         private const val AHEAD_S = 86400L
@@ -371,7 +380,14 @@ class Player(
 
         private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
 
-        fun target(playerPkg: Boolean, board: String?, imageBuild: String?, version: String?, minSeq: Long?, armed: String?, goMin: Long?, go: Boolean): Target? =
-            if (playerPkg && board != null && BOARD.matches(board) && imageBuild != null && BUILD.matches(imageBuild) && minSeq != null) Target(board, imageBuild, version, minSeq, armed, if (go) goMin ?: minSeq else minSeq, go) else null
+        fun target(playerPkg: Boolean, board: String?, imageBuild: String?, version: String?, minSeq: Long?, armed: String?, goMin: Long?, go: Boolean, prompt: String?, went: PkgWent?, minor: Int): Target? =
+            if (playerPkg && board != null && BOARD.matches(board) && imageBuild != null && BUILD.matches(imageBuild) && minSeq != null) Target(board, imageBuild, version, minSeq, armed, if (go) goMin ?: minSeq else minSeq, go, prompt, wentOf(went), minor >= STATE_MINOR) else null
+
+        private fun wentOf(w: PkgWent?): Went? {
+            val version = w?.version ?: return null
+            val seq = w.seq ?: return null
+            val why = w.why ?: return null
+            return Went(version, seq, why)
+        }
     }
 }

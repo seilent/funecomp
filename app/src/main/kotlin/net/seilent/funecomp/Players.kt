@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import net.seilent.funecomp.proto.HelloReply
+import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.push.Firmware
 import net.seilent.funecomp.push.FirmwareOffline
 import net.seilent.funecomp.push.FirmwareRefused
@@ -45,6 +46,22 @@ object Players {
     private const val SKIPPED = "skipped"
     private const val SENDING = "sending"
     private const val ASKED = "asked"
+    private const val UNREADABLE = "file unreadable"
+    private const val CHANGED = "the file changed since it was picked"
+    private const val NOT_STARTED = "the install did not start"
+    private const val TOO_LONG = "the check took too long"
+    private const val INSTALL_BUSY = "another install was running"
+    private const val CARD_BUSY = "card busy"
+    private const val DEV_BINARY = "remove the dev binary first"
+    private const val CUT_OFF = "install cut off"
+    private const val NOT_PLAYER = "not a player update"
+    private const val NO_ROOM = "not enough room on the dap"
+    private const val NOT_FIRMWARE = "not for this firmware"
+    private const val OLDER = "older than installed"
+    private const val NOT_MODEL = "not for this model"
+    private const val STOPPED = "the install stopped"
+    private const val NOT_KEPT = "the old version could not be kept"
+    private const val RESCUE_BOARD = "a105"
     private val exec = Executors.newSingleThreadExecutor { Thread(it, "player").apply { isDaemon = true } }
     private val net = Executors.newSingleThreadExecutor { Thread(it, "player-net").apply { isDaemon = true } }
     private val checking = AtomicBoolean()
@@ -65,6 +82,7 @@ object Players {
     private val go = AtomicReference<Go?>()
     private val declined = HashSet<String>()
     private val waits = HashMap<String, String>()
+    private val since = HashSet<String>()
     private val main = Handler(Looper.getMainLooper())
     private val floorEnd = Runnable { clock() }
 
@@ -152,7 +170,7 @@ object Players {
     }
 
     fun hello(h: HelloReply, spec: String?) {
-        val t = Player.target(h.has("playerPkg"), h.board, h.imageBuild, h.version, h.pkgMinSeq, h.pkgArmed, h.pkgGoMin, h.has("pkgGo"))
+        val t = Player.target(h.has("playerPkg"), h.board, h.imageBuild, h.version, h.pkgMinSeq, h.pkgArmed, h.pkgGoMin, h.has("pkgGo"), h.pkgPrompt, h.pkgWent, h.minor)
         target = t
         unit = spec
         turned = null
@@ -162,6 +180,7 @@ object Players {
         Firmwares.playerArmed(h.pkgArmed)
         run?.let { r -> if (r.offer.board != t?.board) r.http.cancel() }
         on(exec, "player") {
+            since.clear()
             val c = context ?: return@on
             if (t != null && spec != null) seen(c, spec, t)
             pick()
@@ -274,7 +293,7 @@ object Players {
         val t = target ?: return null
         val kept = unit?.let { Record.parse(prefs(c).getString(PUSHED + it, null)) }?.takeIf { it.word == ASKED && !Firmwares.packagePending() || it.state == Firmwares.Pushed.Sent.word && (it.switch == GO || it.switch == DROP_GO) }?.version
         val armed = go.get()?.takeIf { it.armed && it.unit == unit }?.version ?: t.armed?.takeIf { t !== disarmed || t.go && it == kept }
-        return if (armed == t.armed) t else Player.target(true, t.board, t.imageBuild, t.version, t.minSeq, armed, t.goMin, t.go)
+        return if (armed == t.armed) t else t.arm(armed)
     }
 
     fun clock() {
@@ -349,8 +368,10 @@ object Players {
                 val o = k.offer
                 val pr = prefs(c)
                 val refusal = Refused.parse(pr.getString(REFUSED + o.entry.version + "." + o.board, null))?.takeIf { it.sha256 == o.file.sha256 && it.sigSha256 == o.file.sigSha256 }
-                val failed = u?.let { Record.parse(pr.getString(PUSHED + it, null)) }?.takeIf { it.version == o.entry.version && it.sha256 == o.file.sha256 && it.state == Firmwares.Pushed.Failed.word }
-                show(row(o.entry, o.entry.version, t.board, refusal?.line ?: failed?.line ?: SKIPPED, built, page = o.page), failed = refusal == null && failed != null)
+                val mine = u?.let { Record.parse(pr.getString(PUSHED + it, null)) }?.takeIf { it.version == o.entry.version && it.sha256 == o.file.sha256 }
+                val failed = mine?.takeIf { it.state == Firmwares.Pushed.Failed.word }
+                val dap = went(o)?.takeIf { it.why != Enums.PkgWhy.back && mine?.open != true }?.let { wentText(it, o.board) }
+                show(row(o.entry, o.entry.version, t.board, refusal?.line ?: dap ?: failed?.line ?: SKIPPED, built, page = o.page), failed = refusal == null && dap == null && failed != null)
             }
             is Player.Pick.Found -> {
                 val o = k.offer
@@ -367,18 +388,19 @@ object Players {
                     pr.edit().remove(PUSHED + u).commit()
                     record = null
                 }
-                val held = record?.takeIf { it.version == o.entry.version && it.sha256 == o.file.sha256 && !it.open }
+                val mine = record?.takeIf { it.version == o.entry.version && it.sha256 == o.file.sha256 }
+                val held = mine?.takeIf { !it.open }
+                val shown = held?.takeIf { it.switch != DROP && it.switch != DROP_GO }
+                val dap = went(o)?.takeIf { mine?.open != true }?.let { wentText(it, o.board) }
                 val ready = p.ready(o)
                 cur = Cur(o, ready, k.sendOnly)
                 if (!ready && run == null && key(o) !in declined && key(o) !in waits) download(o)
                 val loading = run?.offer?.let { key(it) == key(o) } == true
                 val have = p.downloaded(o)
                 val value = when {
-                    held != null && held.switch != DROP && held.switch != DROP_GO -> when (held.state) {
-                        Firmwares.Pushed.Failed.word -> held.line
-                        Firmwares.Pushed.Sent.word -> Firmwares.INSTALLS
-                        else -> held.state
-                    }
+                    shown != null && key(o) in since -> pushedText(shown)
+                    dap != null -> dap
+                    shown != null && !(t.prompts && shown.state == Firmwares.Pushed.Sent.word && shown.switch == OFF) -> pushedText(shown)
                     loading -> Firmwares.percent(have, o.file.size)
                     !waits[key(o)].isNullOrEmpty() -> waits.getValue(key(o))
                     !ready && have > 0 -> "paused ${Firmwares.percent(have, o.file.size)}"
@@ -387,7 +409,7 @@ object Players {
                 }
                 show(
                     row(o.entry, o.entry.version, o.board, value, built, page = o.page).copy(
-                        send = ready && (k.sendOnly || held?.released == false || held == null && !fresh(c)),
+                        send = ready && (k.sendOnly || held?.released == false || held == null && !fresh(c) || dap != null),
                         delete = (ready || have > 0) && !loading && Firmwares.view.send.isEmpty(),
                         cancelDownload = loading,
                     ),
@@ -398,6 +420,37 @@ object Players {
                 settle()
             }
         }
+    }
+
+    private fun pushedText(r: Record) = when (r.state) {
+        Firmwares.Pushed.Failed.word -> r.line
+        Firmwares.Pushed.Sent.word -> Firmwares.INSTALLS
+        else -> r.state
+    }
+
+    private fun went(o: Player.Offer) = target?.went?.takeIf { it.version == o.entry.version && it.seq == o.entry.seq }
+
+    private fun wentText(w: Player.Went, board: String) = when (w.why) {
+        Enums.PkgWhy.file, Enums.PkgWhy.other -> UNREADABLE
+        Enums.PkgWhy.changed -> CHANGED
+        Enums.PkgWhy.fit, Enums.PkgWhy.handoff -> NOT_STARTED
+        Enums.PkgWhy.bound -> TOO_LONG
+        Enums.PkgWhy.battery -> Firmwares.dapFloor()
+        Enums.PkgWhy.busy -> INSTALL_BUSY
+        Enums.PkgWhy.card -> CARD_BUSY
+        Enums.PkgWhy.dev -> DEV_BINARY
+        Enums.PkgWhy.cut -> CUT_OFF
+        Enums.PkgWhy.notSigned, Enums.PkgWhy.firmware -> NOT_PLAYER
+        Enums.PkgWhy.signature, Enums.PkgWhy.size -> Firmware.DAMAGED
+        Enums.PkgWhy.space -> NO_ROOM
+        Enums.PkgWhy.trust, Enums.PkgWhy.pin -> NOT_FIRMWARE
+        Enums.PkgWhy.older -> OLDER
+        Enums.PkgWhy.board -> NOT_MODEL
+        Enums.PkgWhy.key -> Player.UNKNOWN_KEY
+        Enums.PkgWhy.rescue -> if (board == RESCUE_BOARD) STOPPED else NOT_STARTED
+        Enums.PkgWhy.keep -> NOT_KEPT
+        Enums.PkgWhy.back -> SKIPPED
+        else -> null
     }
 
     private fun row(e: PlEntry?, version: String, board: String, value: String, built: String, page: String = "") = PlayerView(
@@ -432,6 +485,11 @@ object Players {
     }
 
     internal fun goFailed() = go.set(null)
+
+    internal fun goHeld(u: String?, version: String) {
+        go.set(Go(u, version, true))
+        repick()
+    }
 
     internal fun goOpen(u: String?, version: String) = go.get()?.let { !it.armed && it.unit == u && it.version == version } == true
 
@@ -480,7 +538,10 @@ object Players {
         Firmwares.pkg(p, o, u, auto = !asked, onDap = sw == ON, tap = tap, stopsAt = n) { pushed, line, outcome ->
             val r = Record(o.entry.version, o.file.sha256, pushed.word, outcome ?: sw, build, false, line.ifEmpty { "-" }).toString()
             prefs(c).edit().putString(PUSHED + u, r).apply()
-            on(exec, "player") { prefs(c).let { pr -> if (pr.getString(PUSHED + u, null) == r) pr.edit().putString(PUSHED + u, r).commit() } }
+            on(exec, "player") {
+                since += key(o)
+                prefs(c).let { pr -> if (pr.getString(PUSHED + u, null) == r) pr.edit().putString(PUSHED + u, r).commit() }
+            }
             repick()
         }
     }
