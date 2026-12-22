@@ -724,8 +724,9 @@ object Firmwares {
             val t = "$word ${if (src.size > 0) (at * 100 / src.size).coerceAtMost(99) else 0}%"
             if (t != view.send || at / MB_STEP != view.sent / MB_STEP || at >= src.size) set { if (src.gone || src.stopped) it else it.copy(send = t, sent = at, total = src.size, paused = false) }
         }.run()
-        val taken = again && !end && got is UpdPush.Outcome.Failed && got.error?.code == Err.busy
-        Log.i(Remote.TAG, "$word send ${src.name} -> ${got.javaClass.simpleName.lowercase()}${(got as? UpdPush.Outcome.Failed)?.error?.let { " ${it.code} ${it.text}" }.orEmpty()}${if (taken) ", taken" else ""}")
+        val copying = got is UpdPush.Outcome.Failed && got.error?.code == Err.busy && got.error?.copy == true
+        val taken = again && !end && !copying && got is UpdPush.Outcome.Failed && got.error?.code == Err.busy
+        Log.i(Remote.TAG, "$word send ${src.name} -> ${got.javaClass.simpleName.lowercase()}${(got as? UpdPush.Outcome.Failed)?.error?.let { " ${it.code} ${it.text}" }.orEmpty()}${if (taken) ", taken" else if (copying) ", copy" else ""}")
         val r = if (taken) UpdPush.Outcome.Done(src.size, 0) else got
         if (go != null && (end || taken)) {
             if (r is UpdPush.Outcome.Done) Players.goDone() else if (r !is UpdPush.Outcome.Paused) Players.goFailed()
@@ -755,7 +756,10 @@ object Firmwares {
                 if (pending === src) pending = null
                 upd { it.copy(send = "", info = why, need = if (why == CARD_FULL && !pkg) mb(shortfall(src, r.offset)) else 0) }
             }
-            is UpdPush.Outcome.Failed -> if (r.error?.code == Err.busy || r.error?.code == Err.noCard) {
+            is UpdPush.Outcome.Failed -> if (copying) {
+                busy = true
+                upd { if (src.restoring) it else it.copy(send = "$word ${sendPercent(src.at, src.size)}%", info = "", paused = false) }
+            } else if (r.error?.code == Err.busy || r.error?.code == Err.noCard) {
                 if (r.error?.code == Err.noCard) cardRefused() else busy = true
                 val why = if (r.error?.code == Err.noCard) CardView.REFUSED else "busy"
                 upd { it.hold(why) }
