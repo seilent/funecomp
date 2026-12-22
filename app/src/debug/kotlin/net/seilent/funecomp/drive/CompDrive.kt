@@ -22,6 +22,7 @@ import net.seilent.funekit.drive.DriveWindow
 import net.seilent.funekit.drive.HostKey
 import net.seilent.funekit.drive.Tags
 import net.seilent.funekit.drive.screenId
+import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.Menu
 import net.seilent.funekit.kit.stack.InputOrder
 import net.seilent.funekit.kit.stack.PageStack
@@ -37,6 +38,7 @@ private const val LINK_PHASE = "own.link/phase"
 private const val LINK_STATUS = "own.link/status"
 private const val UNIT = "own.unit/"
 private const val NP_WHEN_IDLE = "nowPlayingWhenIdle"
+private const val GROUND = "ground"
 private const val ON = "on"
 private const val OFF = "off"
 private val LAYERS = setOf("sheet", "send", "toast")
@@ -127,5 +129,5 @@ private class CompHost(private val parts: DriveParts, override val generation: L
         return if (t.up) listOf(t.title.ifEmpty { t.artist }).filter { it.isNotEmpty() } else emptyList()
     }
 
-    override fun settings(): Map<String, String> = mapOf(NP_WHEN_IDLE to if (parts.ctx().control.npWhenIdle()) ON else OFF)
+    override fun settings(): Map<String, String> = mapOf(NP_WHEN_IDLE to if (parts.ctx().control.npWhenIdle()) ON else OFF, GROUND to Ink.scheme.name.lowercase())
 }
