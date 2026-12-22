@@ -2139,7 +2139,7 @@ object Remote : Control, LinkPort {
         override fun onBye(bye: Bye) {
             if (!live) return
             this@Remote.bye = bye.reason
-            installing = bye.reason == Enums.ByeReason.shutdown && (device.hello?.pkgArmed != null || Players.installs(spec))
+            installing = (bye.reason == Enums.ByeReason.shutdown || bye.reason == Enums.ByeReason.install) && (device.hello?.pkgArmed != null || Players.installs(spec))
             Log.i(TAG, "bye ${Enums.ByeReason.names[bye.reason] ?: bye.reason}${if (installing) ", install restart" else ""}")
         }
 

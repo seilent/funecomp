@@ -1,5 +1,5 @@
 output	outputPriority	choice	PRIORITY	headphones,bluetooth	JACK,BLUETOOTH	-	-	-	jack or headset when both connect
-output	volumeStep	steps	VOLUME STEP	2,5,10	2%,5%,10%	-	-	-	-
+output	volumeStep	steps	VOLUME STEP	1,2,5,10	1%,2%,5%,10%	-	-	-	-
 output	maxVolume	steps	MAX VOLUME	5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100	5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100	-	-	-	-
 output	powerOnScale	steps	POWER ON VOLUME	0,1,5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100	LAST,1,5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100	-	-	-	-
 output	balance	range	BALANCE	-	-	-20,20,1	-	-	-

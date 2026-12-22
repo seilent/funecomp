@@ -10,8 +10,8 @@ dec hello 0.body.minor 0
 dec hello 0.body.appVersion 0.1.0
 act hello accept
 vec hello_reply dev
-hex hello_reply bc00010101000104004644435002020001000302001c000404006170383005100032303236313031362e396431323564320602006801070200e0010802008001
-hex hello_reply 090200e0010a0400004000000b0400307500000c0400881300000d0800ffff0000000000000e0400070000000f04000300000010040004000000111a00010a00
+hex hello_reply bc00010101000104004644435002020001000302002e000404006170383005100032303236313031362e396431323564320602006801070200e0010802008001
+hex hello_reply 090200e0010a0400004000000b0400307500000c0400881300000d0800ffff0000000000600e0400070000000f04000300000010040004000000111a00010a00
 hex hello_reply 6865616470686f6e6573020a004845414450484f4e4553111800010900626c7565746f6f7468020900424c5545544f4f54481201000012010001120100021201
 hex hello_reply 0003
 re hello_reply hello
@@ -21,7 +21,7 @@ dec hello_reply 0.flags 0x01
 dec hello_reply 0.seq 1
 dec hello_reply 0.body.magic 1346585670
 dec hello_reply 0.body.major 1
-dec hello_reply 0.body.minor 28
+dec hello_reply 0.body.minor 46
 dec hello_reply 0.body.board ap80
 dec hello_reply 0.body.version 20261016.9d125d2
 dec hello_reply 0.body.screenW 360
@@ -31,7 +31,7 @@ dec hello_reply 0.body.backdropH 480
 dec hello_reply 0.body.maxPayload 16384
 dec hello_reply 0.body.idleMs 30000
 dec hello_reply 0.body.busyMs 5000
-dec hello_reply 0.body.features 65535
+dec hello_reply 0.body.features 6917529027641147391
 dec hello_reply 0.body.libRev 7
 dec hello_reply 0.body.settingsRev 3
 dec hello_reply 0.body.snapRev 4
@@ -127,7 +127,7 @@ vec schema_page dev
 hex schema_page fa00110005000106006f75747075740204000000000003040009000000040100010555000107006274436f646563020f00424c5545544f4f544820434f444543
 hex schema_page 0306006f7574707574040100050504006175746f0504006c6461630503006161630904004155544f0904004c4441430903004141430a01000105360001070062
 hex schema_page 616c616e636502070042414c414e43450306006f757470757404010002060400ecffffff0704001400000008040001000000053c0001070076657273696f6e02
-hex schema_page 070056455253494f4e0306006f75747075740401000609100032303236313031362e396431323564320a0100000a010002060400010000000701000008010005
+hex schema_page 070056455253494f4e0306006f75747075740401000609100032303236313031362e394431323544320a0100000a010002060400010000000701000008010005
 dec schema_page 0.len 250
 dec schema_page 0.type SCHEMA
 dec schema_page 0.flags 0x00
@@ -158,7 +158,7 @@ dec schema_page 0.body.row[2].key version
 dec schema_page 0.body.row[2].label VERSION
 dec schema_page 0.body.row[2].pivot output
 dec schema_page 0.body.row[2].kind info
-dec schema_page 0.body.row[2].word[0] 20261016.9d125d2
+dec schema_page 0.body.row[2].word[0] 20261016.9D125D2
 dec schema_page 0.body.row[2].flag[0] readOnly
 dec schema_page 0.body.row[2].flag[1] boardOnly
 dec schema_page 0.body.rev 1
@@ -5468,14 +5468,14 @@ dec upd_end_signature_error 0.body.code 15
 dec upd_end_signature_error 0.body.text signature
 act upd_end_signature_error accept
 vec live dev
-hex live 3b001600e600010400020000000231006461746554696d653d323032362d31302d31362032333a35390a61626f75743d32303236313031362e39643132356432
+hex live 3b001600e600010400020000000231006461746554696d653d323032362d31302d31362032333a35390a61626f75743d32303236313031362e39443132354432
 hex live 0a
 dec live 0.len 59
 dec live 0.type LIVE
 dec live 0.flags 0x00
 dec live 0.seq 230
 dec live 0.body.rev 2
-dec live 0.body.text dateTime=2026-10-16 23:59\nabout=20261016.9d125d2\n
+dec live 0.body.text dateTime=2026-10-16 23:59\nabout=20261016.9D125D2\n
 act live accept
 vec schema_page_live dev
 hex schema_page_live 75001100e70001060073797374656d0204000000000003040002000000040100000524000108006461746554696d65020900444154452f54494d450306007379
@@ -6386,14 +6386,14 @@ dec lib_delete_count 0.body.code 7
 dec lib_delete_count 0.body.text count changed
 act lib_delete_count accept
 vec lib_delete_readonly dev
-hex lib_delete_readonly 1800500346000101000b021100636172642069732072656164206f6e6c79
+hex lib_delete_readonly 1500500346000101000b020e00636172642072656164206f6e6c79
 re lib_delete_readonly lib_delete_album
-dec lib_delete_readonly 0.len 24
+dec lib_delete_readonly 0.len 21
 dec lib_delete_readonly 0.type LIB_DELETE
 dec lib_delete_readonly 0.flags 0x03
 dec lib_delete_readonly 0.seq 70
 dec lib_delete_readonly 0.body.code 11
-dec lib_delete_readonly 0.body.text card is read only
+dec lib_delete_readonly 0.body.text card read only
 act lib_delete_readonly accept
 vec lib_delete_cue dev
 hex lib_delete_cue 1a00500346000101000402130070617274206f6620612063756520696d616765
@@ -8672,9 +8672,9 @@ dec hello_reply_bit54 0.body.aboutLine[2].value
 dec hello_reply_bit54 0.body.aboutLine[2].mixed true
 act hello_reply_bit54 accept
 vec state_about dev
-hex state_about 7700100037010101000002010000030800c9000000000000000409004c616d706c696768740c01000115040007000000421c000106006f7574707574020c0034
-hex state_about 34313030205331365f4c45030100004210000103006164620203006f666603010000430500746964616c44010001450c006f6e202873746f7070656429
-dec state_about 0.len 119
+hex state_about 7600100037010101000002010000030800c9000000000000000409004c616d706c696768740c01000115040007000000421c000106006f7574707574020c0034
+hex state_about 34313030205331365f4c45030100004210000103006164620203006f666603010000430500746964616c44010001450b006f6e202870617573656429
+dec state_about 0.len 118
 dec state_about 0.type STATE
 dec state_about 0.flags 0x00
 dec state_about 0.seq 311
@@ -8692,7 +8692,7 @@ dec state_about 0.body.aboutLine[1].value off
 dec state_about 0.body.aboutLine[1].mixed false
 dec state_about 0.body.appsWord tidal
 dec state_about 0.body.scrobParked 1
-dec state_about 0.body.scrobWord on (stopped)
+dec state_about 0.body.scrobWord on (paused)
 act state_about accept
 vec playlog_get_reply_zone dev
 hex playlog_get_reply_zone 76003d015000010800f1d2440be9c3175a0204002a0000000504002a000000090400907e0000044f000104002a00000002080080c2d96a00000000030400c0d4
@@ -8797,3 +8797,724 @@ dec lib_get_through 0.body.count 100
 dec lib_get_through 0.body.libRev 7
 dec lib_get_through 0.body.snapRev 4
 act lib_get_through accept
+vec hello_bit60 app
+hex hello_bit60 2400010401000104004644435002020001000302001c00040500302e312e300508000000000000000010
+dec hello_bit60 0.len 36
+dec hello_bit60 0.type HELLO
+dec hello_bit60 0.flags 0x04
+dec hello_bit60 0.seq 1
+dec hello_bit60 0.body.magic 1346585670
+dec hello_bit60 0.body.major 1
+dec hello_bit60 0.body.minor 28
+dec hello_bit60 0.body.appVersion 0.1.0
+dec hello_bit60 0.body.features 1152921504606846976
+act hello_bit60 accept
+vec img_list_busy dev
+hex img_list_busy 0b00340312000101000302040062757379
+re img_list_busy img_list
+dec img_list_busy 0.len 11
+dec img_list_busy 0.type IMG_LIST
+dec img_list_busy 0.flags 0x03
+dec img_list_busy 0.seq 18
+dec img_list_busy 0.body.code 3
+dec img_list_busy 0.body.text busy
+act img_list_busy accept
+vec img_tag_busy dev
+hex img_tag_busy 0b003b0345000101000302040062757379
+re img_tag_busy img_tag
+dec img_tag_busy 0.len 11
+dec img_tag_busy 0.type IMG_TAG
+dec img_tag_busy 0.flags 0x03
+dec img_tag_busy 0.seq 69
+dec img_tag_busy 0.body.code 3
+dec img_tag_busy 0.body.text busy
+act img_tag_busy accept
+vec img_list_failed dev
+hex img_list_failed 11003403120001010001020a0063617264206572726f72
+re img_list_failed img_list
+dec img_list_failed 0.len 17
+dec img_list_failed 0.type IMG_LIST
+dec img_list_failed 0.flags 0x03
+dec img_list_failed 0.seq 18
+dec img_list_failed 0.body.code 1
+dec img_list_failed 0.body.text card error
+act img_list_failed accept
+vec img_tag_failed dev
+hex img_tag_failed 11003b03450001010001020a0063617264206572726f72
+re img_tag_failed img_tag
+dec img_tag_failed 0.len 17
+dec img_tag_failed 0.type IMG_TAG
+dec img_tag_failed 0.flags 0x03
+dec img_tag_failed 0.seq 69
+dec img_tag_failed 0.body.code 1
+dec img_tag_failed 0.body.text card error
+act img_tag_failed accept
+vec img_list_nospace dev
+hex img_list_nospace 10003403120001010009020900636172642066756c6c
+re img_list_nospace img_list
+dec img_list_nospace 0.len 16
+dec img_list_nospace 0.type IMG_LIST
+dec img_list_nospace 0.flags 0x03
+dec img_list_nospace 0.seq 18
+dec img_list_nospace 0.body.code 9
+dec img_list_nospace 0.body.text card full
+act img_list_nospace accept
+vec img_tag_nospace dev
+hex img_tag_nospace 10003b03450001010009020900636172642066756c6c
+re img_tag_nospace img_tag
+dec img_tag_nospace 0.len 16
+dec img_tag_nospace 0.type IMG_TAG
+dec img_tag_nospace 0.flags 0x03
+dec img_tag_nospace 0.seq 69
+dec img_tag_nospace 0.body.code 9
+dec img_tag_nospace 0.body.text card full
+act img_tag_nospace accept
+vec img_list_readonly dev
+hex img_list_readonly 1500340312000101000b020e00636172642072656164206f6e6c79
+re img_list_readonly img_list
+dec img_list_readonly 0.len 21
+dec img_list_readonly 0.type IMG_LIST
+dec img_list_readonly 0.flags 0x03
+dec img_list_readonly 0.seq 18
+dec img_list_readonly 0.body.code 11
+dec img_list_readonly 0.body.text card read only
+act img_list_readonly accept
+vec img_tag_readonly dev
+hex img_tag_readonly 15003b0345000101000b020e00636172642072656164206f6e6c79
+re img_tag_readonly img_tag
+dec img_tag_readonly 0.len 21
+dec img_tag_readonly 0.type IMG_TAG
+dec img_tag_readonly 0.flags 0x03
+dec img_tag_readonly 0.seq 69
+dec img_tag_readonly 0.body.code 11
+dec img_tag_readonly 0.body.text card read only
+act img_tag_readonly accept
+vec state_art_rev dev
+hex state_art_rev 1a001000100001010000020100000c010000150400010000004c040004000000
+dec state_art_rev 0.len 26
+dec state_art_rev 0.type STATE
+dec state_art_rev 0.flags 0x00
+dec state_art_rev 0.seq 16
+dec state_art_rev 0.body.source local
+dec state_art_rev 0.body.output wired
+dec state_art_rev 0.body.playing false
+dec state_art_rev 0.body.libRev 1
+dec state_art_rev 0.body.artRev 4
+act state_art_rev accept
+vec state_card_queue dev
+hex state_card_queue 1b001000110001010000020100000c01000015040001000000250100024d010001
+dec state_card_queue 0.len 27
+dec state_card_queue 0.type STATE
+dec state_card_queue 0.flags 0x00
+dec state_card_queue 0.seq 17
+dec state_card_queue 0.body.source local
+dec state_card_queue 0.body.output wired
+dec state_card_queue 0.body.playing false
+dec state_card_queue 0.body.libRev 1
+dec state_card_queue 0.body.card busy
+dec state_card_queue 0.body.cardQueue true
+act state_card_queue accept
+vec img_list_reply_made dev
+hex img_list_reply_made a10034011200010400000000000204000300000003010000042c00010c004b697269652048616e616e6f030100010401000105040080cfdb6a0604003d2c1b6a
+hex img_list_reply_made 09040066520c6b04280001050047656d6d6104010000050400606eda6a0604000df0ad0b070400cdab34120904009a520c6b04110001030048616c0401000005
+hex img_list_reply_made 040000000000050800000000c00000000006080000000040020000000708000000008001000000
+re img_list_reply_made img_list
+dec img_list_reply_made 0.len 161
+dec img_list_reply_made 0.type IMG_LIST
+dec img_list_reply_made 0.flags 0x01
+dec img_list_reply_made 0.seq 18
+dec img_list_reply_made 0.body.offset 0
+dec img_list_reply_made 0.body.total 3
+dec img_list_reply_made 0.body.more false
+dec img_list_reply_made 0.body.entry[0].name Kirie Hanano
+dec img_list_reply_made 0.body.entry[0].origin[0] phone
+dec img_list_reply_made 0.body.entry[0].full true
+dec img_list_reply_made 0.body.entry[0].shownS 1792790400
+dec img_list_reply_made 0.body.entry[0].crc 1780165693
+dec img_list_reply_made 0.body.entry[0].srcMadeS 1795969638
+dec img_list_reply_made 0.body.entry[1].name Gemma
+dec img_list_reply_made 0.body.entry[1].full false
+dec img_list_reply_made 0.body.entry[1].shownS 1792700000
+dec img_list_reply_made 0.body.entry[1].crc 195948557
+dec img_list_reply_made 0.body.entry[1].srcCrc 305441741
+dec img_list_reply_made 0.body.entry[1].srcMadeS 1795969690
+dec img_list_reply_made 0.body.entry[2].name Hal
+dec img_list_reply_made 0.body.entry[2].full false
+dec img_list_reply_made 0.body.entry[2].shownS 0
+dec img_list_reply_made 0.body.bytes 3221225472
+dec img_list_reply_made 0.body.cap 9663676416
+dec img_list_reply_made 0.body.srcRoom 6442450944
+act img_list_reply_made accept
+vec play_whole app
+hex play_whole 190025040a0001010004020300323031030400070000000501000112010001
+dec play_whole 0.len 25
+dec play_whole 0.type PLAY
+dec play_whole 0.flags 0x04
+dec play_whole 0.seq 10
+dec play_whole 0.body.view albumTracks
+dec play_whole 0.body.parent 201
+dec play_whole 0.body.libRev 7
+dec play_whole 0.body.shuffle true
+dec play_whole 0.body.whole true
+act play_whole accept
+vec play_whole_start app
+hex play_whole_start 1c0025040b0001010004020300323031030400070000000404000400000012010001
+dec play_whole_start 0.len 28
+dec play_whole_start 0.type PLAY
+dec play_whole_start 0.flags 0x04
+dec play_whole_start 0.seq 11
+dec play_whole_start 0.body.view albumTracks
+dec play_whole_start 0.body.parent 201
+dec play_whole_start 0.body.libRev 7
+dec play_whole_start 0.body.start 4
+dec play_whole_start 0.body.whole true
+act play_whole_start accept
+vec play_whole_start_error dev
+hex play_whole_start_error 100025030b00010100020209006261642076616c7565
+re play_whole_start_error play_whole_start
+dec play_whole_start_error 0.len 16
+dec play_whole_start_error 0.type PLAY
+dec play_whole_start_error 0.flags 0x03
+dec play_whole_start_error 0.seq 11
+dec play_whole_start_error 0.body.code 2
+dec play_whole_start_error 0.body.text bad value
+act play_whole_start_error accept
+vec lyr_get_reply_span_empty dev
+hex lyr_get_reply_span_empty 2b00390146000104001bdf05a502010000030400000000000804001bdf05a507040024faffff0404000000000005010000
+re lyr_get_reply_span_empty lyr_get
+dec lyr_get_reply_span_empty 0.len 43
+dec lyr_get_reply_span_empty 0.type LYR_GET
+dec lyr_get_reply_span_empty 0.flags 0x01
+dec lyr_get_reply_span_empty 0.seq 70
+dec lyr_get_reply_span_empty 0.body.crc 2768625435
+dec lyr_get_reply_span_empty 0.body.kind synced
+dec lyr_get_reply_span_empty 0.body.total 0
+dec lyr_get_reply_span_empty 0.body.crcFull 2768625435
+dec lyr_get_reply_span_empty 0.body.offsetMs -1500
+dec lyr_get_reply_span_empty 0.body.offset 0
+dec lyr_get_reply_span_empty 0.body.more false
+act lyr_get_reply_span_empty accept
+vec lrc_del_crc app
+hex lrc_del_crc 19002b0431000108006700000000000000030400794fd82104040024faffff
+dec lrc_del_crc 0.len 25
+dec lrc_del_crc 0.type LRC_DEL
+dec lrc_del_crc 0.flags 0x04
+dec lrc_del_crc 0.seq 49
+dec lrc_del_crc 0.body.track 103
+dec lrc_del_crc 0.body.crc 567824249
+dec lrc_del_crc 0.body.offsetMs -1500
+act lrc_del_crc accept
+vec lrc_del_crc_error dev
+hex lrc_del_crc_error 0a002b03310001010006020300637263
+re lrc_del_crc_error lrc_del_crc
+dec lrc_del_crc_error 0.len 10
+dec lrc_del_crc_error 0.type LRC_DEL
+dec lrc_del_crc_error 0.flags 0x03
+dec lrc_del_crc_error 0.seq 49
+dec lrc_del_crc_error 0.body.code 6
+dec lrc_del_crc_error 0.body.text crc
+act lrc_del_crc_error accept
+vec lrc_del_own_lyrics_error dev
+hex lrc_del_own_lyrics_error 18002b03310001010011021100736f6e672773206f776e206c7972696373
+re lrc_del_own_lyrics_error lrc_del_crc
+dec lrc_del_own_lyrics_error 0.len 24
+dec lrc_del_own_lyrics_error 0.type LRC_DEL
+dec lrc_del_own_lyrics_error 0.flags 0x03
+dec lrc_del_own_lyrics_error 0.seq 49
+dec lrc_del_own_lyrics_error 0.body.code 17
+dec lrc_del_own_lyrics_error 0.body.text song's own lyrics
+act lrc_del_own_lyrics_error accept
+vec schema_page_draft dev
+hex schema_page_draft 8d0011000c00010700636f6e6e656374020400000000000304000100000004010000055f000107007573624d6f6465020800555342204d4f4445030700636f6e
+hex schema_page_draft 6e6563740401000505060070726f6d707405070073746f7261676505060063686172676509060050524f4d505409070053544f52414745090600434841524745
+hex schema_page_draft 0d010000060400010000000701000608010009900011000d00010900626c7565746f6f7468020400000000000304000100000004010000056000011100627443
+hex schema_page_draft 6f6465634865616470686f6e6573020500434f444543030900626c7565746f6f7468040100050504006175746f0504006c646163050300616163090400415554
+hex schema_page_draft 4f0904004c4441430903004141430a0100010d0100010e010001060400010000000701000808010009
+dec schema_page_draft 0.len 141
+dec schema_page_draft 0.type SCHEMA
+dec schema_page_draft 0.flags 0x00
+dec schema_page_draft 0.seq 12
+dec schema_page_draft 0.body.pivot connect
+dec schema_page_draft 0.body.offset 0
+dec schema_page_draft 0.body.total 1
+dec schema_page_draft 0.body.more false
+dec schema_page_draft 0.body.row[0].key usbMode
+dec schema_page_draft 0.body.row[0].label USB MODE
+dec schema_page_draft 0.body.row[0].pivot connect
+dec schema_page_draft 0.body.row[0].kind draft
+dec schema_page_draft 0.body.row[0].value[0] prompt
+dec schema_page_draft 0.body.row[0].value[1] storage
+dec schema_page_draft 0.body.row[0].value[2] charge
+dec schema_page_draft 0.body.row[0].word[0] PROMPT
+dec schema_page_draft 0.body.row[0].word[1] STORAGE
+dec schema_page_draft 0.body.row[0].word[2] CHARGE
+dec schema_page_draft 0.body.row[0].draft usbMode
+dec schema_page_draft 0.body.rev 1
+dec schema_page_draft 0.body.pivotIndex 6
+dec schema_page_draft 0.body.pivotCount 9
+dec schema_page_draft 1.len 144
+dec schema_page_draft 1.type SCHEMA
+dec schema_page_draft 1.flags 0x00
+dec schema_page_draft 1.seq 13
+dec schema_page_draft 1.body.pivot bluetooth
+dec schema_page_draft 1.body.offset 0
+dec schema_page_draft 1.body.total 1
+dec schema_page_draft 1.body.more false
+dec schema_page_draft 1.body.row[0].key btCodecHeadphones
+dec schema_page_draft 1.body.row[0].label CODEC
+dec schema_page_draft 1.body.row[0].pivot bluetooth
+dec schema_page_draft 1.body.row[0].kind draft
+dec schema_page_draft 1.body.row[0].value[0] auto
+dec schema_page_draft 1.body.row[0].value[1] ldac
+dec schema_page_draft 1.body.row[0].value[2] aac
+dec schema_page_draft 1.body.row[0].word[0] AUTO
+dec schema_page_draft 1.body.row[0].word[1] LDAC
+dec schema_page_draft 1.body.row[0].word[2] AAC
+dec schema_page_draft 1.body.row[0].flag[0] restart
+dec schema_page_draft 1.body.row[0].draft btCodec
+dec schema_page_draft 1.body.row[0].role headphones
+dec schema_page_draft 1.body.rev 1
+dec schema_page_draft 1.body.pivotIndex 8
+dec schema_page_draft 1.body.pivotCount 9
+act schema_page_draft accept
+vec eq_values_page dev
+hex eq_values_page 780013005200080a006865616470686f6e6573020600637573746f6d0f01000110040000000000042a00010400e2ffffff022000010100010204002200000003
+hex eq_values_page 040040420f00040400ecffffff0504008d000000050400030000000604000300000007010000090100000a03006f66660d0400030000000e040003000000
+dec eq_values_page 0.len 120
+dec eq_values_page 0.type EQ
+dec eq_values_page 0.flags 0x00
+dec eq_values_page 0.seq 82
+dec eq_values_page 0.body.slot headphones
+dec eq_values_page 0.body.key custom
+dec eq_values_page 0.body.on true
+dec eq_values_page 0.body.target 0
+dec eq_values_page 0.body.ints.preamp10 -30
+dec eq_values_page 0.body.ints.band[0].type peak
+dec eq_values_page 0.body.ints.band[0].grid 34
+dec eq_values_page 0.body.ints.band[0].milliHz 1000000
+dec eq_values_page 0.body.ints.band[0].gain10 -20
+dec eq_values_page 0.body.ints.band[0].q100 141
+dec eq_values_page 0.body.offset 3
+dec eq_values_page 0.body.total 3
+dec eq_values_page 0.body.more false
+dec eq_values_page 0.body.mode parametric
+dec eq_values_page 0.body.graphicKey off
+dec eq_values_page 0.body.graphicOffset 3
+dec eq_values_page 0.body.graphicTotal 3
+act eq_values_page accept
+vec pl_edit_read_only_error dev
+hex pl_edit_read_only_error 2e00550378000101000b020e00636172642072656164206f6e6c79041600636865636b206974206f6e206120636f6d7075746572
+re pl_edit_read_only_error pl_edit_add
+dec pl_edit_read_only_error 0.len 46
+dec pl_edit_read_only_error 0.type PL_EDIT
+dec pl_edit_read_only_error 0.flags 0x03
+dec pl_edit_read_only_error 0.seq 120
+dec pl_edit_read_only_error 0.body.code 11
+dec pl_edit_read_only_error 0.body.text card read only
+dec pl_edit_read_only_error 0.body.detail check it on a computer
+act pl_edit_read_only_error accept
+vec eq_peak dev
+hex eq_peak 7f0013005300080a006865616470686f6e6573020600637573746f6d0f0100011004000000000017040014000000042a00010400e2ffffff0220000101000102
+hex eq_peak 04002200000003040040420f00040400ecffffff0504008d000000050400030000000604000300000007010000090100000a03006f66660d0400030000000e04
+hex eq_peak 0003000000
+dec eq_peak 0.len 127
+dec eq_peak 0.type EQ
+dec eq_peak 0.flags 0x00
+dec eq_peak 0.seq 83
+dec eq_peak 0.body.slot headphones
+dec eq_peak 0.body.key custom
+dec eq_peak 0.body.on true
+dec eq_peak 0.body.target 0
+dec eq_peak 0.body.peak10 20
+dec eq_peak 0.body.ints.preamp10 -30
+dec eq_peak 0.body.ints.band[0].type peak
+dec eq_peak 0.body.ints.band[0].grid 34
+dec eq_peak 0.body.ints.band[0].milliHz 1000000
+dec eq_peak 0.body.ints.band[0].gain10 -20
+dec eq_peak 0.body.ints.band[0].q100 141
+dec eq_peak 0.body.offset 3
+dec eq_peak 0.body.total 3
+dec eq_peak 0.body.more false
+dec eq_peak 0.body.mode parametric
+dec eq_peak 0.body.graphicKey off
+dec eq_peak 0.body.graphicOffset 3
+dec eq_peak 0.body.graphicTotal 3
+act eq_peak accept
+vec eq_total dev
+hex eq_total 860013005400080a006865616470686f6e6573020600637573746f6d0f01000110040000000000150400d3ffffff17040014000000042a00010400e2ffffff02
+hex eq_total 2000010100010204002200000003040040420f00040400ecffffff0504008d000000050400030000000604000300000007010000090100000a03006f66660d04
+hex eq_total 00030000000e040003000000
+dec eq_total 0.len 134
+dec eq_total 0.type EQ
+dec eq_total 0.flags 0x00
+dec eq_total 0.seq 84
+dec eq_total 0.body.slot headphones
+dec eq_total 0.body.key custom
+dec eq_total 0.body.on true
+dec eq_total 0.body.target 0
+dec eq_total 0.body.total10 -45
+dec eq_total 0.body.peak10 20
+dec eq_total 0.body.ints.preamp10 -30
+dec eq_total 0.body.ints.band[0].type peak
+dec eq_total 0.body.ints.band[0].grid 34
+dec eq_total 0.body.ints.band[0].milliHz 1000000
+dec eq_total 0.body.ints.band[0].gain10 -20
+dec eq_total 0.body.ints.band[0].q100 141
+dec eq_total 0.body.offset 3
+dec eq_total 0.body.total 3
+dec eq_total 0.body.more false
+dec eq_total 0.body.mode parametric
+dec eq_total 0.body.graphicKey off
+dec eq_total 0.body.graphicOffset 3
+dec eq_total 0.body.graphicTotal 3
+act eq_total accept
+vec eq_total_off dev
+hex eq_total_off 930013005500080a006865616470686f6e6573020600637573746f6d0f010001100400000000001611004551204f464620415420373638204b485a1704000000
+hex eq_total_off 0000042a00010400e2ffffff022000010100010204002200000003040040420f00040400ecffffff0504008d0000000504000300000006040003000000070100
+hex eq_total_off 00090100000a03006f66660d0400030000000e040003000000
+dec eq_total_off 0.len 147
+dec eq_total_off 0.type EQ
+dec eq_total_off 0.flags 0x00
+dec eq_total_off 0.seq 85
+dec eq_total_off 0.body.slot headphones
+dec eq_total_off 0.body.key custom
+dec eq_total_off 0.body.on true
+dec eq_total_off 0.body.target 0
+dec eq_total_off 0.body.totalOff EQ OFF AT 768 KHZ
+dec eq_total_off 0.body.peak10 0
+dec eq_total_off 0.body.ints.preamp10 -30
+dec eq_total_off 0.body.ints.band[0].type peak
+dec eq_total_off 0.body.ints.band[0].grid 34
+dec eq_total_off 0.body.ints.band[0].milliHz 1000000
+dec eq_total_off 0.body.ints.band[0].gain10 -20
+dec eq_total_off 0.body.ints.band[0].q100 141
+dec eq_total_off 0.body.offset 3
+dec eq_total_off 0.body.total 3
+dec eq_total_off 0.body.more false
+dec eq_total_off 0.body.mode parametric
+dec eq_total_off 0.body.graphicKey off
+dec eq_total_off 0.body.graphicOffset 3
+dec eq_total_off 0.body.graphicTotal 3
+act eq_total_off accept
+vec eq_origin dev
+hex eq_origin a10013005600080a006865616470686f6e6573020600637573746f6d0f01000110040000000000141a002f646174612f66756e656f732f65712f484420363530
+hex eq_origin 2e747874180100001801000318010004042a00010400e2ffffff022000010100010204002200000003040040420f00040400ecffffff0504008d000000050400
+hex eq_origin 030000000604000300000007010000090100000a03006f66660d0400030000000e040003000000
+dec eq_origin 0.len 161
+dec eq_origin 0.type EQ
+dec eq_origin 0.flags 0x00
+dec eq_origin 0.seq 86
+dec eq_origin 0.body.slot headphones
+dec eq_origin 0.body.key custom
+dec eq_origin 0.body.on true
+dec eq_origin 0.body.target 0
+dec eq_origin 0.body.origin /data/funeos/eq/HD 650.txt
+dec eq_origin 0.body.act[0] save
+dec eq_origin 0.body.act[1] update
+dec eq_origin 0.body.act[2] resetCustom
+dec eq_origin 0.body.ints.preamp10 -30
+dec eq_origin 0.body.ints.band[0].type peak
+dec eq_origin 0.body.ints.band[0].grid 34
+dec eq_origin 0.body.ints.band[0].milliHz 1000000
+dec eq_origin 0.body.ints.band[0].gain10 -20
+dec eq_origin 0.body.ints.band[0].q100 141
+dec eq_origin 0.body.offset 3
+dec eq_origin 0.body.total 3
+dec eq_origin 0.body.more false
+dec eq_origin 0.body.mode parametric
+dec eq_origin 0.body.graphicKey off
+dec eq_origin 0.body.graphicOffset 3
+dec eq_origin 0.body.graphicTotal 3
+act eq_origin accept
+vec eq_act dev
+hex eq_act 800013005700080a006865616470686f6e6573020600637573746f6d0f010001100400000000001801000018010004042a00010400e2ffffff02200001010001
+hex eq_act 0204002200000003040040420f00040400ecffffff0504008d000000050400030000000604000300000007010000090100000a03006f66660d0400030000000e
+hex eq_act 040003000000970013005800080900626c7565746f6f7468021a002f646174612f66756e656f732f65712f4844203635302e7478740f01000110040000000000
+hex eq_act 180100011801000218010005042a00010400e2ffffff022000010100010204002200000003040040420f00040400ecffffff0504008d00000005040003000000
+hex eq_act 0604000300000007010000090100000a03006f66660d0400030000000e040003000000
+dec eq_act 0.len 128
+dec eq_act 0.type EQ
+dec eq_act 0.flags 0x00
+dec eq_act 0.seq 87
+dec eq_act 0.body.slot headphones
+dec eq_act 0.body.key custom
+dec eq_act 0.body.on true
+dec eq_act 0.body.target 0
+dec eq_act 0.body.act[0] save
+dec eq_act 0.body.act[1] resetCustom
+dec eq_act 0.body.ints.preamp10 -30
+dec eq_act 0.body.ints.band[0].type peak
+dec eq_act 0.body.ints.band[0].grid 34
+dec eq_act 0.body.ints.band[0].milliHz 1000000
+dec eq_act 0.body.ints.band[0].gain10 -20
+dec eq_act 0.body.ints.band[0].q100 141
+dec eq_act 0.body.offset 3
+dec eq_act 0.body.total 3
+dec eq_act 0.body.more false
+dec eq_act 0.body.mode parametric
+dec eq_act 0.body.graphicKey off
+dec eq_act 0.body.graphicOffset 3
+dec eq_act 0.body.graphicTotal 3
+dec eq_act 1.len 151
+dec eq_act 1.type EQ
+dec eq_act 1.flags 0x00
+dec eq_act 1.seq 88
+dec eq_act 1.body.slot bluetooth
+dec eq_act 1.body.key /data/funeos/eq/HD 650.txt
+dec eq_act 1.body.on true
+dec eq_act 1.body.target 0
+dec eq_act 1.body.act[0] remove
+dec eq_act 1.body.act[1] rename
+dec eq_act 1.body.act[2] exportPreset
+dec eq_act 1.body.ints.preamp10 -30
+dec eq_act 1.body.ints.band[0].type peak
+dec eq_act 1.body.ints.band[0].grid 34
+dec eq_act 1.body.ints.band[0].milliHz 1000000
+dec eq_act 1.body.ints.band[0].gain10 -20
+dec eq_act 1.body.ints.band[0].q100 141
+dec eq_act 1.body.offset 3
+dec eq_act 1.body.total 3
+dec eq_act 1.body.more false
+dec eq_act 1.body.mode parametric
+dec eq_act 1.body.graphicKey off
+dec eq_act 1.body.graphicOffset 3
+dec eq_act 1.body.graphicTotal 3
+act eq_act accept
+vec eq_preset_update app
+hex eq_preset_update 5f003704590001010003031a002f646174612f66756e656f732f65712f4844203635302e747874052a00010400e2ffffff022000010100010204002200000003
+hex eq_preset_update 040040420f00040400ecffffff0504008d000000070a006865616470686f6e657308010000
+dec eq_preset_update 0.len 95
+dec eq_preset_update 0.type EQ_PRESET
+dec eq_preset_update 0.flags 0x04
+dec eq_preset_update 0.seq 89
+dec eq_preset_update 0.body.op update
+dec eq_preset_update 0.body.key /data/funeos/eq/HD 650.txt
+dec eq_preset_update 0.body.ints.preamp10 -30
+dec eq_preset_update 0.body.ints.band[0].type peak
+dec eq_preset_update 0.body.ints.band[0].grid 34
+dec eq_preset_update 0.body.ints.band[0].milliHz 1000000
+dec eq_preset_update 0.body.ints.band[0].gain10 -20
+dec eq_preset_update 0.body.ints.band[0].q100 141
+dec eq_preset_update 0.body.slot headphones
+dec eq_preset_update 0.body.mode parametric
+act eq_preset_update accept
+vec eq_preset_update_reply dev
+hex eq_preset_update_reply 1d0037015900011a002f646174612f66756e656f732f65712f4844203635302e747874
+re eq_preset_update_reply eq_preset_update
+dec eq_preset_update_reply 0.len 29
+dec eq_preset_update_reply 0.type EQ_PRESET
+dec eq_preset_update_reply 0.flags 0x01
+dec eq_preset_update_reply 0.seq 89
+dec eq_preset_update_reply 0.body.key /data/funeos/eq/HD 650.txt
+act eq_preset_update_reply accept
+vec eq_preset_update_stale dev
+hex eq_preset_update_stale 100037035900010100070209007374616c6520726576
+re eq_preset_update_stale eq_preset_update
+dec eq_preset_update_stale 0.len 16
+dec eq_preset_update_stale 0.type EQ_PRESET
+dec eq_preset_update_stale 0.flags 0x03
+dec eq_preset_update_stale 0.seq 89
+dec eq_preset_update_stale 0.body.code 7
+dec eq_preset_update_stale 0.body.text stale rev
+act eq_preset_update_stale accept
+vec eq_preset_reset_custom app
+hex eq_preset_reset_custom 110037045a0001010004070a006865616470686f6e6573
+dec eq_preset_reset_custom 0.len 17
+dec eq_preset_reset_custom 0.type EQ_PRESET
+dec eq_preset_reset_custom 0.flags 0x04
+dec eq_preset_reset_custom 0.seq 90
+dec eq_preset_reset_custom 0.body.op resetCustom
+dec eq_preset_reset_custom 0.body.slot headphones
+act eq_preset_reset_custom accept
+vec eq_preset_reset_custom_reply dev
+hex eq_preset_reset_custom_reply 000037015a00
+re eq_preset_reset_custom_reply eq_preset_reset_custom
+dec eq_preset_reset_custom_reply 0.len 0
+dec eq_preset_reset_custom_reply 0.type EQ_PRESET
+dec eq_preset_reset_custom_reply 0.flags 0x01
+dec eq_preset_reset_custom_reply 0.seq 90
+act eq_preset_reset_custom_reply accept
+vec eq_preset_export app
+hex eq_preset_export 320037045b0001010005031a002f646174612f66756e656f732f65712f4844203635302e747874070a006865616470686f6e657308010000
+dec eq_preset_export 0.len 50
+dec eq_preset_export 0.type EQ_PRESET
+dec eq_preset_export 0.flags 0x04
+dec eq_preset_export 0.seq 91
+dec eq_preset_export 0.body.op exportPreset
+dec eq_preset_export 0.body.key /data/funeos/eq/HD 650.txt
+dec eq_preset_export 0.body.slot headphones
+dec eq_preset_export 0.body.mode parametric
+act eq_preset_export accept
+vec eq_preset_export_reply dev
+hex eq_preset_export_reply 1d0037015b00021a0045512f48442036353020506172616d657472696345512e747874
+re eq_preset_export_reply eq_preset_export
+dec eq_preset_export_reply 0.len 29
+dec eq_preset_export_reply 0.type EQ_PRESET
+dec eq_preset_export_reply 0.flags 0x01
+dec eq_preset_export_reply 0.seq 91
+dec eq_preset_export_reply 0.body.file EQ/HD 650 ParametricEQ.txt
+act eq_preset_export_reply accept
+vec eq_preset_export_read_only dev
+hex eq_preset_export_read_only 2e0037035b000101000b020e00636172642072656164206f6e6c79041600636865636b206974206f6e206120636f6d7075746572
+re eq_preset_export_read_only eq_preset_export
+dec eq_preset_export_read_only 0.len 46
+dec eq_preset_export_read_only 0.type EQ_PRESET
+dec eq_preset_export_read_only 0.flags 0x03
+dec eq_preset_export_read_only 0.seq 91
+dec eq_preset_export_read_only 0.body.code 11
+dec eq_preset_export_read_only 0.body.text card read only
+dec eq_preset_export_read_only 0.body.detail check it on a computer
+act eq_preset_export_read_only accept
+vec hello_reply_bit33 dev
+hex hello_reply_bit33 3e00010101000104004644435002020001000302002500040200723105060076302e362e31060200e0010702002003080200000209020020030d0800ffffff7f
+hex hello_reply_bit33 03000000
+re hello_reply_bit33 hello
+dec hello_reply_bit33 0.len 62
+dec hello_reply_bit33 0.type HELLO
+dec hello_reply_bit33 0.flags 0x01
+dec hello_reply_bit33 0.seq 1
+dec hello_reply_bit33 0.body.magic 1346585670
+dec hello_reply_bit33 0.body.major 1
+dec hello_reply_bit33 0.body.minor 37
+dec hello_reply_bit33 0.body.board r1
+dec hello_reply_bit33 0.body.version v0.6.1
+dec hello_reply_bit33 0.body.screenW 480
+dec hello_reply_bit33 0.body.screenH 800
+dec hello_reply_bit33 0.body.backdropW 512
+dec hello_reply_bit33 0.body.backdropH 800
+dec hello_reply_bit33 0.body.features 15032385535
+act hello_reply_bit33 accept
+vec receiver_mode_on app
+hex receiver_mode_on 04004704500001010001
+dec receiver_mode_on 0.len 4
+dec receiver_mode_on 0.type RECEIVER_MODE
+dec receiver_mode_on 0.flags 0x04
+dec receiver_mode_on 0.seq 80
+dec receiver_mode_on 0.body.on true
+act receiver_mode_on accept
+vec receiver_mode_off app
+hex receiver_mode_off 04004704500001010000
+dec receiver_mode_off 0.len 4
+dec receiver_mode_off 0.type RECEIVER_MODE
+dec receiver_mode_off 0.flags 0x04
+dec receiver_mode_off 0.seq 80
+dec receiver_mode_off 0.body.on false
+act receiver_mode_off accept
+vec receiver_mode_reply dev
+hex receiver_mode_reply 000047015000
+re receiver_mode_reply receiver_mode_on
+dec receiver_mode_reply 0.len 0
+dec receiver_mode_reply 0.type RECEIVER_MODE
+dec receiver_mode_reply 0.flags 0x01
+dec receiver_mode_reply 0.seq 80
+act receiver_mode_reply accept
+vec receiver_mode_bad dev
+hex receiver_mode_bad 100047035000010100020209006261642076616c7565
+re receiver_mode_bad receiver_mode_on
+dec receiver_mode_bad 0.len 16
+dec receiver_mode_bad 0.type RECEIVER_MODE
+dec receiver_mode_bad 0.flags 0x03
+dec receiver_mode_bad 0.seq 80
+dec receiver_mode_bad 0.body.code 2
+dec receiver_mode_bad 0.body.text bad value
+act receiver_mode_bad accept
+vec receiver_mode_refused dev
+hex receiver_mode_refused 0e00470350000101000402070072656675736564
+re receiver_mode_refused receiver_mode_on
+dec receiver_mode_refused 0.len 14
+dec receiver_mode_refused 0.type RECEIVER_MODE
+dec receiver_mode_refused 0.flags 0x03
+dec receiver_mode_refused 0.seq 80
+dec receiver_mode_refused 0.body.code 4
+dec receiver_mode_refused 0.body.text refused
+act receiver_mode_refused accept
+vec receiver_mode_card dev
+hex receiver_mode_card 1900470350000101000e02120063617264206e6f7420617661696c61626c65
+re receiver_mode_card receiver_mode_on
+dec receiver_mode_card 0.len 25
+dec receiver_mode_card 0.type RECEIVER_MODE
+dec receiver_mode_card 0.flags 0x03
+dec receiver_mode_card 0.seq 80
+dec receiver_mode_card 0.body.code 14
+dec receiver_mode_card 0.body.text card not available
+act receiver_mode_card accept
+vec receiver_mode_usbdac dev
+hex receiver_mode_usbdac 0e00470350000101000402070075736220646163
+re receiver_mode_usbdac receiver_mode_on
+dec receiver_mode_usbdac 0.len 14
+dec receiver_mode_usbdac 0.type RECEIVER_MODE
+dec receiver_mode_usbdac 0.flags 0x03
+dec receiver_mode_usbdac 0.seq 80
+dec receiver_mode_usbdac 0.body.code 4
+dec receiver_mode_usbdac 0.body.text usb dac
+act receiver_mode_usbdac accept
+vec receiver_mode_playing dev
+hex receiver_mode_playing 0e004703500001010003020700706c6179696e67
+re receiver_mode_playing receiver_mode_on
+dec receiver_mode_playing 0.len 14
+dec receiver_mode_playing 0.type RECEIVER_MODE
+dec receiver_mode_playing 0.flags 0x03
+dec receiver_mode_playing 0.seq 80
+dec receiver_mode_playing 0.body.code 3
+dec receiver_mode_playing 0.body.text playing
+act receiver_mode_playing accept
+vec receiver_mode_busy dev
+hex receiver_mode_busy 0b00470350000101000302040062757379
+re receiver_mode_busy receiver_mode_on
+dec receiver_mode_busy 0.len 11
+dec receiver_mode_busy 0.type RECEIVER_MODE
+dec receiver_mode_busy 0.flags 0x03
+dec receiver_mode_busy 0.seq 80
+dec receiver_mode_busy 0.body.code 3
+dec receiver_mode_busy 0.body.text busy
+act receiver_mode_busy accept
+vec receiver_mode_headset dev
+hex receiver_mode_headset 10004703500001010004020900636f6e6e6563746564
+re receiver_mode_headset receiver_mode_on
+dec receiver_mode_headset 0.len 16
+dec receiver_mode_headset 0.type RECEIVER_MODE
+dec receiver_mode_headset 0.flags 0x03
+dec receiver_mode_headset 0.seq 80
+dec receiver_mode_headset 0.body.code 4
+dec receiver_mode_headset 0.body.text connected
+act receiver_mode_headset accept
+vec receiver_mode_cancelled dev
+hex receiver_mode_cancelled 1000470350000101000d02090063616e63656c6c6564
+re receiver_mode_cancelled receiver_mode_on
+dec receiver_mode_cancelled 0.len 16
+dec receiver_mode_cancelled 0.type RECEIVER_MODE
+dec receiver_mode_cancelled 0.flags 0x03
+dec receiver_mode_cancelled 0.seq 80
+dec receiver_mode_cancelled 0.body.code 13
+dec receiver_mode_cancelled 0.body.text cancelled
+act receiver_mode_cancelled accept
+vec receiver_mode_timeout dev
+hex receiver_mode_timeout 0e00470350000101000302070074696d656f7574
+re receiver_mode_timeout receiver_mode_on
+dec receiver_mode_timeout 0.len 14
+dec receiver_mode_timeout 0.type RECEIVER_MODE
+dec receiver_mode_timeout 0.flags 0x03
+dec receiver_mode_timeout 0.seq 80
+dec receiver_mode_timeout 0.body.code 3
+dec receiver_mode_timeout 0.body.text timeout
+act receiver_mode_timeout accept
+vec receiver_mode_powering_off dev
+hex receiver_mode_powering_off 13004703500001010003020c00706f776572696e67206f6666
+re receiver_mode_powering_off receiver_mode_on
+dec receiver_mode_powering_off 0.len 19
+dec receiver_mode_powering_off 0.type RECEIVER_MODE
+dec receiver_mode_powering_off 0.flags 0x03
+dec receiver_mode_powering_off 0.seq 80
+dec receiver_mode_powering_off 0.body.code 3
+dec receiver_mode_powering_off 0.body.text powering off
+act receiver_mode_powering_off accept
+vec receiver_mode_starting_update dev
+hex receiver_mode_starting_update 16004703500001010003020f007374617274696e6720757064617465
+re receiver_mode_starting_update receiver_mode_on
+dec receiver_mode_starting_update 0.len 22
+dec receiver_mode_starting_update 0.type RECEIVER_MODE
+dec receiver_mode_starting_update 0.flags 0x03
+dec receiver_mode_starting_update 0.seq 80
+dec receiver_mode_starting_update 0.body.code 3
+dec receiver_mode_starting_update 0.body.text starting update
+act receiver_mode_starting_update accept

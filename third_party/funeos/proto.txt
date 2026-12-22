@@ -1,7 +1,7 @@
 const uuid 6238ed73-a581-4335-9d8a-df1ecf688118
 const magic 0x50434446
 const major 1
-const minor 28
+const minor 46
 const headerBytes 6
 const tlvHeaderBytes 3
 const maxPayload 16384
@@ -79,6 +79,9 @@ const pkgChunk 16320
 const lyrRecMax 12000
 const lrcDocMaxBytes 65536
 const lrcDocMaxZ 16320
+const fetchSkipS 604800
+const fetchAskMax 32
+const fetchGiveMax 64
 err unknown 1
 err badValue 2
 err busy 3
@@ -95,6 +98,8 @@ err cancelled 13
 err noCard 14
 err badSignature 15
 err off 16
+err ownLyrics 17
+err offline 18
 feature settings 0
 feature eq 1
 feature library 2
@@ -127,6 +132,7 @@ feature imgSource 28
 feature eqStages 29
 feature liveRows 30
 feature svcLogin 32
+feature receiverMode 33
 feature libSections 34
 feature svcAccount 35
 feature imgFocusX 36
@@ -147,9 +153,15 @@ feature libPages 51
 feature nowState 52
 feature rowPages 53
 feature about 54
+feature updNotice 55
 feature playerPkg 56
 feature lyricsSyl 57
+feature fetchShare 58
 feature pkgGo 59
+feature srcMade 60
+feature playWhole 61
+feature lyricsExact 62
+feature updWant 63
 enum SOURCE 0 local
 enum SOURCE 1 phone
 enum SOURCE 2 phoneFile
@@ -165,6 +177,7 @@ enum CARD 0 out
 enum CARD 1 error
 enum CARD 2 busy
 enum CARD 3 ready
+enum CARD 4 unfinished
 enum BYE_REASON 0 version
 enum BYE_REASON 1 replaced
 enum BYE_REASON 2 refused
@@ -172,6 +185,7 @@ enum BYE_REASON 3 companionOff
 enum BYE_REASON 4 shutdown
 enum BYE_REASON 5 streaming
 enum BYE_REASON 6 bluetoothOff
+enum BYE_REASON 7 install
 enum ROW_KIND 0 choice
 enum ROW_KIND 1 steps
 enum ROW_KIND 2 range
@@ -253,6 +267,9 @@ enum ABORT_CODE 7 noCard
 enum EQ_PRESET_OP 0 save
 enum EQ_PRESET_OP 1 remove
 enum EQ_PRESET_OP 2 rename
+enum EQ_PRESET_OP 3 update
+enum EQ_PRESET_OP 4 resetCustom
+enum EQ_PRESET_OP 5 exportPreset
 enum BLOCK_CMD 0 blockImage
 enum BLOCK_CMD 1 wrongArtist
 enum LYRICS_KIND 0 synced
@@ -315,6 +332,49 @@ enum CARD_OP_FAIL 11 notMade
 enum LYR_ROLE 0 translit
 enum LYR_ROLE 1 translation
 enum LYR_ROLE 2 background
+enum PKG_WHY 0 file
+enum PKG_WHY 1 changed
+enum PKG_WHY 2 fit
+enum PKG_WHY 3 bound
+enum PKG_WHY 4 battery
+enum PKG_WHY 5 busy
+enum PKG_WHY 6 card
+enum PKG_WHY 7 dev
+enum PKG_WHY 8 cut
+enum PKG_WHY 9 notSigned
+enum PKG_WHY 10 signature
+enum PKG_WHY 11 size
+enum PKG_WHY 12 firmware
+enum PKG_WHY 13 space
+enum PKG_WHY 14 trust
+enum PKG_WHY 15 older
+enum PKG_WHY 16 pin
+enum PKG_WHY 17 board
+enum PKG_WHY 18 key
+enum PKG_WHY 19 handoff
+enum PKG_WHY 20 rescue
+enum PKG_WHY 21 kept
+enum PKG_WHY 22 other
+enum PKG_WHY 23 back
+enum PKG_WHY 24 keep
+enum FETCH_KIND 0 lyrics
+enum FETCH_KIND 1 artist
+enum FETCH_KIND 2 cover
+enum FETCH_SRC 0 lrclib
+enum FETCH_SRC 1 netease
+enum FETCH_SRC 2 lrcred
+enum FETCH_SRC 3 musicbrainz
+enum FETCH_SRC 4 wikimedia
+enum FETCH_SRC 5 theaudiodb
+enum FETCH_SRC 6 discogs
+enum FETCH_SRC 7 deezer
+enum FETCH_SRC 8 hand
+enum PROV_BY 0 unknown
+enum PROV_BY 1 phone
+enum PROV_BY 2 unit
+enum PROV_BY 3 service
+enum PROV_BY 4 dev
+enum PROV_BY 5 web
 msg HELLO 0x01 app req
 tag HELLO 1 magic u32 one
 tag HELLO 2 major u16 one
@@ -354,6 +414,9 @@ tag HELLO.reply 30 imageVersion str one
 tag HELLO.reply 31 pkgMinSeq u32 one
 tag HELLO.reply 32 pkgArmed str one
 tag HELLO.reply 33 pkgGoMin u32 one
+tag HELLO.reply 34 pkgPrompt str one
+tag HELLO.reply 35 pkgWent PkgWent one
+tag HELLO.reply 36 updateFile str one
 msg PING 0x02 both req
 msg BYE 0x03 dev push
 tag BYE 1 reason BYE_REASON one
@@ -432,6 +495,10 @@ tag STATE 69 scrobWord str one
 tag STATE 71 lyricsSyl u8 one
 tag STATE 72 lyricsCrcFull u32 one
 tag STATE 73 isrc str one
+tag STATE 74 lyricsFrom FETCH_SRC one
+tag STATE 75 lyricsWant bool one
+tag STATE 76 artRev u32 one
+tag STATE 77 cardQueue bool one
 msg SCHEMA 0x11 dev push
 tag SCHEMA 1 pivot str one
 tag SCHEMA 2 offset u32 one
@@ -464,6 +531,11 @@ tag EQ 16 target u32 one
 tag EQ 17 headset str one
 tag EQ 18 gainMin10 i32 one
 tag EQ 19 gainMax10 i32 one
+tag EQ 20 origin str one
+tag EQ 21 total10 i32 one
+tag EQ 22 totalOff str one
+tag EQ 23 peak10 i32 one
+tag EQ 24 act EQ_PRESET_OP list
 msg QUEUE 0x14 dev push
 tag QUEUE 1 rev u32 one
 tag QUEUE 2 offset u32 one
@@ -537,6 +609,7 @@ tag PLAY 14 fromPlay u32 one
 tag PLAY 15 origins str list
 tag PLAY 16 entryOrigin u16 list
 tag PLAY 17 dropMissing bool one
+tag PLAY 18 whole bool one
 msg QUEUE_OP 0x26 app req
 tag QUEUE_OP 1 cmd QUEUE_CMD one
 tag QUEUE_OP 2 rev u32 one
@@ -594,6 +667,8 @@ tag LRC_PUT.reply 3 lyricsSyl u8 one
 msg LRC_DEL 0x2b app req
 tag LRC_DEL 1 track u64 one
 tag LRC_DEL 2 phoneFile u64 one
+tag LRC_DEL 3 crc u32 one
+tag LRC_DEL 4 offsetMs i32 one
 tag LRC_DEL.reply 1 lyrics bool one
 tag LRC_DEL.reply 2 lyricsPlain bool one
 msg UPD_BEGIN 0x2c app req
@@ -660,6 +735,7 @@ tag EQ_PRESET 8 mode EQ_MODE one
 tag EQ_PRESET 9 gains Graphic one
 tag EQ_PRESET 10 target u32 one
 tag EQ_PRESET.reply 1 key str one
+tag EQ_PRESET.reply 2 file str one
 msg ART_BLOCK 0x38 dev req
 tag ART_BLOCK 1 cmd BLOCK_CMD one
 tag ART_BLOCK 2 name str one
@@ -757,6 +833,8 @@ tag SVC_PKCE.reply 1 redirect str one
 msg SVC_KEYS 0x46 app req
 tag SVC_KEYS 1 service str one
 tag SVC_KEYS 2 key SvcKey list
+msg RECEIVER_MODE 0x47 app req
+tag RECEIVER_MODE 1 on bool one
 msg SVC_LOGIN_START 0x48 app req
 tag SVC_LOGIN_START 1 service str one
 tag SVC_LOGIN_START.reply 1 seq u32 one
@@ -969,6 +1047,9 @@ tag WEB_PLAYED 1 playId u32 one
 tag WEB_PLAYED 2 positionMs u32 one
 tag WEB_PLAYED 3 playing bool one
 tag WEB_PLAYED 4 seek bool one
+tag WEB_PLAYED 5 shuffle bool one
+tag WEB_PLAYED 6 repeat REPEAT one
+tag WEB_PLAYED 7 volumePct u8 one
 msg WEB_PLAY_END 0x6b app push
 tag WEB_PLAY_END 1 playId u32 one
 msg CARD_PLAN 0x6c app req
@@ -990,6 +1071,26 @@ tag LIB_INDEX.reply 1 offset u32 one
 tag LIB_INDEX.reply 2 total u32 one
 tag LIB_INDEX.reply 3 libRev u32 one
 tag LIB_INDEX.reply 4 snapRev u32 one
+msg WEB_REMOTE 0x6e dev push
+tag WEB_REMOTE 1 playId u32 one
+tag WEB_REMOTE 2 cmd TRANSPORT_CMD one
+tag WEB_REMOTE 3 seekMs u32 one
+tag WEB_REMOTE 4 on bool one
+tag WEB_REMOTE 5 repeat REPEAT one
+tag WEB_REMOTE 6 volumeStep i32 one
+msg UPD_NOTICE 0x6f app req
+tag UPD_NOTICE 1 sig bytes one
+tag UPD_NOTICE 2 notes str one
+tag UPD_NOTICE 3 player str list
+tag UPD_NOTICE.reply 1 due bool one
+msg UPD_WANT 0x70 dev req
+tag UPD_WANT 1 version str one
+tag UPD_WANT 2 seq u32 one
+tag UPD_WANT 3 hash str one
+msg UPD_WANT_FAIL 0x71 app push
+tag UPD_WANT_FAIL 1 version str one
+tag UPD_WANT_FAIL 2 seq u32 one
+tag UPD_WANT_FAIL 3 code u8 one
 msg PKG_BEGIN 0x7b app req
 tag PKG_BEGIN 1 board str one
 tag PKG_BEGIN 2 size u32 one
@@ -1016,9 +1117,22 @@ tag LRC_DOC 6 crc u32 one
 tag LRC_DOC.reply 1 lyrics bool one
 tag LRC_DOC.reply 2 lyricsPlain bool one
 tag LRC_DOC.reply 3 lyricsSyl u8 one
+msg FETCH_SKIP 0x80 app req
+tag FETCH_SKIP 1 libRev u32 one
+tag FETCH_SKIP 2 snapRev u32 one
+tag FETCH_SKIP 3 give SkipRec list
+tag FETCH_SKIP 4 track u64 list
+tag FETCH_SKIP 5 name str list
+tag FETCH_SKIP 6 album str list
+tag FETCH_SKIP.reply 1 taken u32 one
+tag FETCH_SKIP.reply 2 skip SkipRec list
+tag FETCH_SKIP.reply 3 more bool one
 tag error 1 code u8 one
 tag error 2 text str one
 tag error 3 refused str list
+tag error 4 detail str one
+tag error 5 copy bool one
+tag error 6 heldGo str one
 tag Row 1 key str one
 tag Row 2 label str one
 tag Row 3 pivot str one
@@ -1031,6 +1145,8 @@ tag Row 9 word str list
 tag Row 10 flag ROW_FLAG list
 tag Row 11 sub str one
 tag Row 12 page str one
+tag Row 13 draft DRAFT_KIND one
+tag Row 14 role BT_ROLE one
 tag EqName 1 key str one
 tag EqName 2 name str one
 tag EqName 3 preset bool one
@@ -1058,6 +1174,8 @@ tag QueueItem 13 row u32 one
 tag QueueItem 14 origin str one
 tag QueueItem 15 lyricsSyl u8 one
 tag QueueItem 16 isrc str one
+tag QueueItem 17 lyricsFrom FETCH_SRC one
+tag QueueItem 18 lyricsWant bool one
 tag LibRow 1 name str one
 tag LibRow 2 count u32 one
 tag LibRow 3 first u64 one
@@ -1084,6 +1202,8 @@ tag ImgEntry 4 full bool one
 tag ImgEntry 5 shownS u32 one
 tag ImgEntry 6 crc u32 one
 tag ImgEntry 7 srcCrc u32 one
+tag ImgEntry 8 prov Prov one
+tag ImgEntry 9 srcMadeS u32 one
 tag LyrLine 1 ms u32 one
 tag LyrLine 2 text str one
 tag LyrLine 3 endMs i32 one
@@ -1178,3 +1298,21 @@ tag TrashRow 5 files u32 one
 tag AboutLine 1 title str one
 tag AboutLine 2 value str one
 tag AboutLine 3 mixed bool one
+tag PkgWent 1 version str one
+tag PkgWent 2 seq u32 one
+tag PkgWent 3 why PKG_WHY one
+tag Prov 1 by PROV_BY one
+tag Prov 2 id u64 one
+tag Prov 3 at i64 one
+tag Prov 4 unit u64 one
+tag Prov 5 clock u8 one
+tag Prov 6 source str one
+tag Prov 7 credit str one
+tag Prov 8 sha256 bytes one
+tag SkipRec 1 kind FETCH_KIND one
+tag SkipRec 2 track u64 one
+tag SkipRec 3 name str one
+tag SkipRec 4 album str one
+tag SkipRec 5 src FETCH_SRC one
+tag SkipRec 6 req u64 one
+tag SkipRec 7 ageS u32 one

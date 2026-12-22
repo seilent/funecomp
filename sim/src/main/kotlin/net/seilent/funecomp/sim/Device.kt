@@ -180,7 +180,7 @@ private const val LIBRARY_ORIGIN = ":library"
 private const val BOOK_ORIGIN = ":book:"
 private const val QP_PIN_MAX = 4096
 private const val SCROB_SERVICES = 2
-private const val SCROB_STOPPED = "on (stopped)"
+private const val SCROB_PAUSED = "on (paused)"
 private const val SCROB_GRACE_MS = 120_000L
 private const val SCROB_LEASE_MS = 86_400_000L
 private const val SCROB_BATCH = 50
@@ -1089,7 +1089,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             qpRev = if (both(out, Feature.quickplay)) qpRev else null,
             scanFound = if (both(out, Feature.libSections)) scanFound().also { scanSent = it; scanSentAt = now() } else null,
             scrobParked = parked.takeIf { it != 0 },
-            scrobWord = SCROB_STOPPED.takeIf { parked != 0 && prefs["scrobble"] == "on" },
+            scrobWord = SCROB_PAUSED.takeIf { parked != 0 && prefs["scrobble"] == "on" },
             scrobAuthRev = scrob?.first,
             scrobRefused = scrob?.second,
             aboutLines = if (both(out, Feature.about)) aboutLive() else emptyList(),
@@ -2862,7 +2862,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val tracks = if (album != null) lib.albumAt(album).orEmpty() else listOfNotNull(lib.byId[track]?.takeIf { it.service == null })
         if (tracks.isEmpty()) return Answer.Fail(Err.notFound, "not found")
         if (faults.delChanged) return libChanged()
-        if (faults.delReadonly) return Answer.Fail(Err.readOnly, "card is read only")
+        if (faults.delReadonly) return Answer.Fail(Err.readOnly, "card read only")
         if (album != null && count != tracks.size.toLong()) return libChanged("count changed")
         if (tracks.any { it.id in delGuard }) return Answer.Fail(Err.busy, "delete waiting")
         if (tracks.any { it.id == faults.delCue }) return Answer.Fail(Err.refused, "part of a cue image")
