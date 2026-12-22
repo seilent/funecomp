@@ -30,6 +30,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 private const val ERR_MINOR = 22
+private const val INSTALL_MINOR = 39
 private const val WRITE_ERROR = "write error"
 
 class Conn(
@@ -193,8 +194,10 @@ class Conn(
     }
 
     override fun bye(reason: Int, major: Int?, minor: Int?) {
-        push(Msg.BYE, Bye(reason, major, minor).encode())
-        close("bye ${Enums.ByeReason.names[reason]}")
+        val known = reason != Enums.ByeReason.install || (appMinor >= INSTALL_MINOR && opts.minor >= INSTALL_MINOR)
+        val sent = if (known) reason else Enums.ByeReason.shutdown
+        push(Msg.BYE, Bye(sent, major, minor).encode())
+        close("bye ${Enums.ByeReason.names[sent]}")
     }
 
     fun close(reason: String) {

@@ -3933,7 +3933,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                     val due = synchronized(lock) { (armed == p.st.version).also { if (it) { running = p.st; armDrop() } } }
                     if (due) {
                         opts.log("pkg installed ${p.st.version}")
-                        o.bye(Enums.ByeReason.shutdown)
+                        o.bye(Enums.ByeReason.install)
                         restart()
                     }
                 }, after, java.util.concurrent.TimeUnit.MILLISECONDS)
@@ -4041,7 +4041,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 (go === g).also { if (it) goInstall(g) }
             }
             if (due) {
-                synchronized(lock) { linked.keys.toList() }.forEach { it.bye(Enums.ByeReason.shutdown) }
+                synchronized(lock) { linked.keys.toList() }.forEach { it.bye(Enums.ByeReason.install) }
                 restart()
             }
         }, faults.installRestart ?: 0L, java.util.concurrent.TimeUnit.MILLISECONDS)
