@@ -251,12 +251,12 @@ fun App(
                         if (nav.pages.top?.let { s -> shell.host?.isNp(s) } == true) shell.music.np.cancelTouch()
                     }
                 }
-                shell.sheet.cut = {
+                shell.sheet.cut = { now ->
                     val busy = nav.pages.moving
                     val up = nav.pages.overlay
-                    kits.forEach { if (it !== up) nav.pages.cutOverlay(it) else if (busy) nav.pages.close() else nav.pages.cut() }
+                    kits.forEach { if (it !== up) nav.pages.cutOverlay(it) else if (now) nav.pages.dropNow(it) else if (busy) nav.pages.close() else nav.pages.cut() }
                     kits.clear()
-                    cutAsk[0] = if (busy) -1 else nav.pages.asked
+                    cutAsk[0] = if (busy || now) -1 else nav.pages.asked
                 }
                 shell.sheet.ready = { nav.pages.overlay?.moving(nav.pages.clock) != true }
                 shell.sheet.settled = { nav.pages.phase == StackPhase.Rest && !(nav.pages.taken && nav.pages.overlay == null) && nav.pages.overlay?.kind != OverKind.Volume && nav.pages.overlay?.kind != OverKind.Dlg }

@@ -199,7 +199,7 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, player: PlayerView, cur
         if (auto != null && autoValue != null) {
             val title = (auto.label ?: Firmwares.AUTO_UPDATE).lowercase()
             add(FwItem(title, auto.word(autoValue).lowercase(), "autoupdate") { i ->
-                onOffSheet(ctx, title, autoValue == ON, keep(i), AUTO_SHEET) { autoUpdate(ctx, if (it) ON else OFF) }
+                onOffSheet(ctx, title, autoValue == ON, keep(i), AUTO_SHEET, rows = true) { autoUpdate(ctx, if (it) ON else OFF) }
             })
         }
         if (ctx.device.hello?.has("update") != false) add(FwItem("pick file", "", "pick") {

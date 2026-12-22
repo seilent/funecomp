@@ -68,6 +68,7 @@ private fun ledSheet(ctx: Ctx, send: (String, String) -> Unit, key: String, focu
         focus.coerceIn(0, parts.lastIndex),
         owner = owner,
         itemValues = { parts.map { r -> r.word(ctx.live().settings.values[r.key]) } },
+        rows = true,
     ) { i -> ledValue(ctx, send, owner, i) }
 }
 
@@ -76,7 +77,7 @@ private fun ledValue(ctx: Ctx, send: (String, String) -> Unit, owner: LedOpen, i
     val key = r.key ?: return
     val back = { ledSheet(ctx, send, owner.state.key ?: key, i) }
     val sel = r.selector(ctx.live().settings.values[key], 0)
-    ctx.sheet.open(if (i == 0) COLOR else BRIGHTNESS, sel.items, sel.focus, onDismiss = back, owner = owner, mark = { r.values.indexOf(ctx.live().settings.values[key]) }) { k ->
+    ctx.sheet.open(if (i == 0) COLOR else BRIGHTNESS, sel.items, sel.focus, onDismiss = back, owner = owner, mark = { r.values.indexOf(ctx.live().settings.values[key]) }, rows = true) { k ->
         r.values.getOrNull(k)?.let { send(key, it) }
         back()
     }

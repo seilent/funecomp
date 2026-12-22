@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -149,13 +150,19 @@ class SheetState {
     var page: () -> Any? = { null }
     var started: () -> Boolean = { true }
     var stacked: () -> Unit = {}
-    var cut: () -> Unit = {}
+    var cut: (Boolean) -> Unit = {}
     var ready: () -> Boolean = { true }
     var kit: Any? = null
     var entryClosed: () -> Unit = {}
     var settled: () -> Boolean = { true }
     private var openedOn: Any? = null
     var stoppedClose = false
+        private set
+    var rows = false
+        private set
+    var lands by mutableIntStateOf(0)
+        private set
+    var landOpened = 0
         private set
     val pageChanged: Boolean get() = page() != openedOn
     var past by mutableFloatStateOf(0f)
@@ -179,8 +186,9 @@ class SheetState {
         guard: Long = 0L,
         mark: () -> Int = { -1 },
         named: SheetNames? = null,
+        rows: Boolean = false,
         pick: (Int) -> Unit,
-    ): Boolean = open(title, items, focus, info, onDismiss, owner, infoValues, itemValues, infoMixed, infoDrop, itemMixed, titleMixed, infoLines, keep, guard, mark = mark, named = named) { i, _ -> pick(i) }
+    ): Boolean = open(title, items, focus, info, onDismiss, owner, infoValues, itemValues, infoMixed, infoDrop, itemMixed, titleMixed, infoLines, keep, guard, mark = mark, named = named, rows = rows) { i, _ -> pick(i) }
 
     fun open(
         title: String,
@@ -201,11 +209,13 @@ class SheetState {
         oneLine: Boolean = false,
         mark: () -> Int = { -1 },
         named: SheetNames? = null,
+        rows: Boolean = false,
         pick: (Int, Tap) -> Unit,
     ): Boolean {
         if (!settled()) return false
         if (shown && entry != null) entryClosed()
         this.owner = owner
+        this.rows = rows
         this.guard = guard
         armed = guard > 0
         openedOn = page()
@@ -239,6 +249,7 @@ class SheetState {
         if (!settled()) return false
         if (shown && this.entry != null) entryClosed()
         this.owner = owner
+        rows = false
         guard = 0L
         armed = false
         openedOn = page()
@@ -304,8 +315,17 @@ class SheetState {
 
     fun close(dismissed: Boolean = true) {
         if (!shown) return
-        cut()
+        cut(false)
         closed(dismissed)
+    }
+
+    fun screenOff() {
+        if (shown && rows) {
+            closed(dismissed = false)
+            cut(true)
+        }
+        landOpened = opened
+        lands++
     }
 
     fun restack() {
@@ -318,6 +338,7 @@ class SheetState {
         shown = false
         armed = false
         owner = null
+        rows = false
         keep = null
         pick = { _, _ -> }
         val d = dismiss
@@ -361,11 +382,11 @@ private fun Modifier.scrimTap(slop: Slop, state: SheetState) = pointerInput(slop
 
 private fun firstRow(at: Int, total: Int, items: Int, rows: Int): Int = (if (items > rows) at - rows + 1 else minOf(at, total - rows)).coerceAtLeast(0)
 
-fun onOffSheet(ctx: Ctx, title: String, on: Boolean, keep: Keep? = null, owner: Any? = null, set: (Boolean) -> Unit) {
-    ctx.sheet.open(title, listOf(OFF, ON), if (on) 1 else 0, keep = keep, owner = owner) { if ((it == 1) != on) set(it == 1) }
+fun onOffSheet(ctx: Ctx, title: String, on: Boolean, keep: Keep? = null, owner: Any? = null, rows: Boolean = false, set: (Boolean) -> Unit) {
+    ctx.sheet.open(title, listOf(OFF, ON), if (on) 1 else 0, keep = keep, owner = owner, rows = rows) { if ((it == 1) != on) set(it == 1) }
 }
 
-private suspend fun SheetState.keepRow(k: Keep, panelTop: Float, gutter: Float) {
+private suspend fun SheetState.keepRow(k: Keep, panelTop: Float, gutter: Float, now: Boolean = false) {
     val lifted = if (pastList === k.list) past else 0f
     if (lifted == 0f) {
         past = 0f
@@ -384,7 +405,7 @@ private suspend fun SheetState.keepRow(k: Keep, panelTop: Float, gutter: Float) 
         past = d - left
         withTimeoutOrNull(Tok.motion_sheet.toLong()) { snapshotFlow { k.list.layoutInfo.afterContentPadding }.first { it >= past - 1f } }
     }
-    k.list.animateScrollBy(d, tween(Tok.motion_scroll.toInt(), easing = EaseIn))
+    if (now) k.list.scrollBy(d) else k.list.animateScrollBy(d, tween(Tok.motion_scroll.toInt(), easing = EaseIn))
 }
 
 internal fun keepLift(tops: List<Int>, row: Int, by: Float, gutter: Float): Float? {
@@ -441,21 +462,34 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
     val ui = LocalUi.current
     val progress = remember { Animatable(0f) }
     val panelTop = remember { floatArrayOf(0f) }
+    val landed = remember(state) { intArrayOf(state.lands) }
+    val landing = state.lands != landed[0] && state.opened == state.landOpened
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(state, lifecycle) {
         state.started = { lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
         onDispose { state.started = { true } }
     }
-    LaunchedEffect(state.shown, state.opened) {
+    LaunchedEffect(state.shown, state.opened, state.lands) {
+        val lands = state.lands
+        val land = lands != landed[0] && state.opened == state.landOpened
+        if (!land) landed[0] = lands
         if (state.shown) {
-            if (state.pastList != null && state.pastList !== state.keep?.list) {
-                state.past = 0f
-                state.pastList = null
+            val opening = progress.value < 1f
+            if (land) {
+                progress.snapTo(1f)
+                landed[0] = lands
             }
-            state.keep?.let { state.keepRow(it, panelTop[0], ui.px(Tok.gutter)) }
-            progress.animateTo(1f, tween(Tok.motion_sheet.toInt(), easing = Decel))
-        } else if (progress.value == 0f || state.stoppedClose) {
+            if (!land || opening) {
+                if (state.pastList != null && state.pastList !== state.keep?.list) {
+                    state.past = 0f
+                    state.pastList = null
+                }
+                state.keep?.let { state.keepRow(it, panelTop[0], ui.px(Tok.gutter), now = land) }
+                if (!land) progress.animateTo(1f, tween(Tok.motion_sheet.toInt(), easing = Decel))
+            }
+        } else if (land || progress.value == 0f || state.stoppedClose) {
             progress.snapTo(0f)
+            landed[0] = lands
             state.past = 0f
             state.pastList = null
         } else if (state.pageChanged) {
@@ -479,7 +513,7 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
             state.unguard()
         }
     }
-    if (progress.value <= 0f && !state.shown) return
+    if (!state.shown && (progress.value <= 0f || state.stoppedClose || landing)) return
     val measurer = rememberTextMeasurer()
     val edge = ui.px(Tok.edge)
     val pitch = ui.px(Tok.settingsPitch).roundToInt().toFloat()
@@ -523,7 +557,7 @@ fun Sheet(state: SheetState, ime: WindowInsets) {
     val short = full - panelH
     val shift = if (short <= edge) short else edge + titleH
     panelTop[0] = screenH - panelH
-    val p = progress.value
+    val p = if (landing) 1f else progress.value
     val panelY = screenH - panelH + (1f - p) * panelH
     val room = (full - edge - titleH).coerceAtLeast(0f)
     val rows = floor(room / pitch).toInt()

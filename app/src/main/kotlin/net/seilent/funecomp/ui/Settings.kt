@@ -348,6 +348,7 @@ fun aboutSheet(ctx: Ctx, device: () -> DeviceState, firmware: () -> FirmwareView
         infoValues = { aboutLines(device()).map { it.value.orEmpty() } },
         infoMixed = { aboutLines(device()).map { it.mixed == true } },
         itemValues = { items.map { it.value() } },
+        rows = true,
     ) { items[it].act() }
 }
 
@@ -417,7 +418,7 @@ private fun sleepSheet(ctx: Ctx, r: Row) {
     val token = SleepOpen(r)
     val d = ctx.live()
     val sel = r.selector(d.settings.values[key], minutesLeft(ctx), sleepEnd(d))
-    ctx.sheet.open((r.label ?: key).lowercase(), sel.items, sel.focus, sel.info, owner = token) { i ->
+    ctx.sheet.open((r.label ?: key).lowercase(), sel.items, sel.focus, sel.info, owner = token, rows = true) { i ->
         if (sel.typed && i == sel.items.lastIndex) typeMinutes(ctx, r, token) else sleepSend(ctx, r.picked(i, ctx.live().settings.values[key], minutesLeft(ctx), sel.end, ctx.live().books), r)
     }
 }
@@ -437,7 +438,7 @@ private fun settingOpen(ctx: Ctx, key: String, firmware: () -> FirmwareView, pla
             val slots = d.eqSlots.filter { EqSlots.stage(it) == stage }
             ctx.nav.push(Page.Eq(d.playingEqSlot(stage)?.let { eqPivots(d, slots).getOrNull(slots.indexOf(it)) }, stage), MoveKind.T3)
         }
-        key == CLOCK_KEY -> ctx.sheet.open("date/time", listOf("set from phone")) {
+        key == CLOCK_KEY -> ctx.sheet.open("date/time", listOf("set from phone"), rows = true) {
             val now = System.currentTimeMillis()
             ctx.control.draft(Enums.DraftKind.clock, unixS = now / MILLI, zoneS = java.util.TimeZone.getDefault().getOffset(now) / MILLI)
         }

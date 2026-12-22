@@ -250,7 +250,7 @@ private fun UnitRows(ctx: Ctx, scope: CoroutineScope) {
                 val key = r.key ?: return@SettingsRow
                 if (!r.editable()) return@SettingsRow
                 val sheet = valueSheet(live.settingRowOf(r))
-                ctx.sheet.open(sheet.title, sheet.items, sheet.focus, owner = UnitOpen(r), keep = keep(i), mark = { sheet.mark }) { k ->
+                ctx.sheet.open(sheet.title, sheet.items, sheet.focus, owner = UnitOpen(r), keep = keep(i), mark = { sheet.mark }, rows = true) { k ->
                     val now = connectionUnitRows(live).firstOrNull { it.key == key }
                     val v = r.values.getOrNull(if (r.kind == Enums.RowKind.steps) r.values.size - 1 - k else k)
                     if (now == null || !now.same(r) || !now.editable() || v == null) return@open

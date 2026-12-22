@@ -92,7 +92,7 @@ fun autoEqLines(r: AutoEqResult, presets: Boolean): List<String> = when (r) {
 
 internal data class AutoEqOwner(val slot: String)
 
-fun autoEqImport(ctx: Ctx, slot: String, newCards: () -> Int) = ctx.sheet.open(TITLE, listOf(FILE, SEARCH), owner = AutoEqOwner(slot)) { i ->
+fun autoEqImport(ctx: Ctx, slot: String, newCards: () -> Int) = ctx.sheet.open(TITLE, listOf(FILE, SEARCH), owner = AutoEqOwner(slot), rows = true) { i ->
     val seen = newCards()
     if (i == 0) ctx.control.eqFile { name, text -> if (newCards() == seen) autoEqConfirm(ctx, slot, AutoEqName.name(name), text, AutoEqOwner(slot), newCards) } else ctx.nav.push(Page.AutoEq(slot))
 }

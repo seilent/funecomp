@@ -632,6 +632,7 @@ class Main : ComponentActivity() {
     }
 
     private fun screenOffPass() {
+        shell.sheet.screenOff()
         shell.screenOff?.invoke()
         shell.saverLand?.invoke()
     }
