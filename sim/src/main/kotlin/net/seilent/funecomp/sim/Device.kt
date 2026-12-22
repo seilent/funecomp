@@ -550,6 +550,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var scrobCut = faults.scrobCut
     private var stateHeld = faults.stateHold
     private val greeted = HashSet<Out>()
+    private var backgroundPlay = faults.backgroundPlay
     private val scrobLogs = HashMap<Long, ScrobLog>()
     private val scrobShown = HashMap<Out, Pair<Long, Int>>()
     private val lyrShown = HashMap<Out, List<Any?>>()
@@ -2551,6 +2552,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         playFresh = true
         positionMs = if (exact && keep[asked]) b.long(Tags.Play.startMs)!! else 0
         positionAt = now()
+        backgroundPlay?.let { (ms, v) ->
+            backgroundPlay = null
+            svc.timer.schedule({ background(v) }, ms, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
         queueRev++
         return changed()
     }
@@ -3970,6 +3975,14 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         greeted.toList().forEach { pushSettings(it) }
     }
 
+    private fun background(v: String) = synchronized(lock) {
+        opts.log("background $v")
+        if (prefs["background"] == v) return@synchronized
+        prefs["background"] = v
+        settingsRev++
+        greeted.toList().forEach { pushSettings(it) }
+    }
+
     private fun armedName(): String? {
         val v = (go?.version ?: armed?.takeIf { prefs[MINOR_UPDATES] == "on" })?.takeIf { devBit(Feature.playerPkg) } ?: return null
         if (clock() >= armLate) return v
@@ -4075,6 +4088,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         goRestore()
         armRestore()
         for ((ms, v) in faults.autoUpdates) svc.timer.schedule({ autoUpdate(v) }, ms, java.util.concurrent.TimeUnit.MILLISECONDS)
+        faults.backgroundPlay?.let { (_, v) ->
+            val values = rows.firstOrNull { it.key == "background" }?.values.orEmpty()
+            require(v in values) { "background-play: one of the BACKGROUND values $values, not $v" }
+        }
     }
 }
 

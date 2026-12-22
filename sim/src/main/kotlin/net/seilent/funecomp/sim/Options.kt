@@ -223,6 +223,7 @@ class Faults(specs: List<String>) {
     var pkgEndLateMs: Long? = null
     var armLateMs: Long? = null
     val autoUpdates = ArrayList<Pair<Long, String>>()
+    var backgroundPlay: Pair<Long, String>? = null
     val svcLogins = ArrayList<SvcAt>()
     var svcLoginBare = false
     val svcLoginEnds = ArrayList<SvcEndAt>()
@@ -583,6 +584,10 @@ class Faults(specs: List<String>) {
                     val ms = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("auto-update: delay missing in $k")
                     require(v == "on" || v == "off") { "auto-update: on or off, not $v" }
                     autoUpdates += ms to v
+                } else if (k.startsWith("background-play@")) {
+                    val ms = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("background-play: delay missing in $k")
+                    require(v.isNotEmpty()) { "background-play: value missing in $spec" }
+                    backgroundPlay = ms to v
                 } else {
                     throw IllegalArgumentException("unknown fault $k")
                 }
