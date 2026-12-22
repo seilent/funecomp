@@ -105,6 +105,8 @@ private class Forms(val rows: List<Row>, val legacy: List<Row>, val live: String
 
 private class Sent(val schema: Long, val legacy: Long, val live: Long)
 
+private class PartCopy(val inf: File, val want: String, val until: Long)
+
 private class ScrobSet(val rev: Long, val enabled: Int, val logins: Int, var phone: String?, var confirmedS: Long, val auth: List<Pair<Int?, String>> = emptyList())
 
 fun scrobSum(a: ScrobAuth): String = MessageDigest.getInstance("SHA-256").digest(a.write(TlvWriter()).toByteArray()).joinToString("") { "%02x".format(it) }
@@ -122,7 +124,7 @@ private class ScrobWin(val key: String, val log: Long, val entries: List<Listen>
 
 sealed class Answer {
     class Ok(val payload: ByteArray = ByteArray(0), val state: Boolean = false, val then: ((Out) -> Unit)? = null, val batch: Boolean = false) : Answer()
-    class Fail(val code: Int, val text: String, val refused: List<String> = emptyList(), val before: ((Out) -> Unit)? = null, val then: ((Out) -> Unit)? = null) : Answer()
+    class Fail(val code: Int, val text: String, val refused: List<String> = emptyList(), val before: ((Out) -> Unit)? = null, val then: ((Out) -> Unit)? = null, val copy: Boolean = false) : Answer()
     class Later(val ms: Long, val at: Long? = null, val then: () -> Answer) : Answer()
 }
 
@@ -172,6 +174,8 @@ private const val PLAY_TAG_MINOR = 25
 private const val EMPTY_LIST_MINOR = 25
 private const val AUDIBLE_MINOR = 26
 private const val GO_MINOR = 28
+const val COPY_MINOR = 38
+private const val PREPARING = "preparing"
 private const val GO_CHECK_MS = 1000L
 private const val PLAYER_GO = "player.go"
 private const val PLAYER_ARMED = "player.armed"
@@ -503,6 +507,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var upd: Upd? = null
     private var pkg: Pkg? = null
     private var pkgOut: Out? = null
+    private var partCopy: PartCopy? = null
+    private val copyWait = HashSet<Out>()
     private var running: PlStatement? = null
     private var armed: String? = null
     private var go: PlStatement? = null
@@ -1165,6 +1171,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 send(out, Msg.STATE, state(out = out))
             }
         }
+        if (!copying() && copyWait.remove(out)) send(out, Msg.STATE, state(out = out))
         schemaCheck(out)
         val t = lib.byId[queue.getOrNull(slot)]
         if (stream.tick(lastStateAt)) {
@@ -1257,6 +1264,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (pushOut === out) pushOut = null
         if (updOut === out) updOut = null
         if (pkgOut === out) pkgOut = null
+        copyWait.remove(out)
         apps.unlinked(out)
         if (cardRead.remove(out) && cardRead.isEmpty()) scrobLogs.values.filter { it.served > 0 }.forEach { it.until = now() + SCROB_LEASE_MS }
         scrobTry()
@@ -3676,6 +3684,19 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         else -> "update.upt"
     }
 
+    private fun copying() = partCopy?.let { now() < it.until } == true
+
+    private fun copyBusy(inf: File, want: String, resumed: Boolean, out: Out): Answer.Fail? {
+        if (partCopy == null && resumed && opts.minor >= COPY_MINOR) faults.copyMs?.let { partCopy = PartCopy(inf, want, now() + it) }
+        val c = partCopy?.takeIf { copying() } ?: return null
+        if (c.inf != inf || c.want != want) {
+            copyWait -= out
+            return Answer.Fail(Err.busy, "busy")
+        }
+        copyWait += out
+        return Answer.Fail(Err.busy, PREPARING, copy = true)
+    }
+
     private fun updBegin(b: Node, out: Out): Answer {
         val dir = opts.updDir ?: return Answer.Fail(Err.refused, "no update dir")
         val name = b.str(Tags.UpdBegin.board) ?: return Answer.Fail(Err.badValue, "no board")
@@ -3712,6 +3733,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val part = File(dir.apply { mkdirs() }, "${updName()}.part")
         val inf = File(dir, "${updName()}.inf")
         val same = !faults.noAppend && part.isFile && inf.isFile && inf.readText() == want
+        copyBusy(inf, want, same && part.length() > 0, out)?.let { return it }
         if (!same) {
             part.delete()
             inf.writeText(want)
@@ -3778,10 +3800,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         File(p.part.parentFile, "${pkgStage()}.inf").delete()
     }
 
-    private fun pkgRefused(size: Long?, code: Int, text: String): Answer {
+    private fun pkgRefused(size: Long?, code: Int, text: String, copy: Boolean = false): Answer {
         pkg = null
         opts.log("pkg begin size=${size ?: "none"} refused ${Err.names[code] ?: code} $text")
-        return Answer.Fail(code, text)
+        return Answer.Fail(code, text, copy = copy)
     }
 
     private fun pkgHolds(f: File, size: Long, sig: ByteArray): Boolean {
@@ -3829,6 +3851,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val inf = File(part.parentFile, "${pkgStage()}.inf")
         val want = "$size $sha ${sha256(sig)}"
         val resume = !faults.noAppend && part.isFile && inf.isFile && inf.readText() == want && part.length() <= size
+        copyBusy(inf, want, resume && part.length() > 0, out)?.let { return pkgRefused(size, it.code, it.text, it.copy) }
         if (!resume) {
             part.delete()
             inf.delete()

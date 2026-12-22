@@ -174,7 +174,7 @@ class Conn(
             }
             is Answer.Fail -> {
                 a.before?.invoke(this)
-                error(f, a.code, a.text, a.refused)
+                error(f, a.code, a.text, a.refused, a.copy && appMinor >= COPY_MINOR)
                 a.then?.invoke(this)
             }
             is Answer.Later -> if (a.at != null) synchronized(lock) { laters += f to a } else device.svc.timer.schedule({
@@ -184,8 +184,8 @@ class Conn(
         }
     }
 
-    private fun error(f: Frame, code: Int, text: String, refused: List<String> = emptyList()) =
-        write(Frame(f.type, Proto.flagReply or Proto.flagError, f.seq, ErrorReply(code, text.ifEmpty { null }, refused).encode()))
+    private fun error(f: Frame, code: Int, text: String, refused: List<String> = emptyList(), copy: Boolean = false) =
+        write(Frame(f.type, Proto.flagReply or Proto.flagError, f.seq, ErrorReply(code, text.ifEmpty { null }, refused, copy).encode()))
 
     private fun writeError(f: Frame) {
         val named = appMinor >= ERR_MINOR && opts.minor >= ERR_MINOR

@@ -134,6 +134,7 @@ class Faults(specs: List<String>) {
     var abortCode = Enums.AbortCode.writeError
     var updAbortAt: Long? = null
     var updAbortCode = Enums.AbortCode.busy
+    var copyMs: Long? = null
     var phone = "phone"
     var appOpenMs = 0L
     var appDropMs = 0L
@@ -367,6 +368,7 @@ class Faults(specs: List<String>) {
                         updAbortCode = Enums.AbortCode.names.entries.firstOrNull { it.value == c }?.key ?: throw IllegalArgumentException("upd-abort-at: unknown code in $v")
                     }
                 }
+                "copy-ms" -> copyMs = v.toLongOrNull()?.takeIf { it > 0 } ?: throw IllegalArgumentException("copy-ms: copy ms missing in $v")
                 "phone" -> phone = v
                 "app-open-ms" -> appOpenMs = v.toLong()
                 "app-drop-ms" -> appDropMs = v.toLong()
