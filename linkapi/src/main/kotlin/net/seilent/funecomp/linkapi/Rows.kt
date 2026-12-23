@@ -62,7 +62,7 @@ internal object Rows {
             Listing.History -> Src.Quick(Enums.QpSection.history)
             Listing.NewAlbums -> Src.Quick(Enums.QpSection.newAlbums)
             Listing.Queue -> Src.Queued
-            else -> Src.Off
+            Listing.Books -> Src.None
         }
     }
 
