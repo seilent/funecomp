@@ -86,7 +86,7 @@ private fun clearSheet(ctx: Ctx, label: String, u: ArtCache.Usage?, keep: Keep?,
     if (u == null || u.photos == 0) {
         ctx.toast.show(label, NO_PHOTOS)
     } else {
-        ctx.sheet.open("clear photos?", listOf(YES, NO), 1, listOf(photos(u)), keep = keep) { if (it == 0) clear() }
+        ctx.sheet.open("clear photos?", listOf(YES, NO), 1, listOf(photos(u)), keep = keep, rise = true) { if (it == 0) clear() }
     }
 }
 
@@ -221,7 +221,7 @@ private fun ArtRows(ctx: Ctx, sources: Sources, onSources: (Sources) -> Unit, cr
                     if (u.bytes > 0) clear(null)
                     ctx.toast.show(CLEAR_CACHE, NO_PHOTOS)
                 } else {
-                    ctx.sheet.open("$CLEAR_CACHE?", listOf(YES, NO), 1, listOf(photos(u)), keep = keep) { if (it == 0) clear(null) }
+                    ctx.sheet.open("$CLEAR_CACHE?", listOf(YES, NO), 1, listOf(photos(u)), keep = keep, rise = true) { if (it == 0) clear(null) }
                 }
             }
         }

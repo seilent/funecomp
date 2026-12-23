@@ -161,6 +161,7 @@ private fun signOutSheet(ctx: Ctx, flow: KeysFlow, service: String, name: String
         listOf(YES, NO),
         1,
         owner = flow.signOut,
+        rise = true,
         infoLines = { listOfNotNull(account, removes(count())) },
         infoMixed = { listOf(true, true) },
         infoDrop = named,

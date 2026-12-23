@@ -101,7 +101,7 @@ fun ScrobbleRows(ctx: Ctx, view: ScrobbleView, labels: Boolean = true) {
     val row = ctx.device.schema.rows.firstOrNull { it.key == SCROBBLE_KEY }.takeIf { ctx.device.hello != null }
     var focus by rememberSaveable { mutableStateOf(if (row != null) "dap" else "lastfm") }
     val a = view.accounts
-    fun signOut(service: String, keep: Keep) = ctx.sheet.open("$SIGN_OUT?", listOf(YES, NO), 1, keep = keep) { if (it == 0) ctx.control.signOut(service) }
+    fun signOut(service: String, keep: Keep) = ctx.sheet.open("$SIGN_OUT?", listOf(YES, NO), 1, keep = keep, rise = true) { if (it == 0) ctx.control.signOut(service) }
     fun entry(title: String, start: String, secret: Boolean, keep: Keep, done: (String) -> Unit) = ctx.sheet.openEntry(title, keep = keep) {
         key(title) {
             TextEntry(start, secret = secret) { t ->

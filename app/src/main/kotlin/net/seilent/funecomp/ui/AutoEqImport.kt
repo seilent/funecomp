@@ -260,7 +260,7 @@ private fun clash(ctx: Ctx, slot: String, name: String, ints: Profile, owner: An
     val hit = ctx.device.eq[slot]?.names.orEmpty().firstOrNull { AutoEqName.foldKey(it.name ?: "") == fold }
     when {
         hit == null -> ctx.toast.show(NOT_SAVED, NAME_TAKEN)
-        hit.preset == true -> ctx.sheet.open(REPLACE_TITLE, listOf(YES, NO), 1, listOf(name), owner = owner, infoMixed = { listOf(true) }) { if (it == 0) savePreset(ctx, slot, name, ints, true, owner, newCards) }
+        hit.preset == true -> ctx.sheet.open(REPLACE_TITLE, listOf(YES, NO), 1, listOf(name), owner = owner, infoMixed = { listOf(true) }, rise = true) { if (it == 0) savePreset(ctx, slot, name, ints, true, owner, newCards) }
         else -> ctx.sheet.open(name, listOf(USE, SAVE_AS), info = listOf(NAME_TAKEN), owner = owner, titleMixed = true) { i ->
             if (i == 0) {
                 ctx.control.eqSet(slot, key = hit.key)
