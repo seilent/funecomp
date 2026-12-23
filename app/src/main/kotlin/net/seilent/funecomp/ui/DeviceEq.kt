@@ -13,6 +13,7 @@ import net.seilent.funecomp.state.EqForm
 import net.seilent.funecomp.state.EqMirror
 import net.seilent.funecomp.state.EqSlots
 import net.seilent.funecomp.state.EqStage
+import net.seilent.funekit.api.engine.EqLevels
 import net.seilent.funekit.core.AutoEq
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.screens.eq.EqBand
@@ -102,6 +103,7 @@ class DeviceEq(
         if (d.eqForm == EqForm.STAGES) rows += EqRow(EqKind.On, if (eq?.on != false) ON_WORD else OFF_WORD)
         if (graphics) rows += EqRow(EqKind.Mode, if (graphic) GRAPHIC else PARAMETRIC)
         val ints = eq?.ints.orFlat()
+        val total = eq?.total10 != null
         var gains: List<EqGain> = emptyList()
         var auto = 0
         if (graphic) {
@@ -113,6 +115,7 @@ class DeviceEq(
             val g = eq?.gains
             if (g != null && gkey != OFF_WORD && gentry != null && (gkey != EqSlots.DEFAULT || eq.defaultForm() == EqDefault.GRAPHIC)) {
                 rows += EqRow(EqKind.AutoPreamp)
+                if (total) rows += EqRow(EqKind.Total)
                 rows += g.bands.indices.map { EqRow(EqKind.Gain, band = it) }
                 gains = g.bands.map { EqGain(it.grid, it.gain10) }
                 auto = g.preamp10
@@ -127,11 +130,14 @@ class DeviceEq(
             val listed = if (key == EqSlots.DEFAULT) eq?.defaultForm() == EqDefault.CUSTOM else key == CUSTOM || entry != null && key != OFF_WORD
             if (listed) {
                 rows += EqRow(EqKind.Preamp)
+                if (total) rows += EqRow(EqKind.Total)
+                if (eq?.peak10 != null) rows += EqRow(EqKind.Peak)
                 rows += ints.bands.indices.map { EqRow(EqKind.Band, band = it) }
                 if (ints.bands.size < Tok.eq_bands.toInt()) rows += EqRow(EqKind.AddBand)
                 if (ints.bands.size > 1) rows += EqRow(EqKind.RemoveBand)
             }
         }
+        if (total && rows.none { it.kind == EqKind.Total }) rows += EqRow(EqKind.Total)
         val allowed = d.hello?.bandTypes.orEmpty()
         val types = KIT_TYPES.filter { allowed.isEmpty() || it.first in allowed }.map { it.second }
         return EqPivot(
@@ -145,6 +151,7 @@ class DeviceEq(
             types = types,
             headset = eq?.headset?.takeIf { slot == EqSlots.EAR_BLUETOOTH },
             target = eq?.target,
+            levels = eq?.takeIf { it.total10 != null || it.peak10 != null }?.let { EqLevels(preamp10 = it.total10, peak10 = it.peak10) },
         )
     }
 
