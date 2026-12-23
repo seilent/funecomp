@@ -24,7 +24,7 @@ class PlStatement(
         const val END = "FNPLEND1"
         const val TAIL = 12
         private const val HELPER_MAX = 4194304L
-        private val GL_BOARDS = setOf("a105")
+        private val GL_BOARDS = setOf("a105", "a30", "a40", "a50")
         private const val ID = 8
         private const val PIN = 16
         private const val SHA = 32
