@@ -8,7 +8,7 @@ import java.io.File
 import java.time.LocalTime
 import kotlin.system.exitProcess
 
-private const val USAGE = "usage: sim --board ap80|v1|r1|a105 (--listen <port> | --connect <host:port>) [--lib <file>] " +
+private const val USAGE = "usage: sim --board ap80|v1|r1|a105|a30|a40|a50 (--listen <port> | --connect <host:port>) [--lib <file>] " +
     "[--fault <spec>]... [--idle-ms <n>] [--busy-ms <n>] [--img-dir <dir>] [--minor <n>] [--img-cap <bytes>] " +
     "[--art-dir <dir>] [--lrc-dir <dir>] [--upd-dir <dir>] [--upd-keys <hex>,...] [--upd-seq <n>] [--battery <from>:<to>@<ms>] [--battery-charging on|off] [--card <freeMiB>:<totalMiB>] " +
     "[--curve v1|linear] [--max-pct <n>] [--card-eq <name>,...] [--card-eq-auto <name>,...] [--through <name>] [--source local|phone] [--artists album|track] [--eq-headset <name>] [--rescan-lib <file>] [--rescan-art-dir <dir>] [--version <s>] [--image-build <hex>] [--image-version <s>] [--pkg-min-seq <n>] [--pkg-go-min <n>] [--backdrop <w>x<h>] [--lyr-offset <id>:<ms>]... " +

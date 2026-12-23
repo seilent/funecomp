@@ -383,12 +383,13 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         "brightness" to whole(tok.settings_brightnessDefault),
         "outputPriority" to "headphones", "outputGain" to "high", "dsdOutput" to "dop", "tube" to "off", "stereoWidth" to "off",
         "led" to "high", "background" to if (opts.minor >= NEW_ROWS_MINOR) "black" else "gray", "screenLock" to "off", "saverLyricsScene" to "off", "saverBlur" to "off", "statusVolume" to "off", "navBar" to "off", "navOrder" to "backLeft",
-        "navButton" to "play", "gestures" to "off", "lyricsStyle" to "text", "noSyncedLyrics" to "saver", "chargeLimit" to "off", "chargeSpeed" to "normal", "fourthKey" to "play", "usbFeedback" to "on", "usbOutput" to "headphones",
+        "navButton" to "play", "gestures" to "off", "lyricsStyle" to "text", "noSyncedLyrics" to "saver", "mvStyle" to "classic", "chargeLimit" to "off", "chargeSpeed" to "normal", "fourthKey" to "play", "usbFeedback" to "on", "usbOutput" to "headphones",
         "companion" to if (opts.companion) "on" else "off", "scrobble" to "on", "usbDebug" to "off",
         "bootLogo" to "fune", "streaming" to if (opts.services.isNotEmpty()) "on" else "off", "btAudio" to "on",
         ARTISTS to BY_ALBUM, POWER_MENU to "on",
     ).apply {
         if (board.name == "r1") put("outputGain", "low")
+        rows.firstOrNull { it.key == "usbMode" }?.values?.singleOrNull()?.let { put("usbMode", it) }
         keys.retainAll(rows.mapNotNull { it.key }.toSet() + setOf("btCodec", "btCodecHeadphones", "btAudio"))
         led?.let { l ->
             LED_SLOTS.forEachIndexed { i, (key, _) ->
@@ -1175,7 +1176,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             scrobAuthRev = scrob?.first,
             scrobRefused = scrob?.second,
             aboutLines = if (both(out, Feature.about)) aboutLive() else emptyList(),
-            appsWord = if (both(out, Feature.about) && board.wifi) appsWord() else null,
+            appsWord = if (both(out, Feature.about) && board.wifi && board.svc) appsWord() else null,
             lyricsSyl = if (both(out, Feature.lyricsSyl) && t != null && !unread) storeLevel(t.id) else null,
             lyricsCrcFull = if (both(out, Feature.lyricsSyl) && t != null && !unread) served(t.id)?.crcFull else null,
             isrc = if (both(out, Feature.lyricsSyl) && t != null) isrc(t) else null,

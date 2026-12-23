@@ -23,16 +23,19 @@ class Board(
     val schema: String,
     val wifi: Boolean,
     val playerPkg: Boolean,
+    val svc: Boolean,
+    val imageInstall: Boolean,
 ) {
-    fun withBackdrop(w: Int, h: Int) = Board(name, screenW, screenH, w, h, schema, wifi, playerPkg)
+    fun withBackdrop(w: Int, h: Int) = Board(name, screenW, screenH, w, h, schema, wifi, playerPkg, svc, imageInstall)
 
     companion object {
         fun of(name: String) = when (name) {
-            "ap80" -> Board("ap80", 360, 480, 360, 480, "schema-ap80.txt", false, false)
-            "v1" -> Board("v1", 240, 320, 240, 320, "schema-v1.txt", true, true)
-            "r1" -> Board("r1", 480, 800, 480, 800, "schema-r1.txt", true, true)
-            "a105" -> Board("a105", 720, 1280, 720, 1280, "schema-a105.txt", true, true)
-            else -> throw IllegalArgumentException("board must be ap80, v1, r1 or a105, not $name")
+            "ap80" -> Board("ap80", 360, 480, 360, 480, "schema-ap80.txt", false, false, false, true)
+            "v1" -> Board("v1", 240, 320, 240, 320, "schema-v1.txt", true, true, true, true)
+            "r1" -> Board("r1", 480, 800, 480, 800, "schema-r1.txt", true, true, true, true)
+            "a105" -> Board("a105", 720, 1280, 720, 1280, "schema-a105.txt", true, true, true, true)
+            "a30", "a40", "a50" -> Board(name, 480, 800, 480, 800, "schema-a30.txt", true, true, false, false)
+            else -> throw IllegalArgumentException("board must be ap80, v1, r1, a105, a30, a40 or a50, not $name")
         }
     }
 }
@@ -735,7 +738,9 @@ class Options(
     val pkgGoMin: Long? = null,
 ) {
     init {
-        if (!board.wifi && !faults.featuresGiven) faults.features = faults.features and Groups.mask("scrobWifi", "appPkg").inv()
+        if (!board.wifi && !faults.featuresGiven) faults.features = faults.features and Groups.mask("scrobWifi").inv()
+        if (!(board.wifi && board.svc) && !faults.featuresGiven) faults.features = faults.features and Groups.mask("svcLogin", "svcAccount", "appPkg").inv()
+        if (!board.imageInstall && !faults.featuresGiven) faults.features = faults.features and Groups.mask("update", "updSig").inv()
         if (!board.playerPkg && !faults.featuresGiven) faults.features = faults.features and Groups.mask("playerPkg", "pkgGo").inv()
         if (minor < 2) faults.features = faults.features and Groups.mask("art", "lyrics", "update", "clockAuto").inv()
         if (minor < 5) faults.features = faults.features and Groups.mask("eqPresets").inv()
