@@ -300,11 +300,12 @@ data class Bye(val reason: Int, val major: Int? = null, val minor: Int? = null) 
     }
 }
 
-data class ErrorReply(val code: Int, val text: String? = null, val refused: List<String> = emptyList(), val copy: Boolean = false, val heldGo: String? = null) {
+data class ErrorReply(val code: Int, val text: String? = null, val refused: List<String> = emptyList(), val copy: Boolean = false, val heldGo: String? = null, val detail: String? = null) {
     fun encode() = tlv {
         u8(Tags.Error.code, code)
         str(Tags.Error.text, text)
         refused.forEach { str(Tags.Error.refused, it) }
+        str(Tags.Error.detail, detail)
         bool(Tags.Error.copy, true.takeIf { copy })
         str(Tags.Error.heldGo, heldGo)
     }
@@ -316,6 +317,7 @@ data class ErrorReply(val code: Int, val text: String? = null, val refused: List
             n.strs(Tags.Error.refused),
             n.bool(Tags.Error.copy) == true,
             n.str(Tags.Error.heldGo),
+            n.str(Tags.Error.detail),
         )
     }
 }
@@ -780,6 +782,11 @@ data class Eq(
     val on: Boolean? = null,
     val target: Long? = null,
     val headset: String? = null,
+    val origin: String? = null,
+    val total10: Int? = null,
+    val totalOff: String? = null,
+    val peak10: Int? = null,
+    val act: List<Int> = emptyList(),
 ) {
     fun encode() = tlv {
         enum(Tags.Eq.output, output)
@@ -799,6 +806,11 @@ data class Eq(
         bool(Tags.Eq.on, on)
         u32(Tags.Eq.target, target)
         str(Tags.Eq.headset, headset)
+        str(Tags.Eq.origin, origin)
+        i32(Tags.Eq.total10, total10)
+        str(Tags.Eq.totalOff, totalOff)
+        i32(Tags.Eq.peak10, peak10)
+        act.forEach { enum(Tags.Eq.act, it) }
     }
 
     companion object {
@@ -820,6 +832,11 @@ data class Eq(
             n.bool(Tags.Eq.on),
             n.long(Tags.Eq.target),
             n.str(Tags.Eq.headset),
+            n.str(Tags.Eq.origin),
+            n.int(Tags.Eq.total10),
+            n.str(Tags.Eq.totalOff),
+            n.int(Tags.Eq.peak10),
+            n.ints(Tags.Eq.act),
         )
     }
 }
@@ -1555,11 +1572,14 @@ fun lyricsCrcFull(kind: Int, lines: List<LyrLine>): Long {
     return c.value
 }
 
-data class EqPresetReply(val key: String?) {
-    fun encode() = tlv { str(Tags.EqPresetReply.key, key) }
+data class EqPresetReply(val key: String?, val file: String? = null) {
+    fun encode() = tlv {
+        str(Tags.EqPresetReply.key, key)
+        str(Tags.EqPresetReply.file, file)
+    }
 
     companion object {
-        fun from(n: Node) = EqPresetReply(n.str(Tags.EqPresetReply.key))
+        fun from(n: Node) = EqPresetReply(n.str(Tags.EqPresetReply.key), n.str(Tags.EqPresetReply.file))
     }
 }
 
