@@ -426,6 +426,7 @@ data class State(
     val lyricsSyl: Int? = null,
     val lyricsCrcFull: Long? = null,
     val isrc: String? = null,
+    val cardQueue: Boolean? = null,
 ) {
     val library: Long? get() = track?.takeIf { it != 0L && service == null }
 
@@ -502,6 +503,7 @@ data class State(
         u8(Tags.State.lyricsSyl, lyricsSyl)
         u32(Tags.State.lyricsCrcFull, lyricsCrcFull)
         str(Tags.State.isrc, isrc)
+        bool(Tags.State.cardQueue, cardQueue)
     }
 
     companion object {
@@ -578,6 +580,7 @@ data class State(
             n.int(Tags.State.lyricsSyl),
             n.long(Tags.State.lyricsCrcFull),
             n.str(Tags.State.isrc),
+            n.bool(Tags.State.cardQueue),
         )
     }
 }
