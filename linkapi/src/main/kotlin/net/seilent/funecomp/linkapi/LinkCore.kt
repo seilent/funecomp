@@ -397,6 +397,7 @@ class LinkCore(
         ids.use(port.store)
         this.hello = hello
         last = null
+        cardState.update { it.copy(cardQueue = null) }
         val old = revs.value
         revs.value = Revs(serial, hello.snapRev ?: 0, hello.libRev ?: 0, if (stepped) 0 else old.qp, if (stepped) 0 else old.queue)
         revised()
@@ -436,7 +437,7 @@ class LinkCore(
         val r = old.copy(snap = s.snapRev ?: old.snap, lib = s.libRev ?: old.lib, qp = s.qpRev ?: old.qp, queue = s.queueRev ?: old.queue)
         revs.value = r
         revised()
-        card(s.card)
+        card(s.card, s.cardQueue)
         found = s.scanFound
         scanned()
         s.track?.takeIf { it != playing?.track }?.let { playing = Playing(it, s.title.orEmpty(), s.artist.orEmpty()) }
@@ -465,16 +466,17 @@ class LinkCore(
         revised()
     }
 
-    private fun card(c: Int?) {
+    private fun card(c: Int?, queue: Boolean?) {
+        val was = cardState.value
         val card = when (c) {
-            null -> return
+            null -> was.card
             Enums.Card.out -> Card.Out
             Enums.Card.error -> Card.Error
             Enums.Card.busy -> Card.Held
             Enums.Card.unfinished -> Card.Unfinished
             else -> Card.Present
         }
-        cardState.value = cardState.value.copy(card = card)
+        cardState.value = was.copy(card = card, cardQueue = queue ?: was.cardQueue)
     }
 
     private fun liveRows(l: Live) {
