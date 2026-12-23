@@ -155,6 +155,7 @@ object Remote : Control, LinkPort {
     const val USB_DAC = DeviceState.USB_DAC
     internal val REFUSALS = mapOf(RECEIVER to DeviceState.RECEIVER_MODE, USB_DAC to DeviceState.USB_DAC_MODE)
     private val QUEUE_PLAYS = setOf(Enums.QueueCmd.playAt, Enums.QueueCmd.playNext, Enums.QueueCmd.add)
+    private val NP_READS = setOf(Msg.LYR_GET, Msg.LYR_OFFSET)
     private const val BACKDROP_SIDE = 2048
     private const val BOOT = "boot."
     private const val BACKDROP_MAX = 4096
@@ -1857,8 +1858,9 @@ object Remote : Control, LinkPort {
         s.request(type, payload) { r ->
             if (r is Session.Result.Failed) {
                 val e = r.error
+                val quiet = type in NP_READS && (type != Msg.LYR_OFFSET || Node.decode("LYR_OFFSET", payload).int(Tags.LyrOffset.ms) == null)
                 val card = e.code == Err.busy && (e.text == CardView.REFUSED || device.cardDown && (type == Msg.PLAY || type == Msg.QUEUE_OP && Node.decode("QUEUE_OP", payload).int(Tags.QueueOp.cmd) in QUEUE_PLAYS))
-                playRefused(if (card) Err.noCard else e.code, e.text)
+                if (quiet) refused(e.code, e.text) else playRefused(if (card) Err.noCard else e.code, e.text)
             }
             done(r)
         }
