@@ -61,6 +61,13 @@ data class EqMirror(
     val on: Boolean? = null,
     val target: Long? = null,
     val headset: String? = null,
+    val origin: String? = null,
+    val total10: Int? = null,
+    val totalOff: String? = null,
+    val peak10: Int? = null,
+    val act: List<Int> = emptyList(),
+    val heldOrigin: String? = null,
+    val heldGraphicOrigin: String? = null,
 ) {
     val graphicComplete: Boolean get() = graphicTotal > 0 && graphicNames.size.toLong() >= graphicTotal
 
@@ -127,6 +134,8 @@ data class DeviceState(
     val appFeatures: Long = 0,
     val updater: Boolean? = null,
     val installer: Boolean? = null,
+    val eqListed: Boolean = false,
+    val eqHosted: Boolean = false,
 ) {
     val cardDown: Boolean get() = card.down
 
@@ -293,7 +302,12 @@ data class DeviceState(
             0L -> e.graphicNames
             else -> cur.graphicNames + e.graphicNames
         }
+        val graphic = e.mode == Enums.EqMode.graphic
+        val listed = eqListed || e.act.isNotEmpty() || (e.names + e.graphicNames).any { EqSlots.source(it.key) }
+        val hosted = eqHosted || EqSlots.exports(this) && Enums.EqPresetOp.remove in e.act && Enums.EqPresetOp.rename in e.act && Enums.EqPresetOp.exportPreset !in e.act
         return copy(
+            eqListed = listed,
+            eqHosted = hosted,
             eq = eq + (
                 slot to EqMirror(
                     e.key ?: old.key,
@@ -309,6 +323,13 @@ data class DeviceState(
                     e.on ?: old.on,
                     e.target ?: old.target,
                     e.headset ?: old.headset,
+                    e.origin,
+                    e.total10,
+                    e.totalOff,
+                    e.peak10,
+                    e.act,
+                    if (!graphic && e.key == EqSlots.CUSTOM) e.origin else cur.heldOrigin,
+                    if (graphic && e.graphicKey == EqSlots.CUSTOM) e.origin else cur.heldGraphicOrigin,
                 )
                 ),
         )

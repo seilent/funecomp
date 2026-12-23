@@ -18,8 +18,37 @@ object EqSlots {
     const val EAR_HEADPHONES = "earheadphones"
     const val EAR_BLUETOOTH = "earbluetooth"
     const val DEFAULT = "default"
+    const val CUSTOM = "custom"
+    const val ACT_MINOR = 34
+    const val EXPORT_MINOR = 35
     private const val PARAMETRIC_TAIL = " ParametricEQ"
     private const val MISSING = " (missing)"
+    private val BUILT_IN = setOf("off", CUSTOM, "flat", DEFAULT)
+    private val SLOT_OPS = setOf(Enums.EqPresetOp.save, Enums.EqPresetOp.update, Enums.EqPresetOp.resetCustom, Enums.EqPresetOp.exportPreset)
+
+    fun acts(d: DeviceState) = (d.hello?.minor ?: -1) >= ACT_MINOR
+
+    fun exports(d: DeviceState) = (d.hello?.minor ?: -1) >= EXPORT_MINOR
+
+    fun source(key: String) = key !in BUILT_IN
+
+    private fun devicePreset(m: EqMirror, key: String): Boolean =
+        if (m.graphic) source(key) && m.graphicNames.any { it.key == key } else m.names.any { it.key == key && it.preset == true }
+
+    fun actsFor(d: DeviceState, m: EqMirror): List<Int> {
+        val key = (if (m.graphic) m.graphicKey else m.key) ?: return emptyList()
+        if (key == CUSTOM) {
+            if (!d.eqListed) return emptyList()
+            val origin = if (m.graphic) m.heldGraphicOrigin else m.heldOrigin
+            return listOfNotNull(
+                Enums.EqPresetOp.save,
+                Enums.EqPresetOp.update.takeIf { origin != null && devicePreset(m, origin) },
+                Enums.EqPresetOp.resetCustom.takeIf { !m.graphic },
+            )
+        }
+        if (!devicePreset(m, key)) return emptyList()
+        return listOfNotNull(Enums.EqPresetOp.remove, Enums.EqPresetOp.rename, Enums.EqPresetOp.exportPreset.takeIf { exports(d) && !d.eqHosted })
+    }
 
     fun of(stage: EqStage, output: Int): String = when (stage) {
         EqStage.USER -> if (output == Enums.EqOutput.bt) BLUETOOTH else HEADPHONES
@@ -67,7 +96,7 @@ object EqSlots {
 
     fun presetRequest(d: DeviceState, op: Int, slot: String?, key: String?, name: String?, ints: Profile?, replace: Boolean?, mode: Int? = null, gains: List<GraphicBand>? = null): ByteArray {
         val form = d.eqForm
-        if (op != Enums.EqPresetOp.save || slot == null) return Req.eqPreset(op, key = key, name = name, replace = replace, mode = mode.takeIf { form != EqForm.OUTPUT })
+        if (op !in SLOT_OPS || slot == null) return Req.eqPreset(op, key = key, name = name, replace = replace, mode = mode.takeIf { form != EqForm.OUTPUT })
         return when (form) {
             EqForm.OUTPUT -> Req.eqPreset(op, output(slot), key, name, ints, replace)
             EqForm.SLOTS -> Req.eqPreset(op, null, key, name, ints, replace, slot = slot, mode = mode, gains = gains)
