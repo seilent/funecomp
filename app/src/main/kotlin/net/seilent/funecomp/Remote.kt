@@ -157,6 +157,7 @@ object Remote : Control, LinkPort {
     const val RECEIVER = DeviceState.RECEIVER
     const val USB_DAC = DeviceState.USB_DAC
     internal val REFUSALS = mapOf(RECEIVER to DeviceState.RECEIVER_MODE, USB_DAC to DeviceState.USB_DAC_MODE)
+    private val RECEIVER_WORDS = mapOf(USB_DAC to DeviceState.USB_DAC_MODE, "connected" to "bluetooth headphones connected", "timeout" to "took too long")
     private val QUEUE_PLAYS = setOf(Enums.QueueCmd.playAt, Enums.QueueCmd.playNext, Enums.QueueCmd.add)
     private val NP_READS = setOf(Msg.LYR_GET, Msg.LYR_OFFSET)
     private const val BACKDROP_SIDE = 2048
@@ -234,6 +235,9 @@ object Remote : Control, LinkPort {
         private set
 
     var installing by mutableStateOf(false)
+        private set
+
+    override var receiverAsked by mutableStateOf(false)
         private set
 
     var board by mutableStateOf<String?>(null)
@@ -1672,6 +1676,16 @@ object Remote : Control, LinkPort {
         if (preRefused(device.transportRefusal(cmd))) return
         val refusable = cmd != Enums.TransportCmd.pause && cmd != Enums.TransportCmd.repeat
         send(Msg.TRANSPORT, Req.transport(cmd, seekMs, on, repeat), "transport ${Enums.TransportCmd.names[cmd]}", done = if (refusable) ::playRefused else ::refused)
+    }
+
+    override fun receiverMode(on: Boolean, done: (String?) -> Unit) {
+        receiverAsked = true
+        send(Msg.RECEIVER_MODE, Req.receiverMode(on), "receiver mode ${if (on) "on" else "off"}", done = { _, text ->
+            main.post {
+                receiverAsked = false
+                done(text?.let { RECEIVER_WORDS[it] ?: it })
+            }
+        })
     }
 
     fun lrcPut(track: Long, libRev: Long?, snapRev: Long?, text: ByteArray, crc: Long, synced: Boolean, source: String, done: (Int?, String?) -> Unit) {

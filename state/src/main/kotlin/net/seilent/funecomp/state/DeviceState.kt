@@ -192,6 +192,10 @@ data class DeviceState(
 
     private fun both(bit: Int) = hello?.let { (it.features ushr bit) and 1L == 1L } == true && (appFeatures ushr bit) and 1L == 1L
 
+    val receiverMode: Boolean get() = has("receiverMode")
+
+    val receiving: Boolean get() = playback.state.receiver == true
+
     val books: Boolean get() = both(Feature.books)
 
     val lyricsSyl: Boolean get() = both(Feature.lyricsSyl)

@@ -91,6 +91,8 @@ data class Flight(val name: String, val address: String, val paired: Boolean = f
 
 interface Control {
     fun transport(cmd: Int, seekMs: Long? = null, on: Boolean? = null, repeat: Int? = null)
+    fun receiverMode(on: Boolean, done: (String?) -> Unit) {}
+    val receiverAsked: Boolean get() = false
     fun libGet(view: Int, parent: String, offset: Long)
     fun set(key: String, value: String, done: (Int?) -> Unit = {}) = set(listOf(key to value), done)
     fun set(values: List<Pair<String, String>>, done: (Int?) -> Unit = {})

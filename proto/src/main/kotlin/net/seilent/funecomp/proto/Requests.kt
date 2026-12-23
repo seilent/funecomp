@@ -28,6 +28,8 @@ object Req {
         u8(Tags.Volume.percent, percent)
     }
 
+    fun receiverMode(on: Boolean) = tlv { bool(Tags.ReceiverMode.on, on) }
+
     fun set(text: String) = tlv { str(Tags.Set.text, text) }
 
     fun draft(kind: Int, value: String? = null, role: Int? = null, minutes: Long? = null, unixS: Long? = null, zoneS: Int? = null, automatic: Boolean? = null, sleepEnd: Boolean? = null) = tlv {

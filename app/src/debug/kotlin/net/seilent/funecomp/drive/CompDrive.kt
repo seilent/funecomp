@@ -43,6 +43,8 @@ private const val LINK_STATUS = "own.link/status"
 private const val LINK_CARD = "own.link/card"
 private const val LINK_QUEUE = "own.link/queue"
 private const val LINK_ORIGIN = "own.link/origin"
+private const val LINK_RECEIVER = "own.link/receiver"
+private const val ASKED = "asked"
 private const val NONE = "none"
 private const val UNIT = "own.unit/"
 private const val KIT_TOAST = "own.kittoast"
@@ -120,6 +122,7 @@ private class CompHost(private val parts: DriveParts, override val generation: L
             add(DriveNode(LINK_CARD, library?.let { statusWord(it.card, it.down) }.orEmpty(), library?.card?.name?.lowercase() ?: NONE, emptyMap(), null))
             add(DriveNode(LINK_QUEUE, "", library?.cardQueue?.toString() ?: NONE, emptyMap(), null))
             add(DriveNode(LINK_ORIGIN, "", origin?.let(::listingKey) ?: NONE, emptyMap(), null))
+            add(DriveNode(LINK_RECEIVER, if (parts.ctx().control.receiverAsked) ASKED else "", if (!d.receiverMode) NONE else if (d.receiving) ON else OFF, emptyMap(), null))
             for (r in rows) {
                 val key = r.key ?: continue
                 if (key in twice) continue
