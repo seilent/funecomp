@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import net.seilent.funecomp.KitPhoneLyrics
 import net.seilent.funecomp.LinkNotice
 import net.seilent.funecomp.Lyrics
+import net.seilent.funecomp.link.Session
 import net.seilent.funecomp.proto.GraphicBand
 import net.seilent.funecomp.proto.Profile
 import net.seilent.funecomp.proto.SvcKey
@@ -97,6 +98,7 @@ interface Control {
     fun endOfTrack(done: (Int?, String?) -> Unit = { _, _ -> }) = done(-1, null)
     fun eqSet(slot: String, key: String? = null, ints: Profile? = null, mode: Int? = null, graphicKey: String? = null, gains: List<GraphicBand>? = null, on: Boolean? = null, done: (Int?) -> Unit = {})
     fun eqPreset(op: Int, slot: String?, key: String?, name: String?, ints: Profile?, replace: Boolean, mode: Int? = null, gains: List<GraphicBand>? = null, done: (Int?, String?) -> Unit) {}
+    fun eqExport(slot: String, key: String, mode: Int?, done: (Session.Result) -> Unit) {}
     fun action(cmd: Int, track: Long? = null, done: (Int?, String?) -> Unit = { _, _ -> })
     fun refusals(show: ((String, String) -> Unit)?, owner: ((String, String) -> Unit)? = null) {}
     val music: MusicSource? get() = null

@@ -3,11 +3,15 @@ package net.seilent.funecomp.ui
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateListOf
+import net.seilent.funecomp.Apps
+import net.seilent.funecomp.link.Session
 import net.seilent.funecomp.proto.Band
 import net.seilent.funecomp.proto.EqName
+import net.seilent.funecomp.proto.EqPresetReply
 import net.seilent.funecomp.proto.Profile
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
+import net.seilent.funecomp.state.CardView
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.EqDefault
 import net.seilent.funecomp.state.EqForm
@@ -41,6 +45,9 @@ private const val GRAPHIC = "graphic"
 private const val CUSTOM = "custom"
 private const val IMPORT_TITLE = "import autoeq"
 private const val NOT_RESET = "custom not reset"
+private const val EXPORTED = "exported"
+private const val NOT_EXPORTED = "preset not exported"
+private const val INI = ".ini"
 
 private val ACT_ROWS = mapOf(
     Enums.EqPresetOp.save to EqKind.SavePreset,
@@ -292,6 +299,25 @@ class DeviceEq(
     override suspend fun rename(slot: String, key: String, name: String): EqOutcome = preset(Enums.EqPresetOp.rename, null, key, name, opened[key], true)
 
     override fun import(slot: String) = imports(slot)
+
+    override fun export(slot: String) {
+        val eq = view(slot) ?: return
+        val key = keyOf(slot) ?: return
+        val mode = modeOf(slot)
+        val name = nameOf(eq, key, mode != null)
+        control.eqExport(slot, key, mode) { r -> exported(r, name)?.let { (line, title) -> toast(line, title) } }
+    }
+
+    private fun exported(r: Session.Result, name: String): Pair<String, String>? = when (r) {
+        is Session.Result.Ok -> EXPORTED to (EqPresetReply.from(r.body).file?.let { if (it.lowercase().endsWith(INI)) EqSlots.presetName(it) else EqSlots.sourceName(it) } ?: name)
+        is Session.Result.Failed -> when {
+            r.error.code == Err.readOnly || r.error.text == CardView.REFUSED -> r.error.text.orEmpty() to r.error.detail.orEmpty()
+            r.error.code == Err.busy -> NOT_EXPORTED to Apps.BUSY
+            else -> null
+        }
+        Session.Result.Timeout, Session.Result.Closed -> NOT_EXPORTED to Apps.NO_ANSWER
+        else -> null
+    }
 
     override suspend fun preamp(slot: String, preamp10: Int): EqOutcome = profile(slot) { it.copy(preamp10 = preamp10) }
 

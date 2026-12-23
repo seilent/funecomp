@@ -1813,6 +1813,17 @@ object Remote : Control, LinkPort {
         )
     }
 
+    override fun eqExport(slot: String, key: String, mode: Int?, done: (Session.Result) -> Unit) {
+        var result: Session.Result = Session.Result.Closed
+        send(
+            Msg.EQ_PRESET, EqSlots.presetRequest(device, Enums.EqPresetOp.exportPreset, slot, key, null, null, null, mode),
+            "eq preset ${Enums.EqPresetOp.names[Enums.EqPresetOp.exportPreset]} slot=$slot key=$key",
+            ok = { result = Session.Result.Ok(it) },
+            fail = { result = it },
+            done = { _, _ -> main.post { done(result) } },
+        )
+    }
+
     override fun action(cmd: Int, track: Long?, done: (Int?, String?) -> Unit) {
         if (cmd == Enums.ActionCmd.rescan && preRefused(CardView.REFUSED.takeIf { device.cardDown })) return done(Err.noCard, CardView.REFUSED)
         send(Msg.ACTION, Req.action(cmd, track), "action ${Enums.ActionCmd.names[cmd]}", done = { code, text ->
@@ -1893,11 +1904,11 @@ object Remote : Control, LinkPort {
         }
     }
 
-    private fun send(type: Int, payload: ByteArray, what: String, ok: ((Node) -> Unit)? = null, fail: (() -> Unit)? = null, done: ((Int?, String?) -> Unit)? = null) {
+    private fun send(type: Int, payload: ByteArray, what: String, ok: ((Node) -> Unit)? = null, fail: ((Session.Result) -> Unit)? = null, done: ((Int?, String?) -> Unit)? = null) {
         val s = link?.session
         if (s == null) {
             Log.i(TAG, "$what: no session")
-            fail?.invoke()
+            fail?.invoke(Session.Result.Closed)
             done?.invoke(-1, null)
             return
         }
@@ -1908,7 +1919,7 @@ object Remote : Control, LinkPort {
                 else -> r.javaClass.simpleName.lowercase()
             }
             Log.i(TAG, "$what -> $out")
-            if (r is Session.Result.Ok) ok?.invoke(r.body) else fail?.invoke()
+            if (r is Session.Result.Ok) ok?.invoke(r.body) else fail?.invoke(r)
             when (r) {
                 is Session.Result.Ok -> done?.invoke(null, null)
                 is Session.Result.Failed -> done?.invoke(r.error.code, r.error.text)
