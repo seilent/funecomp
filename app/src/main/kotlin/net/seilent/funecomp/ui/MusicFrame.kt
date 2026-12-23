@@ -448,7 +448,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
                 val name = m.names.getOrNull(m.pivot) ?: return null
                 return rows.pivots.value.firstOrNull { it.name == name }?.slot
             }
-            rows = DeviceEq({ ctxNow.live() }, ctx.control, stage, { e -> shown() != null && entry(e) }) { slot -> autoEqImport(ctxNow, slot) { shell.newCards } }
+            rows = DeviceEq({ ctxNow.live() }, ctx.control, stage, { e -> shown() != null && entry(e) }, { line, title -> toast.show(SystemClock.uptimeMillis(), line, title) }) { slot -> autoEqImport(ctxNow, slot) { shell.newCards } }
             EqPage(EqId(eqHeader(stage)), EqRowsPane(eqHeader(stage), rows))
         }
     }

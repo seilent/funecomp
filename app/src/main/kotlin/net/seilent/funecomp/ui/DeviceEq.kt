@@ -4,6 +4,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateListOf
 import net.seilent.funecomp.proto.Band
+import net.seilent.funecomp.proto.EqName
 import net.seilent.funecomp.proto.Profile
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
@@ -39,6 +40,16 @@ private const val PARAMETRIC = "parametric"
 private const val GRAPHIC = "graphic"
 private const val CUSTOM = "custom"
 private const val IMPORT_TITLE = "import autoeq"
+private const val NOT_RESET = "custom not reset"
+
+private val ACT_ROWS = mapOf(
+    Enums.EqPresetOp.save to EqKind.SavePreset,
+    Enums.EqPresetOp.update to EqKind.UpdatePreset,
+    Enums.EqPresetOp.resetCustom to EqKind.ResetCustom,
+    Enums.EqPresetOp.remove to EqKind.DeletePreset,
+    Enums.EqPresetOp.rename to EqKind.RenamePreset,
+    Enums.EqPresetOp.exportPreset to EqKind.ExportPreset,
+)
 
 private val KIT_TYPES = listOf(
     Enums.BandType.off to EqBandType.Off,
@@ -73,6 +84,7 @@ class DeviceEq(
     private val control: Control,
     private val stage: EqStage,
     private val opens: (EqEntry) -> Boolean,
+    private val toast: (String, String) -> Unit,
     private val imports: (String) -> Unit,
 ) : EqRows {
     private val laid = mutableStateListOf<Laid>()
@@ -94,6 +106,23 @@ class DeviceEq(
 
     private fun graphicOf(d: DeviceState, m: EqMirror?): Boolean = d.has("eqGraphic") && d.eqForm != EqForm.OUTPUT && m?.graphic == true
 
+    private fun originOf(m: EqMirror, graphic: Boolean): String? = if (graphic) m.heldGraphicOrigin else m.heldOrigin
+
+    private fun nameOf(m: EqMirror, key: String, graphic: Boolean): String =
+        (if (graphic) m.graphicNames else m.names).firstOrNull { it.key == key }?.name ?: if (graphic) EqSlots.presetName(key) else EqSlots.sourceName(key)
+
+    private fun originName(m: EqMirror, graphic: Boolean): String = originOf(m, graphic)?.let { nameOf(m, it, graphic) }.orEmpty()
+
+    private fun presetRows(d: DeviceState, slot: String, eq: EqMirror?, key: String, entry: EqName?, graphic: Boolean): List<EqRow> {
+        if (key == OFF_WORD) return emptyList()
+        if (!EqSlots.acts(d) || eq == null || key == EqSlots.DEFAULT) {
+            return listOfNotNull(EqRow(EqKind.SavePreset).takeIf { key == CUSTOM }) + if (entry?.preset == true) listOf(EqRow(EqKind.DeletePreset), EqRow(EqKind.RenamePreset)) else emptyList()
+        }
+        val m = d.eq[slot]
+        val acts = if (m != null && (eq.key != m.key || eq.graphicKey != m.graphicKey || eq.mode != m.mode)) EqSlots.actsFor(d, eq) else eq.act
+        return acts.mapNotNull { op -> ACT_ROWS[op]?.let { EqRow(it, if (it == EqKind.UpdatePreset) originName(eq, graphic) else "") } }
+    }
+
     private fun pivotOf(d: DeviceState, slot: String, name: String): EqPivot {
         val eq = view(d, slot)
         val graphics = d.has("eqGraphic") && d.eqForm != EqForm.OUTPUT
@@ -110,8 +139,7 @@ class DeviceEq(
             val gkey = eq?.graphicKey ?: OFF_WORD
             val gentry = eq?.graphicNames.orEmpty().firstOrNull { it.key == gkey }
             rows += EqRow(EqKind.Preset, EqSlots.presetText(eq))
-            if (presets && gkey == CUSTOM) rows += EqRow(EqKind.SavePreset)
-            if (presets && gentry?.preset == true) rows += listOf(EqRow(EqKind.DeletePreset), EqRow(EqKind.RenamePreset))
+            if (presets) rows += presetRows(d, slot, eq, gkey, gentry, true)
             val g = eq?.gains
             if (g != null && gkey != OFF_WORD && gentry != null && (gkey != EqSlots.DEFAULT || eq.defaultForm() == EqDefault.GRAPHIC)) {
                 rows += EqRow(EqKind.AutoPreamp)
@@ -124,8 +152,7 @@ class DeviceEq(
             val key = eq?.key ?: OFF_WORD
             val entry = eq?.names?.firstOrNull { it.key == key }
             rows += EqRow(EqKind.Profile, EqSlots.profileText(eq))
-            if (presets && key == CUSTOM) rows += EqRow(EqKind.SavePreset)
-            if (presets && entry?.preset == true) rows += listOf(EqRow(EqKind.DeletePreset), EqRow(EqKind.RenamePreset))
+            if (presets) rows += presetRows(d, slot, eq, key, entry, false)
             rows += EqRow(EqKind.Import, title = IMPORT_TITLE)
             val listed = if (key == EqSlots.DEFAULT) eq?.defaultForm() == EqDefault.CUSTOM else key == CUSTOM || entry != null && key != OFF_WORD
             if (listed) {
@@ -233,6 +260,20 @@ class DeviceEq(
     }
 
     override suspend fun save(slot: String): EqSaved = EqSaved(preset(Enums.EqPresetOp.save, slot, null, null, modeOf(slot), false), "")
+
+    override suspend fun update(slot: String, name: String): EqOutcome {
+        val eq = view(slot) ?: return EqOutcome.Failed
+        val graphic = modeOf(slot) != null
+        val origin = originOf(eq, graphic) ?: return EqOutcome.Failed
+        if (originName(eq, graphic) != name) return EqOutcome.Failed
+        return preset(Enums.EqPresetOp.update, slot, origin, null, modeOf(slot), false).let { if (it == EqOutcome.Stale) EqOutcome.Failed else it }
+    }
+
+    override suspend fun resetCustom(slot: String): EqOutcome {
+        if (preset(Enums.EqPresetOp.resetCustom, slot, null, null, modeOf(slot), false) == EqOutcome.Done) return EqOutcome.Done
+        toast(NOT_RESET, "")
+        return EqOutcome.Failed
+    }
 
     override suspend fun delete(slot: String, key: String): EqOutcome = preset(Enums.EqPresetOp.remove, null, key, null, modeOf(slot), false)
 
