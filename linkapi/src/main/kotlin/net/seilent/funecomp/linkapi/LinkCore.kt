@@ -471,6 +471,7 @@ class LinkCore(
             Enums.Card.out -> Card.Out
             Enums.Card.error -> Card.Error
             Enums.Card.busy -> Card.Held
+            Enums.Card.unfinished -> Card.Unfinished
             else -> Card.Present
         }
         cardState.value = cardState.value.copy(card = card)
