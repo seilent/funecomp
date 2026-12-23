@@ -36,6 +36,7 @@ object Players {
     private const val PUSHED = "pushed."
     private const val NOTIFIED = "playerNotified."
     private const val BACK = "back."
+    private const val KEPT = "kept."
     internal const val ON = "on"
     internal const val OFF = "off"
     internal const val GO = "go"
@@ -328,21 +329,30 @@ object Players {
         val w = t.went
         if (w != null && w.why == Enums.PkgWhy.back) pr.edit().putString(BACK + u, "${w.version} ${w.seq}").commit()
         else wentBack(c, u)?.takeIf { running >= it.seq || w?.version == it.version }?.let { pr.edit().remove(BACK + u).commit() }
+        wentKept(c, u)?.takeIf { running >= it.seq || w != null && w.version == it.version && w.why != Enums.PkgWhy.kept }?.let { pr.edit().remove(KEPT + u).commit() }
         val gone = wentBack(c, u)
+        val mine = Record.parse(pr.getString(PUSHED + u, null))?.version
+        val kept = listOfNotNull(w?.takeIf { it.why == Enums.PkgWhy.kept }, wentKept(c, u)).map { it.version }.filter { it != mine }
         Checks.noticed(c, NOTIFIED + u)?.let { v ->
             val seq = FwSeq.seq(v)
-            if (running >= seq || t.minSeq > seq || v == gone?.version) {
+            if (running >= seq || t.minSeq > seq || v == gone?.version || v in kept) {
                 UpdateNotice.clearPlayer(c, u)
                 Checks.notified(c, NOTIFIED + u, "")
             }
         }
     }
 
-    private fun wentBack(c: Context, u: String): Player.Went? {
-        val p = prefs(c).getString(BACK + u, null)?.split(' ') ?: return null
+    private fun held(c: Context, u: String, key: String, why: Int): Player.Went? {
+        val p = prefs(c).getString(key + u, null)?.split(' ') ?: return null
         val seq = p.getOrNull(1)?.toLongOrNull() ?: return null
-        return if (p.size == 2) Player.Went(p[0], seq, Enums.PkgWhy.back) else null
+        return if (p.size == 2) Player.Went(p[0], seq, why) else null
     }
+
+    private fun wentBack(c: Context, u: String) = held(c, u, BACK, Enums.PkgWhy.back)
+
+    private fun wentKept(c: Context, u: String) = held(c, u, KEPT, Enums.PkgWhy.kept)
+
+    private fun keptHeld(c: Context, u: String, o: Player.Offer) = went(o)?.why == Enums.PkgWhy.kept && Record.parse(prefs(c).getString(PUSHED + u, null))?.let { it.version == o.entry.version && it.sha256 == o.file.sha256 } != true
 
     private fun asked(c: Context, u: String?, o: Player.Offer) = u?.let { Record.parse(prefs(c).getString(PUSHED + it, null)) }?.let { it.version == o.entry.version && it.sha256 == o.file.sha256 && it.word == ASKED } == true
 
@@ -405,6 +415,12 @@ object Players {
                     return
                 }
                 if (u != null && wentBack(c, u)?.let { o.entry.seq > it.seq } == true) pr.edit().remove(BACK + u).commit()
+                if (u != null) {
+                    val said = t.went?.takeIf { it.why == Enums.PkgWhy.kept && it.version == o.entry.version && it.seq == o.entry.seq }
+                    val had = wentKept(c, u)
+                    if (said != null && had?.version != said.version) pr.edit().putString(KEPT + u, "${said.version} ${said.seq}").commit()
+                    else if (said == null && had != null && o.entry.seq > had.seq) pr.edit().remove(KEPT + u).commit()
+                }
                 var record = u?.let { Record.parse(pr.getString(PUSHED + it, null)) }
                 if (record != null && (record.version == o.entry.version && record.sha256 != o.file.sha256 || record.version != o.entry.version && FwSeq.seq(record.version) < o.entry.seq)) {
                     pr.edit().remove(PUSHED + u).commit()
@@ -414,6 +430,7 @@ object Players {
                 val held = mine?.takeIf { !it.open }
                 val shown = held?.takeIf { it.switch != DROP && it.switch != DROP_GO }
                 val dap = went(o)?.takeIf { mine?.open != true }?.let { wentText(it, o.board) }
+                val kept = u != null && keptHeld(c, u, o)
                 val ready = p.ready(o)
                 cur = Cur(o, ready, k.sendOnly)
                 if (!ready && run == null && key(o) !in declined && key(o) !in waits) download(o)
@@ -431,7 +448,7 @@ object Players {
                 }
                 show(
                     row(o.entry, o.entry.version, o.board, value, built, page = o.page).copy(
-                        send = ready && (k.sendOnly || held?.released == false || held == null && !fresh(c) || dap != null),
+                        send = ready && (k.sendOnly || held?.released == false || held == null && !fresh(c) || dap != null || kept),
                         delete = (ready || have > 0) && !loading && Firmwares.view.send.isEmpty(),
                         cancelDownload = loading,
                     ),
@@ -450,7 +467,7 @@ object Players {
         else -> r.state
     }
 
-    private fun went(o: Player.Offer) = listOfNotNull(target?.went, context?.let { c -> unit?.let { wentBack(c, it) } }).firstOrNull { it.version == o.entry.version && it.seq == o.entry.seq }
+    private fun went(o: Player.Offer) = listOfNotNull(target?.went, context?.let { c -> unit?.let { wentBack(c, it) } }, context?.let { c -> unit?.let { wentKept(c, it) } }).firstOrNull { it.version == o.entry.version && it.seq == o.entry.seq }
 
     private fun wentText(w: Player.Went, board: String) = when (w.why) {
         Enums.PkgWhy.file, Enums.PkgWhy.other -> UNREADABLE
@@ -487,7 +504,7 @@ object Players {
     )
 
     private fun notify(c: Context, u: String, o: Player.Offer) {
-        if (Checks.noticed(c, NOTIFIED + u) == o.entry.version || went(o)?.why == Enums.PkgWhy.back) return
+        if (Checks.noticed(c, NOTIFIED + u) == o.entry.version || went(o)?.why == Enums.PkgWhy.back || keptHeld(c, u, o)) return
         if (UpdateNotice.player(c, u, o.entry.version, o.board)) Checks.notified(c, NOTIFIED + u, o.entry.version)
     }
 
@@ -534,6 +551,8 @@ object Players {
         val record = Record.parse(pr.getString(PUSHED + u, null))?.takeIf { it.version == o.entry.version && it.sha256 == o.file.sha256 }
         if (k.sendOnly && record?.word != ASKED) return
         if (record?.word != ASKED && went(o)?.why == Enums.PkgWhy.back) return
+        val kept = keptHeld(c, u, o)
+        if (kept && turned != u) return
         if (record != null && !record.open && !record.released && (record.state != Firmwares.Pushed.Sent.word || record.switch != OFF && record.switch != DROP || turned != u)) return
         if (!fresh(c)) {
             if (Checks.take(c, Checks.PLAYER)) check(push = true)
@@ -547,7 +566,8 @@ object Players {
             pr.edit().putString(PUSHED + u, Record(record.version, record.sha256, record.state, record.switch, record.build, true, record.line).toString()).commit()
             Log.i(Remote.TAG, "player pushed ${record.version} released at the unit's auto update on")
         }
-        push(o, u, n, record != null)
+        if (kept) Log.i(Remote.TAG, "player kept ${o.entry.version} released at the unit's auto update on")
+        push(o, u, n, record != null || kept)
     }
 
     private fun push(o: Player.Offer, u: String, n: Int, released: Boolean = false, asked: Boolean = false, was: String? = null, tap: Long? = null) {
