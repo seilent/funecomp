@@ -117,6 +117,7 @@ class LinkService : Service() {
         }
         Remote.onTail = { at -> main.post { arm(at) } }
         Firmwares.onNotice = { main.post { post() } }
+        DriveSeam.media { media.token }
         a2dp()
     }
 
@@ -183,6 +184,7 @@ class LinkService : Service() {
         Remote.onState = null
         Remote.onDrop = null
         Firmwares.onNotice = null
+        DriveSeam.media { null }
         Remote.onMediaArt(null)
         unregisterReceiver(receiver)
         Remote.a2dp = null

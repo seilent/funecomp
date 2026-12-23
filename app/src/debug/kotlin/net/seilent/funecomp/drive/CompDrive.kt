@@ -30,12 +30,16 @@ import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.screens.host.HomeState
 import net.seilent.funekit.screens.host.IdleClock
 import net.seilent.funekit.screens.host.MusicHost
+import net.seilent.funekit.screens.music.hub.statusWord
 
 private const val HOME = "home"
 private const val OWN = "own."
 private const val KIT_PAGE = "own.kit"
 private const val LINK_PHASE = "own.link/phase"
 private const val LINK_STATUS = "own.link/status"
+private const val LINK_CARD = "own.link/card"
+private const val LINK_QUEUE = "own.link/queue"
+private const val NONE = "none"
 private const val UNIT = "own.unit/"
 private const val NP_WHEN_IDLE = "nowPlayingWhenIdle"
 private const val GROUND = "ground"
@@ -102,9 +106,12 @@ private class CompHost(private val parts: DriveParts, override val generation: L
         val rows = d.schema.rows.filter { it.key != null }
         val twice = rows.groupingBy { it.key }.eachCount().filterValues { it > 1 }.keys
         val page = (parts.nav.pages.top as? Screen.Own)?.let(::ownId) ?: KIT_PAGE
+        val library = parts.music()?.library?.state?.value
         return buildList {
             add(DriveNode(LINK_PHASE, "", link.phase.name.lowercase(), emptyMap(), null))
             add(DriveNode(LINK_STATUS, "", statusText(link), emptyMap(), null))
+            add(DriveNode(LINK_CARD, library?.let { statusWord(it.card, it.down) }.orEmpty(), library?.card?.name?.lowercase() ?: NONE, emptyMap(), null))
+            add(DriveNode(LINK_QUEUE, "", library?.cardQueue?.toString() ?: NONE, emptyMap(), null))
             for (r in rows) {
                 val key = r.key ?: continue
                 if (key in twice) continue

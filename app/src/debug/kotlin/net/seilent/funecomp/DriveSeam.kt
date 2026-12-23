@@ -1,5 +1,6 @@
 package net.seilent.funecomp
 
+import android.media.session.MediaSession
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.Modifier
@@ -11,7 +12,14 @@ import net.seilent.funekit.drive.Drive
 import net.seilent.funekit.kit.touch.TouchPhase
 
 internal object DriveSeam {
+    @Volatile var token: () -> MediaSession.Token? = { null }
+        private set
+
     fun attach(parts: DriveParts): () -> Unit = compDrive(parts)
+
+    fun media(token: () -> MediaSession.Token?) {
+        this.token = token
+    }
 
     fun touch(phase: TouchPhase, x: Float, y: Float, downAt: Long, pointer: Long, uptime: Long) = Drive.ownTouch(phase, Offset(x, y), downAt, pointer, uptime)
 

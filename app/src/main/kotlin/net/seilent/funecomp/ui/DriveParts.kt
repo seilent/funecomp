@@ -5,6 +5,7 @@ import androidx.lifecycle.Lifecycle
 import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.screens.host.HomeState
 import net.seilent.funekit.screens.host.MusicHost
+import net.seilent.funekit.screens.music.MusicSource
 
 internal class DriveParts(
     val arbiter: Arbiter,
@@ -16,4 +17,5 @@ internal class DriveParts(
     val lifecycle: Lifecycle,
     val ctx: () -> Ctx,
     val link: () -> LinkView,
+    val music: () -> MusicSource?,
 )

@@ -596,7 +596,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
     }
     val view = LocalView.current
     DisposableEffect(shell, a, nav.pages, nav.gate, host, home, view, lifecycle) {
-        val off = DriveSeam.attach(DriveParts(a, nav, host, home, shell, view, lifecycle, { ctxNow }, link))
+        val off = DriveSeam.attach(DriveParts(a, nav, host, home, shell, view, lifecycle, { ctxNow }, link, { srcNow }))
         onDispose { off() }
     }
     val np = shell.music.np
