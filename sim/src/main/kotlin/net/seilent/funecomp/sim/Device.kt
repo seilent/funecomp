@@ -129,7 +129,7 @@ private class ScrobWin(val key: String, val log: Long, val entries: List<Listen>
 
 sealed class Answer {
     class Ok(val payload: ByteArray = ByteArray(0), val state: Boolean = false, val then: ((Out) -> Unit)? = null, val batch: Boolean = false) : Answer()
-    class Fail(val code: Int, val text: String, val refused: List<String> = emptyList(), val before: ((Out) -> Unit)? = null, val then: ((Out) -> Unit)? = null, val copy: Boolean = false, val held: String? = null) : Answer()
+    class Fail(val code: Int, val text: String, val refused: List<String> = emptyList(), val before: ((Out) -> Unit)? = null, val then: ((Out) -> Unit)? = null, val copy: Boolean = false, val held: String? = null, val detail: String? = null) : Answer()
     class Later(val ms: Long, val at: Long? = null, val then: () -> Answer) : Answer()
 }
 
@@ -289,6 +289,10 @@ private val DAP_BAND_TYPES = listOf(Enums.BandType.off, Enums.BandType.peak, Enu
 private val EAR_LABELS = mapOf(EqSlots.HEADPHONES to "HEADPHONES", EqSlots.BLUETOOTH to "BLUETOOTH", EqSlots.EAR_HEADPHONES to "CORRECTION HEADPHONES", EqSlots.EAR_BLUETOOTH to "CORRECTION BLUETOOTH")
 private val CARD_PROFILE = Profile(-30, listOf(Band(Enums.BandType.peak, -1, 1_000_000, -20, 141)))
 private val AUTO_CARD_PROFILE = Profile(-62, listOf(Band(Enums.BandType.peak, -1, 105_000, 62, 70)), autoPreamp = true)
+private val ORIGIN_PROFILE = Profile(-30, listOf(Band(Enums.BandType.peak, -1, 105_000, 30, 70), Band(Enums.BandType.peak, -1, 3_000_000, -20, 141)))
+private val ORIGIN_GAINS = listOf(30, 20, 10, 0, -10, 0, 10, 20, 30, 40)
+private val EXPORT_SWAPPED = "\\:*?\"<>|".toSet()
+private const val EXPORT_TRIES = 999
 
 private fun eqNameOrder(x: String, y: String): Int {
     val a = x.toByteArray(Charsets.UTF_8)
@@ -415,6 +419,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         var mode = Enums.EqMode.parametric
         var graphicKey = "off"
         var gains: List<Int> = List(GRAPHIC_BANDS) { 0 }
+        var origin: String? = null
+        var graphicOrigin: String? = null
 
         fun copy() = EqUnit(on).also {
             it.key = key
@@ -422,6 +428,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             it.mode = mode
             it.graphicKey = graphicKey
             it.gains = gains
+            it.origin = origin
+            it.graphicOrigin = graphicOrigin
         }
 
         fun same(o: EqUnit) = on == o.on && key == o.key && custom == o.custom && mode == o.mode && graphicKey == o.graphicKey && gains == o.gains
@@ -437,6 +445,9 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var eqHeadset: String? = opts.eqHeadset
     private val headsetPicks = HashMap<String, EqUnit>()
     private val graphicPresets = linkedMapOf(GRAPHIC_DIR + "Rock.ini" to GraphicPreset("Rock", listOf(40, 30, 10, 0, -10, -20, 0, 10, 30, 60)))
+    private val exported = HashMap<String, Any>()
+    private val exportsSeen = HashSet<Out>()
+    private val exportsHeld = HashSet<Out>()
 
     private var queue: MutableList<Long> = (if (faults.bookPlay) this.lib.books else lib.tracks + lib.services).map { it.id }.toMutableList()
     private var slot = if (faults.bookPlay) BOOK_SLOT else 0
@@ -504,6 +515,9 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private val v15: Boolean get() = opts.minor >= 5
     private val v19: Boolean get() = opts.minor >= 9
     private val v110: Boolean get() = opts.minor >= 10
+    private val v133: Boolean get() = opts.minor >= 33
+    private val v134: Boolean get() = opts.minor >= 34
+    private val v135: Boolean get() = opts.minor >= 35
     private var source = opts.source
     private val started = clock()
     private val output: Int get() = faults.output?.takeIf { now() - started >= it.second }?.first ?: Enums.Output.wired
@@ -595,6 +609,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     init {
         faults.cardArt?.let { cardArt(it) }
+        eqFaults()
         opts.lrcDir?.listFiles { f -> f.name.endsWith(".lrc") }?.forEach { f ->
             val id = f.name.removeSuffix(".lrc").toULongOrNull()?.toLong()
             val bytes = f.readBytes()
@@ -1330,6 +1345,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (updOut === out) updOut = null
         if (pkgOut === out) pkgOut = null
         copyWait.remove(out)
+        exportsSeen.remove(out)
+        exportsHeld.remove(out)
         apps.unlinked(out)
         if (cardRead.remove(out) && cardRead.isEmpty()) scrobLogs.values.filter { it.served > 0 }.forEach { it.until = now() + SCROB_LEASE_MS }
         scrobTry()
@@ -1566,6 +1583,52 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         else -> presets[u.key]?.profile ?: if (cards.any { it.key == u.key }) CARD_PROFILE else flat()
     }
 
+    private fun originOf(u: EqUnit): String? =
+        if (u.mode == Enums.EqMode.graphic) u.graphicOrigin?.takeIf { u.graphicKey == "custom" && it in graphicPresets } else u.origin?.takeIf { u.key == "custom" && it in presets }
+
+    private fun actsOf(u: EqUnit): List<Int> {
+        val graphic = u.mode == Enums.EqMode.graphic
+        val key = if (graphic) u.graphicKey else u.key
+        if (key == "custom") return listOfNotNull(Enums.EqPresetOp.save, Enums.EqPresetOp.update.takeIf { originOf(u) != null }, Enums.EqPresetOp.resetCustom.takeIf { !graphic })
+        if (if (graphic) key !in graphicPresets else key !in presets) return emptyList()
+        return listOfNotNull(Enums.EqPresetOp.remove, Enums.EqPresetOp.rename, Enums.EqPresetOp.exportPreset.takeIf { v135 })
+    }
+
+    private fun peakOf(slot: String, u: EqUnit, key: String, ints: Profile): Int? {
+        if (u.mode == Enums.EqMode.graphic || !u.on || key == "off" || eqNames.none { it.key == key }) return null
+        if (slot in faults.eqPeak) return faults.eqPeak[slot]
+        return ints.preamp10 + maxOf(0, ints.bands.maxOfOrNull { it.gain10 } ?: 0)
+    }
+
+    private fun eqFaults() {
+        listOf(
+            Triple("eq-total", faults.eqTotal.isNotEmpty(), 33),
+            Triple("eq-total-off", faults.eqTotalOff.isNotEmpty(), 33),
+            Triple("eq-peak", faults.eqPeak.isNotEmpty(), 33),
+            Triple("eq-origin", faults.eqOrigins.isNotEmpty(), 34),
+            Triple("eq-graphic-origin", faults.eqGraphicOrigins.isNotEmpty(), 34),
+            Triple("eq-export", faults.eqExportReadOnly || faults.eqExportNoCard || faults.eqExportLateMs != null, 35),
+        ).filter { (_, given, minor) -> given && opts.minor < minor }.forEach { (name, _, minor) -> opts.log("fault $name unused below minor $minor") }
+        if (!v134) return
+        for ((slot, name) in faults.eqOrigins) {
+            val to = EQ_DIR + name + ".txt"
+            presets[to] = Preset(name, ORIGIN_PROFILE)
+            val u = eqUnits.getValue(slot)
+            u.custom = ORIGIN_PROFILE
+            u.key = "custom"
+            u.origin = to
+        }
+        for ((slot, name) in faults.eqGraphicOrigins) {
+            val to = GRAPHIC_DIR + name + ".ini"
+            graphicPresets[to] = GraphicPreset(name, ORIGIN_GAINS)
+            val u = eqUnits.getValue(slot)
+            u.gains = ORIGIN_GAINS
+            u.graphicKey = "custom"
+            u.graphicOrigin = to
+        }
+        eqNames = listEq()
+    }
+
     private fun defaultText(): String {
         val u = eqUnits.getValue(EqSlots.EAR_BLUETOOTH)
         if (u.mode == Enums.EqMode.graphic) {
@@ -1608,6 +1671,12 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             follow -> gainsOf(u) ?: List(GRAPHIC_BANDS) { 0 }
             else -> gainsOf(u)
         }?.let { graphic(it) }
+        val origin = if (v134) originOf(u) else null
+        val total10 = if (v133) faults.eqTotal[slot] else null
+        val totalOff = if (v133) faults.eqTotalOff[slot] else null
+        val peak10 = if (v133) peakOf(slot, u, key, ints) else null
+        val act = if (v134) actsOf(u) else emptyList()
+        opts.log("eq push $slot total10=${total10 ?: "none"} totalOff=${totalOff ?: "none"} peak10=${peak10 ?: "none"} origin=${origin ?: "none"} act=${act.joinToString(",") { Enums.EqPresetOp.names[it] ?: "$it" }.ifEmpty { "none" }}")
         fun page(at: Int, n: Int, more: Boolean, gat: Int? = null, gn: Int = 0) = Eq(
             if (slots) null else EqSlots.output(slot), key, if (gat == null) names.subList(at, at + n) else emptyList(), ints,
             PageInfo(if (gat == null) at.toLong() else names.size.toLong(), names.size.toLong(), more),
@@ -1621,6 +1690,11 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             on = if (stages) u.on else null,
             target = if (stages) eqTargets.getValue(slot) else null,
             headset = if (headset) eqHeadset else null,
+            origin = origin,
+            total10 = total10,
+            totalOff = totalOff,
+            peak10 = peak10,
+            act = act,
         )
         val fixed = page(0, 0, false).encode().size + 8
         var at = 0
@@ -1693,10 +1767,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             Msg.VOLUME -> volume(body)
             Msg.SET -> set(body, out)
             Msg.DRAFT -> draft(body, out)
-            Msg.EQ_SET -> eqSet(body, out)
-            Msg.EQ_PRESET -> eqPreset(body, out).also { a ->
-                opts.log("eq preset ${body.int(Tags.EqPreset.op)} key=${body.str(Tags.EqPreset.key)} -> ${if (a is Answer.Fail) a.code else "ok " + EqPresetReply.from(Node.decode("EQ_PRESET.reply", (a as Answer.Ok).payload)).key}")
-            }
+            Msg.EQ_SET -> faults.eqSetLateMs?.let { ms -> Answer.Later(ms) { eqSet(body, out) } } ?: eqSet(body, out)
+            Msg.EQ_PRESET -> presetLogged(body, eqPreset(body, out))
             Msg.PLAY -> play(body, out)
             Msg.QUEUE_OP -> queueOp(body, out)
             Msg.LIB_GET -> libGet(body, out)
@@ -2433,11 +2505,13 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             if (ints != null) {
                 u.custom = ints
                 u.key = "custom"
+                u.origin = null
             }
             if (key != null) u.key = key
             if (gains != null) {
                 u.gains = gains.bands.map { it.gain10 }
                 u.graphicKey = "custom"
+                u.graphicOrigin = null
             }
             if (gkey != null) u.graphicKey = gkey
             u.mode = mode ?: if (graph) Enums.EqMode.graphic else Enums.EqMode.parametric
@@ -2462,6 +2536,14 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun eqNext(): String = generateSequence(1) { it + 1 }.map { "Preset $it" }.first { n ->
         eqNames.none { AutoEq.foldKey(it.name ?: "") == AutoEq.foldKey(n) } && EQ_DIR + n + ".txt" !in presets && n !in faults.eqHidden
+    }
+
+    private fun presetLogged(b: Node, a: Answer): Answer {
+        if (a is Answer.Later) return Answer.Later(a.ms, a.at) { presetLogged(b, a.then()) }
+        val r = (a as? Answer.Ok)?.let { EqPresetReply.from(Node.decode("EQ_PRESET.reply", it.payload)) }
+        val told = if (a is Answer.Fail) "${a.code}" else "ok" + r?.key?.let { " $it" }.orEmpty() + r?.file?.let { " file=$it" }.orEmpty()
+        opts.log("eq preset ${b.int(Tags.EqPreset.op)} key=${b.str(Tags.EqPreset.key)} -> $told")
+        return a
     }
 
     private fun eqStored(out: Out, key: String?): Answer {
@@ -2496,6 +2578,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             unit.mode = Enums.EqMode.parametric
             return eqStored(out, to)
         }
+        if (op == Enums.EqPresetOp.update && v134 || op == Enums.EqPresetOp.resetCustom && v134 || op == Enums.EqPresetOp.exportPreset && v135) return eqAct(b, out, op)
         if (op != Enums.EqPresetOp.remove && op != Enums.EqPresetOp.rename) return Answer.Fail(Err.badValue, "bad value")
         if (path == null || (op == Enums.EqPresetOp.rename && name == null)) return Answer.Fail(Err.badValue, "bad value")
         if (path == "off" || path == "custom" || path == "flat") return Answer.Fail(Err.readOnly, "read only")
@@ -2505,6 +2588,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (op == Enums.EqPresetOp.remove) {
             presets.remove(path)
             allUnits().filter { it.key == path }.forEach { it.key = "off" }
+            allUnits().filter { it.origin == path }.forEach { it.origin = null }
             return eqStored(out, null)
         }
         val n = name ?: return Answer.Fail(Err.badValue, "bad value")
@@ -2516,7 +2600,58 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         presets.remove(path)
         presets[to] = Preset(clash?.let { presets[it]?.name } ?: n, was.profile)
         allUnits().filter { it.key == path }.forEach { it.key = to }
+        allUnits().filter { it.origin == path }.forEach { it.origin = to }
         return eqStored(out, to)
+    }
+
+    private fun eqAct(b: Node, out: Out, op: Int): Answer {
+        val (slot, fail) = eqSlotOf(b, out, Tags.EqPreset.output, Tags.EqPreset.slot, Tags.EqPreset.target)
+        if (slot == null) return fail!!
+        if (op == Enums.EqPresetOp.exportPreset && out in exportsHeld) return Answer.Fail(Err.busy, "busy")
+        val unit = editUnit(slot)
+        val graphic = unit.mode == Enums.EqMode.graphic
+        val path = b.str(Tags.EqPreset.key)
+        val listed = op in actsOf(unit)
+        if (op == Enums.EqPresetOp.resetCustom) {
+            if (!listed) return Answer.Fail(Err.staleRev, "stale rev")
+            unit.custom = Profile(0, listOf(FRESH_BAND))
+            unit.origin = null
+            return eqStored(out, null)
+        }
+        if (op == Enums.EqPresetOp.update) {
+            val sent = b.int(Tags.EqPreset.mode) == Enums.EqMode.graphic
+            if (path == null || b.node(if (sent) Tags.EqPreset.ints else Tags.EqPreset.gains) != null) return Answer.Fail(Err.badValue, "bad value")
+            if (!listed || graphic != sent || path != originOf(unit)) return Answer.Fail(Err.staleRev, "stale rev")
+            if (graphic) {
+                graphicPresets[path] = GraphicPreset(graphicPresets.getValue(path).name, unit.gains)
+                unit.graphicKey = path
+            } else {
+                presets[path] = Preset(presets.getValue(path).name, unit.custom)
+                unit.key = path
+            }
+            return eqStored(out, path)
+        }
+        if (path == null) return Answer.Fail(Err.badValue, "bad value")
+        if (!listed || path != (if (graphic) unit.graphicKey else unit.key)) return Answer.Fail(Err.staleRev, "stale rev")
+        if (faults.eqExportReadOnly) return Answer.Fail(Err.readOnly, "card read only", detail = "check it on a computer")
+        if (faults.eqExportNoCard || !cardOk()) return noCard()
+        val name = if (graphic) graphicPresets.getValue(path).name else presets.getValue(path).name
+        val content: Any = if (graphic) graphicPresets.getValue(path).gains else presets.getValue(path).profile
+        val base = name.map { if (it in EXPORT_SWAPPED) '_' else it }.joinToString("")
+        val ext = if (graphic) ".ini" else " ParametricEQ.txt"
+        val ms = faults.eqExportLateMs
+        if (ms == null || !exportsSeen.add(out)) return exportFile(base, ext, content)
+        exportsHeld += out
+        return Answer.Later(ms) {
+            exportsHeld -= out
+            exportFile(base, ext, content)
+        }
+    }
+
+    private fun exportFile(base: String, ext: String, content: Any): Answer {
+        val name = (1..EXPORT_TRIES).map { if (it > 1) "$base $it$ext" else base + ext }.firstOrNull { exported[it]?.equals(content) ?: true } ?: return noCard()
+        exported[name] = content
+        return Answer.Ok(EqPresetReply(null, "EQ/$name").encode())
     }
 
     private fun graphicSave(b: Node, out: Out, unit: EqUnit, name: String?, replace: Boolean): Answer {
@@ -2542,6 +2677,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (op == Enums.EqPresetOp.remove) {
             graphicPresets.remove(path)
             allUnits().filter { it.graphicKey == path }.forEach { it.graphicKey = "off" }
+            allUnits().filter { it.graphicOrigin == path }.forEach { it.graphicOrigin = null }
             return eqStored(out, null)
         }
         val n = name ?: return Answer.Fail(Err.badValue, "bad value")
@@ -2553,6 +2689,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         graphicPresets.remove(path)
         graphicPresets[to] = GraphicPreset(n, was.gains)
         allUnits().filter { it.graphicKey == path }.forEach { it.graphicKey = to }
+        allUnits().filter { it.graphicOrigin == path }.forEach { it.graphicOrigin = to }
         return eqStored(out, to)
     }
 

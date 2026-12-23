@@ -8,6 +8,8 @@ import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.proto.gen.Tags
+import net.seilent.funecomp.state.EqSlots
+import net.seilent.funekit.core.AutoEq
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
@@ -168,6 +170,15 @@ class Faults(specs: List<String>) {
     var staleState = false
     val eqHidden = HashSet<String>()
     var eqHeadsetAt: Pair<String?, Long>? = null
+    val eqOrigins = HashMap<String, String>()
+    val eqGraphicOrigins = HashMap<String, String>()
+    val eqTotal = HashMap<String, Int>()
+    val eqTotalOff = HashMap<String, String>()
+    val eqPeak = HashMap<String, Int?>()
+    var eqExportReadOnly = false
+    var eqExportNoCard = false
+    var eqExportLateMs: Long? = null
+    var eqSetLateMs: Long? = null
     var lyricsLate: Long? = null
     val lyricsAbsent = HashSet<String>()
     val lrcOwn = HashSet<String>()
@@ -420,6 +431,23 @@ class Faults(specs: List<String>) {
                 "eq-hidden" -> eqHidden += v
                 "eq-headset" -> eqHeadsetAt = v.substringBeforeLast('@') to (v.substringAfterLast('@', "").toLongOrNull() ?: throw IllegalArgumentException("eq-headset: delay missing in $v"))
                 "eq-headset-off" -> eqHeadsetAt = null to (v.removePrefix("@").toLongOrNull() ?: throw IllegalArgumentException("eq-headset-off: delay missing in $v"))
+                "eq-origin", "eq-graphic-origin" -> {
+                    val (slot, name) = eqSlot(k, v, "<name>")
+                    require(AutoEq.validName(name)) { "$k: name not allowed in $v" }
+                    (if (k == "eq-origin") eqOrigins else eqGraphicOrigins)[slot] = name
+                }
+                "eq-total" -> eqSlot(k, v, "<tenths>").let { (slot, t) -> eqTotal[slot] = eqTenths(k, v, t) }
+                "eq-total-off" -> eqSlot(k, v, "<WORDS>").let { (slot, w) ->
+                    require(w.isNotEmpty()) { "eq-total-off: words missing in $v" }
+                    eqTotalOff[slot] = w
+                }
+                "eq-peak" -> eqSlot(k, v, "<tenths>").let { (slot, t) -> eqPeak[slot] = if (t == "none") null else eqTenths(k, v, t) }
+                "eq-export" -> when {
+                    v == "readonly" -> eqExportReadOnly = true
+                    v == "nocard" -> eqExportNoCard = true
+                    else -> eqExportLateMs = v.takeIf { it.startsWith("late@") }?.substringAfter('@')?.toLongOrNull()
+                        ?: throw IllegalArgumentException("eq-export: readonly, nocard or late@<ms>, not $v")
+                }
                 "lyrics-late" -> lyricsLate = v.toLong()
                 "lyrics-absent" -> lyricsAbsent += v
                 "lrc-own" -> lrcOwn += v
@@ -600,6 +628,8 @@ class Faults(specs: List<String>) {
                     goBackMs = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("go-back: delay missing in $k")
                 } else if (k.startsWith("pkg-end-late@")) {
                     pkgEndLateMs = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("pkg-end-late: delay missing in $k")
+                } else if (k.startsWith("eq-set-late@")) {
+                    eqSetLateMs = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("eq-set-late: delay missing in $k")
                 } else if (k.startsWith("arm-late@")) {
                     armLateMs = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("arm-late: delay missing in $k")
                 } else if (k.startsWith("auto-update@")) {
@@ -624,6 +654,14 @@ class Faults(specs: List<String>) {
         return seq to head.substringAfter(':', "")
     }
 
+    private fun eqSlot(k: String, v: String, what: String): Pair<String, String> {
+        val slot = v.substringBefore(':')
+        require(':' in v && slot in EQ_SLOTS) { "$k: <slot>:$what, slot one of ${EQ_SLOTS.joinToString(", ")}, not $v" }
+        return slot to v.substringAfter(':')
+    }
+
+    private fun eqTenths(k: String, v: String, t: String) = t.toIntOrNull() ?: throw IllegalArgumentException("$k: <slot>:<tenths>, not $v")
+
     private fun svcMs(k: String, v: String) = v.substringAfterLast('@', "").toLongOrNull() ?: throw IllegalArgumentException("$k: delay missing in $v")
 
     private fun svcReply(k: String, v: String, seqOk: Boolean): SvcReply {
@@ -638,6 +676,7 @@ class Faults(specs: List<String>) {
     companion object {
         const val SVC_HOST = "svcdemo.test"
         val BIND_ANSWERS = setOf("allow", "allowfail", "keep", "screen", "busy", "cool", "refused")
+        private val EQ_SLOTS = listOf(EqSlots.HEADPHONES, EqSlots.BLUETOOTH, EqSlots.EAR_HEADPHONES, EqSlots.EAR_BLUETOOTH)
         val SCROB_SVC_NAMES = listOf("lastfm", "listenbrainz")
     }
 }
