@@ -142,13 +142,15 @@ data class DeviceState(
 
     fun transportRefusal(cmd: Int): String? {
         val s = playback.state
-        if (!cardDown || s.source == Enums.Source.phone) return null
+        if (s.source == Enums.Source.phone) return null
         val playing = s.playing == true
         val receiver = s.receiver == true
+        val queued = s.cardQueue ?: !cardDown
         return when (cmd) {
-            Enums.TransportCmd.toggle, Enums.TransportCmd.play -> CardView.REFUSED.takeUnless { playing || receiver }
-            Enums.TransportCmd.next, Enums.TransportCmd.prev -> CardView.REFUSED.takeUnless { receiver && !playing }
-            Enums.TransportCmd.seek, Enums.TransportCmd.shuffle, Enums.TransportCmd.skip, Enums.TransportCmd.speed -> CardView.REFUSED
+            Enums.TransportCmd.toggle, Enums.TransportCmd.play -> CardView.REFUSED.takeUnless { queued || playing || receiver }
+            Enums.TransportCmd.next, Enums.TransportCmd.prev -> CardView.REFUSED.takeUnless { queued || receiver && !playing }
+            Enums.TransportCmd.seek -> CardView.REFUSED.takeUnless { queued }
+            Enums.TransportCmd.shuffle, Enums.TransportCmd.skip, Enums.TransportCmd.speed -> CardView.REFUSED.takeIf { cardDown }
             else -> null
         }
     }
