@@ -189,6 +189,7 @@ class Faults(specs: List<String>) {
     var cardOld = false
     var lateState = 0L
     var playLag = 0L
+    var queueLag = 0L
     var playDrop = false
     var cardCoalesce = false
     var cardPage = false
@@ -443,6 +444,7 @@ class Faults(specs: List<String>) {
                 }
                 "late-state" -> lateState = v.toLong()
                 "play-lag" -> playLag = v.toLong()
+                "queue-lag" -> queueLag = v.toLong()
                 "play-drop" -> playDrop = true
                 "card-coalesce" -> cardCoalesce = true
                 "card-page" -> cardPage = true
@@ -720,6 +722,8 @@ class Options(
         require(minor < 23 || !faults.oldBind) { "bind, bind-window and bind-ms model a unit below minor 23" }
         require(minor >= 23 || faults.bindPendingMs == 0L) { "bind-pending needs minor 23" }
         require(cardEqAuto.none { it in cardEq }) { "card-eq and card-eq-auto name one file" }
+        require(faults.queueLag == 0L || minor >= 36 && faults.cardRun != null && !faults.cardOld) { "queue-lag models a landed card device from minor 36, with card-run" }
+        require(minor >= 41 || faults.cardSeq.none { it.first == Enums.Card.unfinished }) { "card-seq unfinished models a unit from minor 41" }
         require(artists == null || minor >= 26) { "--artists models a unit from minor 26" }
         require(faults.autoUpdates.isEmpty() || board.playerPkg && minor >= 26) { "auto-update needs the AUTO UPDATE row: a board with player packages, from minor 26" }
         require(imageBuild == null || HEX32.matches(imageBuild)) { "--image-build is 32 lowercase hex, not $imageBuild" }

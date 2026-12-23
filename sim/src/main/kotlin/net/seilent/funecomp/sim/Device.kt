@@ -191,6 +191,7 @@ private const val PLAYER_WENT = "player.went"
 private const val PLAYER_FLOOR = "player.floor"
 private const val PKG_STATE_MINOR = 39
 private const val BACK_MINOR = 42
+private const val CARD_QUEUE_MINOR = 36
 private const val LINK_KEY_MAX = 4096
 private const val LIBRARY_ORIGIN = ":library"
 private const val BOOK_ORIGIN = ":book:"
@@ -548,7 +549,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var cardGate = Enums.Card.ready
     private var cardLyrics: Long? = null
     private var snapAt: Long? = null
-    private val cardSent = HashMap<Out, Triple<Int, Boolean, Long?>>()
+    private data class CardKey(val value: Int, val mounted: Boolean, val at: Long?, val queue: Boolean?)
+    private val cardSent = HashMap<Out, CardKey>()
     private var pushOut: Out? = null
     private var updOut: Out? = null
     private val stream = Phone(opts, clock)
@@ -783,13 +785,15 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         }
     }
 
-    private fun cardKey() = Triple(stateCard(), mounted(), if (faults.cardCoalesce) stateEdge()?.at else null)
+    private fun cardKey() = CardKey(stateCard(), mounted(), if (faults.cardCoalesce) stateEdge()?.at else null, cardQueue())
 
     private fun cardPush(out: Out) {
         val c = cardKey()
-        if (cardEdges.isEmpty() || cardSent[out] == c) return
+        val was = cardSent[out]
+        if (cardEdges.isEmpty() || was == c) return
         cardSent[out] = c
-        opts.log("card state ${Enums.Card.names[c.first]}${if (c.second) "" else " unmounted"}")
+        if (was?.copy(queue = c.queue) == c) opts.log("card queue ${if (c.queue == true) 1 else 0}")
+        else opts.log("card state ${Enums.Card.names[c.value]}${if (c.mounted) "" else " unmounted"}")
         send(out, Msg.STATE, state(out = out))
     }
 
@@ -799,6 +803,23 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val from = r.at + faults.lateState
         return now() >= from && now() < from + faults.playLag
     }
+
+    private fun queueLagging(): Boolean {
+        if (faults.queueLag <= 0) return false
+        val r = cardEdges.lastOrNull { it.value == Enums.Card.ready } ?: return false
+        return now() >= r.at && now() < r.at + faults.queueLag
+    }
+
+    private fun queueOk(e: CardEdge?): Boolean =
+        (e == null || e.value == Enums.Card.ready || e.art) && !lagging() && !queueLagging()
+
+    private fun cardQueue(): Boolean? = if (opts.minor >= CARD_QUEUE_MINOR) queueOk(stateEdge()) else null
+
+    private fun queueCmd(cmd: Int?): Boolean =
+        cmd in setOf(Enums.TransportCmd.next, Enums.TransportCmd.prev, Enums.TransportCmd.seek, Enums.TransportCmd.toggle, Enums.TransportCmd.play)
+
+    private fun queueRefused(type: Int, b: Node): Boolean =
+        type == Msg.PLAY || type == Msg.TRANSPORT && b.int(Tags.Transport.cmd).let { queueCmd(it) && transportRefused(it) }
 
     private fun playCmd(type: Int, b: Node): Boolean = when (type) {
         Msg.PLAY -> true
@@ -826,18 +847,19 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (cardEdges.isEmpty()) return null
         val e = edgeAt(now())
         if (e == null || e.value == Enums.Card.ready) {
+            if (queueLagging() && queueRefused(type, b)) return noCard()
             if (!lagging() || !playCmd(type, b)) return null
             if (faults.cardOld && type == Msg.ACTION && lib.tracks.isEmpty()) return null
             return if (faults.cardOld) Answer.Fail(Err.busy, "busy") else noCard()
         }
-        return if (faults.cardOld) oldRefusal(type, b, !e.mounted) else landedRefusal(type, b, !e.mounted || e.art)
+        return if (faults.cardOld) oldRefusal(type, b, !e.mounted) else landedRefusal(type, b, !e.mounted || e.art, opts.minor >= CARD_QUEUE_MINOR && queueOk(e))
     }
 
-    private fun landedRefusal(type: Int, b: Node, artHeld: Boolean): Answer.Fail? = when (type) {
+    private fun landedRefusal(type: Int, b: Node, artHeld: Boolean, queued: Boolean): Answer.Fail? = when (type) {
         Msg.LYR_GET -> if (b.long(Tags.LyrGet.track) == cardLyrics) null else noCard()
         Msg.PLAY, Msg.ACTION, Msg.LRC_PUT, Msg.LRC_DOC, Msg.LRC_DEL, Msg.LYR_OFFSET, Msg.IMG_BEGIN, Msg.IMG_END, Msg.IMG_DEL, Msg.IMG_TAG, Msg.UPD_BEGIN, Msg.UPD_END, Msg.PKG_BEGIN, Msg.PKG_END, Msg.APP_BEGIN, Msg.APP_END, Msg.QP_PIN, Msg.PL_EDIT -> noCard()
         Msg.QUEUE_OP -> if (b.int(Tags.QueueOp.cmd) == Enums.QueueCmd.page && !faults.cardPage) null else noCard()
-        Msg.TRANSPORT -> if (transportRefused(b.int(Tags.Transport.cmd))) noCard() else null
+        Msg.TRANSPORT -> b.int(Tags.Transport.cmd).let { if (transportRefused(it) && !(queued && queueCmd(it))) noCard() else null }
         Msg.IMG_LIST -> if (artHeld) noCard() else null
         else -> null
     }
@@ -1122,6 +1144,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             lyricsOffsetMs = if (t != null && !unread && hasSynced(t.id)) offsetTag(t.id) else null,
             playLogSeq = if (allowed(Msg.PLAYLOG_GET)) playLog.newest else null,
             card = if (opts.minor >= 14) stateCard() else null,
+            cardQueue = cardQueue(),
             eqSlot = if (slotsFor(out)) playingUser() else null,
             eqEarSlot = if (stagesFor(out)) playingEar() else null,
             service = svc,
@@ -1659,6 +1682,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         gate(type, body, out)?.let { return@synchronized it }
         booksRefusal(type, body, out)?.let { return@synchronized it }
         if (type != Msg.LIB_DELETE) cardRefusal(type, body)?.let {
+            opts.log("card refused ${Msg.info[type]?.name ?: "0x%02x".format(type)}")
             if (it.code == Err.noCard) forceCard()
             cardPush(out)
             return@synchronized it
