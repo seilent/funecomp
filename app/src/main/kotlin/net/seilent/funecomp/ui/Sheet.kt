@@ -139,6 +139,9 @@ class SheetState {
     val markItem: Int get() = marked()
     var armed by mutableStateOf(false)
         private set
+    private var rise = false
+    internal var downAt = 0L
+    var rising: (Long) -> Boolean = { false }
     var guard = 0L
         private set
     var opened by mutableIntStateOf(0)
@@ -184,11 +187,12 @@ class SheetState {
         infoLines: () -> List<String> = { info },
         keep: Keep? = null,
         guard: Long = 0L,
+        rise: Boolean = false,
         mark: () -> Int = { -1 },
         named: SheetNames? = null,
         rows: Boolean = false,
         pick: (Int) -> Unit,
-    ): Boolean = open(title, items, focus, info, onDismiss, owner, infoValues, itemValues, infoMixed, infoDrop, itemMixed, titleMixed, infoLines, keep, guard, mark = mark, named = named, rows = rows) { i, _ -> pick(i) }
+    ): Boolean = open(title, items, focus, info, onDismiss, owner, infoValues, itemValues, infoMixed, infoDrop, itemMixed, titleMixed, infoLines, keep, guard, rise, mark = mark, named = named, rows = rows) { i, _ -> pick(i) }
 
     fun open(
         title: String,
@@ -206,6 +210,7 @@ class SheetState {
         infoLines: () -> List<String> = { info },
         keep: Keep? = null,
         guard: Long = 0L,
+        rise: Boolean = false,
         oneLine: Boolean = false,
         mark: () -> Int = { -1 },
         named: SheetNames? = null,
@@ -213,11 +218,13 @@ class SheetState {
         pick: (Int, Tap) -> Unit,
     ): Boolean {
         if (!settled()) return false
+        if (rise && shown) close(dismissed = false)
         if (shown && entry != null) entryClosed()
         this.owner = owner
         this.rows = rows
         this.guard = guard
         armed = guard > 0
+        this.rise = rise
         openedOn = page()
         stoppedClose = false
         opened++
@@ -251,6 +258,7 @@ class SheetState {
         this.owner = owner
         rows = false
         guard = 0L
+        rise = false
         armed = false
         openedOn = page()
         stoppedClose = false
@@ -280,12 +288,12 @@ class SheetState {
     }
 
     fun press(i: Int) {
-        if (!shown || entry != null || armed) return
+        if (!shown || entry != null || armed || (rise && rising(downAt))) return
         accept(i)
     }
 
     fun click(i: Int): Boolean {
-        if (!shown || entry != null || armed) return false
+        if (!shown || entry != null || armed || (rise && rising(SystemClock.uptimeMillis()))) return false
         accept(i)
         return true
     }
@@ -353,6 +361,7 @@ class SheetState {
 
 private suspend fun AwaitPointerEventScope.held(state: SheetState) {
     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+    state.downAt = down.uptimeMillis
     if (!state.armed) return
     down.consume()
     DriveSeam.hit(SHEET_TAG, down.uptimeMillis, down.id.value)

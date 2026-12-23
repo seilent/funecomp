@@ -260,6 +260,7 @@ fun App(
                     kits.clear()
                     cutAsk[0] = if (busy || now) -1 else nav.pages.asked
                 }
+                shell.sheet.rising = { at -> (shell.sheet.kit as? KitOverlay)?.let { if (nav.pages.overlay === it) it.inRise(at) else nav.pages.moving } == true }
                 shell.sheet.ready = { nav.pages.overlay?.moving(nav.pages.clock) != true }
                 shell.sheet.settled = { nav.pages.phase == StackPhase.Rest && !(nav.pages.taken && nav.pages.overlay == null) && nav.pages.overlay?.kind != OverKind.Volume && nav.pages.overlay?.kind != OverKind.Dlg }
             }
@@ -325,12 +326,12 @@ fun App(
                     }
                 }
                 if (link.askBattery && link.phase == Phase.LIVE && grounded && !shell.sheet.shown && nav.pages.overlay == null) {
-                    shell.sheet.open("background use", listOf("allow", "not now"), info = listOf(BACKGROUND_INFO), onDismiss = { control.backgroundLater() }, infoMixed = { listOf(true) }) {
+                    shell.sheet.open("background use", listOf("allow", "not now"), info = listOf(BACKGROUND_INFO), onDismiss = { control.backgroundLater() }, infoMixed = { listOf(true) }, rise = true) {
                         if (it == 0) control.allowBackground() else control.backgroundLater()
                     }
                 }
                 if (link.askReconnect && link.phase == Phase.LIVE && grounded && !shell.sheet.shown && nav.pages.overlay == null) {
-                    shell.sheet.open("reconnect after update", listOf("on", "off"), info = listOf(RECONNECT_INFO), onDismiss = { control.reconnect(false) }, infoMixed = { listOf(true) }) {
+                    shell.sheet.open("reconnect after update", listOf("on", "off"), info = listOf(RECONNECT_INFO), onDismiss = { control.reconnect(false) }, infoMixed = { listOf(true) }, rise = true) {
                         control.reconnect(it == 0)
                     }
                 }
@@ -338,7 +339,7 @@ fun App(
                 if (pick != null && !shell.gated && grounded && !shell.sheet.shown && !nav.pages.taken && !nav.turning) {
                     shell.pick = null
                     control.pickHandled(pick.name)
-                    pickSheet(ctx, pick)
+                    pickSheet(ctx, pick, rise = true)
                 }
             }
             var prompted by remember { mutableStateOf<Detected?>(null) }

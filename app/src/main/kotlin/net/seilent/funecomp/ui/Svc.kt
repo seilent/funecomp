@@ -104,7 +104,7 @@ class KeysFlow {
 fun loginSheet(ctx: Ctx, l: SvcLogins.Login, owner: Any) {
     val seen = { ctx.control.svcSeen(l.service, l.seq) }
     val info = listOfNotNull(l.host, l.userCode?.takeIf { it.isNotEmpty() })
-    ctx.sheet.open(serviceName(ctx.device, l.service), listOf(OPEN, CANCEL), info = info, onDismiss = seen, owner = owner, infoMixed = { info.map { true } }, titleMixed = true, named = SheetNames(lines = if (l.userCode.isNullOrEmpty()) emptySet() else setOf(info.lastIndex))) {
+    ctx.sheet.open(serviceName(ctx.device, l.service), listOf(OPEN, CANCEL), info = info, onDismiss = seen, owner = owner, infoMixed = { info.map { true } }, titleMixed = true, rise = true, named = SheetNames(lines = if (l.userCode.isNullOrEmpty()) emptySet() else setOf(info.lastIndex))) {
         seen()
         if (it == 0) {
             l.host?.let { h -> ctx.control.svcKnown(l.service, h) }
@@ -115,7 +115,7 @@ fun loginSheet(ctx: Ctx, l: SvcLogins.Login, owner: Any) {
 
 fun askSheet(ctx: Ctx, a: SvcAsk, owner: Any) {
     val cancel = { ctx.control.svcCancel() }
-    ctx.sheet.open(a.name, listOf(CONTINUE, CANCEL), info = listOf(a.host), onDismiss = cancel, owner = owner, infoMixed = { listOf(true) }, titleMixed = true) {
+    ctx.sheet.open(a.name, listOf(CONTINUE, CANCEL), info = listOf(a.host), onDismiss = cancel, owner = owner, infoMixed = { listOf(true) }, titleMixed = true, rise = true) {
         if (it == 0) {
             ctx.control.svcKnown(a.service, a.host)
             ctx.control.svcContinue()

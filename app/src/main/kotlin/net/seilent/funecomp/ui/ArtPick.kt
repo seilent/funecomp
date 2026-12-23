@@ -120,7 +120,7 @@ fun artistChooser(ctx: Ctx, owner: Any? = null) {
     }
 }
 
-fun pickSheet(ctx: Ctx, target: PickFor) = ctx.sheet.open(target.name, PICKS, titleMixed = true, named = SheetNames(PHOTO_SHEET)) { pickAt(ctx, target, it) }
+fun pickSheet(ctx: Ctx, target: PickFor, rise: Boolean = false) = ctx.sheet.open(target.name, PICKS, titleMixed = true, rise = rise, named = SheetNames(PHOTO_SHEET)) { pickAt(ctx, target, it) }
 
 fun pickExtra(ctx: Ctx, target: PickFor) = ExtraSheet(target.name, PICKS) {
     ctx.nav.pages.cut()
