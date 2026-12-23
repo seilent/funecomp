@@ -82,7 +82,6 @@ object Groups {
         "receiver",
         "phoneFiles",
         "imgSource",
-        "receiverMode",
         "libNext",
         "web",
         "cardFiles",

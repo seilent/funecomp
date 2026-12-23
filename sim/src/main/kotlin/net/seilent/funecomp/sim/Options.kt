@@ -307,6 +307,9 @@ class Faults(specs: List<String>) {
     var scrobExpire = false
     var scrobLeaseOver = false
     var stateHold = false
+    var rx: Pair<Int, String>? = null
+    var rxMs = 1500L
+    var rxLeaveMs: Long? = null
 
     init {
         val tokens = specs.flatMap { if (it.trim().startsWith("pkg-refuse=")) listOf(it) else it.split(',') }.map { it.trim() }.filter { it.isNotEmpty() }.fold(ArrayList<String>()) { acc, t ->
@@ -639,6 +642,10 @@ class Faults(specs: List<String>) {
                 "scrob-expire" -> scrobExpire = true
                 "scrob-lease-over" -> scrobLeaseOver = true
                 "state-hold" -> stateHold = true
+                "rx" -> rx = (v.substringBefore(':').toIntOrNull() ?: throw IllegalArgumentException("rx: code missing in $v")) to
+                    v.substringAfter(':', "").ifEmpty { throw IllegalArgumentException("rx: text missing in $v") }
+                "rx-ms" -> rxMs = v.toLongOrNull()?.takeIf { it >= 0 } ?: throw IllegalArgumentException("rx-ms: time missing in $v")
+                "rx-leave" -> rxLeaveMs = v.toLongOrNull()?.takeIf { it >= 0 } ?: throw IllegalArgumentException("rx-leave: time missing in $v")
                 "enum" -> {
                     val target = v.substringBefore('=')
                     val msg = target.substringBefore('.')
@@ -796,6 +803,7 @@ class Options(
         if (minor < 27) faults.features = faults.features and Groups.mask("lyricsSyl").inv()
         if (minor < 28) faults.features = faults.features and Groups.mask("pkgGo").inv()
         if (minor < 29) faults.features = faults.features and Groups.mask("srcMade").inv()
+        if (minor < 37) faults.features = faults.features and Groups.mask("receiverMode").inv()
         if (minor < 40) faults.features = faults.features and Groups.mask("fetchShare").inv()
         require(minor < 23 || !faults.oldBind) { "bind, bind-window and bind-ms model a unit below minor 23" }
         require(minor >= 23 || faults.bindPendingMs == 0L) { "bind-pending needs minor 23" }
@@ -808,7 +816,7 @@ class Options(
         require(imageBuild == null || HEX32.matches(imageBuild)) { "--image-build is 32 lowercase hex, not $imageBuild" }
         require(pkgMinSeq == null || pkgMinSeq in updSeq + 1..0xFFFFFFFFL) { "--pkg-min-seq is above --upd-seq and at most 4294967295, not $pkgMinSeq" }
         require(pkgGoMin == null || pkgGoMin in updSeq + 1..(pkgMinSeq ?: updSeq + 1)) { "--pkg-go-min is above --upd-seq and at most --pkg-min-seq, not $pkgGoMin" }
-        if (receiver && minor >= 15) faults.features = faults.features or Groups.mask("receiver")
+        if ((receiver || faults.features and Groups.mask("receiverMode") != 0L) && minor >= 15) faults.features = faults.features or Groups.mask("receiver")
         if (faults.imgSource && minor >= 15) faults.features = faults.features or Groups.mask("imgSource")
     }
 

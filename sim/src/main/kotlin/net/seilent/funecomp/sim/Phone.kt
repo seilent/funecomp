@@ -47,6 +47,8 @@ class Phone(private val opts: Options, private val clock: () -> Long) {
     private val started = clock()
     private var at: Int? = null
     private var playing = false
+    private var held = opts.receiver
+    private var exitAt = faults.phoneExit?.let { started + it }
     private var positionMs = 0L
     private var positionAt = 0L
     private var lineAt = 0L
@@ -66,9 +68,19 @@ class Phone(private val opts: Options, private val clock: () -> Long) {
 
     private fun now() = clock()
 
-    private fun exited() = faults.phoneExit?.let { now() - started >= it } == true
+    private fun exited() = exitAt?.let { now() >= it } == true
 
-    val receiver: Boolean get() = opts.receiver && !exited()
+    val receiver: Boolean get() = held && !exited()
+
+    fun receive(on: Boolean) {
+        if ((!on || exited()) && playing) line()?.let {
+            mark(it)
+            playing = false
+            pausedAt = now()
+        }
+        if (on && exited()) exitAt = null
+        held = on
+    }
 
     private fun line() = at?.let { lines[it] }
 
@@ -93,7 +105,7 @@ class Phone(private val opts: Options, private val clock: () -> Long) {
         if (exited()) return null
         val l = line() ?: return null
         if (playing) return l
-        return if (opts.receiver && !suspended()) l else null
+        return if (receiver && !suspended()) l else null
     }
 
     fun streaming(): Boolean = playing && current() != null
@@ -162,7 +174,7 @@ class Phone(private val opts: Options, private val clock: () -> Long) {
     }
 
     fun tick(lastStateAt: Long): Boolean {
-        if (lines.isEmpty() || sentSig == null) return false
+        if (sentSig == null) return false
         val l = line()
         if (l != null && playing && l.durationMs > 0 && position(l) >= l.durationMs) step(1, auto = true)
         val c = current() ?: return sig() != sentSig

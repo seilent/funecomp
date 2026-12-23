@@ -202,6 +202,7 @@ private const val PLAYER_FLOOR = "player.floor"
 private const val PKG_STATE_MINOR = 39
 private const val BACK_MINOR = 42
 private const val CARD_QUEUE_MINOR = 36
+private const val RX_LIMIT_MS = 8000L
 private const val LINK_KEY_MAX = 4096
 private const val LIBRARY_ORIGIN = ":library"
 private const val BOOK_ORIGIN = ":book:"
@@ -594,6 +595,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var pushOut: Out? = null
     private var updOut: Out? = null
     private val stream = Phone(opts, clock)
+    private var rxLeaveAt = faults.rxLeaveMs?.takeIf { opts.receiver }?.let { started + it }
+    private var rxRole = false
     private var bootId = opts.bootId
     private val bonds: Boolean get() = opts.minor >= BOND_MINOR
     private val autoPreamps: Boolean get() = opts.minor >= AUTO_PREAMP_MINOR
@@ -1256,6 +1259,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     }
 
     private fun build(receipt: Long?, out: Out?): ByteArray = run {
+        rxEdge()
         cardEdge()
         val row = lib.byId[queue.getOrNull(slot)]
         val t = row?.takeIf { it.service == null && !it.book }
@@ -1346,6 +1350,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     fun tick(out: Out) = synchronized(lock) {
         follow()
         if (queue.isEmpty()) sleepEnd = false
+        rxEdge()
         btEdge()
         cardEdge()
         cardWrite()
@@ -1905,6 +1910,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             }
             cardStart(now())
         }
+        rxEdge()
         cardEdge()
         gate(type, body, out)?.let { return@synchronized it }
         booksRefusal(type, body, out)?.let { return@synchronized it }
@@ -1956,6 +1962,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             Msg.APP_END -> apps.end(body, out)
             Msg.PLAYLOG_GET -> if (body.bool(Tags.PlaylogGet.card) == true && devBit(Feature.cardLog)) cardRoute(out) { cardLogGet(body, out) } else playLogGet(body)
             Msg.PLAYLOG_ACK -> if (body.bool(Tags.PlaylogAck.card) == true && devBit(Feature.cardLog)) cardRoute(out) { cardLogAck(body, out) } else playLogAck(body)
+            Msg.RECEIVER_MODE -> receiverMode(body, out)
             Msg.SVC_KEYS -> svcKeys(body)
             Msg.SVC_LOGIN_START -> svcGate(body, out, Tags.SvcLoginStart.service) ?: svc.start(body, out, cardOk(), faults.svcOff || streamingOff()) { o -> state(out = o) }
             Msg.SVC_LOGOUT -> svcGate(body, out, Tags.SvcLogout.service) ?: svc.logout(body, out, cardOk(), faults.svcOff || streamingOff())
@@ -1968,6 +1975,71 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             Msg.TRACK_INFO -> trackInfo(body)
             else -> Answer.Fail(Err.unknown, "unknown")
         }.also { follow() }
+    }
+
+    private fun receiverMode(b: Node, out: Out): Answer {
+        val on = b.bool(Tags.ReceiverMode.on) ?: return Answer.Fail(Err.badValue, "bad value")
+        faults.rx?.let { (code, text) -> return rxFail(on, code, text) }
+        if (!on) return rxOk(false, if (stream.receiver) rxEnd() else "")
+        if (faults.usbDac) return rxFail(true, Err.refused, USB_DAC_TEXT)
+        if (stream.receiver) {
+            rxPause()
+            return rxOk(true)
+        }
+        if (btRole == Enums.BtRole.headphones && opts.headset) return rxFail(true, Err.refused, "connected")
+        val ms = minOf(faults.rxMs, RX_LIMIT_MS)
+        return Answer.Later(ms, now() + ms) {
+            when {
+                out !in linked -> {
+                    opts.log("receiver mode on dropped, session gone")
+                    Answer.Fail(Err.cancelled, "cancelled")
+                }
+                faults.rxMs > RX_LIMIT_MS -> rxFail(true, Err.busy, "timeout")
+                else -> {
+                    rxEnter()
+                    rxOk(true)
+                }
+            }
+        }
+    }
+
+    private fun rxOk(on: Boolean, more: String = ""): Answer {
+        opts.log("receiver mode ${if (on) "on" else "off"} -> ok$more")
+        return changed()
+    }
+
+    private fun rxFail(on: Boolean, code: Int, text: String): Answer {
+        opts.log("receiver mode ${if (on) "on" else "off"} -> $code $text")
+        return Answer.Fail(code, text)
+    }
+
+    private fun rxPause() {
+        if (!playing) return
+        mark()
+        playing = false
+    }
+
+    private fun rxEnter() {
+        rxPause()
+        if (btRole == Enums.BtRole.headphones) {
+            btRole = Enums.BtRole.receiver
+            rxRole = true
+        }
+        stream.receive(true)
+        rxLeaveAt = faults.rxLeaveMs?.let { now() + it }
+    }
+
+    private fun rxEnd(): String {
+        stream.receive(false)
+        rxLeaveAt = null
+        if (!rxRole) return ""
+        rxRole = false
+        btRole = Enums.BtRole.headphones
+        return ", role back"
+    }
+
+    private fun rxEdge() {
+        if (rxLeaveAt?.let { now() >= it } == true || !stream.receiver && (rxRole || rxLeaveAt != null)) opts.log("receiver mode ended${rxEnd()}")
     }
 
     private fun svcKeys(b: Node): Answer {
