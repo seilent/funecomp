@@ -1,7 +1,8 @@
 # funeCOMP
 
-Android remote for [funeOS](https://github.com/seilent/funeos) on the TempoTec V1, HiBy R1 and Sony NW-A105, over
-Bluetooth. From the phone, funeCOMP controls playback, the library, settings and EQ on the device.
+Android remote for [funeOS](https://github.com/seilent/funeos) on the TempoTec V1, the HiBy R1, the Sony NW-A105 and the
+Sony NW-A30, NW-A40 and NW-A50 series, over Bluetooth. From the phone, funeCOMP controls playback, the library, settings
+and EQ on the device.
 
 [Download](https://github.com/seilent/funecomp/releases/latest)
 [Release notes](https://github.com/seilent/funecomp/releases)
@@ -79,7 +80,8 @@ their licenses and notices.
 
 ## Support
 
-- Supported devices: TempoTec V1, HiBy R1 and Sony NW-A105 on funeOS
+- Supported devices: TempoTec V1, HiBy R1 and Sony NW-A105 on funeOS, and the Sony NW-A30, NW-A40 and NW-A50 series on
+  funeOS v0.6.0.5 and later
 - Android 12 or newer
 - [Release notes](https://github.com/seilent/funecomp/releases)
 
