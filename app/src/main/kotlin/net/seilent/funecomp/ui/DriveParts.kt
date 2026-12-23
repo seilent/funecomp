@@ -18,4 +18,5 @@ internal class DriveParts(
     val ctx: () -> Ctx,
     val link: () -> LinkView,
     val music: () -> MusicSource?,
+    val eq: () -> List<DeviceEq>,
 )

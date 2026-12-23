@@ -97,6 +97,10 @@ class DeviceEq(
     private val laid = mutableStateListOf<Laid>()
     private val opened = HashMap<String, Int?>()
 
+    @Volatile
+    var said: Pair<String, String>? = null
+        private set
+
     override val pivots: State<List<EqPivot>> = derivedStateOf {
         val d = device()
         val slots = d.eqSlots.filter { EqSlots.stage(it) == stage }
@@ -278,7 +282,7 @@ class DeviceEq(
 
     override suspend fun resetCustom(slot: String): EqOutcome {
         if (preset(Enums.EqPresetOp.resetCustom, slot, null, null, modeOf(slot), false) == EqOutcome.Done) return EqOutcome.Done
-        toast(NOT_RESET, "")
+        say(NOT_RESET, "")
         return EqOutcome.Failed
     }
 
@@ -305,7 +309,12 @@ class DeviceEq(
         val key = keyOf(slot) ?: return
         val mode = modeOf(slot)
         val name = nameOf(eq, key, mode != null)
-        control.eqExport(slot, key, mode) { r -> exported(r, name)?.let { (line, title) -> toast(line, title) } }
+        control.eqExport(slot, key, mode) { r -> exported(r, name)?.let { (line, title) -> say(line, title) } }
+    }
+
+    private fun say(line: String, title: String) {
+        said = line to title
+        toast(line, title)
     }
 
     private fun exported(r: Session.Result, name: String): Pair<String, String>? = when (r) {

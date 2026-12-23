@@ -439,7 +439,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
     for (slot in ctx.device.eqSlots) key(slot) {
         CloseOnNewTarget(ctx, slot, AutoEqOwner(slot))
     }
-    val eqPages = remember(ctx.control) {
+    val eqParts = remember(ctx.control) {
         EqStage.entries.map { stage ->
             lateinit var rows: DeviceEq
             fun shown(): String? {
@@ -449,9 +449,12 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
                 return rows.pivots.value.firstOrNull { it.name == name }?.slot
             }
             rows = DeviceEq({ ctxNow.live() }, ctx.control, stage, { e -> shown() != null && entry(e) }, { line, title -> toast.show(SystemClock.uptimeMillis(), line, title) }) { slot -> autoEqImport(ctxNow, slot) { shell.newCards } }
-            EqPage(EqId(eqHeader(stage)), EqRowsPane(eqHeader(stage), rows))
+            rows to EqPage(EqId(eqHeader(stage)), EqRowsPane(eqHeader(stage), rows))
         }
     }
+    val eqPages = remember(eqParts) { eqParts.map { it.second } }
+    val eqRows = remember(eqParts) { eqParts.map { it.first } }
+    val eqNow by rememberUpdatedState(eqRows)
     val app = remember(settings, notification, usbDac, led, eqPages, home) {
         FrameApp(
             home,
@@ -596,7 +599,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
     }
     val view = LocalView.current
     DisposableEffect(shell, a, nav.pages, nav.gate, host, home, view, lifecycle) {
-        val off = DriveSeam.attach(DriveParts(a, nav, host, home, shell, view, lifecycle, { ctxNow }, link, { srcNow }))
+        val off = DriveSeam.attach(DriveParts(a, nav, host, home, shell, view, lifecycle, { ctxNow }, link, { srcNow }, { eqNow }))
         onDispose { off() }
     }
     val np = shell.music.np

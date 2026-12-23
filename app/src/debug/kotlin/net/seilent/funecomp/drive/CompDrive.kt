@@ -1,5 +1,6 @@
 package net.seilent.funecomp.drive
 
+import android.os.SystemClock
 import android.view.View
 import androidx.lifecycle.Lifecycle
 import net.seilent.funecomp.sources.ArtSources
@@ -27,6 +28,7 @@ import net.seilent.funekit.kit.Menu
 import net.seilent.funekit.kit.stack.InputOrder
 import net.seilent.funekit.kit.stack.PageStack
 import net.seilent.funekit.kit.touch.Arbiter
+import net.seilent.funekit.screens.eq.EqKind
 import net.seilent.funekit.screens.host.HomeState
 import net.seilent.funekit.screens.host.IdleClock
 import net.seilent.funekit.screens.host.MusicHost
@@ -41,6 +43,8 @@ private const val LINK_CARD = "own.link/card"
 private const val LINK_QUEUE = "own.link/queue"
 private const val NONE = "none"
 private const val UNIT = "own.unit/"
+private const val KIT_TOAST = "own.kittoast"
+private const val EQ = "own.eq/"
 private const val NP_WHEN_IDLE = "nowPlayingWhenIdle"
 private const val GROUND = "ground"
 private const val ON = "on"
@@ -116,6 +120,14 @@ private class CompHost(private val parts: DriveParts, override val generation: L
                 val key = r.key ?: continue
                 if (key in twice) continue
                 add(DriveNode(UNIT + key, r.label ?: key, d.settingText(r, d.settings.values[key], 0), emptyMap(), null))
+            }
+            val toast = parts.shell.hostToast
+            val said = parts.eq().mapNotNull { it.said }
+            if (toast.visible(SystemClock.uptimeMillis()) && !toast.isTrack && (toast.artist to toast.title) in said) add(DriveNode(KIT_TOAST, toast.artist, toast.title, emptyMap(), null))
+            for (p in parts.eq().flatMap { it.pivots.value }) {
+                add(DriveNode("$EQ${p.slot}/total", "", p.levels?.preamp10?.toString().orEmpty(), emptyMap(), null))
+                add(DriveNode("$EQ${p.slot}/peak", "", p.levels?.peak10?.toString().orEmpty(), emptyMap(), null))
+                add(DriveNode("$EQ${p.slot}/update", "", p.rows.firstOrNull { it.kind == EqKind.UpdatePreset }?.value.orEmpty(), emptyMap(), null))
             }
             val units = connectionUnitRows(d).mapNotNull { it.key }.map { "conn.unit.$it" }.toSet()
             addAll(Tags.read(parts.view, page, LAYERS) { it in KEPT || it in units })
