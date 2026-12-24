@@ -10,7 +10,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -233,13 +232,12 @@ internal fun ConnectionPage(ctx: Ctx, link: LinkView, gated: Boolean = false, ph
 @Composable
 private fun UnitRows(ctx: Ctx, scope: CoroutineScope) {
     val ui = LocalUi.current
-    val live by rememberUpdatedState(ctx.device)
     val rows = connectionUnitRows(ctx.device)
     var focus by rememberSaveable { mutableStateOf<String?>(null) }
     val at = rows.indexOfFirst { it.key == focus }.coerceAtLeast(0)
     val list = rememberLazyListState()
     fun keep(i: Int) = ui.keep(list, i)
-    val send = remember(ctx.control) { DeviceRows({ live }, ctx.control, toast = { a, b -> ctx.toast.show(a, b) }) }
+    val send = remember(ctx.control) { DeviceRows(ctx.live, ctx.control, toast = { a, b -> ctx.toast.show(a, b) }) }
     val own = LocalOwn.current
     SideEffect { own.focus = at }
     OwnList(list)
@@ -250,9 +248,9 @@ private fun UnitRows(ctx: Ctx, scope: CoroutineScope) {
                 focus = r.key
                 val key = r.key ?: return@SettingsRow
                 if (!r.editable()) return@SettingsRow
-                val sheet = valueSheet(live.settingRowOf(r))
+                val sheet = valueSheet(ctx.live().settingRowOf(r))
                 ctx.sheet.open(sheet.title, sheet.items, sheet.focus, owner = UnitOpen(r), keep = keep(i), mark = { sheet.mark }, rows = true) { k ->
-                    val now = connectionUnitRows(live).firstOrNull { it.key == key }
+                    val now = connectionUnitRows(ctx.live()).firstOrNull { it.key == key }
                     val v = r.values.getOrNull(if (r.kind == Enums.RowKind.steps) r.values.size - 1 - k else k)
                     if (now == null || !now.same(r) || !now.editable() || v == null) return@open
                     if (r.kind == Enums.RowKind.draft) send.draft(key, v) else scope.launch { send.set(key, v) }

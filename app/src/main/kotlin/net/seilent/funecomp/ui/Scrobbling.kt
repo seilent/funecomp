@@ -10,7 +10,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -112,7 +111,6 @@ fun ScrobbleRows(ctx: Ctx, view: ScrobbleView, labels: Boolean = true) {
     }
     val list = rememberLazyListState()
     fun keep(i: Int) = ui.keep(list, i)
-    val live by rememberUpdatedState(ctx.device)
     val sheet = remember { Any() }
     LaunchedEffect(row) { if (row == null) ctx.sheet.closeIf(sheet) }
     val wifiSheet = remember { Any() }
@@ -124,9 +122,9 @@ fun ScrobbleRows(ctx: Ctx, view: ScrobbleView, labels: Boolean = true) {
             "dap" -> { i ->
                 val r0 = row
                 if (r0 != null) {
-                    val sel = r0.selector(live.settings.values[SCROBBLE_KEY], 0)
+                    val sel = r0.selector(ctx.live().settings.values[SCROBBLE_KEY], 0)
                     ctx.sheet.open((r0.label ?: SCROBBLE_KEY).lowercase(), sel.items, sel.focus, sel.info, owner = sheet, keep = keep(i), rows = true) { k ->
-                        val r = live.schema.rows.firstOrNull { it.key == SCROBBLE_KEY }.takeIf { live.hello != null } ?: return@open
+                        val r = ctx.live().schema.rows.firstOrNull { it.key == SCROBBLE_KEY }.takeIf { ctx.live().hello != null && it?.same(r0) == true } ?: return@open
                         (r.picked(k, null, 0) as? Send.Set)?.let {
                             ctx.control.set(it.key, it.value) { code -> r.refused(code)?.let { f -> ctx.toast.show(f.field, f.range) } }
                         }
