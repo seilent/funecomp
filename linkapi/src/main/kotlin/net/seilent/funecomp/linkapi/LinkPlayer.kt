@@ -172,8 +172,8 @@ class LinkPlayer(private val core: LinkCore) : Player {
 
     private suspend fun edit(type: Int, payload: ByteArray, serial: Long? = null, ok: (() -> Unit)? = null) = core.ask(type, payload, serial ?: core.liveNow(), edit = true, ok = ok)
 
-    private suspend fun transport(cmd: Int, seekMs: Long? = null, on: Boolean? = null, repeat: Int? = null) {
-        core.edit(Msg.TRANSPORT, Req.transport(cmd, seekMs = seekMs, on = on, repeat = repeat))
+    private suspend fun transport(cmd: Int, on: Boolean? = null, repeat: Int? = null) {
+        core.edit(Msg.TRANSPORT, Req.transport(cmd, on = on, repeat = repeat))
     }
 
     override suspend fun play(ids: List<Long>, index: Int, posMs: Long) = play(ids, index, posMs, null)
@@ -284,7 +284,9 @@ class LinkPlayer(private val core: LinkCore) : Player {
 
     override suspend fun prev() = transport(Enums.TransportCmd.prev)
 
-    override suspend fun seek(ms: Long) = transport(Enums.TransportCmd.seek, seekMs = ms)
+    override suspend fun seek(ms: Long) {
+        core.edit(Msg.TRANSPORT, Req.transport(Enums.TransportCmd.seek, seekMs = ms)) { core.log("seek $ms: no state in ${Proto.pushGateMs} ms") }
+    }
 
     override suspend fun stop() {
         pause()
