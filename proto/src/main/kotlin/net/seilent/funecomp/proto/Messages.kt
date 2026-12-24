@@ -429,6 +429,7 @@ data class State(
     val lyricsCrcFull: Long? = null,
     val isrc: String? = null,
     val cardQueue: Boolean? = null,
+    val artRev: Long? = null,
 ) {
     val library: Long? get() = track?.takeIf { it != 0L && service == null }
 
@@ -505,6 +506,7 @@ data class State(
         u8(Tags.State.lyricsSyl, lyricsSyl)
         u32(Tags.State.lyricsCrcFull, lyricsCrcFull)
         str(Tags.State.isrc, isrc)
+        u32(Tags.State.artRev, artRev)
         bool(Tags.State.cardQueue, cardQueue)
     }
 
@@ -583,6 +585,7 @@ data class State(
             n.long(Tags.State.lyricsCrcFull),
             n.str(Tags.State.isrc),
             n.bool(Tags.State.cardQueue),
+            n.long(Tags.State.artRev),
         )
     }
 }
@@ -1026,6 +1029,7 @@ data class ImgEntry(
     val shownS: Long? = null,
     val crc: Long? = null,
     val srcCrc: Long? = null,
+    val srcMadeS: Long? = null,
 ) {
     val size: Int get() = TlvWriter().rec(Tags.ImgListReply.entry) { write(this) }.size
 
@@ -1037,6 +1041,7 @@ data class ImgEntry(
         u32(Tags.ImgEntry.shownS, shownS)
         u32(Tags.ImgEntry.crc, crc)
         u32(Tags.ImgEntry.srcCrc, srcCrc)
+        u32(Tags.ImgEntry.srcMadeS, srcMadeS)
     }
 
     companion object {
@@ -1048,6 +1053,7 @@ data class ImgEntry(
             n.long(Tags.ImgEntry.shownS),
             n.long(Tags.ImgEntry.crc),
             n.long(Tags.ImgEntry.srcCrc),
+            n.long(Tags.ImgEntry.srcMadeS),
         )
     }
 }
