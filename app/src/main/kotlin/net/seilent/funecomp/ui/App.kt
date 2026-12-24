@@ -276,8 +276,7 @@ fun App(
                 }
             }
             val browse = remember(nav) { BrowseSessions() }
-            val current by rememberUpdatedState(device)
-            val ctx = Ctx(device, control, nav, shell.sheet, shell.toast, browse, shell.idle) { current }
+            val ctx = Ctx(device, control, nav, shell.sheet, shell.toast, browse, shell.idle, liveDevice)
             val lifecycle = LocalLifecycleOwner.current.lifecycle
             val main = remember { Handler(Looper.getMainLooper()) }
             suspend fun ringPlay(s: MusicSource): Boolean {
