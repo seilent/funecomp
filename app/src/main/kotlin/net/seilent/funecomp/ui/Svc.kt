@@ -152,7 +152,7 @@ private fun signIn(ctx: Ctx, flow: KeysFlow, service: String, name: String) {
 }
 
 private fun signOutSheet(ctx: Ctx, flow: KeysFlow, service: String, name: String) {
-    val account = ctx.device.accounts?.get(service)?.account
+    val account = ctx.live().accounts?.get(service)?.account
     val count = { ctx.live().accounts?.get(service)?.downloads }
     val named = { listOfNotNull(true.takeIf { account != null }, false.takeIf { removes(count()) != null }) }
     flow.confirm = service to account

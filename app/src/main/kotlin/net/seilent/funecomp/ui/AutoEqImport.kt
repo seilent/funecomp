@@ -226,7 +226,7 @@ private fun DividerRow(letter: Int, onTap: () -> Unit) {
 
 fun autoEqConfirm(ctx: Ctx, slot: String, name: String, text: String?, owner: Any, newCards: () -> Int) {
     val r = if (text == null) AutoEqResult.Refused("unreadable") else AutoEq.parse(text, name)
-    val presets = ctx.device.has("eqPresets")
+    val presets = ctx.live().has("eqPresets")
     val eq = (r as? AutoEqResult.Ok)?.eq?.takeIf { presets && AutoEqName.validName(it.name) }
     if (eq == null) {
         val info = autoEqLines(r, presets)
