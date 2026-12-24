@@ -184,6 +184,8 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
 
     private fun held(l: Line) = namedFile(l.crc, l.len).name in files
 
+    private fun indexOf(key: String) = if (key.startsWith(ALIAS)) pics else named
+
     private fun lineOf(key: String): Line? {
         if (!key.startsWith(ALIAS)) return named.lines[key]
         val own = pics.lines[pic(key.substringAfterLast(':'))]
@@ -223,25 +225,28 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
         return null
     }
 
-    fun putNamed(key: String, crc: Long, len: Long, scope: String?) = named.put(key, Line(crc, len, scope.orEmpty()))
+    fun putNamed(key: String, crc: Long, len: Long, scope: String?) = indexOf(key).put(key, Line(crc, len, scope.orEmpty()))
 
     fun putPic(artId: Long, crc: Long, len: Long) = pics.put(pic(java.lang.Long.toHexString(artId)), Line(crc, len, ""))
 
-    fun putAlias(key: String, crc: Long, len: Long) = pics.put(key, Line(crc, len, ""))
-
-    fun scoped(key: String, scope: String): Boolean = named.lines[key]?.scopes?.split(SCOPES)?.contains(scope) == true
+    fun scoped(key: String, scope: String): Boolean {
+        val s = lineOf(key)?.scopes ?: return false
+        return s.isEmpty() && key.startsWith(ALIAS) || scope in s.split(SCOPES)
+    }
 
     fun rescope(key: String, scope: String) {
-        val l = named.lines[key] ?: return
+        val i = indexOf(key)
+        val l = i.lines[key] ?: return
         val store = scope.substringBefore(STORE)
-        named.append(key, Line(l.crc, l.len, (l.scopes.split(SCOPES).filter { it.isNotEmpty() && it.substringBefore(STORE) != store } + scope).joinToString(SCOPES)))
+        i.append(key, Line(l.crc, l.len, (l.scopes.split(SCOPES).filter { it.isNotEmpty() && it.substringBefore(STORE) != store } + scope).joinToString(SCOPES)))
     }
 
     fun namedCrc(key: String): Long? = lineOf(key)?.crc
 
     fun dropNamed(key: String) {
-        val old = named.lines.remove(key) ?: return
-        named.compact()
+        val i = indexOf(key)
+        val old = i.lines.remove(key) ?: return
+        i.compact()
         unref(old)
     }
 

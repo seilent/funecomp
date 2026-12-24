@@ -40,7 +40,7 @@ class ThumbWorker(
 
     private class Waiter(val done: (LinkPort.Cover) -> Unit)
 
-    private class Check(val track: Long, val stamp: Long, val scope: String, val round: Int) {
+    private class Check(val track: Long, val stamp: Long, val artId: Long, val scope: String, val round: Int) {
         var lates = 0
         var busy = 0
     }
@@ -89,7 +89,6 @@ class ThumbWorker(
     private var bgAt = 0L
     private val lates = HashMap<String, Long>()
     private val refused = HashSet<String>()
-    private val unbound = HashMap<String, ArtRef.Track>()
 
     private val media = object : LinkedHashMap<String, Bitmap>(MEDIA_KEEP, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?) = size > MEDIA_KEEP
@@ -97,10 +96,6 @@ class ThumbWorker(
 
     private val recent = object : LinkedHashMap<String, Landed>(RECENT, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Landed>?) = size > RECENT
-    }
-
-    private val unboundBytes = object : LinkedHashMap<String, ByteArray>(UNBOUND, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?) = size > UNBOUND
     }
 
     @Volatile var onMedia: (() -> Unit)? = null
@@ -124,7 +119,6 @@ class ThumbWorker(
         exec.execute {
             val moved = thumbs.rev(key, libRev)
             recent.clear()
-            if (moved) unbind()
             val held = wants.values.filter { it.hold == Hold.REV }
             for (w in held) w.hold = null
             if (!hello && (moved || held.isNotEmpty())) cleared()
@@ -266,7 +260,7 @@ class ThumbWorker(
             try {
                 checked(key, once)
             } catch (e: RuntimeException) {
-                log("check $key: $e")
+                log("check ${key?.let { Thumbs.label(it) }}: $e")
                 if (key == null) once(null) else failed(key, once)
             }
         }
@@ -286,13 +280,13 @@ class ThumbWorker(
         for (w in wants.values.toList()) if (w.check != null && w.owned && flight?.want !== w) unready(w)
     }
 
-    private fun recheck(track: Long, stamp: Long, key: String) {
+    private fun recheck(track: Long, stamp: Long, artId: Long, key: String) {
         val s = scope() ?: return
         if (!live() || thumbs.scoped(key, s) || wants.containsKey(key) || "$key $s" in unchecked) return
         val c = checks.remove(key)?.takeIf { it.scope == s }
-        checks[key] = c ?: Check(track, stamp, s, round)
+        checks[key] = c ?: Check(track, stamp, artId, s, round)
         if (c != null) return
-        log("check $key queued")
+        log("check ${Thumbs.label(key)} queued")
         onCheck?.invoke()
     }
 
@@ -307,7 +301,7 @@ class ThumbWorker(
             done(Fill.Skipped)
             return
         }
-        wants[key] = Want(c.track, Proto.artMaxPx, null, c.stamp).also {
+        wants[key] = Want(c.track, Proto.artMaxPx, null, c.stamp, c.artId, s).also {
             it.bg = done
             it.owned = true
             it.check = c
@@ -329,29 +323,18 @@ class ThumbWorker(
             thumbs.putNamed(w.key, crc, len, at)
             return
         }
-        thumbs.putPic(artId, crc, len)
-        if (artId == w.artId || at == null || at != w.scope || at != scope()) return
-        thumbs.putAlias(w.key, crc, len)
-        log("art album fallback ${java.lang.Long.toUnsignedString(w.track)}")
-    }
-
-    private fun loose(w: Want, bytes: ByteArray) {
-        unbound[w.key] = ArtRef.Track(w.track, w.named ?: return)
-        unboundBytes[w.key] = bytes
-        log("art album unbound ${java.lang.Long.toUnsignedString(w.track)}")
-        landed(w.key)
-    }
-
-    private fun unbind() {
-        if (unbound.isEmpty()) return
-        val refs: Set<Any> = unbound.values.toSet()
-        covers()?.let { a -> a.keys().filter { it is ArtKey.Cover && it.ref in refs }.forEach(a::remove) }
-        unbound.clear()
-        unboundBytes.clear()
+        if (artId != 0L) thumbs.putPic(artId, crc, len)
+        if (artId == w.artId) {
+            thumbs.dropNamed(w.key)
+            return
+        }
+        if (at == null || artId != 0L && (at != w.scope || at != scope())) return
+        thumbs.putNamed(w.key, crc, len, at.takeIf { artId == 0L })
+        log("art album fallback ${java.lang.Long.toUnsignedString(w.track)}${if (artId == 0L) " no id" else ""}")
     }
 
     private fun hadIn(key: String): Fill? = when {
-        thumbs.holds(key) || key in unbound -> Fill.Cached
+        thumbs.holds(key) -> Fill.Cached
         thumbs.missed(key) -> Fill.Missed
         else -> null
     }
@@ -417,7 +400,7 @@ class ThumbWorker(
     }
 
     private fun screen(track: Long, stamp: Long, artId: Long, key: String, waiter: Waiter, asked: Long) {
-        val bytes = thumbs.readNamed(key) ?: unboundBytes[key]
+        val bytes = thumbs.readNamed(key)
         val w = wants[key]
         foreAt = now()
         val l = if (bytes == null && w == null) twinOf(track, Proto.artMaxPx) else null
@@ -425,7 +408,7 @@ class ThumbWorker(
             bytes != null -> {
                 log("thumb ${Thumbs.label(key)} hit ${foreAt - asked} ms")
                 waiter.done(LinkPort.Cover.Bytes(bytes))
-                if (artId == 0L) recheck(track, stamp, key)
+                recheck(track, stamp, artId, key)
             }
             !live() || w?.due != null -> {
                 if (w != null && w.owned && w.bg == null && live()) {
@@ -574,7 +557,6 @@ class ThumbWorker(
         val all = wants.values.toList()
         wants.clear()
         recent.clear()
-        unbind()
         nowWant = null
         mediaWant = null
         lates.clear()
@@ -607,7 +589,7 @@ class ThumbWorker(
         val w = pick(now()) ?: return
         w.due = null
         w.late = null
-        val from = w.named?.takeIf { w.artId != 0L && !w.fresh }?.let { Thumbs.named(w.track, it) }?.takeIf(thumbs::holds)
+        val from = w.named?.takeIf { w.artId != 0L && w.check == null && !w.fresh }?.let { Thumbs.named(w.track, it) }?.takeIf(thumbs::holds)
         val f = Flight(w, gen, card().epoch, s, scope(), from)
         flight = f
         val have = when {
@@ -662,7 +644,7 @@ class ThumbWorker(
         try {
             r = g.run(w.track, w.px, have)
             val got = r
-            if (got is ArtGet.Outcome.Image && (w.artId == 0L || replied(got) != 0L)) {
+            if (got is ArtGet.Outcome.Image) {
                 file = try {
                     thumbs.store(if (w.named != null) thumbs.namedFile(got.crc, got.jpeg.size.toLong()) else thumbs.file(got.crc), got.jpeg)
                 } catch (e: IOException) {
@@ -734,11 +716,9 @@ class ThumbWorker(
                     thumbs.put(w.key, w.album, w.px, r.crc)
                     landed(w.key)
                 }
-                val bare = w.artId != 0L && replied(r) == 0L
-                if (bare) loose(w, r.jpeg)
                 if (w.owned) log("${if (w.check != null) "check" else "fill"} ${w.name} ${r.jpeg.size} bytes ${end - sent} ms")
                 served(w, r.jpeg)
-                settle(w, if (file != null || bare) Fill.Got else Fill.Unsaved)
+                settle(w, if (file != null) Fill.Got else Fill.Unsaved)
                 land(f, w, r.crc, r.jpeg, replied(r))
             }
             r is ArtGet.Outcome.Have -> {
@@ -747,8 +727,7 @@ class ThumbWorker(
                 if (bytes != null) {
                     when {
                         w.named == null -> thumbs.put(w.key, w.album, w.px, r.crc)
-                        w.artId == 0L -> f.scope?.let { thumbs.rescope(w.key, it) }
-                        replied(r) == 0L -> loose(w, bytes)
+                        w.artId == 0L || w.check != null && replied(r) == 0L -> f.scope?.let { thumbs.rescope(w.key, it) }
                         else -> bind(w, replied(r), r.crc, bytes.size.toLong(), f.scope)
                     }
                     landed(w.key)
@@ -888,10 +867,6 @@ class ThumbWorker(
     private fun twinOf(track: Long, px: Int): Landed? = recent[Thumbs.key(track, px)]?.takeIf { it.gen == gen && it.epoch == card().epoch && it.scope == scope() }
 
     private fun stash(w: Want, l: Landed.Image): Boolean {
-        if (w.artId != 0L && l.artId == 0L) {
-            loose(w, l.bytes)
-            return true
-        }
         val len = l.bytes.size.toLong()
         return try {
             thumbs.stored(thumbs.store(if (w.named != null) thumbs.namedFile(l.crc, len) else thumbs.file(l.crc), l.bytes))
@@ -933,7 +908,6 @@ class ThumbWorker(
     companion object {
         private const val MEDIA_KEEP = 4
         private const val RECENT = 4
-        private const val UNBOUND = 32
         private const val BUSY_TRIES = 3
     }
 }
