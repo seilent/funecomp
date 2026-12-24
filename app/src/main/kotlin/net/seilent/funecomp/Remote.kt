@@ -704,24 +704,24 @@ object Remote : Control, LinkPort {
     }
 
     override fun blockArt(e: ArtCache.Entry) {
-        val crc = shownCrc(e)
+        val h = device.hello
         resetBackdrop()
         blockExec.execute {
             saving("block ${e.name}") {
                 val a = artist ?: return@saving
                 val s = a.withSha(e)
-                if (a.blocked(s)) Log.i(TAG, "art block ${e.name} already recorded") else blockArt(s, crc)
+                if (a.blocked(s)) Log.i(TAG, "art block ${e.name} already recorded") else blockArt(s, shownCrc(a, e, h))
             }
         }
     }
 
     override fun wrongArtist(e: ArtCache.Entry) {
-        val crc = shownCrc(e)
+        val h = device.hello
         resetBackdrop()
         blockExec.execute {
             saving("wrong artist ${e.name}") {
                 val a = artist ?: return@saving
-                if (rejected(a, e)) Log.i(TAG, "art wrong artist ${e.name} already recorded") else wrongArtist(e, crc)
+                if (rejected(a, e)) Log.i(TAG, "art wrong artist ${e.name} already recorded") else wrongArtist(e, shownCrc(a, e, h))
             }
         }
     }
@@ -761,9 +761,8 @@ object Remote : Control, LinkPort {
         blockExec.execute { saving("block unit photo $name") { unitBlock(a, "name:${Names.fold(name)}", name, mbid, crc, e, dev) } }
     }
 
-    private fun shownCrc(e: ArtCache.Entry): Long? {
-        val h = device.hello ?: return null
-        val a = artist ?: return null
+    private fun shownCrc(a: ArtistArt, e: ArtCache.Entry, h: HelloReply?): Long? {
+        h ?: return null
         if (h.has("imgSource")) a.pushCrc(e)?.let { return it }
         return a.renderedCrc(e, h.backdropW ?: return null, h.backdropH ?: return null)
     }
