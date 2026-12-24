@@ -149,6 +149,8 @@ class ThumbWorker(
         exec.execute {
             thumbs.cardReady()
             for (w in wants.values) if (w.hold == Hold.CARD) w.hold = null
+            mediaWant?.let { soon(it) }
+            nowWant?.let { soon(it) }
             cleared()
             pump()
         }
@@ -156,8 +158,20 @@ class ThumbWorker(
 
     fun want(track: Long, px: Int, album: String?) {
         val b = Thumbs.bucket(px)
-        if (synchronized(media) { media.containsKey(Thumbs.key(track, b)) }) return
-        exec.execute { take(Thumbs.MEDIA, track, b, album, null) }
+        exec.execute {
+            if (synchronized(media) { media.containsKey(Thumbs.key(track, b)) }) unmedia(null) else take(Thumbs.MEDIA, track, b, album, null)
+        }
+    }
+
+    fun unwant() {
+        if (!exec.isShutdown) exec.execute { unmedia(null) }
+    }
+
+    private fun unmedia(key: String?) {
+        val w = mediaWant?.takeIf { it.key != key } ?: return
+        w.media = false
+        mediaWant = null
+        drop(w)
     }
 
     fun cover(track: Long, px: Int, named: Long?, done: (LinkPort.Cover) -> Unit): () -> Unit {
@@ -415,6 +429,7 @@ class ThumbWorker(
 
     private fun take(slot: Int, track: Long, px: Int, album: String?, waiter: Waiter?) {
         val key = Thumbs.key(track, px)
+        if (slot == Thumbs.MEDIA) unmedia(key)
         if (thumbs.missed(key)) {
             waiter?.done?.invoke(LinkPort.Cover.None)
             return
@@ -445,7 +460,10 @@ class ThumbWorker(
             Want(track, px, album).also { wants[key] = it }
         }
         album?.let { w.album = it }
-        waiter?.let { w.waiters += it }
+        waiter?.let {
+            w.waiters += it
+            soon(w)
+        }
         when (slot) {
             Thumbs.NOW_PLAYING -> {
                 if (nowWant !== w) {
@@ -454,17 +472,16 @@ class ThumbWorker(
                     w.np = true
                 }
             }
-            Thumbs.MEDIA -> if (mediaWant !== w) {
-                mediaWant?.let {
-                    it.media = false
-                    mediaWant = null
-                    drop(it)
-                }
+            Thumbs.MEDIA -> {
                 mediaWant = w
                 w.media = true
             }
         }
         pump()
+    }
+
+    private fun soon(w: Want) {
+        if (w.late == null && !w.owned) w.due = null
     }
 
     private fun lose(w: Want) {
@@ -774,7 +791,7 @@ class ThumbWorker(
             if (!waiting) expire(w)
             return
         }
-        if (w.waiters.isEmpty() && w.tries > BUSY_TRIES) {
+        if (w.waiters.isEmpty() && (late || !w.media) && w.tries > BUSY_TRIES) {
             log("thumb ${w.key} dropped after ${w.tries} busy")
             remove(w)
             return

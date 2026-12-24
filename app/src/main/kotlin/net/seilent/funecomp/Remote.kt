@@ -302,6 +302,7 @@ object Remote : Control, LinkPort {
     private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "clock").apply { isDaemon = true } }
     private var transition: ScheduledFuture<*>? = null
     @Volatile private var thumbs: ThumbWorker? = null
+    @Volatile private var mediaShown: (() -> Unit)? = null
     @Volatile private var precache: Precache? = null
     val phoneLyrics: PhoneLyrics = PhoneLyrics(Lyrics::phone, Lyrics::phoneChain, { phoneKit.poke() }, { Lyrics.picks }) { Log.i(TAG, it) }
     override val phoneKit: KitPhoneLyrics = KitPhoneLyrics(phoneLyrics, { device.playback.state }, Links.npShown)
@@ -547,6 +548,7 @@ object Remote : Control, LinkPort {
         val c = context.applicationContext
         thumbs ?: ThumbWorker(File(c.filesDir, "thumb"), { link?.session }, { device.card }, { device.has("art") }, ::unitScope, { Kit.host.art }) { Log.i(TAG, it) }.also {
             it.onArt = { synchronized(portLock) { port?.onArt() } }
+            it.onMedia = { mediaShown?.invoke() }
             thumbs = it
         }
     }
@@ -575,8 +577,8 @@ object Remote : Control, LinkPort {
 
     private fun bootKey(): String = device.hello?.bootId?.let { java.lang.Long.toUnsignedString(it) } ?: "0"
 
-    fun wantArt(track: Long, px: Int, album: String?) {
-        if (device.has("art")) thumbs?.want(track, px, album)
+    fun wantArt(track: Long?, px: Int, album: String?) {
+        if (track == null) thumbs?.unwant() else if (device.has("art")) thumbs?.want(track, px, album)
     }
 
     override fun cover(track: Long, px: Int, named: Long?, done: (LinkPort.Cover) -> Unit): () -> Unit {
@@ -617,7 +619,7 @@ object Remote : Control, LinkPort {
     fun mediaArt(track: Long, px: Int): Bitmap? = thumbs?.media(track, px)
 
     fun onMediaArt(f: (() -> Unit)?) {
-        thumbs?.onMedia = f
+        mediaShown = f
     }
 
     fun artist(context: Context, http: Http = UrlHttp()): ArtistArt = synchronized(lock) {

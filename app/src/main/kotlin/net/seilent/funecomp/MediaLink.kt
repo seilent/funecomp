@@ -28,7 +28,7 @@ class MediaLink(
     private val context: Context,
     private val control: Control,
     private val level: VolumeLevel,
-    private val art: (Long, String?) -> Bitmap? = { _, _ -> null },
+    private val art: (Long?, String?) -> Bitmap? = { _, _ -> null },
     private val open: () -> PendingIntent? = { null },
     private val stop: () -> Unit,
 ) {
@@ -38,6 +38,8 @@ class MediaLink(
     internal var volume: VolumeProvider? = null
         private set
     private var volumeKey: List<Any?>? = null
+    var image: Bitmap? = null
+        private set
     private var sending = false
     private var pending: Int? = null
     private var scope: CoroutineScope? = null
@@ -87,7 +89,8 @@ class MediaLink(
             session = it
         }
         val st = device.playback.state
-        val image = st.library?.let { art(it, st.album) }
+        val image = art(st.library, st.album)
+        this.image = image
         val meta = listOf(device.playing, st.title, artist(st), st.album, st.durationMs, image)
         if (meta != shown) {
             shown = meta
@@ -102,8 +105,10 @@ class MediaLink(
         session?.let {
             it.isActive = false
             it.release()
+            art(null, null)
         }
         session = null
+        image = null
         shown = null
         volume = null
         volumeKey = null

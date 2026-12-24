@@ -17,6 +17,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -33,6 +34,7 @@ import net.seilent.funecomp.ui.statusText
 class LinkService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private var posted: String? = null
+    private var cover: Bitmap? = null
     private var foreground = false
     private var slot = ID
     private var onMedia = false
@@ -42,7 +44,7 @@ class LinkService : Service() {
     private val alert = BatteryAlert()
     private val media by lazy { MediaLink(this, Remote, Links.volume, { track, album ->
         Remote.wantArt(track, MediaLink.ART_PX, album)
-        Remote.mediaArt(track, MediaLink.ART_PX)
+        track?.let { Remote.mediaArt(it, MediaLink.ART_PX) }
     }, { open() }) { stop() } }
 
     private var a2dpProxy: BluetoothA2dp? = null
@@ -255,9 +257,11 @@ class LinkService : Service() {
         val st = device.playback.state
         val send = Firmwares.clause(Remote.phase == Phase.LIVE) != null
         val shown = media.active && !send
-        val t = if (shown) "media ${st.title} ${MediaLink.artist(st)}" else text()
-        if (t == posted) return
+        val t = if (shown) "media ${st.library} ${st.title} ${MediaLink.artist(st)}" else text()
+        val image = if (shown) media.image else null
+        if (t == posted && (image == null || image === cover)) return
         posted = t
+        cover = image
         val m = if (shown) media.notification(MEDIA, open(), device) else null
         val n = m ?: notification(text())
         if (send && onMedia) front(if (slot == ID) ALT_ID else ID, n) else getSystemService(NotificationManager::class.java).notify(slot, n)
