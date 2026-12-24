@@ -84,7 +84,6 @@ object Groups {
         "receiver",
         "phoneFiles",
         "imgSource",
-        "artId",
         "heartState",
         "libNext",
         "web",
@@ -932,6 +931,7 @@ data class LibRow(
     val year: Int? = null,
     val favorite: Boolean? = null,
     val spotMs: Long? = null,
+    val art: Long? = null,
 ) {
     fun write(o: TlvWriter) = o.apply {
         str(Tags.LibRow.name, name)
@@ -940,6 +940,7 @@ data class LibRow(
         str(Tags.LibRow.key, key)
         str(Tags.LibRow.mbid, mbid)
         str(Tags.LibRow.artist, artist)
+        u64(Tags.LibRow.art, art)
         bool(Tags.LibRow.noDelete, noDelete)
         str(Tags.LibRow.album, album)
         str(Tags.LibRow.albumKey, albumKey)
@@ -1105,12 +1106,13 @@ data class ImgAbort(val name: String, val offset: Long, val code: Int) {
     }
 }
 
-data class ArtGetReply(val crc: Long?, val total: Long?, val w: Int?, val h: Int?, val offset: Long, val data: ByteArray?) {
+data class ArtGetReply(val crc: Long?, val total: Long?, val w: Int?, val h: Int?, val offset: Long, val data: ByteArray?, val art: Long? = null) {
     fun encode() = tlv {
         u32(Tags.ArtGetReply.crc, crc)
         u32(Tags.ArtGetReply.total, total)
         u16(Tags.ArtGetReply.w, w)
         u16(Tags.ArtGetReply.h, h)
+        u64(Tags.ArtGetReply.art, art)
         u32(Tags.ArtGetReply.offset, offset)
         bytes(Tags.ArtGetReply.data, data)
     }

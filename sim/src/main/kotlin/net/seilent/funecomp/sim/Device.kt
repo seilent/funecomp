@@ -587,6 +587,9 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var outputSent = Enums.Output.wired
     private var rescanLib = opts.rescanLib
     private var artDir = opts.artDir
+    private val artIds = HashMap<String, Long>()
+    private var artUntil: Long? = null
+    private var artRebuildAt: Long? = null
     private var lastBattery = -1
     private val lyrs = HashMap<Long, Lyr>()
     private val offsets = HashMap<Long, Int>(opts.lyrOffsets.filterValues { it != 0 })
@@ -683,6 +686,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             images[fold(name)] = Stored(name, null, crc(bytes), bytes, ++storeClock, Meta(false, UNIT_PHOTO, null))
         }
         eqFaults()
+        artPend(started)
         opts.lrcDir?.listFiles { f -> f.name.endsWith(".lrc") }?.forEach { f ->
             val id = f.name.removeSuffix(".lrc").toULongOrNull()?.toLong()
             val bytes = f.readBytes()
@@ -1427,13 +1431,28 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         }
         if (scanLeft > 0) scanLeft--
         scanNext?.let { next ->
-            if (!scanning()) {
+            if (!reading()) {
                 scanNext = null
                 replace(next, requeue = queue.any { it !in next.byId })
                 scanUntil = now()
                 scanLeft = 0
+                artPend(now())
                 opts.log("scan done rev=${lib.rev} snapRev=${lib.snapRev}")
                 send(out, Msg.STATE, state(out = out))
+            }
+        }
+        artRebuildAt?.let { at ->
+            if (now() >= at) {
+                artRebuildAt = null
+                artIds.clear()
+                artPend(now())
+                artMoved("art rebuild", out)
+            }
+        }
+        artUntil?.let { at ->
+            if (now() >= at && !reading()) {
+                artUntil = null
+                artMoved("art ids published", out)
             }
         }
         delRescanAt?.let { at ->
@@ -1485,11 +1504,14 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         follow()
     }
 
-    private fun scanning() = now() < scanUntil || scanLeft > 0
+    private fun reading() = now() < scanUntil || scanLeft > 0
+
+    private fun scanning() = reading() || artUntil != null
 
     private fun scanFound(any: Boolean): Long? {
         if (!scanning() || (!any && lib.tracks.isNotEmpty())) return null
         val next = scanNext ?: lib
+        if (!reading()) return next.tracks.size.toLong()
         val ticks = faults.scanTicks
         if (ticks != null) return next.tracks.size.toLong() * (ticks - scanLeft) / ticks
         return next.tracks.size * (now() - scanFrom) / (scanUntil - scanFrom)
@@ -1996,7 +2018,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             Msg.IMG_LIST -> imgList(body, out)
             Msg.IMG_DEL -> artState(imgDel(body), out)
             Msg.IMG_TAG -> artState(imgTag(body), out)
-            Msg.ART_GET -> artGet(body)
+            Msg.ART_GET -> artGet(body, out)
             Msg.LRC_PUT -> lrcPut(body, out)
             Msg.LRC_DOC -> lrcDoc(body, out)
             Msg.LRC_DEL -> lrcDel(body)
@@ -3300,10 +3322,13 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         revCode(b, Tags.LibGet.libRev, Tags.LibGet.snapRev, listView(view), false)?.let { return revFail(it) }
         val parent = b.str(Tags.LibGet.parent) ?: ""
         openFail(view, parent)?.let { return it }
-        val del = delBoth(out) && (view == Enums.View.albums || view == Enums.View.artistAlbums || view == Enums.View.searchAlbums)
+        val albums = view == Enums.View.albums || view == Enums.View.artistAlbums || view == Enums.View.searchAlbums
+        val del = delBoth(out) && albums
+        val ids = both(out, Feature.artId) && albums
         val lists = both(out, Feature.playlistEdit) && view == Enums.View.playlists && parent.isEmpty()
         val rows = lib.rows(view, parent, trackArtist(out), both(out, Feature.artistSongs) && view != Enums.View.albumTracks, byAlbum)?.map { r ->
-            val row = if (v11) r else r.copy(mbid = null)
+            val plain = if (v11) r else r.copy(mbid = null)
+            val row = if (ids) plain.copy(art = plain.key?.let { artId(it) }) else plain
             val kept = if (del && row.first?.let { f -> f in faults.noDelete } == true) row.copy(noDelete = true) else row
             if (lists && writable(kept.key)) kept.copy(writable = true) else kept
         } ?: return Answer.Fail(Err.staleRev, "stale rev")
@@ -3732,11 +3757,25 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val next = rescanLib ?: return
         rescanLib = null
         opts.rescanArtDir?.let { artDir = it }
-        if (lib.tracks.isEmpty() && scanning()) {
+        artIds.entries.removeAll { (key, id) -> key !in faults.artStale && pictureId(key) != id }
+        artRebuildAt = faults.artRebuildMs?.let { now() + it }
+        if (lib.tracks.isEmpty() && reading()) {
             scanNext = next
         } else {
             replace(next, requeue = queue.any { it !in next.byId })
+            artPend(now())
         }
+    }
+
+    private fun artPend(at: Long) {
+        faults.artPendingMs?.let { artUntil = at + it }
+    }
+
+    private fun artMoved(what: String, out: Out) {
+        lib.rev++
+        lib.snapRev++
+        opts.log("$what rev=${lib.rev} snapRev=${lib.snapRev}")
+        send(out, Msg.STATE, state(out = out))
     }
 
     private fun prune() {
@@ -4005,21 +4044,21 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun heldNames(): Set<String> = lib.rows(Enums.View.artists, "").orEmpty().mapTo(HashSet()) { fold(it.name ?: "") }
 
-    private fun artGet(b: Node): Answer {
+    private fun artGet(b: Node, out: Out): Answer {
         val track = b.long(Tags.ArtGet.track) ?: return Answer.Fail(Err.badValue, "no track")
         val px = b.int(Tags.ArtGet.px) ?: return Answer.Fail(Err.badValue, "no px")
-        return artGet(track, px, b.long(Tags.ArtGet.offset) ?: 0, b.long(Tags.ArtGet.have))
+        return artGet(track, px, b.long(Tags.ArtGet.offset) ?: 0, b.long(Tags.ArtGet.have), out)
     }
 
-    private fun artGet(track: Long, px: Int, offset: Long, have: Long?): Answer {
-        if (track == 0L) return phoneArt(px, offset, have)
+    private fun artGet(track: Long, px: Int, offset: Long, have: Long?, out: Out): Answer {
+        if (track == 0L) return phoneArt(px, offset, have, out)
         if (track !in lib.byId) return Answer.Fail(Err.staleRev, "stale rev")
         val s = px.coerceIn(Proto.artMinPx, Proto.artMaxPx)
         encoded()
-        artCache?.takeIf { it.track == track && it.px == s && it.rev == lib.snapRev }?.let { return serve(it.art, track, px, s, offset, have) }
+        artCache?.takeIf { it.track == track && it.px == s && it.rev == lib.snapRev }?.let { return serve(it.art, track, px, s, offset, have, out) }
         val ms = faults.artMs ?: return encode(track, s)?.let { a ->
             artCache = Cached(track, s, lib.snapRev, a)
-            serve(a, track, px, s, offset, have)
+            serve(a, track, px, s, offset, have, out)
         } ?: Answer.Fail(Err.notFound, "not found")
         val cover = coverFile(track) != null
         if (!cover && encodes.isEmpty()) return Answer.Fail(Err.notFound, "not found")
@@ -4031,7 +4070,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val at = minOf(e.end, now + Proto.requestTimeoutMs)
         return Answer.Later(at - now, at) {
             encoded()
-            if (!e.done) Answer.Fail(Err.busy, "busy") else e.art?.let { serve(it, track, px, s, offset, have) } ?: Answer.Fail(Err.notFound, "not found")
+            if (!e.done) Answer.Fail(Err.busy, "busy") else e.art?.let { serve(it, track, px, s, offset, have, out) } ?: Answer.Fail(Err.notFound, "not found")
         }
     }
 
@@ -4046,36 +4085,50 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         }
     }
 
-    private fun phoneArt(px: Int, offset: Long, have: Long?): Answer {
+    private fun phoneArt(px: Int, offset: Long, have: Long?, out: Out): Answer {
         if (stream.current() == null) return Answer.Fail(Err.staleRev, "stale rev")
         val c = stream.cover() ?: return Answer.Fail(Err.notFound, "no art")
-        return serve(Art(c.crc, c.w, c.h, c.bytes), 0L, px, px, offset, have)
+        return serve(Art(c.crc, c.w, c.h, c.bytes), 0L, px, px, offset, have, out)
     }
 
-    private fun serve(a: Art, track: Long, px: Int, s: Int, offset: Long, have: Long?): Answer {
+    private fun serve(a: Art, track: Long, px: Int, s: Int, offset: Long, have: Long?, out: Out): Answer {
+        val art = if (offset == 0L && both(out, Feature.artId)) replyId(track) else null
         if (offset == 0L && have == a.crc) {
             opts.log("art have track=$track px=$s")
-            return Answer.Ok(ArtGetReply(a.crc, a.bytes.size.toLong(), a.w, a.h, 0, null).encode())
+            return Answer.Ok(ArtGetReply(a.crc, a.bytes.size.toLong(), a.w, a.h, 0, null, art).encode())
         }
         if (offset > 0 && have != null && have != a.crc) {
             opts.log("art restart track=$track px=$s")
-            return serve(a, track, px, s, 0, null)
+            return serve(a, track, px, s, 0, null, out)
         }
         if (offset !in 0..a.bytes.size.toLong()) return Answer.Fail(Err.badValue, "bad offset")
         val end = minOf(a.bytes.size.toLong(), offset + Proto.artChunk)
         val data = a.bytes.copyOfRange(offset.toInt(), end.toInt())
         opts.log("art get track=$track px=$s offset=$offset bytes=${data.size} total=${a.bytes.size}")
         return Answer.Ok(
-            if (offset == 0L) ArtGetReply(a.crc, a.bytes.size.toLong(), a.w, a.h, 0, data).encode()
+            if (offset == 0L) ArtGetReply(a.crc, a.bytes.size.toLong(), a.w, a.h, 0, data, art).encode()
             else ArtGetReply(null, null, null, null, offset, data).encode(),
         )
     }
 
-    private fun coverFile(track: Long): File? {
-        val dir = artDir ?: return null
-        val key = lib.albumKey(track) ?: return null
-        return File(dir, "$key.jpg").takeIf { it.isFile }
+    private fun coverKey(track: Long): String? = lib.albumKey(track)?.let { faults.artFallback[it] ?: it }
+
+    private fun coverFile(track: Long): File? = coverKey(track)?.let { pictureFile(it) }
+
+    private fun pictureFile(key: String): File? = artDir?.let { File(it, "$key.jpg") }?.takeIf { it.isFile }
+
+    private fun pictureId(key: String): Long? {
+        val f = pictureFile(faults.artSameId[key] ?: key) ?: return null
+        val sum = MessageDigest.getInstance("MD5").digest(f.readBytes())
+        return (7 downTo 0).fold(0L) { id, i -> (id shl 8) or (sum[i].toLong() and 0xFF) }.takeIf { it != 0L } ?: 1L
     }
+
+    private fun artId(key: String): Long? = artIds[key] ?: if (artUntil != null) null else pictureId(key)?.also {
+        artIds[key] = it
+        opts.log("art id $key ${java.lang.Long.toHexString(it)}")
+    }
+
+    private fun replyId(track: Long): Long? = if (lib.albumKey(track) in faults.artUnbound) null else coverKey(track)?.let { artId(it) }
 
     private fun encode(track: Long, px: Int): Art? {
         val f = coverFile(track) ?: return null

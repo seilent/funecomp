@@ -217,6 +217,12 @@ class Faults(specs: List<String>) {
     var cardPage = false
     var artHold = 0L
     var artMs: Long? = null
+    val artFallback = HashMap<String, String>()
+    val artUnbound = HashSet<String>()
+    val artSameId = HashMap<String, String>()
+    val artStale = HashSet<String>()
+    var artRebuildMs: Long? = null
+    var artPendingMs: Long? = null
     var output: Pair<Int, Long>? = null
     var snapLate = 0L
     var phoneLateMeta: Long? = null
@@ -512,6 +518,11 @@ class Faults(specs: List<String>) {
                 "card-page" -> cardPage = true
                 "art-hold" -> artHold = v.toLong()
                 "art-ms" -> artMs = v.toLongOrNull()?.takeIf { it >= 0 } ?: throw IllegalArgumentException("art-ms: encode ms missing in $v")
+                "art-fallback" -> artFallback += artKeys(k, v)
+                "art-unbound" -> artUnbound += artKey(k, v)
+                "art-same-id" -> artKeys(k, v).let { (a, b) -> artSameId[b] = a }
+                "art-stale" -> artStale += artKey(k, v)
+                "art-pending-ms" -> artPendingMs = v.toLongOrNull()?.takeIf { it > 0 } ?: throw IllegalArgumentException("art-pending-ms: ms missing in $v")
                 "output" -> {
                     val o = Enums.Output.names.entries.firstOrNull { it.value == v.substringBefore('@') }?.key?.takeIf { it == Enums.Output.wired || it == Enums.Output.btHeadset }
                         ?: throw IllegalArgumentException("output: wired or btHeadset, not $v")
@@ -672,6 +683,8 @@ class Faults(specs: List<String>) {
                     eqSetLateMs = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("eq-set-late: delay missing in $k")
                 } else if (k.startsWith("arm-late@")) {
                     armLateMs = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("arm-late: delay missing in $k")
+                } else if (k.startsWith("art-rebuild@")) {
+                    artRebuildMs = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("art-rebuild: delay missing in $k")
                 } else if (k.startsWith("auto-update@")) {
                     val ms = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("auto-update: delay missing in $k")
                     require(v == "on" || v == "off") { "auto-update: on or off, not $v" }
@@ -699,6 +712,10 @@ class Faults(specs: List<String>) {
         val seq = head.substringBefore(':').toLongOrNull() ?: throw IllegalArgumentException("$k: seq missing in $v")
         return seq to head.substringAfter(':', "")
     }
+
+    private fun artKey(k: String, v: String, spec: String = v) = v.toULongOrNull()?.toString() ?: throw IllegalArgumentException("$k: album key missing in $spec")
+
+    private fun artKeys(k: String, v: String) = artKey(k, v.substringBefore(':'), v) to artKey(k, v.substringAfter(':', ""), v)
 
     private fun eqSlot(k: String, v: String, what: String): Pair<String, String> {
         val slot = v.substringBefore(':')
@@ -810,6 +827,7 @@ class Options(
         if (minor < 29) faults.features = faults.features and Groups.mask("srcMade").inv()
         if (minor < 37) faults.features = faults.features and Groups.mask("receiverMode").inv()
         if (minor < 40) faults.features = faults.features and Groups.mask("fetchShare").inv()
+        if (minor < 48) faults.features = faults.features and Groups.mask("artId").inv()
         require(minor < 23 || !faults.oldBind) { "bind, bind-window and bind-ms model a unit below minor 23" }
         require(minor >= 23 || faults.bindPendingMs == 0L) { "bind-pending needs minor 23" }
         require(cardEqAuto.none { it in cardEq }) { "card-eq and card-eq-auto name one file" }
@@ -817,6 +835,8 @@ class Options(
         require(faults.queueLag == 0L || minor >= 36 && faults.cardRun != null && !faults.cardOld) { "queue-lag models a landed card device from minor 36, with card-run" }
         require(minor >= 41 || faults.cardSeq.none { it.first == Enums.Card.unfinished }) { "card-seq unfinished models a unit from minor 41" }
         require(artists == null || minor >= 26) { "--artists models a unit from minor 26" }
+        require(minor >= 48 || faults.artPendingMs == null && faults.artRebuildMs == null && (faults.artStale + faults.artUnbound + faults.artSameId.keys + faults.artFallback.keys).isEmpty()) { "the album art id faults model a unit from minor 48" }
+        require(faults.artRebuildMs == null || rescanLib != null) { "art-rebuild counts from the rescan of --rescan-lib" }
         require(faults.autoUpdates.isEmpty() || board.playerPkg && minor >= 26) { "auto-update needs the AUTO UPDATE row: a board with player packages, from minor 26" }
         require(imageBuild == null || HEX32.matches(imageBuild)) { "--image-build is 32 lowercase hex, not $imageBuild" }
         require(pkgMinSeq == null || pkgMinSeq in updSeq + 1..0xFFFFFFFFL) { "--pkg-min-seq is above --upd-seq and at most 4294967295, not $pkgMinSeq" }
