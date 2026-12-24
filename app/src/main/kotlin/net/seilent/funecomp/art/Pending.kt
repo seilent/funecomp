@@ -1,5 +1,6 @@
 package net.seilent.funecomp.art
 
+import net.seilent.funecomp.push.syncedWrite
 import java.io.File
 import java.io.IOException
 
@@ -37,13 +38,9 @@ class Pending(private val file: File?, private val log: (String) -> Unit = {}) {
     private fun save() {
         val f = file ?: return
         try {
-            f.parentFile?.mkdirs()
-            val t = File(f.path + ".tmp")
-            t.writeText(set.joinToString("") { "${it.name}\t${it.mbid ?: ""}\n" }, Charsets.UTF_8)
-            if (!t.renameTo(f)) {
-                f.delete()
-                t.renameTo(f)
-            }
+            val dir = f.absoluteFile.parentFile
+            dir.mkdirs()
+            syncedWrite(f, set.joinToString("") { "${it.name}\t${it.mbid ?: ""}\n" }.toByteArray(), dir)
         } catch (e: IOException) {
             log("art pending save: $e")
         }

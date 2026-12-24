@@ -1,5 +1,6 @@
 package net.seilent.funecomp.art
 
+import net.seilent.funecomp.push.syncedWrite
 import net.seilent.funekit.artist.Sweep
 import java.io.File
 import java.io.FileOutputStream
@@ -242,31 +243,17 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
         val r = rev ?: return
         val k = dap ?: return
         val f = File(dir, indexName(k, r))
-        val tmp = File(f.path + ".tmp")
         try {
-            tmp.writeBytes(index.entries.joinToString("") { "${it.key}\t${it.value}\n" }.toByteArray())
+            syncedWrite(f, index.entries.joinToString("") { "${it.key}\t${it.value}\n" }.toByteArray(), dir)
         } catch (e: IOException) {
             log("thumb index not written: ${e.message}")
-            return
-        }
-        if (!tmp.renameTo(f)) {
-            f.delete()
-            tmp.renameTo(f)
         }
     }
 
     fun store(f: File, jpeg: ByteArray): File {
         if (f.isFile && f.length() == jpeg.size.toLong()) return f.also { it.setLastModified(System.currentTimeMillis()) }
         dir.mkdirs()
-        val tmp = File(f.path + ".tmp")
-        FileOutputStream(tmp).use { o ->
-            o.write(jpeg)
-            o.fd.sync()
-        }
-        if (!tmp.renameTo(f)) {
-            f.delete()
-            if (!tmp.renameTo(f)) throw IOException("rename ${tmp.name}")
-        }
+        syncedWrite(f, jpeg, dir)
         return f
     }
 

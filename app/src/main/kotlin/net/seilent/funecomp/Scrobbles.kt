@@ -301,7 +301,7 @@ object Scrobbles {
         val p = plays ?: return@post
         val before = p.open
         val events = p.frame(s, wallMs)
-        if (p.open != before) p.open?.let { save(it) }
+        if (p.open != before) p.open?.let { attempt { save(it) } }
         for (e in events) {
             val l = listen(e) ?: continue
             when (e) {
@@ -565,7 +565,7 @@ object Scrobbles {
         val f = File(dir ?: return, OPEN)
         val tmp = File(f.path + ".tmp")
         tmp.writeText(p.line() + "\n")
-        tmp.renameTo(f)
+        if (!tmp.renameTo(f)) throw IOException("rename ${tmp.name}")
     }
 
     private fun refresh(listenBrainz: String? = null) {

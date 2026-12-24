@@ -406,12 +406,7 @@ class Firmware(
 
     private fun save(f: File, b: ByteArray) {
         dir.mkdirs()
-        val tmp = File(f.path + ".tmp")
-        tmp.writeBytes(b)
-        if (!tmp.renameTo(f)) {
-            f.delete()
-            tmp.renameTo(f)
-        }
+        syncedWrite(f, b, dir)
     }
 
     companion object {
