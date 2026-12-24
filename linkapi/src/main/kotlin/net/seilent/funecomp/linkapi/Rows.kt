@@ -27,6 +27,8 @@ internal sealed interface Src {
 
     data object None : Src
 
+    data object Shut : Src
+
     data object Off : Src
 }
 
@@ -47,13 +49,13 @@ internal object Rows {
             Listing.Albums -> Src.At(V.albums, null)
             Listing.Songs -> Src.At(V.songs, null)
             Listing.Genres -> Src.At(V.genres, null)
-            Listing.Playlists -> Src.At(V.playlists, "", live = true)
+            Listing.Playlists -> if (!core.listsOn.value) Src.Shut else Src.At(V.playlists, "", live = true)
             is Listing.ArtistAlbums -> ids.key(Kind.Artist, listing.artist)?.let { Src.At(V.artistAlbums, it) } ?: Src.None
             is Listing.ArtistTracks -> if (!core.has(Feature.artistSongs)) Src.Off else ids.key(Kind.Artist, listing.artist)?.let { Src.At(V.artistSongs, it) } ?: Src.None
             is Listing.AlbumTracks -> Src.At(V.albumTracks, unsigned(listing.album))
             is Listing.GenreAlbums -> Src.Off
             is Listing.GenreTracks -> ids.key(Kind.Genre, listing.genre)?.let { Src.At(V.genres, it) } ?: Src.None
-            is Listing.PlaylistTracks -> ids.key(Kind.Playlist, listing.playlist)?.let { Src.At(V.playlists, it, live = true) } ?: Src.None
+            is Listing.PlaylistTracks -> if (!core.listsOn.value) Src.Shut else ids.key(Kind.Playlist, listing.playlist)?.let { Src.At(V.playlists, it, live = true) } ?: Src.None
             is Listing.Folder -> ids.key(Kind.Folder, listing.folder)?.let { Src.At(V.folders, it) } ?: Src.None
             is Listing.FolderTracks -> if (!plays) Src.Off else ids.key(Kind.Folder, listing.folder)?.let { Src.At(V.folders, it) } ?: Src.None
             is Listing.Search -> search(listing)

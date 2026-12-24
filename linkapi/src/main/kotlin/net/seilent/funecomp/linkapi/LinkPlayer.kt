@@ -213,6 +213,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
                 play(ids, index.coerceAtLeast(0), 0, listing)
             }
             Src.None -> throw Refused()
+            Src.Shut -> throw Refused(LinkCore.LISTS_OFF)
             Src.Off -> throw off(listing)
         }
         if (posMs > 0) start(posMs)
@@ -326,6 +327,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
         is Src.Joined -> addListed(cmd, listing, s.parts.last(), generation)
         is Src.Quick, Src.Queued -> add(cmd, LinkView(core, generation).page(listing, 0, Proto.playMaxTracks).rows.filter { it.kind == Kind.Song }.map { it.id })
         Src.None -> 0
+        Src.Shut -> throw Refused(LinkCore.LISTS_OFF)
         Src.Off -> throw off(listing)
     }
 

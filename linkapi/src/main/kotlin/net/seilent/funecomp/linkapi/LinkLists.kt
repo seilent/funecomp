@@ -47,6 +47,7 @@ internal class Edits(private val core: LinkCore) {
             is Src.Joined -> listed(t, s.parts.last())
             is Src.Quick, Src.Queued -> Batch(LinkView(core, t.generation).page(t.listing, 0, Proto.playMaxTracks).rows.filter { it.kind == Kind.Song }.map { it.id }, null, null, null, null)
             Src.None -> Batch(emptyList(), null, null, null, null)
+            Src.Shut -> throw Refused(LinkCore.LISTS_OFF)
             Src.Off -> throw UnsupportedOperationException(t.listing.toString())
         }
         else -> throw UnsupportedOperationException(t.toString())
@@ -170,11 +171,20 @@ class LinkFavorites(private val core: LinkCore, private val shown: StateFlow<Boo
 
 class LinkPlaylists(private val core: LinkCore) : Playlists {
     private val edits = Edits(core)
-    override val revision: StateFlow<Long> = core.libRevision.asStateFlow()
+    override val revision: StateFlow<Long> = core.listsRevision.asStateFlow()
+    override val available: StateFlow<Boolean> = core.listsOn.asStateFlow()
 
-    private fun source(id: Long): String? = core.ids.key(Kind.Playlist, id)
+    private fun on() {
+        if (!core.listsOn.value) throw Refused(LinkCore.LISTS_OFF)
+    }
+
+    private fun source(id: Long): String? {
+        on()
+        return core.ids.key(Kind.Playlist, id)
+    }
 
     override suspend fun create(tracks: TrackSet): Long? = try {
+        on()
         edits.add(Enums.PlOp.create, tracks)?.source?.let { core.ids.of(Kind.Playlist, it) }
     } catch (_: Unknown) {
         null
@@ -222,7 +232,7 @@ class LinkPlaylists(private val core: LinkCore) : Playlists {
     }
 }
 
-class LinkQuickplay(private val core: LinkCore) : Quickplay {
+class LinkQuickplay(private val core: LinkCore, override val historyOn: StateFlow<Boolean>) : Quickplay {
     override val revision: StateFlow<Long> = core.qpRevision.asStateFlow()
 
     private val offered = MutableStateFlow(false)

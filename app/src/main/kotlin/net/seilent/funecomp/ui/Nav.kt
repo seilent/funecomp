@@ -10,8 +10,10 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.staticCompositionLocalOf
+import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.EqSlots
 import net.seilent.funecomp.state.EqStage
+import net.seilent.funekit.api.Listing
 import net.seilent.funekit.gen.TokBoard
 import net.seilent.funekit.kit.motion.MoveEnds
 import net.seilent.funekit.kit.motion.MoveForms
@@ -173,6 +175,13 @@ class Nav(start: List<Page> = listOf(Page.Home), val gate: InputGate = InputGate
         val kit = pages.pages
         pages.pop(hooks.popKind(Turn(MoveKind.T4n, kit.lastOrNull(), kit.getOrNull(kit.lastIndex - 1), popping = true)))
         return true
+    }
+
+    fun off(d: DeviceState): Boolean = when (val p = (pages.top as? Screen.Music)?.music?.page) {
+        MusicPage.Playlists -> d.playlistsOff
+        is MusicPage.ListView -> d.playlistsOff && p.listing is Listing.PlaylistTracks
+        MusicPage.History -> d.historyOff
+        else -> false
     }
 
     fun reset(list: List<Page>) {

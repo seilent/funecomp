@@ -136,6 +136,8 @@ data class DeviceState(
     val installer: Boolean? = null,
     val eqListed: Boolean = false,
     val eqHosted: Boolean = false,
+    val playlistsOff: Boolean = false,
+    val historyOff: Boolean = false,
 ) {
     val cardDown: Boolean get() = card.down
 
@@ -186,7 +188,7 @@ data class DeviceState(
         else -> this
     }
 
-    fun withHello(h: HelloReply, app: Long = 0) = DeviceState(hello = h, lib = LibMirror(h.libRev, snap = h.snapRev), appFeatures = app, updater = h.has("update") || h.has("playerPkg"), installer = if (h.minor >= APP_MINOR) h.has(APP) else null)
+    fun withHello(h: HelloReply, app: Long = 0) = DeviceState(hello = h, lib = LibMirror(h.libRev, snap = h.snapRev), appFeatures = app, updater = h.has("update") || h.has("playerPkg"), installer = if (h.minor >= APP_MINOR) h.has(APP) else null, playlistsOff = h.playlistsOff == true, historyOff = historyOff)
 
     fun unlinked() = copy(hello = null, logins = SvcLogins(), accounts = null)
 
@@ -290,7 +292,7 @@ data class DeviceState(
 
     fun withSettings(s: Settings): DeviceState {
         if (s.rev < settings.floor || s.rev < settings.rev) return this
-        val next = copy(settings = settings.copy(rev = s.rev, text = s.text))
+        val next = settings.copy(rev = s.rev, text = s.text).let { copy(settings = it, historyOff = it.values[HISTORY] == "off") }
         return if (lib.byAlbum == null) next.copy(lib = lib.copy(byAlbum = next.artistsSet)) else next
     }
 
@@ -379,6 +381,7 @@ data class DeviceState(
         const val ACCOUNT = "svcAccount"
         const val APP = "appPkg"
         const val APP_MINOR = 17
+        private const val HISTORY = "history"
         const val ARTISTS = "artists"
         const val BY_ALBUM = "album"
     }

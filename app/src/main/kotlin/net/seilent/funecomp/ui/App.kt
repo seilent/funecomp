@@ -91,6 +91,7 @@ const val PROMPT_GUARD_MS = 1000L
 private const val PAIR = "pair"
 private const val CANCEL = "cancel"
 private const val MUSIC_SUB = "albums artists playlists songs genres"
+private const val MUSIC_SUB_NO_LISTS = "albums artists songs genres"
 private const val NO_LISTS = "now playing saved"
 private const val HISTORY_SUB = "recent new"
 
@@ -148,11 +149,11 @@ data class HomeItem(override val word: String, override val sub: String, val pag
 fun homeItems(device: DeviceState, link: LinkView, fit: (List<String>) -> String): List<HomeItem> {
     val playlists = device.lib.pages[LibKey(Enums.View.playlists, "")]?.total
     return listOfNotNull(
-        HomeItem("music", MUSIC_SUB, Page.Music),
+        HomeItem("music", if (device.playlistsOff) MUSIC_SUB_NO_LISTS else MUSIC_SUB, Page.Music),
         HomeItem("online", fit(onlinePivots(device)), Page.Online()),
         HomeItem("connection", if (link.phase == Phase.LIVE) link.device ?: device.hello?.board ?: "" else statusText(link), Page.Connection),
-        HomeItem("playlists", playlists?.takeIf { it > 0 }?.let { playlistsCount(it.toInt()) } ?: NO_LISTS, Page.Playlists),
-        HomeItem("history", HISTORY_SUB, Page.Kit(MusicPage.History)),
+        HomeItem("playlists", playlists?.takeIf { it > 0 }?.let { playlistsCount(it.toInt()) } ?: NO_LISTS, Page.Playlists).takeIf { !device.playlistsOff },
+        HomeItem("history", HISTORY_SUB, Page.Kit(MusicPage.History)).takeIf { !device.historyOff },
         HomeItem("apps", device.appsWord.orEmpty(), Page.Apps).takeIf { device.installer == true },
         HomeItem("settings", fit(settingsPivots(device.schema.rows)), Page.Settings),
     )
@@ -288,6 +289,7 @@ fun App(
                 }
             }
             LaunchedEffect(Unit) { snapshotFlow { Lyrics.on }.collect { Links.lyricsFetch.value = it } }
+            LaunchedEffect(Unit) { snapshotFlow { !liveDevice().historyOff }.collect { Links.historyOn.value = it } }
             LaunchedEffect(nav.top, nav.pages.armed, shell.sheet.shown, link.phase) {
                 if ((nav.top != Page.Home && !nav.pages.armed) || shell.sheet.shown || link.phase != Phase.LIVE) shell.shuffle.end()
             }
@@ -371,7 +373,7 @@ fun App(
             LaunchedEffect(shell.sheet.shown, shell.sheet.opened) { control.autoUpdateAsking(autoUpdateAsking(ctx)) }
             DisposableEffect(control) { onDispose { control.autoUpdateAsking(false) } }
             SvcSheets(ctx, shell, svc, ime.getBottom(density) > 0)
-            if (link.phase == Phase.LIVE) libList(device, control, Enums.View.playlists, "")
+            if (link.phase == Phase.LIVE && !device.playlistsOff) libList(device, control, Enums.View.playlists, "")
             val usbDac = remember { UsbDacOpen() }
             val settingRows = rememberSettingsRows(ctx, firmware, player, liveDevice, usbDac) { shell.host?.typed(it) }
             val notificationRows = remember(control) { NotificationRows(control) }

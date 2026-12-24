@@ -317,7 +317,7 @@ private fun sheetExtras(ctx: Ctx, src: MusicSource?, t: SheetTarget): List<Sheet
     return listOf(SheetExtra(PICK_IMAGE) { pickExtra(ctx, target) })
 }
 
-private class HostHooks(private val host: MusicHost<Screen>, private val paint: MovePaint, private val nav: Nav, private val own: OwnSides, private val sheet: SheetState, private val home: HomeState, private val fits: () -> Fits) : NavHooks {
+private class HostHooks(private val host: MusicHost<Screen>, private val paint: MovePaint, private val nav: Nav, private val own: OwnSides, private val sheet: SheetState, private val home: HomeState, private val live: () -> DeviceState, private val fits: () -> Fits) : NavHooks {
     override fun kind(s: Screen): PageKind = host.kind(s) ?: (s as? Screen.Own)?.let { own.kind(it.page) } ?: PageKind.Plain
 
     override fun pageBack(s: Screen, at: Long): Boolean = (s as? Screen.Own)?.root == true || host.pageBack(s)
@@ -342,7 +342,7 @@ private class HostHooks(private val host: MusicHost<Screen>, private val paint: 
 
     override fun closing(o: Overlay, at: Long) {
         host.closing(o)
-        if (o === sheet.kit && sheet.shown) sheet.closed(dismissed = true)
+        if (o === sheet.kit && sheet.shown) sheet.closed(dismissed = !nav.off(live()))
     }
 
     override fun dropped(s: Screen, at: Long) = host.dropped(s, at)
@@ -502,7 +502,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
     val fitsNow by rememberUpdatedState(fits)
     remember(nav, host, own) {
         host.stack = nav.pages
-        HostHooks(host, paint, nav, own, shell.sheet, home) { fitsNow }.also {
+        HostHooks(host, paint, nav, own, shell.sheet, home, { ctxNow.live() }) { fitsNow }.also {
             nav.hooks = it
             shell.host = host
             shell.frame = app
@@ -657,7 +657,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
             pan = if (npOn) host.npPan else pivotTop?.let { (pm, c) -> pivotPan(pm, c, now) { nav.pages.phase == Phase.Rest && nav.pages.overlay == null } },
             onSwipe = { s, _ ->
                 if (pivotTop != null && nav.pages.phase == Phase.Rest && pivotBy(s) != 0 && pivotTop.first.canSwitch(pivotBy(s))) {
-                    pivotSwitch(pivotTop.first, pivotTop.second, pivotTop.first.pivot + pivotBy(s), now())
+                    pivotSwitch(pivotTop.first, pivotTop.second, pivotTop.first.step(pivotBy(s)), now())
                 } else if (npOn && nav.pages.phase == Phase.Rest) {
                     host.skip(s)
                 }

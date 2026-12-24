@@ -55,7 +55,7 @@ class LinkView internal constructor(private val core: LinkCore, override val gen
             is Src.Joined -> joined(s, offset, count, serial)
             is Src.Quick -> quick(s.section, offset, count, serial)
             Src.Queued -> queue(offset, count, serial)
-            Src.None -> empty(listing)
+            Src.None, Src.Shut -> empty(listing)
             Src.Off -> throw UnsupportedOperationException(listing.toString())
         }
     }
@@ -92,6 +92,7 @@ class LinkView internal constructor(private val core: LinkCore, override val gen
                 when (e.code) {
                     Err.noLibrary -> if (s.view in EXITS) throw Busy(e.text.orEmpty()) else return Page(g, 0, 0, emptyList(), rev)
                     Err.badValue -> if (offset > 0) return past(s, offset, lib, snap, serial, g, rev) else throw LinkCore.outcome(e.code, e.text)
+                    Err.off -> if (s.view == V.playlists) return Page(g, 0, 0, emptyList(), rev) else throw LinkCore.outcome(e.code, e.text)
                     Err.staleRev -> when {
                         s.live -> {
                             if (rereads++ >= REREADS || !moved(lib, serial)) return Page(g, 0, 0, emptyList(), rev)
@@ -143,12 +144,13 @@ class LinkView internal constructor(private val core: LinkCore, override val gen
         }
     }
 
-    internal suspend fun moved(lib: Long?, serial: Long): Boolean {
+    internal suspend fun moved(lib: Long?, serial: Long, view: Int = if (core.listsOn.value) V.playlists else V.favorites): Boolean {
         try {
-            core.ask(Msg.LIB_GET, Req.libGet(V.playlists, "", 0, 0, lib, null), serial, lib = { LibWant(V.playlists, "", 0, 0) })
+            core.ask(Msg.LIB_GET, Req.libGet(view, "".takeIf { view == V.playlists }, 0, 0, lib, null), serial, lib = { LibWant(view, "", 0, 0) })
             return false
         } catch (e: Fail) {
             if (e.code == Err.noLibrary) throw Busy(e.text.orEmpty())
+            if (e.code == Err.off && view == V.playlists) return moved(lib, serial, V.favorites)
             if (e.code != Err.staleRev) throw LinkCore.outcome(e.code, e.text)
         }
         core.revs.first { it.serial != serial || it.lib != lib }

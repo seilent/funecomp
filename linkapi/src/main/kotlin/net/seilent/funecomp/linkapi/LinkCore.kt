@@ -137,6 +137,8 @@ class LinkCore(
     val generation: StateFlow<Long> = _generation.asStateFlow()
     internal val revs = MutableStateFlow(Revs())
     internal val libRevision = MutableStateFlow(0L)
+    internal val listsRevision = MutableStateFlow(0L)
+    internal val listsOn = MutableStateFlow(true)
     internal val qpRevision = MutableStateFlow(0L)
     internal val artRevision = MutableStateFlow(0L)
     @Volatile internal var qpKept: QpKept? = null
@@ -359,7 +361,8 @@ class LinkCore(
     internal fun revision(listing: Listing): Long {
         val r = revs.value
         return when (listing) {
-            Listing.Playlists, is Listing.PlaylistTracks, Listing.Favorites -> withEpoch(r.lib)
+            Listing.Playlists, is Listing.PlaylistTracks -> withEpoch(r.lib) or (if (listsOn.value) 0L else OFF_MARK)
+            Listing.Favorites -> withEpoch(r.lib)
             Listing.Pins, Listing.History, Listing.NewAlbums -> withEpoch(r.qp)
             Listing.Queue -> queueRevision(r.queue)
             else -> 0L
@@ -399,6 +402,7 @@ class LinkCore(
         if (stepped) dead = 0
         ids.use(port.store)
         this.hello = hello
+        listsOn.value = hello.playlistsOff != true
         last = null
         cardState.update { it.copy(cardQueue = null) }
         val old = revs.value
@@ -428,6 +432,8 @@ class LinkCore(
     }
 
     override fun onStop() = post {
+        listsOn.value = true
+        revised()
         watches.forEach { it.stopped() }
     }
 
@@ -460,6 +466,7 @@ class LinkCore(
         val r = revs.value
         _generation.value = withEpoch(r.snap)
         libRevision.value = withEpoch(r.lib)
+        listsRevision.value = revision(Listing.Playlists)
         qpRevision.value = withEpoch(r.qp)
     }
 
@@ -502,6 +509,8 @@ class LinkCore(
         private const val SNAP_SHIFT = 48
         private const val SNAP_LOW = 0x7FFFL
         private const val EPOCH_LOW = 0xFFFFL
+        private const val OFF_MARK = 1L shl 62
+        const val LISTS_OFF = "playlists off"
 
         fun queueBase(revision: Long): Long = revision and ((1L shl SNAP_SHIFT) - 1)
         const val BUSY_MS = 30_000L
