@@ -223,7 +223,7 @@ fun App(
         val accent = device.settings.values.let { v -> AccentState(accentFor(v[ACCENT_KEY]?.toIntOrNull()), v[ACCENT_OFF_KEY]?.let { it == "on" } ?: (ACCENT_KEY !in v)) }
         val outer = LocalPressSlots.current
         val slots = remember(outer) { outer ?: PressSlots() }
-        val held = if (link.everLive && link.phase != Phase.LIVE && !link.installing) (link.board ?: link.device ?: "") to statusText(link) else null
+        val held = if (link.everLive && link.phase != Phase.LIVE && !link.installing && !link.rejoining) (link.board ?: link.device ?: "") to statusText(link) else null
         CompositionLocalProvider(
             LocalStripRoom provides if (held != null) ui.px(Tok.toastHeight) else 0f,
             LocalPressSlots provides slots,

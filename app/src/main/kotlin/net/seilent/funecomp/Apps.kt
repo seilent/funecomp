@@ -76,6 +76,8 @@ class Apps(
 
     private fun noInstaller() = Remote.phase == Phase.LIVE && !Remote.device.has(APP_BIT)
 
+    private fun downText() = if (Remote.rejoining) "connecting" else byeText(null)
+
     private fun set(f: (AppsView) -> AppsView) = synchronized(this) { view = f(view).let { if (it.info != view.info && it.noInstaller == view.noInstaller) it.copy(noInstaller = false) else it } }
 
     private fun schedule(ms: Long, f: () -> Unit) {
@@ -147,7 +149,7 @@ class Apps(
         val src = picked ?: return@execute
         val d = dap
         if (d == null) {
-            set { it.copy(info = byeText(null)) }
+            set { it.copy(info = downText()) }
             return@execute
         }
         if (noInstaller()) {
@@ -191,7 +193,7 @@ class Apps(
         } else p.stateWait = true
     }
 
-    fun closed(bye: Int?) = exec.execute {
+    fun closed(bye: Int?, rejoining: Boolean) = exec.execute {
         linked = false
         val p = push ?: return@execute
         when (bye) {
@@ -201,12 +203,12 @@ class Apps(
                 return@execute
             }
         }
-        p.held = byeText(bye)
+        p.held = if (rejoining) "" else byeText(bye)
         if (p.ended && p.waitFrom == null && !p.cardHeld) {
             p.waitFrom = now()
             schedule(resultMs) { bound(p) }
         }
-        set { it.copy(info = p.held.orEmpty()) }
+        if (!rejoining) set { it.copy(info = p.held.orEmpty()) }
     }
 
     fun card() = exec.execute {
@@ -260,10 +262,10 @@ class Apps(
     }
 
     private fun refusal(): String? {
-        if (Remote.phase != Phase.LIVE) return byeText(null)
+        if (Remote.phase != Phase.LIVE) return downText()
         val d = Remote.device
         if (!d.has(APP_BIT)) return NO_INSTALLER
-        if (!linked) return byeText(null)
+        if (!linked) return downText()
         if (PushGate.headset(d)) return PushGate.BLUETOOTH
         if (PushGate.card(d)) return CardView.REFUSED
         if (Firmwares.sending) return FIRMWARE
@@ -294,7 +296,7 @@ class Apps(
         refusal()?.let { why ->
             return hold(p, if (linked) why else p.held ?: why)
         }
-        val s = Remote.session() ?: return hold(p, byeText(null))
+        val s = Remote.session() ?: return hold(p, downText())
         p.held = null
         p.cardWait = null
         running = true
@@ -356,7 +358,7 @@ class Apps(
                     p.waitFrom = now()
                     schedule(resultMs) { bound(p) }
                 }
-                hold(p, p.held ?: refusal() ?: byeText(null))
+                hold(p, p.held ?: refusal() ?: downText())
             }
         }
     }

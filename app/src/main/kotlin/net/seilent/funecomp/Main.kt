@@ -500,7 +500,7 @@ class Main : ComponentActivity() {
             }
             Box(Modifier.fillMaxSize().hostGround()) {
                 val b = battery
-                val link = LinkView(Remote.phase, name, Remote.bye, granted, Remote.everLive, Remote.board, b, askBattery(), mediaControls, Lyrics.sources, reconnect, reconnectAsk, Remote.bluetoothOff, Remote.installing, address = spec?.takeIf { it.startsWith("rfcomm:") }?.removePrefix("rfcomm:"))
+                val link = LinkView(Remote.phase, name, Remote.bye, granted, Remote.everLive, Remote.board, b, askBattery(), mediaControls, Lyrics.sources, reconnect, reconnectAsk, Remote.bluetoothOff, Remote.installing, Remote.rejoining, address = spec?.takeIf { it.startsWith("rfcomm:") }?.removePrefix("rfcomm:"))
                 key(shell) {
                     App(Remote.device, link, control, shell, sources, { saveSources(it) }, Remote.backdrop, Remote.credits, { e ->
                         try {

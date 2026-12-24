@@ -71,7 +71,7 @@ fun statusText(link: LinkView) = when {
     !link.permission -> "no bluetooth permission"
     link.phase == Phase.LIVE -> "connected"
     link.bluetoothOff -> "bluetooth off"
-    link.phase == Phase.CONNECTING -> "connecting"
+    link.phase == Phase.CONNECTING || link.rejoining -> "connecting"
     link.phase == Phase.STOPPED -> byeText(link.bye)
     link.phase == Phase.DOWN -> byeText(link.bye)
     link.device != null -> "disconnected"

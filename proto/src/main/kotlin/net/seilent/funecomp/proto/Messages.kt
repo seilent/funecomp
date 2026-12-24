@@ -161,6 +161,7 @@ data class HelloReply(
     val pkgGoMin: Long? = null,
     val pkgPrompt: String? = null,
     val pkgWent: PkgWent? = null,
+    val playlistsOff: Boolean? = null,
 ) {
     fun has(group: String) = Groups.bit(group)?.let { (features ushr it) and 1L == 1L } ?: false
 
@@ -200,6 +201,7 @@ data class HelloReply(
         u32(Tags.HelloReply.pkgGoMin, pkgGoMin)
         str(Tags.HelloReply.pkgPrompt, pkgPrompt)
         pkgWent?.let { w -> rec(Tags.HelloReply.pkgWent) { w.write(this) } }
+        bool(Tags.HelloReply.playlistsOff, playlistsOff)
     }
 
     companion object {
@@ -238,6 +240,7 @@ data class HelloReply(
             n.long(Tags.HelloReply.pkgGoMin),
             n.str(Tags.HelloReply.pkgPrompt),
             n.node(Tags.HelloReply.pkgWent)?.let { PkgWent.from(it) },
+            n.bool(Tags.HelloReply.playlistsOff),
         )
     }
 }

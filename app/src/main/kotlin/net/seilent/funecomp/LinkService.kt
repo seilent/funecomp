@@ -205,7 +205,7 @@ class LinkService : Service() {
             phase == Phase.LIVE -> return LinkNotice.text(statusText(LinkView(phase, "", Remote.bye)), Remote.device.playback.state, LinkNotice.battery(this), LinkNotice.level(this), send)
             Remote.bluetoothOff -> "bluetooth off"
             getSystemService(ActivityManager::class.java)?.isBackgroundRestricted == true -> "background use restricted"
-            else -> statusText(LinkView(phase, "", Remote.bye))
+            else -> statusText(LinkView(phase, "", Remote.bye, rejoining = Remote.rejoining))
         }
         return if (send == null) base else "$base, $send"
     }

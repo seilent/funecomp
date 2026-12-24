@@ -51,11 +51,12 @@ class Reconnect(
     }
 
     fun bye(reason: Int) {
+        if (reason == Enums.ByeReason.features && liveAt?.let { clock() - it >= SETTLED_MS } == true) kicked = true
         stopped = when (reason) {
             Enums.ByeReason.version -> Stop.VERSION
             Enums.ByeReason.refused -> Stop.REFUSED
             Enums.ByeReason.replaced -> Stop.REPLACED
-            Enums.ByeReason.companionOff, Enums.ByeReason.shutdown, Enums.ByeReason.install, Enums.ByeReason.bluetoothOff -> stopped
+            Enums.ByeReason.companionOff, Enums.ByeReason.shutdown, Enums.ByeReason.install, Enums.ByeReason.bluetoothOff, Enums.ByeReason.features -> stopped
             else -> Stop.UNKNOWN
         }
     }
@@ -93,5 +94,6 @@ class Reconnect(
         const val TAIL_AFTER_MS = 5 * 60_000L
         const val TAIL_MS = 5 * 60_000L
         const val GOOD_MS = 60_000L
+        const val SETTLED_MS = 5_000L
     }
 }

@@ -240,6 +240,9 @@ object Remote : Control, LinkPort {
     override var receiverAsked by mutableStateOf(false)
         private set
 
+    var rejoining by mutableStateOf(false)
+        private set
+
     var board by mutableStateOf<String?>(null)
         private set
 
@@ -366,6 +369,7 @@ object Remote : Control, LinkPort {
             decoded.clear()
             bye = null
             installing = false
+            rejoining = false
             everLive = false
             bluetoothOff = false
             phase(Phase.CONNECTING)
@@ -391,6 +395,7 @@ object Remote : Control, LinkPort {
         everLive = false
         bye = null
         installing = false
+        rejoining = false
         bluetoothOff = false
         phase(Phase.NONE)
     }
@@ -410,7 +415,10 @@ object Remote : Control, LinkPort {
         val l = synchronized(lock) { link?.takeIf { spec?.startsWith("rfcomm:") == true } } ?: return
         if (on == !bluetoothOff) return
         bluetoothOff = !on
-        if (!on) installing = false
+        if (!on) {
+            installing = false
+            rejoining = false
+        }
         Log.i(TAG, "bluetooth ${if (on) "on" else "off"}")
         if (on) {
             l.userAction()
@@ -2091,6 +2099,7 @@ object Remote : Control, LinkPort {
             }
             phase(Phase.LIVE)
             installing = false
+            rejoining = false
             apps.hello(hello.board, spec)
             phoneLyrics.retry()
             wake?.drop(ATTEMPT)
@@ -2198,11 +2207,14 @@ object Remote : Control, LinkPort {
             if (!live) return
             this@Remote.bye = bye.reason
             installing = (bye.reason == Enums.ByeReason.shutdown || bye.reason == Enums.ByeReason.install) && (device.hello?.pkgArmed != null || Players.installs(spec))
+            rejoining = bye.reason == Enums.ByeReason.features
             Log.i(TAG, "bye ${Enums.ByeReason.names[bye.reason] ?: bye.reason}${if (installing) ", install restart" else ""}")
         }
 
         override fun onClosed(reason: String) {
             if (!live) return
+            val again = rejoining && !bluetoothOff
+            if (phase != Phase.LIVE || bluetoothOff) rejoining = false
             app?.let {
                 PickNotice.clear(it)
                 SvcNotice.clear(it)
@@ -2210,8 +2222,8 @@ object Remote : Control, LinkPort {
             sessions++
             main.post { lastSent.clear() }
             portClosed()
-            Svc.dropped(bye == null || bye == Enums.ByeReason.replaced)
-            apps.closed(bye)
+            Svc.dropped(bye == null || bye == Enums.ByeReason.replaced || bye == Enums.ByeReason.features)
+            apps.closed(bye, rejoining)
             offset?.end(false)
             phoneCover.clear()
             thumbs?.closed()
@@ -2224,13 +2236,14 @@ object Remote : Control, LinkPort {
             Scrobbles.unlinked()
             phase(Phase.DOWN)
             onDrop?.invoke()
-            wake?.drop(ATTEMPT)
+            if (again) wake?.hold(ATTEMPT, ATTEMPT_WAKE_MS) else wake?.drop(ATTEMPT)
             Log.i(TAG, "closed $reason")
         }
 
         override fun onStopped(stop: Reconnect.Stop) {
             if (!live) return
             installing = false
+            rejoining = false
             phase(Phase.STOPPED)
             wake?.drop(ATTEMPT)
             Log.i(TAG, "stopped $stop")
@@ -2239,6 +2252,7 @@ object Remote : Control, LinkPort {
         override fun onWait(at: Long, tail: Boolean) {
             if (!live || !tail) return
             installing = false
+            rejoining = false
             Log.i(TAG, "tail at=$at")
             onTail?.invoke(at)
         }

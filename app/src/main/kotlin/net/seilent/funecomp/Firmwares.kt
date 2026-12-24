@@ -536,7 +536,7 @@ object Firmwares {
         val d = Remote.device
         if (Remote.phase != Phase.LIVE) return when (Remote.phase) {
             Phase.CONNECTING -> "connecting"
-            Phase.DOWN, Phase.STOPPED -> byeText(Remote.bye)
+            Phase.DOWN, Phase.STOPPED -> if (Remote.rejoining) "connecting" else byeText(Remote.bye)
             else -> "not connected"
         }
         if (Remote.apps.bulk) return Apps.SENDING
