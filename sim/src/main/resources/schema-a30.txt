@@ -1,3 +1,11 @@
+general	dateTime	draft	DATE/TIME	-	-	-	-	-	-
+general	clock	choice	CLOCK	24h,12h,off	24H,12H,OFF	-	-	-	-
+general	navBar	toggle	NAV BAR	off,on	OFF,ON	-	-	-	-
+general	navOrder	choice	NAV ORDER	backLeft,backRight	BACK LEFT,BACK RIGHT	-	-	navBar=on	-
+general	navButton	choice	NAV BUTTON	play,np,bt,next,shuffle,search,settings	PLAY/PAUSE,NOW PLAYING,BLUETOOTH,NEXT,SHUFFLE ALL,SEARCH,SETTINGS	-	-	navBar=on	the extra button on the nav bar
+general	gestures	toggle	GESTURES	off,on	OFF,ON	-	-	-	-
+general	kanaKeys	toggle	KANA KEYS	off,on	OFF,ON	-	-	-	-
+general	swapTrackKeys	toggle	SWAP PREV/NEXT	off,on	OFF,ON	-	boardOnly	-	-
 output	outputPriority	choice	PRIORITY	newest,headphones,bluetooth	NEWEST,JACK,BLUETOOTH	-	-	-	jack or Bluetooth when both are connected
 output	volumeStep	steps	VOLUME STEP	1,2,5,10	1%,2%,5%,10%	-	-	-	-
 output	maxVolume	steps	MAX VOLUME	5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100	5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100	-	-	-	-
@@ -11,6 +19,7 @@ effects	crossfeed	choice	CROSSFEED	off,default,chuMoy,janMeier	OFF,DEFAULT,CHU M
 effects	tube	choice	TUBE	off,low,mid,high	OFF,LOW,MID,HIGH	-	-	-	add tube harmonics on the jack
 effects	stereoWidth	choice	STEREO WIDTH	off,50,75,125,150,200	OFF,50%,75%,125%,150%,200%	-	-	-	widen or narrow the stereo on the jack
 effects	replaygain	choice	REPLAYGAIN	off,track,album	OFF,TRACK,ALBUM	-	-	-	even out volume with ReplayGain tags
+effects	normalization	choice	NORMALIZATION	off,normal,quiet	OFF,NORMAL,QUIET	-	-	-	even out songs with no ReplayGain tags
 effects	crossfade	steps	CROSSFADE	0,1,2,3,5	OFF,1 S,2 S,3 S,5 S	-	-	-	-
 library	folders	info	LIBRARY FOLDERS	-	-	-	readOnly	-	-
 library	rescan	action	RESCAN LIBRARY	-	-	-	-	-	-
@@ -19,23 +28,22 @@ library	format	action	FORMAT CARD	-	-	-	readOnly	-	erases everything on the card
 library	artists	choice	ARTISTS	album,track	ALBUM ARTIST,TRACK ARTIST	-	-	-	who shows on the artists page
 library	playThrough	choice	PLAY THROUGH	off,folders,albums,playlist,library	OFF,FOLDERS,ALBUMS,PLAYLIST,LIBRARY	-	-	-	what plays when the queue ends
 library	resume	choice	RESUME	off,track,position	OFF,TRACK,POSITION	-	-	-	pick up where you left off
+library	books	toggle	BOOKS	off,on	OFF,ON	-	-	-	-
+library	playlists	toggle	PLAYLISTS	off,on	OFF,ON	-	-	-	-
+library	history	toggle	HISTORY	off,on	OFF,ON	-	-	-	-
 display	brightness	steps	BRIGHTNESS	10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100	10%,15%,20%,25%,30%,35%,40%,45%,50%,55%,60%,65%,70%,75%,80%,85%,90%,95%,100%	-	-	-	-
 display	background	choice	BACKGROUND	gray,black	GRAY,BLACK	-	boardOnly	-	-
 display	accentHue	range	ACCENT	-	-	0,350,10	-	-	-
 display	accentOff	toggle	ACCENT OFF	off,on	OFF,ON	-	-	-	-
-display	clock	choice	CLOCK	24h,12h,off	24H,12H,OFF	-	-	-	-
 display	batteryPercent	toggle	BATTERY PERCENT	off,on	OFF,ON	-	-	-	-
 display	statusVolume	toggle	STATUS VOLUME	off,on	OFF,ON	-	-	-	-
 screens	saverMode	choice	SAVER	off,on,charge	OFF,ON,CHARGE	-	-	-	CHARGE: only while plugged in
 screens	screenLock	toggle	LOCK SCREEN	off,on	OFF,ON	-	-	-	-
 screens	saverLyricsScene	toggle	SAVER LYRICS	off,on	OFF,ON	-	-	-	show lyrics on the saver
 screens	saverBlur	toggle	SAVER BLUR	off,on	OFF,ON	-	-	-	blur the photo behind the saver
+screens	nowPlayingWhenIdle	toggle	NOW PLAYING WHEN IDLE	off,on	OFF,ON	-	-	-	open it 20 s after the last touch or key
 screens	quickplay	toggle	QUICKPLAY	off,on	OFF,ON	-	-	-	pins and history, left of home
 screens	artistPhoto	toggle	ARTIST PHOTO	off,on	OFF,ON	-	-	-	show it behind now playing
-screens	navBar	toggle	NAV BAR	off,on	OFF,ON	-	-	-	-
-screens	navOrder	choice	NAV ORDER	backLeft,backRight	BACK LEFT,BACK RIGHT	-	-	navBar=on	-
-screens	navButton	choice	NAV BUTTON	play,np,bt,next,shuffle,search,settings	PLAY/PAUSE,NOW PLAYING,BLUETOOTH,NEXT,SHUFFLE ALL,SEARCH,SETTINGS	-	-	navBar=on	the extra button on the nav bar
-screens	gestures	toggle	GESTURES	off,on	OFF,ON	-	-	-	-
 screens	lyricsStyle	choice	LYRICS STYLE	text,mv	TEXT,STATIC MV	-	-	-	how lyrics show on now playing
 screens	noSyncedLyrics	choice	NO SYNCED LYRICS	saver,text	SAVER,TEXT	-	-	lyricsStyle=mv	for songs without synced lyrics
 screens	mvStyle	choice	MV STYLE	classic,softfocus,headline,pillars,letterbox,manuscript,grayscale,stage,tape,poster,hud,random	CLASSIC,SOFT FOCUS,HEADLINE,PILLARS,LETTERBOX,MANUSCRIPT,GRAYSCALE,STAGE,TAPE,POSTER,HUD,RANDOM	-	-	lyricsStyle=mv	the look of static mv
@@ -44,13 +52,12 @@ power	sleep	draft	SLEEP TIMER	0,15,30,45,60,90,120	OFF,15 MIN,30 MIN,45 MIN,60 M
 power	idleShutdownMinutes	steps	IDLE SHUTDOWN	0,5,10,30,60	OFF,5 MIN,10 MIN,30 MIN,60 MIN	-	-	-	-
 power	lockKnob	toggle	LOCK VOLUME	off,on	OFF,ON	-	-	-	no volume changes with the screen off
 power	hold	choice	HOLD	screen,keys,both	SCREEN ONLY,KEYS ONLY,BOTH	-	boardOnly	-	what the hold switch locks
-power	swapTrackKeys	toggle	SWAP PREV/NEXT	off,on	OFF,ON	-	boardOnly	-	-
 power	powerMenu	toggle	POWER MENU	off,on	OFF,ON	-	-	-	OFF: hold power to turn off
-connect	usbMode	draft	USB MODE	charge	CHARGE	-	readOnly	-	what to do when you plug in USB
+connect	usbMode	draft	USB MODE	prompt,storage,charge,mtp	ASK,STORAGE,CHARGE,MTP	-	-	-	what to do when you plug in USB
 connect	usbDebug	toggle	USB DEBUGGING	off,on	OFF,ON	-	readOnly,boardOnly	-	adb shell over the USB cable
 connect	wifi	info	WI-FI	-	-	-	readOnly,boardOnly	-	-
 connect	webui	action	WEB UI	-	-	-	readOnly	-	-
-system	dateTime	draft	DATE/TIME	-	-	-	-	-	-
+connect	apps	toggle	APPS	off,on	OFF,ON	-	boardOnly	-	-
 system	companion	toggle	PHONE APP	off,on	OFF,ON	-	readOnly,boardOnly	-	let funeCOMP connect over Bluetooth
 system	companionPair	action	PAIR PHONE APP	-	-	-	readOnly	companion=on	-
 system	scrobble	toggle	SCROBBLE	off,on	OFF,ON	-	-	-	send what you play to scrobble services

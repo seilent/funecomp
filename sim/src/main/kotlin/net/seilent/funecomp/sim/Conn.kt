@@ -196,8 +196,13 @@ class Conn(
     }
 
     override fun bye(reason: Int, major: Int?, minor: Int?) {
-        val known = reason != Enums.ByeReason.install || (appMinor >= INSTALL_MINOR && opts.minor >= INSTALL_MINOR)
-        val sent = if (known) reason else Enums.ByeReason.shutdown
+        val from = when (reason) {
+            Enums.ByeReason.install -> INSTALL_MINOR
+            Enums.ByeReason.features -> FEATURES_MINOR
+            else -> 0
+        }
+        val sent = if (minOf(appMinor, opts.minor) >= from) reason else Enums.ByeReason.shutdown
+        if (faults.dropRejoin && sent == Enums.ByeReason.features) faults.rejoinDrop.set(true)
         push(Msg.BYE, Bye(sent, major, minor).encode())
         close("bye ${Enums.ByeReason.names[sent]}")
     }
@@ -268,6 +273,7 @@ class Conn(
             close("dead")
             return
         }
+        if (device.byeDue(this)) return bye(Enums.ByeReason.features)
         device.tick(this)
         val parked = synchronized(lock) { laters.toList() }
         val due = parked.filter { device.due(it.second) }.filter { synchronized(lock) { laters.remove(it) } }
@@ -360,6 +366,7 @@ class Conn(
         appFeatures = h.features ?: 0
         appMinor = h.minor
         log("hello app major=${h.major} minor=${h.minor} version=${h.appVersion} features=$appFeatures")
+        if (faults.rejoinDrop.compareAndSet(true, false)) return close("drop-rejoin")
         val at = clock()
         if (faults.stallMs > 0) Thread.sleep(faults.stallMs)
         if (closed != null) return

@@ -266,6 +266,8 @@ class Faults(specs: List<String>) {
     var svcReask = false
     val dropAfterReply = java.util.concurrent.atomic.AtomicBoolean(false)
     var dropBeforeEnd = false
+    var dropRejoin = false
+    val rejoinDrop = java.util.concurrent.atomic.AtomicBoolean(false)
     val svcStopped = HashSet<String>()
     var svcDoneMs: Long? = null
     var svcStartGap = false
@@ -584,6 +586,7 @@ class Faults(specs: List<String>) {
                 "svc-reask" -> svcReask = true
                 "drop-after-reply" -> dropAfterReply.set(true)
                 "drop-before-end" -> dropBeforeEnd = true
+                "drop-rejoin" -> dropRejoin = true
                 "svc-stopped" -> svcStopped += v.ifEmpty { throw IllegalArgumentException("svc-stopped: id missing") }
                 "svc-done" -> svcDoneMs = v.toLongOrNull() ?: throw IllegalArgumentException("svc-done: delay missing in $v")
                 "svc-start-gap" -> svcStartGap = true

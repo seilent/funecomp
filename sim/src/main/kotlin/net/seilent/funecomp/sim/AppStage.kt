@@ -18,6 +18,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 const val APP_BUNDLE_MAX = 8667136L
 const val APP_RESULTS_MAX = 16
+const val APPS_OFF = "apps off"
 val APP_CUTS = setOf("stop", "step", "last")
 val APP_STEPS = APP_CUTS + setOf("busy", "zero", "endcard")
 
@@ -39,6 +40,10 @@ class AppStage(
 
     private class Kept(val phone: String, val state: AppState)
 
+    private class Ask(val phone: String, val refused: AppState) {
+        var over = false
+    }
+
     private var claim: Claim? = null
     private var part = ByteArrayOutputStream()
     private var owner: Out? = null
@@ -50,6 +55,8 @@ class AppStage(
     private var checking = false
     @Volatile var asking = false
         private set
+    private var asked: Ask? = null
+    private var off = false
     private var aborted = false
     private var endLost = false
     private var deferred = false
@@ -67,6 +74,25 @@ class AppStage(
     private fun appBit(features: Long) = features and Groups.mask("appPkg") != 0L
 
     private fun phone(out: Out) = out.phone
+
+    fun sending(out: Out) = owner === out
+
+    fun turn(on: Boolean) {
+        off = !on
+        if (on) return
+        opts.log("apps off")
+        later(0) {
+            owner?.takeIf { open }?.let { abort(it, Enums.AbortCode.busy) }
+            asked?.takeIf { !it.over }?.let { refuse(it) }
+        }
+    }
+
+    private fun refuse(a: Ask) {
+        a.over = true
+        asking = false
+        unlink()
+        deliver(a.phone, a.refused)
+    }
 
     private fun close(lag: Long = 0) {
         open = false
@@ -86,6 +112,7 @@ class AppStage(
         val act = faults.appBegins.getOrNull(begins++).orEmpty()
         if ("busy" in act) return Answer.Fail(Err.busy, "")
         if (owner === out && open) close(faults.appDropMs)
+        if (off && owner == null && id.isNotEmpty() && version > 0 && size > 0) return Answer.Fail(Err.off, APPS_OFF)
         if (opening || checking || asking || faults.appStaged || now() < closedUntil || owner != null) return Answer.Fail(Err.busy, "")
         if (id.isEmpty() || version <= 0 || size <= 0) return Answer.Fail(Err.badValue, "")
         if (!APP_ID.matches(id) || id == "phone") return Answer.Fail(Err.badValue, "claim")
@@ -127,7 +154,7 @@ class AppStage(
         open = true
         stage = ++serial
         opts.log("app begin stage=$stage offset=$partSize")
-        return Answer.Ok(AppBeginReply(partSize, stage).encode())
+        return Answer.Ok(AppBeginReply(partSize, stage).encode(), then = { o -> if (off) later(0) { if (open && owner === o) abort(o, Enums.AbortCode.busy) } })
     }
 
     fun data(b: Node, out: Out) {
@@ -216,12 +243,16 @@ class AppStage(
     }
 
     private fun ask(who: String, c: Claim, s: Long) {
+        val a = Ask(who, AppState(c.id, c.version, Enums.AppResult.refused, APPS_OFF, s))
+        asked = a
+        if (off) return refuse(a)
         asking = true
         if (faults.appRestart) {
             restart()
             return
         }
         later(faults.appAskMs) {
+            if (a.over) return@later
             asking = false
             val state = when (faults.appAsk) {
                 "no" -> AppState(c.id, c.version, Enums.AppResult.declined, "declined", s)
@@ -229,7 +260,8 @@ class AppStage(
                 else -> if (faults.appPending) AppState(c.id, c.version, Enums.AppResult.updatePending, "update pending", s)
                 else AppState(c.id, c.version, Enums.AppResult.installed, "installed", s)
             }
-            if (state.state != Enums.AppResult.updatePending) unlink()
+            a.over = state.state != Enums.AppResult.updatePending
+            if (a.over) unlink()
             deliver(who, state)
         }
     }
@@ -247,6 +279,7 @@ class AppStage(
         stage = 0
         checking = false
         asking = false
+        asked = null
         kept.clear()
         delivered.clear()
         opts.log("app restart")

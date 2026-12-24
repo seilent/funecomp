@@ -151,6 +151,20 @@ private const val BY_ALBUM = "album"
 private const val POWER_MENU = "powerMenu"
 private const val NEW_ROWS_MINOR = 26
 private val NEW_ROWS = setOf(ARTISTS, POWER_MENU)
+const val FEATURES_MINOR = 47
+private const val SRC_MINOR = 50
+private const val ORDER_MINOR = 51
+private const val HOLD_MINOR = 55
+private const val BOOKS = "books"
+private const val PLAYLISTS = "playlists"
+private const val HISTORY = "history"
+private const val APPS = "apps"
+private const val CHARGE_SPEED = "chargeSpeed"
+private const val USB_MODE = "usbMode"
+private const val HOLD = "hold"
+private const val LISTS_OFF = "playlists off"
+private val SWITCH_ROWS = setOf("kanaKeys", "normalization", BOOKS, PLAYLISTS, HISTORY, "nowPlayingWhenIdle", APPS)
+private val WALKMANS = setOf("a30", "a40", "a50")
 private const val MINOR_UPDATES = "minorUpdates"
 private const val FIRMWARE = "firmware"
 private const val CARD_ART_W = 720
@@ -285,6 +299,25 @@ private val LED_BOARDS = mapOf(
     ),
 )
 
+private class HoldLock(val key: String, val title: String, val word: String)
+
+private val HOLD_SCREEN = HoldLock("holdScreen", "SCREEN", "SCREEN")
+private val HOLD_POWER = HoldLock("holdPower", "POWER KEY", "POWER")
+private val HOLD_LOCKS = listOf(HOLD_SCREEN, HoldLock("holdVolume", "VOLUME KEYS", "VOLUME"), HoldLock("holdPlay", "PLAY/PAUSE", "PLAY"), HoldLock("holdSkip", "PREV/NEXT", "PREV/NEXT"), HOLD_POWER)
+private val HOLD_ROWS = HOLD_LOCKS.map { Row(it.key, it.title, HOLD, Enums.RowKind.toggle, listOf("off", "on"), words = listOf("OFF", "ON"), flags = listOf(Enums.RowFlag.boardOnly)) }
+
+private fun holdSet(v: String?) = HOLD_LOCKS.filter { if (it === HOLD_SCREEN) v != "keys" else it !== HOLD_POWER && v != "screen" }
+
+private fun holdNear(set: List<HoldLock>) = if (set.all { it === HOLD_SCREEN }) "screen" else if (HOLD_SCREEN in set) "both" else "keys"
+
+private fun holdWord(set: List<HoldLock>) = when (set.size) {
+    0 -> "NONE"
+    HOLD_LOCKS.size -> "ALL"
+    else -> set.joinToString(", ") { it.word }
+}
+
+private fun holdOn(p: Map<String, String>) = HOLD_LOCKS.filter { p[it.key] == "on" }
+
 private val UPDATE_ROW = Row("update", "UPDATE FIRMWARE", "system", Enums.RowKind.action, flags = listOf(Enums.RowFlag.readOnly, Enums.RowFlag.boardOnly), page = FIRMWARE)
 private val AUTO_UPDATE_ROW = Row(MINOR_UPDATES, "AUTO UPDATE", FIRMWARE, Enums.RowKind.toggle, listOf("off", "on"), words = listOf("OFF", "ON"), flags = listOf(Enums.RowFlag.boardOnly))
 private val BT_AUDIO_ROW = Row("btAudio", "BLUETOOTH", "bluetooth", Enums.RowKind.toggle, listOf("off", "on"), words = listOf("OFF", "ON"))
@@ -352,7 +385,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private val conditions = HashMap<String, List<Triple<String, String, Boolean>>>()
     private val subs = HashMap<String, String>()
-    val rows: List<Row> = loadRows().filter { opts.minor >= NEW_ROWS_MINOR || it.key !in NEW_ROWS }
+    val rows: List<Row> = loadRows().filter { opts.minor >= NEW_ROWS_MINOR || it.key !in NEW_ROWS }.let { r -> if (opts.minor >= FEATURES_MINOR) r else r.filter { it.key !in SWITCH_ROWS }.map { older(it) } }
     private val pivots = rows.mapNotNull { it.pivot }.distinct()
     private val pkgRows = board.playerPkg && opts.minor >= NEW_ROWS_MINOR
     private val led = LED_BOARDS[board.name]?.takeIf { rows.any { it.key == "led" } }
@@ -393,15 +426,17 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         "crossfade" to whole(Tok.settings_crossfadeDefault), "crossfeed" to "off", "artistPhoto" to "on",
         "brightness" to whole(tok.settings_brightnessDefault),
         "outputPriority" to "headphones", "outputGain" to "high", "dsdOutput" to "dop", "tube" to "off", "stereoWidth" to "off",
-        "led" to "high", "background" to if (opts.minor >= NEW_ROWS_MINOR) "black" else "gray", "screenLock" to "off", "saverLyricsScene" to "off", "saverBlur" to "off", "statusVolume" to "off", "navBar" to "off", "navOrder" to "backLeft",
-        "navButton" to "play", "gestures" to "off", "lyricsStyle" to "text", "noSyncedLyrics" to "saver", "mvStyle" to "classic", "chargeLimit" to "off", "chargeSpeed" to "normal", "fourthKey" to "play", "usbFeedback" to "on", "usbOutput" to "headphones",
+        "led" to "high", "background" to if (opts.minor >= NEW_ROWS_MINOR) "black" else "gray", "screenLock" to "off", "saverLyricsScene" to "off", "saverBlur" to "off", "nowPlayingWhenIdle" to "on", "statusVolume" to "off", "navBar" to "off", "navOrder" to "backLeft",
+        "navButton" to "play", "gestures" to "off", "lyricsStyle" to "text", "noSyncedLyrics" to "saver", "mvStyle" to "classic", "chargeLimit" to "off", CHARGE_SPEED to if (opts.minor >= FEATURES_MINOR) "500" else "normal", "fourthKey" to "play", "usbFeedback" to "on", "usbOutput" to "headphones",
         "companion" to if (opts.companion) "on" else "off", "scrobble" to "on", "usbDebug" to "off",
         "bootLogo" to "fune", "streaming" to if (opts.services.isNotEmpty()) "on" else "off", "btAudio" to "on",
         ARTISTS to BY_ALBUM, POWER_MENU to "on",
+        "kanaKeys" to "off", "normalization" to "off", BOOKS to "on", PLAYLISTS to "on", HISTORY to "on", APPS to "on",
     ).apply {
         if (board.name == "r1") put("outputGain", "low")
         rows.firstOrNull { it.key == "usbMode" }?.values?.singleOrNull()?.let { put("usbMode", it) }
         keys.retainAll(rows.mapNotNull { it.key }.toSet() + setOf("btCodec", "btCodecHeadphones", "btAudio"))
+        if (opts.minor >= FEATURES_MINOR && HOLD in this) for (l in HOLD_LOCKS) put(l.key, if (l === HOLD_SCREEN) "on" else "off")
         led?.let { l ->
             LED_SLOTS.forEachIndexed { i, (key, _) ->
                 put(key, l.defaults[i].let { d -> if (d < 0) "byRate" else l.picks[d].first })
@@ -414,6 +449,9 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         opts.artists?.let { put(ARTISTS, it) }
     }
     private val byAlbum: Boolean get() = prefs[ARTISTS] == BY_ALBUM
+    private val listsOff: Boolean get() = prefs[PLAYLISTS] == "off"
+    private val appsOff: Boolean get() = prefs[APPS] == "off"
+    private val byeOwed = HashSet<Out>()
 
     var settingsRev = 1L
         private set
@@ -553,8 +591,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private val lyrs = HashMap<Long, Lyr>()
     private val offsets = HashMap<Long, Int>(opts.lyrOffsets.filterValues { it != 0 })
     private val phone = HashMap<Long, ByteArray>()
-    private val fetchedOver = HashSet<Long>()
     private val fetchedLate = HashMap<Long, Pair<Lyr, ByteArray>>()
+    private val lrcSrcs = HashMap<Long, Int?>()
     private var artCache: Cached? = null
     private val encodes = ArrayDeque<Encode>()
     private var encodeFree = 0L
@@ -672,7 +710,9 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun storeLevel(id: Long) = lyrs[id]?.takeIf { lib.byId[id]?.title !in faults.lrcOwn }?.level
 
-    private fun lyricsFrom(id: Long) = storeLevel(id)?.let { lib.byId[id]?.title }?.let { faults.fetchFrom[it] ?: faults.fetchLate[it] }?.takeIf { id !in fetchedOver }
+    private fun lrcSrc(id: Long) = if (id in lrcSrcs) lrcSrcs[id] else lib.byId[id]?.title?.let { faults.fetchFrom[it] ?: faults.fetchLate[it] }
+
+    private fun lyricsFrom(id: Long) = storeLevel(id)?.let { lrcSrc(id) }
 
     private fun fetchLand(id: Long) {
         val (l, bytes) = fetchedLate.remove(id)?.takeIf { id !in lyrs } ?: return
@@ -840,6 +880,12 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 list(p[7]).map { f -> Enums.RowFlag.names.entries.first { it.value == f }.key },
             )
         }
+    }
+
+    private fun older(r: Row): Row = when (r.key) {
+        CHARGE_SPEED -> r.copy(values = listOf("normal") + r.values, words = listOf("NORMAL") + r.words)
+        USB_MODE -> if (board.name in WALKMANS) r.copy(values = listOf("charge"), words = listOf("CHARGE"), flags = listOf(Enums.RowFlag.readOnly)) else r.values.indexOf("web").let { i -> if (i < 0) r else r.copy(values = r.values.take(i), words = r.words.take(i)) }
+        else -> r
     }
 
     private fun cardStart(at: Long) {
@@ -1062,7 +1108,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         HelloReply(
             faults.major, opts.minor, board.name, version(), board.screenW, board.screenH,
             board.backdropW, board.backdropH, Proto.maxPayload, opts.idleMs, opts.busyMs,
-            if (out == null || out in bitPeers) faults.features else faults.features and Groups.mask("cardLog").inv(), lib.rev, settingsRev,
+            if (out == null || out in bitPeers) features() else features() and Groups.mask("cardLog").inv(), lib.rev, settingsRev,
             if (v13) lib.snapRev else null,
             services = if (svcBoth(out?.let { linked[it] } ?: 0L)) opts.services else emptyList(),
             eqSlots = if (devBit(Feature.eqSlots)) EAR_LABELS.entries.take(if (devBit(Feature.eqStages) && appBit(out, Feature.eqStages)) 4 else 2).map { EqSlot(it.key, it.value) } else emptyList(),
@@ -1077,7 +1123,9 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             pkgGoMin = if (devBit(Feature.pkgGo)) pkgGoMin() else null,
             pkgPrompt = if (pkgStates()) promptShown()?.first else null,
             pkgWent = if (pkgStates()) wentShown(out) else null,
+            playlistsOff = if (listsOff) true else null,
         ).also { h ->
+            if (opts.minor >= FEATURES_MINOR) opts.log("hello books ${if (h.has("books")) "on" else "off"} playlists ${if (listsOff) "off" else "on"}")
             if (pkgStates()) opts.log("hello pkg prompt ${h.pkgPrompt ?: "-"} went ${h.pkgWent?.version ?: "-"} ${h.pkgWent?.why?.let { Enums.PkgWhy.names[it] } ?: "-"}")
         }
     }
@@ -1152,7 +1200,9 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun bindMake(): ByteArray = bindBytes().also { bindHeld = it.copyOf() }
 
-    private fun devBit(bit: Int) = (faults.features ushr bit) and 1L == 1L
+    private fun features() = if (prefs[BOOKS] == "off") faults.features and Groups.mask("books").inv() else faults.features
+
+    private fun devBit(bit: Int) = (features() ushr bit) and 1L == 1L
 
     private fun booksFor(out: Out?) = devBit(Feature.books) && appBit(out, Feature.books)
 
@@ -1498,6 +1548,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         lyrShown.remove(out)
         queueLyrShown.remove(out)
         greeted.remove(out)
+        byeOwed.remove(out)
         peerApp.remove(out)
         if (pushOut === out) pushOut = null
         if (updOut === out) updOut = null
@@ -1606,19 +1657,25 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     }
 
     private fun structureRows(): List<Row> =
-        rows.filter { r -> r.key !in faults.rowsOff && conditions[r.key]?.any { (k, v, eq) -> (prefs[k] == v) == eq } != false && (r.key != "streaming" || opts.services.isNotEmpty()) }
+        rows.filter { r -> r.key !in faults.rowsOff && conditions[r.key]?.any { (k, v, eq) -> (prefs[k] == v) == eq } != false && (r.key != "streaming" || opts.services.isNotEmpty() && !appsOff) }
             .flatMap { structure(it) }
 
     private fun rich(rows: List<Row>): List<Row> {
         val page = led != null && rows.any { it.key == "led" }
+        val held = opts.minor >= HOLD_MINOR && rows.any { it.key == HOLD }
         val base = rows.flatMap { r ->
-            listOf(r.copy(sub = subs[r.key], page = faults.rowPage[r.key] ?: "led".takeIf { page && r.key == "led" })) + listOfNotNull(UPDATE_ROW.takeIf { pkgRows && r.key == "about" && it.key !in faults.rowsOff })
+            listOf(r.copy(sub = subs[r.key], page = faults.rowPage[r.key] ?: "led".takeIf { page && r.key == "led" } ?: HOLD.takeIf { held && r.key == HOLD })) + listOfNotNull(UPDATE_ROW.takeIf { pkgRows && r.key == "about" && it.key !in faults.rowsOff })
         }
-        val lit = if (page) base + ledRows.filter { it.key !in faults.rowsOff } else base
+        val lit = base + (if (page) ledRows else if (held) HOLD_ROWS else emptyList()).filter { it.key !in faults.rowsOff }
         return if (pkgRows && MINOR_UPDATES !in faults.rowsOff) lit + AUTO_UPDATE_ROW else lit
     }
 
     private fun richPeer(out: Out?) = out != null && livePeer(out) && both(out, Feature.rowPages)
+
+    private fun pages(out: Out, rich: List<Row>): List<Row> =
+        if (out.minor >= HOLD_MINOR) rich else rich.filter { it.pivot != HOLD }.map { if (it.page == HOLD) it.copy(page = null) else it }
+
+    private fun shownRows(out: Out): List<Row> = structureRows().let { if (richPeer(out)) pages(out, rich(it)) else it }
 
     private fun legacy(rows: List<Row>): List<Row> = rows.map { r -> liveWord(r)?.let { r.copy(words = listOf(it)) } ?: r }
 
@@ -1647,7 +1704,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private fun pushForms(out: Out, f: Forms, sent: Sent?) {
         if (livePeer(out)) {
             if (sent?.live != liveRev) send(out, Msg.LIVE, Live(liveRev, f.live).encode())
-            if (sent?.schema != schemaRev) if (richPeer(out)) pushSchema(out, schemaRev, f.rich, pivots + listOf("led", FIRMWARE).filter { p -> f.rich.any { it.pivot == p } }) else pushSchema(out, schemaRev, f.rows, pivots)
+            if (sent?.schema != schemaRev) if (richPeer(out)) pages(out, f.rich).let { r -> pushSchema(out, schemaRev, r, pivots + listOf("led", HOLD, FIRMWARE).filter { p -> r.any { it.pivot == p } }) } else pushSchema(out, schemaRev, f.rows, pivots)
         } else if (sent?.legacy != legacyRev) {
             pushSchema(out, legacyRev, f.legacy, pivots)
         }
@@ -1671,10 +1728,13 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private fun structure(r: Row): List<Row> = when (r.key) {
         "usbOutput" -> listOf(if (opts.headset || prefs["usbOutput"] == "bluetooth") r else r.copy(values = r.values.dropLast(1), words = r.words.dropLast(1)))
         "btCodec" -> if (btRole == Enums.BtRole.headphones) listOf(BT_AUDIO_ROW, BT_CODEC_HEADPHONES_ROW) else listOf(r)
+        HOLD -> if (opts.minor < FEATURES_MINOR) listOf(r) else holdOn(prefs).let { on -> listOf(r.copy(words = r.values.map { v -> holdWord(if (v == holdNear(on)) on else holdSet(v)) })) }
         else -> listOf(r)
     }
 
-    fun streamingOff(): Boolean = prefs["streaming"] == "off"
+    fun streamingOff(): Boolean = prefs["streaming"] == "off" || appsOff
+
+    private fun svcOff(text: String): String? = if (appsOff) APPS_OFF else text.takeIf { faults.svcOff || streamingOff() }
 
     private fun liveWord(r: Row): String? = if (r.words.isNotEmpty() || r.kind == Enums.RowKind.range) null else when (r.key) {
         "about" -> version()
@@ -1699,9 +1759,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         else -> (eqNames.firstOrNull { it.key == k }?.name ?: k).uppercase()
     }
 
-    private fun settingsText(paged: Boolean): String {
-        val rows = structureRows()
-        val shown = (if (paged) rich(rows) else rows).mapNotNull { it.key }.toSet() + setOf("btCodec", "btCodecHeadphones")
+    private fun settingsText(out: Out): String {
+        val shown = shownRows(out).mapNotNull { it.key }.toSet() + setOf("btCodec", "btCodecHeadphones")
         return prefs.entries.filter { it.key in shown }.joinToString("") { "${it.key}=${it.value}\n" } + (saverSeconds()?.let { "saverSeconds=$it\n" } ?: "")
     }
 
@@ -1717,7 +1776,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         pushEqAll(out)
     }
 
-    private fun pushSettings(out: Out) = send(out, Msg.SETTINGS, Settings(settingsRev, settingsText(richPeer(out))).encode())
+    private fun pushSettings(out: Out) = send(out, Msg.SETTINGS, Settings(settingsRev, settingsText(out)).encode())
 
     private fun shownUnit(slot: String): EqUnit = eqHeadset?.takeIf { slot == EqSlots.EAR_BLUETOOTH }?.let { headsetPicks[it] } ?: eqUnits.getValue(slot)
 
@@ -1964,8 +2023,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             Msg.PLAYLOG_ACK -> if (body.bool(Tags.PlaylogAck.card) == true && devBit(Feature.cardLog)) cardRoute(out) { cardLogAck(body, out) } else playLogAck(body)
             Msg.RECEIVER_MODE -> receiverMode(body, out)
             Msg.SVC_KEYS -> svcKeys(body)
-            Msg.SVC_LOGIN_START -> svcGate(body, out, Tags.SvcLoginStart.service) ?: svc.start(body, out, cardOk(), faults.svcOff || streamingOff()) { o -> state(out = o) }
-            Msg.SVC_LOGOUT -> svcGate(body, out, Tags.SvcLogout.service) ?: svc.logout(body, out, cardOk(), faults.svcOff || streamingOff())
+            Msg.SVC_LOGIN_START -> svcGate(body, out, Tags.SvcLoginStart.service) ?: svc.start(body, out, cardOk(), svcOff("off")) { o -> state(out = o) }
+            Msg.SVC_LOGOUT -> svcGate(body, out, Tags.SvcLogout.service) ?: svc.logout(body, out, cardOk(), svcOff("off"))
             Msg.LIB_DELETE -> libDelete(body, out)
             Msg.BIND_ASK -> bindAsk(out)
             Msg.SCROB_AUTH -> scrobAuth(body, out)
@@ -2046,7 +2105,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val k = SvcKeys.from(b)
         val svc = opts.services.firstOrNull { it.id == k.service }
         opts.log("svc keys ${k.service} names=${k.keys.map { it.name }} bytes=${k.encode().size}")
-        if (faults.svcOff || streamingOff()) return Answer.Fail(Err.off, "streaming is off")
+        svcOff("streaming is off")?.let { return Answer.Fail(Err.off, it) }
         if (svc == null) return Answer.Fail(Err.notFound, "not installed")
         if (k.keys.isEmpty() || k.keys.any { it.name.isNullOrEmpty() || it.value.isNullOrEmpty() || it.name !in svc.secrets }) return Answer.Fail(Err.badValue, "bad key")
         return this.svc.keys(k.service) ?: Answer.Ok()
@@ -2330,7 +2389,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     }
 
     private fun viewFail(view: Int, out: Out): Answer.Fail? =
-        if (!viewServed(view) || (view == Enums.View.artistSongs && !both(out, Feature.artistSongs))) Answer.Fail(Err.badValue, "bad view") else null
+        if (!viewServed(view) || (view == Enums.View.artistSongs && !both(out, Feature.artistSongs))) Answer.Fail(Err.badValue, "bad view")
+        else if (view == Enums.View.playlists && listsOff) Answer.Fail(Err.off, LISTS_OFF) else null
 
     private fun openFail(view: Int, parent: String): Answer.Fail? = when {
         view == Enums.View.artistSongs && parent.isEmpty() -> Answer.Fail(Err.badValue, "bad value")
@@ -2564,7 +2624,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         next["powerOnScale"] = powerOnAt(powerOnN(power, max) - raise, max).toString()
     }
 
-    private fun accept(key: String, value: String, paged: Boolean): String? {
+    private fun accept(key: String, value: String, out: Out): String? {
         if (key == "bootLogo" && value == "picture") return null
         if (key == "playThrough" && value == "playlist" && (opts.through == null || !mounted())) return null
         if (key in setWhileHidden) return when (key) {
@@ -2572,9 +2632,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             "saverSeconds" -> nearest(Tok.settings_saverSteps.split(','), value)
             else -> null
         }
-        val r = structureRows().let { if (paged) rich(it) else it }.firstOrNull { it.key == key } ?: return null
+        val r = shownRows(out).firstOrNull { it.key == key } ?: return null
         if (Enums.RowFlag.readOnly in r.flags || key in readOnlyToSet) return null
         if (key == MINOR_UPDATES) return value.takeIf { it in r.values } ?: prefs[key]
+        if (key == CHARGE_SPEED && value == "normal" && value !in r.values) return "500"
         return when (r.kind) {
             Enums.RowKind.choice, Enums.RowKind.toggle -> value.takeIf { it in r.values }
             Enums.RowKind.steps -> nearest(r.values, value)
@@ -2598,6 +2659,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun set(b: Node, out: Out): Answer {
         val text = b.str(Tags.Set.text) ?: return Answer.Fail(Err.badValue, "no text")
+        opts.log("set ${text.trim().replace('\n', ' ')}")
         val kept = ArrayList<String>()
         val refused = ArrayList<String>()
         val next = LinkedHashMap(prefs)
@@ -2607,10 +2669,12 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             val eq = line.indexOf('=')
             if (eq <= 0) continue
             val k = line.substring(0, eq).trim()
-            val v = accept(k, line.substring(eq + 1).trim(), richPeer(out))
+            val v = accept(k, line.substring(eq + 1).trim(), out)
             mode = mode || k == "saverMode"
             if (v == null || (k !in prefs && !(k == "saverSeconds" && "saverMode" in prefs))) refused += k else {
                 if (k == "saverSeconds") seconds = v else next[k] = v
+                if (k == HOLD) holdSet(v).let { on -> HOLD_LOCKS.filter { it.key in next }.forEach { next[it.key] = if (it in on) "on" else "off" } }
+                if (HOLD_LOCKS.any { it.key == k }) next[HOLD] = holdNear(holdOn(next))
                 kept += k
             }
         }
@@ -2634,7 +2698,14 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if ("powerOnScale" !in kept) powerOnKeep(next)
         gainRaise(next)
         val differs = next != prefs
+        val switched = listOf(BOOKS, PLAYLISTS).filter { next[it] != prefs[it] }
         if (differs) {
+            if (next[HISTORY] != prefs[HISTORY]) qpRev++
+            if (next[APPS] != prefs[APPS]) apps.turn(next[APPS] == "on")
+            if (BOOKS in switched && playing && chapter()) {
+                mark()
+                playing = false
+            }
             val regrouped = next[ARTISTS] != prefs[ARTISTS]
             val was = prefs[MINOR_UPDATES]
             prefs.putAll(next)
@@ -2648,7 +2719,18 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             }
         }
         pushSettings(out)
-        return Answer.Ok(SetReply(settingsRev, kept, refused).encode(), state = differs)
+        return Answer.Ok(SetReply(settingsRev, kept, refused).encode(), state = differs, then = if (switched.isEmpty()) null else ({ _: Out -> oweBye(switched) }))
+    }
+
+    private fun oweBye(switched: List<String>) {
+        synchronized(lock) {
+            val books = BOOKS in switched && (faults.features ushr Feature.books) and 1L == 1L
+            byeOwed.addAll(linked.keys.filter { o -> books && appBit(o, Feature.books) || PLAYLISTS in switched && o.minor >= FEATURES_MINOR })
+        }
+    }
+
+    fun byeDue(out: Out): Boolean = synchronized(lock) {
+        out in byeOwed && !(upd != null && updOut === out) && !(pkg != null && pkgOut === out) && !apps.sending(out) && byeOwed.remove(out)
     }
 
     private fun draft(b: Node, out: Out): Answer {
@@ -2982,7 +3064,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         }
         leaveBook()
         val exact = tagged && first == null && b.long(Tags.Play.startMs) != null
-        val sh = first == null && (b.bool(Tags.Play.shuffle) == true || (shuffle && !exact))
+        val keeps = !exact && minOf(out.minor, opts.minor) < ORDER_MINOR
+        val sh = first == null && (b.bool(Tags.Play.shuffle) == true || (shuffle && keeps))
         val at = if (first == null) start else 0
         val rows = IntArray(list.size).also { r -> var k = 0; for (i in list.indices) r[i] = if (keep[i]) k++ else -1 }
         val given = if (sh && tagged) b.ints(Tags.Play.order).map { rows[it] }.filter { it >= 0 }.takeIf { it.isNotEmpty() } else null
@@ -3450,7 +3533,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val svc = svcBoth(linked[out] ?: 0L)
         val tiles = Tok.quickplay_tiles.toInt()
         val pinned = pins.mapNotNull { pinItem(it) }
-        val near = history.withIndex().mapNotNull { (i, id) -> lib.byId[id]?.takeIf { it.service == null || (svc && i < Tok.history_rows.toInt()) } }.take(tiles)
+        val near = (if (prefs[HISTORY] == "off") emptyList() else history).withIndex().mapNotNull { (i, id) -> lib.byId[id]?.takeIf { it.service == null || (svc && i < Tok.history_rows.toInt()) } }.take(tiles)
         val recent = near.map { t -> if (t.service == null) songItem(Enums.QpSection.history, t) else QpItem(Enums.QpSection.history, Enums.QpKind.service, t.title, artist = t.artist.ifEmpty { null }, service = t.service, serviceKey = t.serviceKey) }
         val fresh = lib.newest(tiles).map { albumItem(Enums.QpSection.newAlbums, it) }
         val items = pinned + recent + fresh
@@ -3539,6 +3622,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             else -> false
         }
         if (!shape) return Answer.Fail(Err.badValue, "badValue")
+        if (!fav && listsOff) return Answer.Fail(Err.off, LISTS_OFF)
         if (op == Enums.PlOp.drop && b.long(Tags.PlEdit.bootId) != bootId) return libChanged()
         val add = op == Enums.PlOp.add || op == Enums.PlOp.create
         if (!add && b.long(Tags.PlEdit.libRev) != lib.rev) return Answer.Fail(Err.staleRev, "staleRev")
@@ -4019,7 +4103,11 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         return Art(crc(jpeg), s, s, jpeg)
     }
 
+    private fun srcBad(src: Int?) = opts.minor >= SRC_MINOR && src != null && src !in Enums.FetchSrc.names
+
     private fun lrcPut(b: Node, out: Out): Answer {
+        val src = b.int(Tags.LrcPut.src)
+        if (srcBad(src)) return Answer.Fail(Err.badValue, "bad value")
         val track = b.long(Tags.LrcPut.track) ?: return Answer.Fail(Err.badValue, "no track")
         if (b.long(Tags.LrcPut.libRev) == null && (!v13 || b.long(Tags.LrcPut.snapRev) == null)) return Answer.Fail(Err.badValue, "no rev")
         revCode(b, Tags.LrcPut.libRev, Tags.LrcPut.snapRev, false, true)?.let { return revFail(it) }
@@ -4027,11 +4115,13 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val text = b.bytes(Tags.LrcPut.text) ?: return Answer.Fail(Err.badValue, "no text")
         if (text.size > Proto.lrcMaxBytes) return Answer.Fail(Err.tooBig, "too big")
         if (b.long(Tags.LrcPut.crc) != crc(text)) return Answer.Fail(Err.crc, "crc")
-        return stored(track, text, out)
+        return stored(track, text, src, out)
     }
 
     private fun lrcDoc(b: Node, out: Out): Answer {
         if (!both(out, Feature.lyricsSyl)) return Answer.Fail(Err.refused, "refused")
+        val src = b.int(Tags.LrcDoc.src)
+        if (srcBad(src)) return Answer.Fail(Err.badValue, "bad value")
         val track = b.long(Tags.LrcDoc.track) ?: return Answer.Fail(Err.badValue, "no track")
         val data = b.bytes(Tags.LrcDoc.data) ?: return Answer.Fail(Err.badValue, "no data")
         if (b.long(Tags.LrcDoc.libRev) == null && b.long(Tags.LrcDoc.snapRev) == null) return Answer.Fail(Err.badValue, "no rev")
@@ -4043,7 +4133,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val text = inflate(data, raw.toInt()) ?: return Answer.Fail(Err.badValue, "bad value")
         if (crc(text) != sum) return Answer.Fail(Err.crc, "crc")
         opts.log("lrc doc track=${java.lang.Long.toUnsignedString(track)} raw=${text.size} data=${data.size}")
-        return stored(track, text, out)
+        return stored(track, text, src, out)
     }
 
     private fun inflate(data: ByteArray, raw: Int): ByteArray? {
@@ -4065,7 +4155,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         }
     }
 
-    private fun stored(track: Long, text: ByteArray, out: Out): Answer {
+    private fun stored(track: Long, text: ByteArray, src: Int?, out: Out): Answer {
+        val by = src?.takeIf { opts.minor >= SRC_MINOR }
+        val from = by?.let { Enums.FetchSrc.names[it] }
+        if (from != null && "[funeos:$from]\n".length + text.size > Proto.lrcDocMaxBytes) return Answer.Fail(Err.tooBig, "too big")
         val parsed = Lyr.parse(text)
         val synced = parsed?.kind == Enums.LyricsKind.synced
         if (!synced && !v14) return Answer.Fail(Err.badValue, "not synced lrc")
@@ -4077,10 +4170,11 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         opts.lrcDir?.let { File(it.apply { mkdirs() }, "${java.lang.Long.toUnsignedString(track)}.lrc").writeBytes(text) }
         val own = lib.byId.getValue(track).title in faults.lrcOwn
         if (!own) lyrs[track] = parsed
-        val same = phone[track]?.contentEquals(text) == true
+        val same = phone[track]?.contentEquals(text) == true && lrcSrc(track) == by
         phone[track] = text
-        fetchedOver += track
+        lrcSrcs[track] = by
         opts.log("stored lrc track=${java.lang.Long.toUnsignedString(track)} bytes=${text.size} kind=${if (synced) "synced" else "plain"}")
+        if (opts.minor >= SRC_MINOR) opts.log("lrc src track=${java.lang.Long.toUnsignedString(track)} src ${from ?: "none"}")
         if (both(out, Feature.lyricsSyl) && opts.minor >= 15) storeLevel(track)?.let { opts.log("lrc reply track=${java.lang.Long.toUnsignedString(track)} syl=$it") }
         if (own) opts.log("lrc put track=${java.lang.Long.toUnsignedString(track)} not served")
         if (!same && offsets.remove(track) != null) opts.log("lyr offset reset track=${java.lang.Long.toUnsignedString(track)}")
@@ -4098,7 +4192,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         }
         opts.lrcDir?.let { File(it, "$id.lrc").delete() }
         phone.remove(track)
-        fetchedOver += track
+        lrcSrcs[track] = null
         if (faults.delBeside) {
             opts.log("lrc del track=$id beside")
             return Answer.Ok(lrcFlags(track))

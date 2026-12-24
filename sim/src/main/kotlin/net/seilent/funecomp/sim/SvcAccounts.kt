@@ -164,11 +164,11 @@ class SvcAccounts(private val opts: Options, private val lock: Any, private val 
         }
     }
 
-    fun start(b: Node, out: Out, cardOk: Boolean, off: Boolean, state: (Out) -> ByteArray): Answer {
+    fun start(b: Node, out: Out, cardOk: Boolean, off: String?, state: (Out) -> ByteArray): Answer {
         card(cardOk)
         val service = b.str(Tags.SvcLoginStart.service)!!
         val svc = opts.services.firstOrNull { it.id == service } ?: return Answer.Fail(Err.notFound, "not installed")
-        if (off) return Answer.Fail(Err.off, "off")
+        if (off != null) return Answer.Fail(Err.off, off)
         val a = acct(service)
         if (a.signedIn == true) return Answer.Fail(Err.exists, "signed in")
         if (starting.isNotEmpty() || logins.keys.any { it != service } || service in keysWait || (a.signedIn == false && faults.svcRemoving)) return Answer.Fail(Err.busy, "busy")
@@ -202,13 +202,13 @@ class SvcAccounts(private val opts: Options, private val lock: Any, private val 
         }
     }
 
-    fun logout(b: Node, out: Out, cardOk: Boolean, off: Boolean): Answer {
+    fun logout(b: Node, out: Out, cardOk: Boolean, off: String?): Answer {
         card(cardOk)
         val service = b.str(Tags.SvcLogout.service)!!
         val sentCount = b.long(Tags.SvcLogout.downloads)
         opts.log("svc logout $service downloads=$sentCount")
         if (opts.services.none { it.id == service }) return Answer.Fail(Err.notFound, "not installed")
-        if (off) return Answer.Fail(Err.off, "off")
+        if (off != null) return Answer.Fail(Err.off, off)
         val a = acct(service)
         val want = b.str(Tags.SvcLogout.account).orEmpty()
         val cur = if (a.signedIn == true) a.account.orEmpty() else ""
