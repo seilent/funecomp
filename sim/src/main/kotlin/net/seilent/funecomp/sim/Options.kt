@@ -180,6 +180,7 @@ class Faults(specs: List<String>) {
     val eqPeak = HashMap<String, Int?>()
     var eqExportReadOnly = false
     var eqExportNoCard = false
+    var eqExportFull = false
     var eqExportLateMs: Long? = null
     var eqSetLateMs: Long? = null
     var lyricsLate: Long? = null
@@ -468,8 +469,9 @@ class Faults(specs: List<String>) {
                 "eq-export" -> when {
                     v == "readonly" -> eqExportReadOnly = true
                     v == "nocard" -> eqExportNoCard = true
+                    v == "full" -> eqExportFull = true
                     else -> eqExportLateMs = v.takeIf { it.startsWith("late@") }?.substringAfter('@')?.toLongOrNull()
-                        ?: throw IllegalArgumentException("eq-export: readonly, nocard or late@<ms>, not $v")
+                        ?: throw IllegalArgumentException("eq-export: readonly, nocard, full or late@<ms>, not $v")
                 }
                 "lyrics-late" -> lyricsLate = v.toLong()
                 "lyrics-absent" -> lyricsAbsent += v

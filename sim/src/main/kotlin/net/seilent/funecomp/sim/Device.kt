@@ -2866,6 +2866,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (!listed || path != (if (graphic) unit.graphicKey else unit.key)) return Answer.Fail(Err.staleRev, "stale rev")
         if (faults.eqExportReadOnly) return Answer.Fail(Err.readOnly, "card read only", detail = "check it on a computer")
         if (faults.eqExportNoCard || !cardOk()) return noCard()
+        if (faults.eqExportFull) return Answer.Fail(Err.noSpace, "card full")
         val name = if (graphic) graphicPresets.getValue(path).name else presets.getValue(path).name
         val content: Any = if (graphic) graphicPresets.getValue(path).gains else presets.getValue(path).profile
         val base = name.map { if (it in EXPORT_SWAPPED) '_' else it }.joinToString("")

@@ -319,7 +319,7 @@ class DeviceEq(
     private fun exported(r: Session.Result, name: String): Pair<String, String>? = when (r) {
         is Session.Result.Ok -> EXPORTED to (EqPresetReply.from(r.body).file?.let { if (it.lowercase().endsWith(INI)) EqSlots.presetName(it) else EqSlots.sourceName(it) } ?: name)
         is Session.Result.Failed -> when {
-            r.error.code == Err.readOnly || r.error.text == CardView.REFUSED -> r.error.text.orEmpty() to r.error.detail.orEmpty()
+            r.error.code == Err.readOnly || r.error.code == Err.noSpace || r.error.text == CardView.REFUSED -> r.error.text.orEmpty() to r.error.detail.orEmpty()
             r.error.code == Err.busy -> NOT_EXPORTED to Apps.BUSY
             else -> null
         }
