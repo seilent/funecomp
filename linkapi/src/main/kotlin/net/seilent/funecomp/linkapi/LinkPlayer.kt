@@ -6,8 +6,10 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withTimeoutOrNull
 import net.seilent.funecomp.proto.Node
 import net.seilent.funecomp.proto.QueueOpReply
 import net.seilent.funecomp.proto.Req
@@ -172,8 +174,16 @@ class LinkPlayer(private val core: LinkCore) : Player {
 
     private suspend fun edit(type: Int, payload: ByteArray, serial: Long? = null, ok: (() -> Unit)? = null) = core.ask(type, payload, serial ?: core.liveNow(), edit = true, ok = ok)
 
-    private suspend fun transport(cmd: Int, on: Boolean? = null, repeat: Int? = null) {
-        core.edit(Msg.TRANSPORT, Req.transport(cmd, on = on, repeat = repeat))
+    private suspend fun transport(cmd: Int) {
+        core.edit(Msg.TRANSPORT, Req.transport(cmd))
+    }
+
+    private suspend fun turn(what: String, payload: ByteArray, held: (PlayerState) -> Boolean) {
+        val serial = core.liveNow()
+        core.edit(Msg.TRANSPORT, payload)
+        withTimeoutOrNull(Proto.pushGateMs.toLong()) { combine(_state, core.live) { s, at -> at != serial || held(s) }.first { it } }
+            ?: core.log("$what: not held in ${Proto.pushGateMs} ms")
+        if (core.live.value != serial) throw Disconnected()
     }
 
     override suspend fun play(ids: List<Long>, index: Int, posMs: Long) = play(ids, index, posMs, null)
@@ -393,16 +403,16 @@ class LinkPlayer(private val core: LinkCore) : Player {
         }
     }
 
-    override suspend fun shuffle(on: Boolean) = transport(Enums.TransportCmd.shuffle, on = on)
+    override suspend fun shuffle(on: Boolean) = turn("shuffle $on", Req.transport(Enums.TransportCmd.shuffle, on = on)) { it.shuffle == on }
 
-    override suspend fun repeat(mode: Repeat) = transport(
-        Enums.TransportCmd.repeat,
-        repeat = when (mode) {
+    override suspend fun repeat(mode: Repeat) {
+        val to = when (mode) {
             Repeat.Off -> Enums.Repeat.off
             Repeat.All -> Enums.Repeat.all
             Repeat.One -> Enums.Repeat.one
-        },
-    )
+        }
+        turn("repeat $mode", Req.transport(Enums.TransportCmd.repeat, repeat = to)) { it.repeat == mode }
+    }
 
     companion object {
         private const val MS = 1000
