@@ -43,6 +43,12 @@ class SentLog(
     }
 
     @Synchronized
+    fun sent(name: String, crc: Long, madeS: Long): Boolean {
+        val f = clean(ArtKey.fold(name))
+        return rows.values.any { it.photo.name == f && it.crc == crc && it.at + SLACK_MS >= madeS * 1000 }
+    }
+
+    @Synchronized
     fun names(): Set<String> = rows.values.mapTo(LinkedHashSet()) { it.photo.name }
 
     @Synchronized
@@ -118,6 +124,7 @@ class SentLog(
     companion object {
         const val PER_PHOTO = 16
         const val MAX_ROWS = 8192
+        const val SLACK_MS = 10_000L
         private const val COMPACT = 2 * MAX_ROWS
         private const val FIELDS = 8
 

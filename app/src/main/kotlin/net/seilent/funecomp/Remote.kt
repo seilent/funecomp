@@ -74,6 +74,7 @@ import net.seilent.funecomp.push.CardChoices
 import net.seilent.funecomp.push.FullPush
 import net.seilent.funecomp.push.FullSource
 import net.seilent.funecomp.push.Origins
+import net.seilent.funecomp.push.SeenTimes
 import net.seilent.funecomp.push.SentLog
 import net.seilent.funecomp.sources.YouTubeArt
 import net.seilent.funecomp.state.CardView
@@ -146,7 +147,7 @@ import java.util.zip.CRC32
 val LINK_FEATURES = Groups.mask(
     "artBlock", "artPick", "imgOrigin", "playLog", "imgSource", "liveRows", "svcLogin", "svcAccount", "eqSlots", "eqStages", "appPkg", "trackArtist",
     "libDelete", "cardLog", "scrobWifi", "books", "libSections", "quickplay", "playlistEdit", "trackInfo", "artistSongs", "rowPages", "about",
-    "playerPkg", "pkgGo", "lyricsSyl",
+    "playerPkg", "pkgGo", "lyricsSyl", "srcMade",
 )
 
 object Remote : Control, LinkPort {
@@ -178,6 +179,7 @@ object Remote : Control, LinkPort {
     private const val IDS = "linkapi"
     private const val SENT_LOG = "artsent.tsv"
     private const val CARD_CHOICES = "artcard.tsv"
+    private const val SEEN_TIMES = "artseen.tsv"
     private const val DROPS = "artdrop.tsv"
     private val SECRET = Regex("(api_key|key|token|secret)=[^&]*")
     private val artLog: (String) -> Unit = { Log.w(TAG, it.replace(SECRET, "$1=x")) }
@@ -279,6 +281,7 @@ object Remote : Control, LinkPort {
     private var pending: Pending? = null
     private var sentLog: SentLog? = null
     private var cardChoices: CardChoices? = null
+    private var seenTimes: SeenTimes? = null
     private var artDrops: ArtBlocks? = null
     @Volatile private var art: ArtWorker? = null
     @Volatile private var forward: Forward? = null
@@ -679,6 +682,12 @@ object Remote : Control, LinkPort {
         return synchronized(lock) { cardChoices ?: c.also { cardChoices = it } }
     }
 
+    private fun seenTimes(context: Context): SeenTimes {
+        synchronized(lock) { seenTimes }?.let { return it }
+        val t = SeenTimes(File(context.applicationContext.filesDir, SEEN_TIMES), dirSync = Scrobbles::syncDir) { Log.w(TAG, it) }
+        return synchronized(lock) { seenTimes ?: t.also { seenTimes = it } }
+    }
+
     fun sourcesChanged() {
         resetBackdrop()
         art?.want()
@@ -789,6 +798,12 @@ object Remote : Control, LinkPort {
 
     private fun own(context: Context, a: ArtistArt, name: String, mbid: String?, crcs: Set<Long>, unread: Boolean = false): Boolean =
         crcs.any { sentLog(context).sent(name, it) } || a.candidates(name, mbid).any { e -> ownCrcs(a, e)?.any { it in crcs } ?: unread }
+
+    private fun pickTimes(a: ArtistArt): (String, String?) -> Long? {
+        val picks = a.picks.list()
+        val named = picks.groupBy { ArtKey.fold(it.name) }
+        return { n, m -> (named[ArtKey.fold(n)].orEmpty() + listOfNotNull(a.picks.of(m, n)?.takeIf { it in picks })).maxOfOrNull { it.at } }
+    }
 
     private fun ownCrcs(a: ArtistArt, e: ArtCache.Entry): Set<Long>? = try {
         a.cache.crcs(e.key)
@@ -1524,7 +1539,9 @@ object Remote : Control, LinkPort {
             ),
             { t -> t.key?.let { k -> a.cache.hit(k)?.let { e -> sentLog(context).add(t.name, k, e.source, a.imageId(e), a.withSha(e).sha, t.crc, t.size) } } },
             mine = { n, m, c -> own(context, a, n, m, c) },
-            picked = { a.picks.list().mapTo(HashSet()) { ArtKey.fold(it.name) }.let { names -> { n: String, m: String? -> a.picks.of(m, n) != null || ArtKey.fold(n) in names } } },
+            pushed = { n, crc, made -> sentLog(context).sent(n, crc, made) },
+            times = { seenTimes(context) },
+            picked = { pickTimes(a) },
             chosen = { n, m -> cardChoices(context).chosen(n, m) },
         ) { Log.i(TAG, it) }
         this.forward = forward

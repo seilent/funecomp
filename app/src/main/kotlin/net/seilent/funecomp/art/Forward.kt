@@ -12,6 +12,7 @@ import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.push.ArtPusher
 import net.seilent.funecomp.push.FullPush
 import net.seilent.funecomp.push.Origins
+import net.seilent.funecomp.push.SeenTimes
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.LibKey
 import net.seilent.funekit.artist.Art
@@ -48,7 +49,9 @@ class Forward(
     private val refetch: Refetch? = null,
     private val sent: (ArtPusher.Took) -> Unit = {},
     private val mine: (String, String?, Set<Long>) -> Boolean,
-    private val picked: () -> (String, String?) -> Boolean = { { _, _ -> false } },
+    private val pushed: (String, Long, Long) -> Boolean,
+    private val times: () -> SeenTimes,
+    private val picked: () -> (String, String?) -> Long? = { { _, _ -> null } },
     private val chosen: (String, String?) -> Boolean = { _, _ -> false },
     private val log: (String) -> Unit = {},
 ) {
@@ -123,6 +126,8 @@ class Forward(
         val targets: List<ImgEntry>,
         val drawn: Map<String, Set<Long>>,
     )
+
+    private class Before(val at: Long, val picked: (String, String?) -> Long?, val recorded: (ImgEntry) -> Long?)
 
     private class Split(val theirs: List<ImgEntry>, val held: Set<String>, val targets: List<ImgEntry>)
 
@@ -239,7 +244,7 @@ class Forward(
     private fun busyList(pusher: ArtPusher): ArtPusher.Report? = if (pusher.listFailed == Err.busy) ArtPusher.Report(ArtPusher.Stop.BUSY) else null
 
     private val took: (ArtPusher.Took) -> Unit = { t ->
-        if (!t.have) filled = filled?.let { Triple(it.first, it.second, it.third?.plus(t.size)) }
+        if (t.done) filled = filled?.let { Triple(it.first, it.second, it.third?.plus(t.size)) }
         sent(t)
     }
 
@@ -251,16 +256,63 @@ class Forward(
         if (!again && seen?.takeIf { it.session === s && it.epoch == epoch } != null) return null
         val pusher = ArtPusher(s, { _, _, _, _ -> null }, keep, gate)
         val t0 = System.nanoTime()
+        val before = before()
         val l = read(pusher) ?: return busyList(pusher) ?: if (s.closedReason != null || !keep()) stopped(s) else ArtPusher.Report(ArtPusher.Stop.GATE).also { if (!carded(pusher)) log("art pushes held, the listing failed") }
-        val v = seen(s, epoch, l, blocks?.let { b -> b.device()?.let { idsOf(b.pending(it)) } }.orEmpty())
+        val v = seen(s, epoch, l, blocks?.let { b -> b.device()?.let { idsOf(b.pending(it)) } }.orEmpty(), before)
         seen = v
-        log("art list ${v.entries.size} kept ${v.kept.size} in ${(System.nanoTime() - t0) / 1_000_000} ms")
+        val timed = v.entries.filter { it.srcMadeS != null }
+        log("art list ${v.entries.size} kept ${v.kept.size} in ${(System.nanoTime() - t0) / 1_000_000} ms timed ${timed.size} ahead ${timed.count { e -> madeAt(e) != e.srcMadeS?.times(1000) }}")
         return null
     }
 
-    private fun seen(s: Session, epoch: Int, l: ArtPusher.Listing, ids: Set<Pair<String, Long>>): Seen {
+    private fun before() = Before(System.currentTimeMillis(), picked(), recorded())
+
+    private fun seen(s: Session, epoch: Int, l: ArtPusher.Listing, ids: Set<Pair<String, Long>>, b: Before): Seen {
+        first(l.entries, b)
         val v = split(l)
         return Seen(s, epoch, l.entries.toList(), v.theirs, l.srcRoom != null, runs, ids, v.held, v.targets, drawn(v.theirs))
+    }
+
+    private fun recorded(): (ImgEntry) -> Long? {
+        val b = blocks ?: return { null }
+        val named = HashMap<String, Long>()
+        val keyed = HashMap<String, Long>()
+        for (r in b.records.records()) {
+            if (r is ArtBlocks.Block && r.source.isEmpty()) continue
+            named.putIfAbsent(ArtKey.fold(r.name), r.at)
+            if (r is ArtBlocks.Block) listOfNotNull(r.key, r.mbid).forEach { keyed.putIfAbsent(it, r.at) }
+        }
+        return { e -> listOfNotNull(named[ArtKey.fold(e.name)], keyed[b.keyOf(e.name, e.mbid)], e.mbid?.let { keyed[it.trim().lowercase()] }).maxOrNull() }
+    }
+
+    private fun first(entries: List<ImgEntry>, b: Before) {
+        val ahead = entries.mapNotNull { e ->
+            val made = e.srcMadeS?.takeIf { it * 1000 > b.at } ?: return@mapNotNull null
+            val at = maxOf(b.at, b.picked(e.name, e.mbid)?.plus(1) ?: 0L, b.recorded(e)?.plus(1) ?: 0L)
+            if (made * 1000 > at) SeenTimes.Row(e.name, sourceCrc(e), made, at) else null
+        }
+        if (ahead.isNotEmpty()) times().add(ahead)
+    }
+
+    private fun sourceCrc(e: ImgEntry): Long = e.srcCrc ?: e.crc ?: 0L
+
+    private fun madeAt(e: ImgEntry): Long? {
+        val made = e.srcMadeS ?: return null
+        return minOf(made * 1000, times().at(e.name, sourceCrc(e), made) ?: Long.MAX_VALUE)
+    }
+
+    private fun ours(e: ImgEntry, crcs: Set<Long>): Boolean = e.srcMadeS.let { if (it == null) mine(e.name, e.mbid, crcs) else pushed(e.name, sourceCrc(e), it) }
+
+    private fun cropped(e: ImgEntry): Boolean {
+        if ((e.srcCrc ?: 0L) == 0L) return false
+        val at = madeAt(e) ?: return false
+        return e.crc?.let { pushed(e.name, it, at / 1000) } == true
+    }
+
+    private fun spared(r: ArtBlocks.Record, e: ImgEntry): Boolean {
+        if (r is ArtBlocks.Drop || (r is ArtBlocks.Block && r.source.isEmpty())) return false
+        val at = madeAt(e) ?: return false
+        return at > r.at && !ours(e, crcs(e))
     }
 
     private fun split(l: ArtPusher.Listing): Split {
@@ -274,10 +326,10 @@ class Forward(
                 continue
             }
             val c = crcs(e)
-            val foreign = c.isEmpty() || !mine(e.name, e.mbid, c)
-            if (foreign) theirs += e
+            val foreign = c.isEmpty() || !ours(e, c)
+            if (foreign && !cropped(e)) theirs += e
             val src = e.srcCrc
-            if (src != null && src != 0L && (foreign || !mine(e.name, e.mbid, setOf(src)))) {
+            if (src != null && src != 0L && (foreign || !ours(e, setOf(src)))) {
                 held += ArtKey.fold(e.name)
                 targets += e.copy(crc = null)
             } else {
@@ -293,7 +345,7 @@ class Forward(
     fun foreignDrawn(s: Session?): Map<String, Set<Long>> = current(s)?.drawn.orEmpty()
 
     private fun heldTheirs(entries: List<ImgEntry>): Set<String> =
-        entries.filter { e -> e.srcCrc.let { it != null && it != 0L && !mine(e.name, e.mbid, setOf(it)) } }.mapTo(HashSet()) { ArtKey.fold(it.name) }
+        entries.filter { e -> e.srcCrc.let { it != null && it != 0L && !ours(e, setOf(it)) } }.mapTo(HashSet()) { ArtKey.fold(it.name) }
 
     private fun crops(s: Session): (String) -> Boolean = { n -> ArtKey.fold(n) in current(s)?.held.orEmpty() }
 
@@ -303,7 +355,7 @@ class Forward(
 
     private fun foreign(s: Session): Set<String> {
         val p = picked()
-        return current(s)?.kept.orEmpty().filter { !p(it.name, it.mbid) }.mapTo(HashSet()) { ArtKey.fold(it.name) }
+        return current(s)?.kept.orEmpty().filter { e -> p(e.name, e.mbid).let { at -> at == null || (madeAt(e) ?: at) > at } }.mapTo(HashSet()) { ArtKey.fold(it.name) }
     }
 
     private fun gone(s: Session, name: String) {
@@ -342,7 +394,7 @@ class Forward(
         val b = blocks
         val dev = b?.device()
         val v = seen?.takeIf { it.session === s }
-        val held = if (b == null || dev == null) emptySet() else b.pending(dev).map { it.second }.filter { r -> v == null || v.targets.any { matches(r, it, b, v.crcs) } }.mapTo(HashSet()) { it.key }
+        val held = if (b == null || dev == null) emptySet() else b.pending(dev).map { it.second }.filter { r -> v == null || v.targets.any { matches(r, it, b, v.crcs) && !spared(r, it) } }.mapTo(HashSet()) { it.key }
         val first = now.mapTo(HashSet()) { it.first }
         val list = p.list().filter { b == null || b.keyOf(it.name, it.mbid) !in held }.sortedBy { it.name !in first }
         if (list.isEmpty()) return null
@@ -377,12 +429,12 @@ class Forward(
             val k = known?.takeIf { it.session === s }
             val targets = if (withCrcs) seen?.takeIf { it.session === s }?.targets ?: split(l).targets else l.entries
             for ((owner, r) in todo) {
-                if ((!withCrcs && r is ArtBlocks.Drop && (b.hit(r.key) || (r.cleared && picked()(r.name, r.mbid)))) || (withCrcs && r !is ArtBlocks.Drop && sums(r).isEmpty())) {
+                if ((!withCrcs && r is ArtBlocks.Drop && (b.hit(r.key) || (r.cleared && picked()(r.name, r.mbid) != null))) || (withCrcs && r !is ArtBlocks.Drop && sums(r).isEmpty())) {
                     owner.applied(r, dev)
                     owner.save()
                     continue
                 }
-                val names = targets.filter { e -> matches(r, e, b, withCrcs) }.map { it.name }.filter { it in l.names }
+                val names = targets.filter { e -> matches(r, e, b, withCrcs) && !spared(r, e) }.map { it.name }.filter { it in l.names }
                 if (names.isEmpty() && withCrcs && r !is ArtBlocks.Drop) continue
                 var ok = true
                 for (n in names) {
@@ -441,10 +493,11 @@ class Forward(
     }
 
     private fun relisted(s: Session, pusher: ArtPusher, v: Seen, todo: List<ArtBlocks.Record>, ids: Set<Pair<String, Long>>, b: Blocks): ArtPusher.Listing? {
-        val stale = v.run != runs && (!v.ids.containsAll(ids) || todo.any { r -> v.targets.any { matches(r, it, b, true) } })
+        val stale = v.run != runs && (!v.ids.containsAll(ids) || todo.any { r -> v.targets.any { matches(r, it, b, true) && !spared(r, it) } })
         if (!stale) return ArtPusher.Listing(v.entries.mapTo(HashSet()) { it.name }, null, null, v.entries)
+        val before = before()
         return read(pusher)?.also { l ->
-            seen = seen(s, device().card.epoch, l, ids)
+            seen = seen(s, device().card.epoch, l, ids, before)
             know(s, pusher, l)
         }
     }
