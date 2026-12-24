@@ -210,9 +210,13 @@ object Updates {
                     }
                 }
                 if (r.cancelled) throw IOException("cancelled")
+                Log.i(Remote.TAG, "update download: ${rel.tag}, ${apk.length()} bytes, sha256 matches")
                 set { it.copy(downloading = false, download = "", got = 0, verifying = true) }
-                refusal(archive(c, apk), mine(c)) ?: commit(c, apk)
+                val no = refusal(archive(c, apk), mine(c))
+                Log.i(Remote.TAG, "update check of the apk: ${no ?: "signer and version ok"}")
+                no ?: commit(c, apk)
             } catch (e: FirmwareRefused) {
+                Log.w(Remote.TAG, "update download: $e ${e.step.orEmpty()}")
                 e.message ?: DOWNLOAD_FAILED
             } catch (e: Exception) {
                 Log.w(Remote.TAG, "update download: $e")
