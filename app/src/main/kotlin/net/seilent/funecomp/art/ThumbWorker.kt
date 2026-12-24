@@ -63,7 +63,7 @@ class ThumbWorker(
 
     private enum class Hold { CARD, REV }
 
-    private class Flight(val want: Want, val gen: Int, val epoch: Int, val session: Session, val scope: String?, val from: String?)
+    private class Flight(val want: Want, val gen: Int, val turn: Int, val epoch: Int, val session: Session, val scope: String?, val from: String?)
 
     private sealed class Landed(val gen: Int, val epoch: Int, val scope: String?) {
         class Image(val crc: Long, val bytes: ByteArray, val artId: Long, gen: Int, epoch: Int, scope: String?) : Landed(gen, epoch, scope)
@@ -81,6 +81,7 @@ class ThumbWorker(
     private var mediaWant: Want? = null
     private var flight: Flight? = null
     private var gen = 0
+    private var turn = 0
     private val pace = Pace()
     private var wake: ScheduledFuture<*>? = null
     private var trimming = false
@@ -93,6 +94,8 @@ class ThumbWorker(
     private val media = object : LinkedHashMap<String, Bitmap>(MEDIA_KEEP, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?) = size > MEDIA_KEEP
     }
+
+    private val oldMedia = HashSet<String>()
 
     private val recent = object : LinkedHashMap<String, Landed>(RECENT, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Landed>?) = size > RECENT
@@ -118,6 +121,10 @@ class ThumbWorker(
     fun rev(key: String, libRev: Long, hello: Boolean = false) {
         exec.execute {
             val moved = thumbs.rev(key, libRev)
+            if (moved) {
+                turn++
+                synchronized(media) { oldMedia += media.keys }
+            }
             recent.clear()
             val held = wants.values.filter { it.hold == Hold.REV }
             for (w in held) w.hold = null
@@ -130,6 +137,7 @@ class ThumbWorker(
         exec.execute {
             thumbs.boot(key)
             synchronized(media) { media.clear() }
+            oldMedia.clear()
             end(false)
             refused.clear()
         }
@@ -160,7 +168,8 @@ class ThumbWorker(
     fun want(track: Long, px: Int, album: String?) {
         val b = Thumbs.bucket(px)
         exec.execute {
-            if (synchronized(media) { media.containsKey(Thumbs.key(track, b)) }) unmedia(null) else take(Thumbs.MEDIA, track, b, album, null)
+            val k = Thumbs.key(track, b)
+            if (k !in oldMedia && synchronized(media) { media.containsKey(k) }) unmedia(null) else take(Thumbs.MEDIA, track, b, album, null)
         }
     }
 
@@ -457,7 +466,7 @@ class ThumbWorker(
             val l = if (hit == null) twinOf(track, px) else null
             if (l is Landed.None) {
                 log("thumb $key none from its twin")
-                thumbs.miss(key)
+                none(key)
                 landed(key)
                 waiter?.done?.invoke(LinkPort.Cover.None)
                 return
@@ -590,7 +599,7 @@ class ThumbWorker(
         w.due = null
         w.late = null
         val from = w.named?.takeIf { w.artId != 0L && w.check == null && !w.fresh }?.let { Thumbs.named(w.track, it) }?.takeIf(thumbs::holds)
-        val f = Flight(w, gen, card().epoch, s, scope(), from)
+        val f = Flight(w, gen, turn, card().epoch, s, scope(), from)
         flight = f
         val have = when {
             w.fresh -> null
@@ -709,6 +718,13 @@ class ThumbWorker(
         pace.ended(end, end - sent)
         if (w.owned) bgAt = end + maxOf(Proto.imgRefetchGapMs.toLong(), end - sent)
         when {
+            w.named == null && f.turn != turn && (r is ArtGet.Outcome.Image || r is ArtGet.Outcome.Have || code == Err.notFound || code == Err.staleRev || code == Err.noLibrary) -> {
+                if (code == null) pace.reset()
+                unlate(w.key)
+                w.fresh = true
+                log("thumb ${w.name} asked again, the library moved")
+                drop(w)
+            }
             r is ArtGet.Outcome.Image -> {
                 pace.reset()
                 unlate(w.key)
@@ -749,7 +765,7 @@ class ThumbWorker(
             }
             code == Err.notFound -> {
                 unlate(w.key)
-                thumbs.miss(w.key)
+                none(w.key)
                 landed(w.key)
                 if (w.check != null) {
                     thumbs.dropNamed(w.key)
@@ -850,7 +866,7 @@ class ThumbWorker(
         for (t in twins(f, w, 0L)) {
             log("thumb ${t.name} none from its twin")
             unlate(t.key)
-            thumbs.miss(t.key)
+            none(t.key)
             landed(t.key)
             answer(t, LinkPort.Cover.None)
             settle(t, Fill.Missed)
@@ -858,7 +874,7 @@ class ThumbWorker(
     }
 
     private fun twins(f: Flight, w: Want, artId: Long) = wants.values.filter {
-        it !== w && it.px == w.px && it.check == null && when {
+        it !== w && it.px == w.px && it.check == null && (it.named != null || f.turn == turn) && when {
             it.artId == 0L -> it.track == w.track
             else -> it.artId == artId || it.track == w.track && it.scope == f.scope && f.scope == scope()
         }
@@ -880,6 +896,13 @@ class ThumbWorker(
         }
     }
 
+    private fun none(key: String) {
+        thumbs.miss(key)
+        if (!oldMedia.remove(key)) return
+        synchronized(media) { media.remove(key) }
+        onMedia?.invoke()
+    }
+
     private fun served(w: Want, bytes: ByteArray) {
         val media = w.media
         answer(w, LinkPort.Cover.Bytes(bytes))
@@ -896,7 +919,12 @@ class ThumbWorker(
     }
 
     private fun decoded(k: String, bytes: ByteArray) {
-        val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return
+        oldMedia -= k
+        val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        if (b == null) {
+            if (synchronized(media) { media.remove(k) } != null) onMedia?.invoke()
+            return
+        }
         val px = MediaLink.ART_PX
         val m = if (b.width <= px) b else Bitmap.createScaledBitmap(b, px, (px * b.height / b.width).coerceAtLeast(1), true)
         synchronized(media) { media[k] = m }

@@ -259,7 +259,7 @@ class LinkService : Service() {
         val shown = media.active && !send
         val t = if (shown) "media ${st.library} ${st.title} ${MediaLink.artist(st)}" else text()
         val image = if (shown) media.image else null
-        if (t == posted && (image == null || image === cover)) return
+        if (t == posted && image === cover) return
         posted = t
         cover = image
         val m = if (shown) media.notification(MEDIA, open(), device) else null
