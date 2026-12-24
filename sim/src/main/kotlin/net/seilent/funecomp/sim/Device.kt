@@ -155,6 +155,7 @@ private const val CARD_ART_W = 720
 private const val CARD_ART_H = 1280
 private const val CARD_ART_RGB = 0x203040
 private const val CARD_ART_STEP = 0x050301
+const val SRC_MADE_FROM_S = 1735689600L
 
 private fun wide(s: String) = s.map { if (it in '!'..'~') (it.code - '!'.code + 0xFF01).toChar() else it }.joinToString("")
 private const val CROSS_MIN_MS = 30_000L
@@ -495,12 +496,19 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     data class Meta(val wrong: Boolean?, val source: String?, val credit: String?)
     class Stored(val name: String, val mbid: String?, val crc: Long, val bytes: ByteArray, var at: Long, var meta: Meta, var origins: Int = 0, val shownS: Long = 0, val size: Long = bytes.size.toLong())
     class Partial(val name: String, val total: Long, val crc: Long, val w: Int, val h: Int, val data: ByteArrayOutputStream = ByteArrayOutputStream(), var origins: Int = 0, val full: Boolean = false, var focus: Pair<Int, Int>? = null)
-    class Src(val name: String, val mbid: String?, val crc: Long, val bytes: ByteArray, val w: Int, val h: Int, var aside: Boolean, var meta: Meta, var focus: Pair<Int, Int>?, var shownS: Long, var origins: Int = 0, val failed: Boolean = false, var demoted: Boolean = false)
+    class Src(val name: String, val mbid: String?, val crc: Long, val bytes: ByteArray, val w: Int, val h: Int, var aside: Boolean, var meta: Meta, var focus: Pair<Int, Int>?, var shownS: Long, var origins: Int = 0, val failed: Boolean = false, var demoted: Boolean = false, val made: Long = 0) {
+        val shows: Boolean get() = !aside && !failed && !demoted
+    }
 
     private var images = LinkedHashMap<String, Stored>()
     private val partials = HashMap<String, Partial>()
     private var srcs = LinkedHashMap<String, Src>()
     private var srcRefused = 0
+    private var artRev = 0L
+    private val artShown = HashMap<Out, Long>()
+    private var cardPut = faults.cardPut
+    private var cardPutAt: Long? = null
+    private var unsettled = false
     private var push: Partial? = null
     private var pushMbid: String? = null
     private var pushMeta = Meta(null, null, null)
@@ -609,7 +617,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var scanSentAt = 0L
 
     init {
-        faults.cardArt?.let { cardArt(it) }
+        if (cardPut == null) faults.cardArt?.let { cardArt(it) }
         eqFaults()
         opts.lrcDir?.listFiles { f -> f.name.endsWith(".lrc") }?.forEach { f ->
             val id = f.name.removeSuffix(".lrc").toULongOrNull()?.toLong()
@@ -663,18 +671,58 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             ImageIO.write(img, "jpg", out)
             val bytes = out.toByteArray()
             val meta = Meta(false, a.source, null)
+            val had = (images.remove(fold(name))?.origins ?: 0) or (srcs.remove(fold(name))?.origins ?: 0)
             when (a.form) {
-                CardArt.Form.SOURCE -> srcs[fold(name)] = Src(name, null, crc(bytes), bytes, CARD_ART_W, CARD_ART_H, false, meta, null, 0, demoted = true)
-                CardArt.Form.MISMATCH -> images[fold(name)] = Stored(name, null, 0, bytes, ++storeClock, meta, size = size)
-                CardArt.Form.ART -> images[fold(name)] = Stored(name, null, crc(bytes), bytes, ++storeClock, meta, size = size)
+                CardArt.Form.SOURCE, CardArt.Form.SHOWN ->
+                    srcs[fold(name)] = Src(name, null, crc(bytes), bytes, CARD_ART_W, CARD_ART_H, false, meta, null, 0, had, demoted = a.form == CardArt.Form.SOURCE, made = faults.cardMade ?: madeNow())
+                CardArt.Form.MISMATCH -> images[fold(name)] = Stored(name, null, 0, bytes, ++storeClock, meta, had, size = size)
+                CardArt.Form.ART -> images[fold(name)] = Stored(name, null, crc(bytes), bytes, ++storeClock, meta, had, size = size)
             }
         }
         opts.log("card art $n ${a.form.name.lowercase()} photos")
+        faults.cardMade?.let { opts.log("card made $it") }
     }
+
+    private fun cardWrite() {
+        val (_, walkMs) = cardPut ?: return
+        val at = cardPutAt ?: return
+        if (!unsettled && now() >= at) {
+            unsettled = true
+            opts.log("card put unsettled $walkMs ms")
+        }
+        if (now() < at + walkMs) return
+        unsettled = false
+        cardPut = null
+        faults.cardArt?.let { cardArt(it) }
+        artRev++
+    }
+
+    private fun artBusy(type: Int): Answer.Fail? {
+        if (!unsettled) return null
+        opts.log("art busy ${Msg.info[type]?.name}")
+        return Answer.Fail(Err.busy, "busy")
+    }
+
+    private fun artState(a: Answer, out: Out): Answer {
+        if (a !is Answer.Ok || !both(out, Feature.srcMade) || artShown[out] == artRev) return a
+        artShown[out] = artRev
+        return Answer.Ok(a.payload, state = true)
+    }
+
+    private fun showing(key: String): Triple<Boolean, Long, Pair<Int, Int>?>? =
+        srcs[key]?.takeIf { it.shows }?.let { Triple(true, it.crc, it.focus) } ?: images[key]?.let { Triple(false, it.crc, null) }
+
+    private fun artStored() {
+        artRev++
+        val (ms, _) = cardPut ?: return
+        if (cardPutAt == null) cardPutAt = now() + ms
+    }
+
+    private fun madeNow() = if (zoneS == null) 0L else (wallAt + now()) / 2000 * 2
 
     fun drawn(name: String): Triple<String, String?, Long>? = synchronized(lock) {
         val k = fold(name)
-        srcs[k]?.takeIf { !it.aside && !it.failed && !it.demoted }?.let { Triple(it.name, it.mbid, it.crc) } ?: images[k]?.let { Triple(it.name, it.mbid, it.crc) }
+        srcs[k]?.takeIf { it.shows }?.let { Triple(it.name, it.mbid, it.crc) } ?: images[k]?.let { Triple(it.name, it.mbid, it.crc) }
     }
 
     val pushing: String? get() = synchronized(lock) { push?.name }
@@ -907,6 +955,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         comp = 0
         partials.clear()
         push = null
+        artRev = 0
         apps.restart()
         bootId = (bootId + 1).takeIf { it != 0L } ?: 1L
         if (bonds) bindHeld = bindBytes()
@@ -1070,6 +1119,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         linked[out]?.let { apps.linked(out, it) }
         if (faults.cardSeq.isNotEmpty()) cardStart(now())
         cardEdge()
+        cardWrite()
         cardSent[out] = cardKey()
         val rowsFirst = opts.minor >= ROWS_FIRST_MINOR
         if (rowsFirst) pushRows(out)
@@ -1180,6 +1230,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             lyricsSyl = if (both(out, Feature.lyricsSyl) && t != null && !unread) storeLevel(t.id) else null,
             lyricsCrcFull = if (both(out, Feature.lyricsSyl) && t != null && !unread) served(t.id)?.crcFull else null,
             isrc = if (both(out, Feature.lyricsSyl) && t != null) isrc(t) else null,
+            artRev = if (out != null && both(out, Feature.srcMade)) artRev.also { artShown[out] = it } else null,
         ))
         if (out != null && both(out, Feature.lyricsSyl)) {
             val shown = listOf(s.lyricsSyl, s.lyricsCrcFull, s.isrc)
@@ -1201,6 +1252,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (queue.isEmpty()) sleepEnd = false
         btEdge()
         cardEdge()
+        cardWrite()
         cardPush(out)
         scrobPoll()
         scrobTry()
@@ -1276,6 +1328,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             send(out, Msg.STATE, state(out = out))
         } else if (scrobShown[out]?.let { it != scrobNow() } == true) {
             send(out, Msg.STATE, state(out = out))
+        } else if (artShown[out]?.let { it != artRev } == true) {
+            send(out, Msg.STATE, state(out = out))
         }
         follow()
     }
@@ -1338,6 +1392,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         cardLostSent.remove(out)
         helloAt.remove(out)
         scrobShown.remove(out)
+        artShown.remove(out)
         lyrShown.remove(out)
         queueLyrShown.remove(out)
         greeted.remove(out)
@@ -1774,11 +1829,11 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             Msg.QUEUE_OP -> queueOp(body, out)
             Msg.LIB_GET -> libGet(body, out)
             Msg.ACTION -> action(body, out)
-            Msg.IMG_BEGIN -> imgBegin(body, out).also { duringStream() }
-            Msg.IMG_END -> imgEnd(body).also { duringStream() }
+            Msg.IMG_BEGIN -> artState(imgBegin(body, out).also { duringStream() }, out)
+            Msg.IMG_END -> artState(imgEnd(body).also { duringStream() }, out)
             Msg.IMG_LIST -> imgList(body, out)
-            Msg.IMG_DEL -> imgDel(body)
-            Msg.IMG_TAG -> imgTag(body)
+            Msg.IMG_DEL -> artState(imgDel(body), out)
+            Msg.IMG_TAG -> artState(imgTag(body), out)
             Msg.ART_GET -> artGet(body)
             Msg.LRC_PUT -> lrcPut(body, out)
             Msg.LRC_DOC -> lrcDoc(body, out)
@@ -3405,6 +3460,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             opts.imgDir?.let { dir -> if (images.values.none { it.crc == v.crc }) File(dir, "%08x.jpg".format(v.crc)).delete() }
             opts.log("pruned name=${v.name}")
         }
+        if (gone.isNotEmpty()) artRev++
     }
 
     private fun originBit(b: Node, tag: Int): Int = when (b.int(tag)) {
@@ -3436,8 +3492,14 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val meta = Meta(b.bool(Tags.ImgBegin.wrongArtist), b.str(Tags.ImgBegin.source), b.str(Tags.ImgBegin.credit))
         val fx = b.int(Tags.ImgBegin.focusX)
         val fy = b.int(Tags.ImgBegin.focusY)
+        val was = showing(key)
         if (full) {
             if (!appSource(out)) return Answer.Fail(Err.badValue, "bad value")
+            artBusy(Msg.IMG_BEGIN)?.let {
+                push?.let { q -> if (!pushDropped) abort(out, q, Enums.AbortCode.superseded) }
+                push = null
+                return it
+            }
             if (total > Proto.imgSrcMaxBytes) return Answer.Fail(Err.tooBig, "too big")
             if (w == null || h == null || w !in 1..Proto.imgSrcMaxSide || h !in 1..Proto.imgSrcMaxSide) return Answer.Fail(Err.badValue, "bad value")
             if ((fx == null) != (fy == null)) return Answer.Fail(Err.badValue, "bad value")
@@ -3450,6 +3512,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 push?.let { q -> if (!pushDropped) abort(out, q, Enums.AbortCode.superseded) }
                 push = null
                 opts.log("source rearm name=$name")
+                if (showing(key) != was) artRev++
                 return Answer.Ok(ImgBeginReply(total, sum).encode())
             }
             if (btPlaying()) return Answer.Fail(Err.busy, "busy")
@@ -3472,6 +3535,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 it.meta = meta
                 opts.log("meta name=${it.name} ${line(meta)}")
             }
+            if (showing(key) != was) artRev++
             push = null
             return Answer.Ok(ImgBeginReply(total, sum).encode())
         } }
@@ -3537,7 +3601,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val old = images[key]
         val failed = key in faults.srcFail
         if (!failed) images.remove(key)
-        srcs[key] = Src(p.name, pushMbid, p.crc, bytes, p.w, p.h, false, pushMeta, p.focus, opts.wall() / 1000, (srcs[key]?.origins ?: old?.origins ?: 0) or p.origins, failed)
+        srcs[key] = Src(p.name, pushMbid, p.crc, bytes, p.w, p.h, false, pushMeta, p.focus, opts.wall() / 1000, (srcs[key]?.origins ?: old?.origins ?: 0) or p.origins, failed, made = madeNow())
+        artStored()
         opts.log("stored source name=${p.name} ${p.w}x${p.h} bytes=${bytes.size} focus=${p.focus?.let { "${it.first},${it.second}" } ?: "none"}")
         return Answer.Ok()
     }
@@ -3566,6 +3631,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         } }
         images[key] = Stored(p.name, pushMbid, p.crc, bytes, ++storeClock, pushMeta, (images[key]?.origins ?: 0) or p.origins, opts.wall() / 1000)
         evict(key)
+        artStored()
         opts.imgDir?.let { dir ->
             val f = File(dir.apply { mkdirs() }, "%08x.jpg".format(p.crc))
             f.writeBytes(bytes)
@@ -3587,6 +3653,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     }
 
     private fun imgList(b: Node, out: Out?): Answer {
+        artBusy(Msg.IMG_LIST)?.let { return it }
         val src = appSource(out)
         val all = if (!src) (images.keys + srcs.keys).map { k ->
             val i = images[k]
@@ -3595,10 +3662,11 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         } else (images.keys + srcs.keys).map { k ->
             val i = images[k]
             val s = srcs[k]
-            val shows = s != null && !s.aside && !s.failed && !s.demoted
+            val shows = s?.shows == true
             ImgEntry(
                 s?.name ?: i!!.name, s?.mbid ?: i?.mbid, origins((i?.origins ?: 0) or (s?.origins ?: 0)),
-                shows, s?.shownS ?: i?.shownS, if (shows) s!!.crc else i?.crc, s?.takeIf { it.aside || it.failed || it.demoted }?.crc,
+                shows, s?.shownS ?: i?.shownS, if (shows) s!!.crc else i?.crc, s?.takeIf { !it.shows }?.crc,
+                s?.made?.takeIf { both(out, Feature.srcMade) && it in SRC_MADE_FROM_S..0xFFFFFFFFL },
             )
         }
         val offset = n(b.long(Tags.ImgList.offset), 0).coerceAtMost(all.size)
@@ -3613,8 +3681,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun imgDel(b: Node): Answer {
         val name = b.str(Tags.ImgDel.name) ?: return Answer.Fail(Err.badValue, "no name")
+        artBusy(Msg.IMG_DEL)?.let { return it }
         val gone = srcs.remove(fold(name))
         val old = images.remove(fold(name))
+        if (gone != null || old != null) artRev++
         if (old == null && gone != null) {
             opts.log("deleted name=$name")
             return Answer.Ok()
@@ -3632,8 +3702,11 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val name = b.str(Tags.ImgTag.name)?.takeIf { it.isNotEmpty() }
         if (name == null || b.int(Tags.ImgTag.origin) == null) return Answer.Fail(Err.badValue, "bad value")
         if (opts.minor >= PHONE_TAG_MINOR && originBit(b, Tags.ImgTag.origin) == PHONE && fold(name) in heldNames()) return Answer.Fail(Err.refused, "refused").also { opts.log("tag refused name=$name") }
+        artBusy(Msg.IMG_TAG)?.let { return it }
         val s = images[fold(name)] ?: return Answer.Fail(Err.notFound, "not found").also { opts.log("tag absent name=$name") }
+        val had = s.origins or (srcs[fold(name)]?.origins ?: 0)
         s.origins = s.origins or originBit(b, Tags.ImgTag.origin)
+        if (had or s.origins != had) artRev++
         opts.log("tag name=$name origin=${Enums.ImgOrigin.names[b.int(Tags.ImgTag.origin)]}")
         return Answer.Ok()
     }

@@ -43,7 +43,7 @@ class Board(
 class EnumFault(val type: Int, val tag: Int, val value: Int)
 
 class CardArt(val n: Int, val source: String?, val form: Form) {
-    enum class Form { ART, MISMATCH, SOURCE }
+    enum class Form { ART, MISMATCH, SOURCE, SHOWN }
 }
 
 class SvcAt(val seq: Long, val host: String, val code: String, val ms: Long)
@@ -198,6 +198,8 @@ class Faults(specs: List<String>) {
     val cardLost = HashSet<Long>()
     var cardSwap: String? = null
     var cardArt: CardArt? = null
+    var cardMade: Long? = null
+    var cardPut: Pair<Long, Long>? = null
     var cardRun: CardRun? = null
     var cardSeq: List<Pair<Int, Long>> = emptyList()
     var cardOld = false
@@ -365,10 +367,18 @@ class Faults(specs: List<String>) {
                         "" -> CardArt.Form.ART
                         "mismatch" -> CardArt.Form.MISMATCH
                         "source" -> CardArt.Form.SOURCE
+                        "shown" -> CardArt.Form.SHOWN
                         else -> null
                     }
-                    require(n != null && n > 0 && form != null) { "card-art: <n>[@<source>][:mismatch|:source], not $v" }
+                    require(n != null && n > 0 && form != null) { "card-art: <n>[@<source>][:mismatch|:source|:shown], not $v" }
                     cardArt = CardArt(n, head.substringAfter('@', "").ifEmpty { null }, form)
+                }
+                "card-made" -> cardMade = v.toLongOrNull()?.takeIf { it in SRC_MADE_FROM_S..0xFFFFFFFFL } ?: throw IllegalArgumentException("card-made: epoch seconds $SRC_MADE_FROM_S to 4294967295, not $v")
+                "card-put" -> {
+                    val ms = v.substringBefore('+').toLongOrNull()
+                    val walk = v.substringAfter('+', "").toLongOrNull()
+                    require(ms != null && walk != null && ms >= 0 && walk > 0) { "card-put: <ms>+<walk ms>, not $v" }
+                    cardPut = ms to walk
                 }
                 "src-room" -> srcRoom = v.toLong()
                 "src-refuse" -> srcRefuse = v.toInt()
@@ -649,6 +659,8 @@ class Faults(specs: List<String>) {
             }
         }
         if (cardRun != null && cardSeq.isNotEmpty()) throw IllegalArgumentException("card-run and card-seq together")
+        if (cardMade != null && cardArt?.form != CardArt.Form.SOURCE && cardArt?.form != CardArt.Form.SHOWN) throw IllegalArgumentException("card-made times the photos of card-art=<n>:source or :shown")
+        if (cardPut != null && cardArt == null) throw IllegalArgumentException("card-put writes the photos of card-art")
     }
 
     private fun svcSeq(k: String, v: String): Pair<Long, String> {
@@ -763,9 +775,11 @@ class Options(
         if (minor < 26) faults.features = faults.features and Groups.mask("playerPkg").inv()
         if (minor < 27) faults.features = faults.features and Groups.mask("lyricsSyl").inv()
         if (minor < 28) faults.features = faults.features and Groups.mask("pkgGo").inv()
+        if (minor < 29) faults.features = faults.features and Groups.mask("srcMade").inv()
         require(minor < 23 || !faults.oldBind) { "bind, bind-window and bind-ms model a unit below minor 23" }
         require(minor >= 23 || faults.bindPendingMs == 0L) { "bind-pending needs minor 23" }
         require(cardEqAuto.none { it in cardEq }) { "card-eq and card-eq-auto name one file" }
+        require(minor >= 29 || faults.cardMade == null && faults.cardPut == null) { "card-made and card-put model a unit from minor 29" }
         require(faults.queueLag == 0L || minor >= 36 && faults.cardRun != null && !faults.cardOld) { "queue-lag models a landed card device from minor 36, with card-run" }
         require(minor >= 41 || faults.cardSeq.none { it.first == Enums.Card.unfinished }) { "card-seq unfinished models a unit from minor 41" }
         require(artists == null || minor >= 26) { "--artists models a unit from minor 26" }

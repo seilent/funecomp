@@ -90,7 +90,6 @@ object Groups {
         "nowState",
         "updNotice",
         "fetchShare",
-        "srcMade",
         "playWhole",
         "lyricsExact",
         "updWant",
