@@ -224,7 +224,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
         if (!at.live) view.fixed()
         val lib = if (at.live) (core.servedRev(listing) ?: core.withEpoch(core.revs.value.lib)) and LinkCore.LOW else null
         val snap = if (at.live) null else generation and LinkCore.LOW
-        val draws = listing !is Listing.FolderTracks && (shuffle || _state.value.shuffle)
+        val draws = listing !is Listing.FolderTracks && (shuffle || _state.value.shuffle && (core.hello?.minor ?: 0) < ORDER_MINOR)
         val start = if (index >= 0) index.toLong() else if (draws) random(view, listing) else null
         try {
             edit(Msg.PLAY, payload(at, lib, snap, start), serial) { origin(listing) }
@@ -421,6 +421,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
         private const val EVENTS = 64
         private const val QUEUE_TRIES = 2
         private const val BLOCK = 100
+        private const val ORDER_MINOR = 51
         private const val PLAY = "play"
         private const val FAVORITES = "Playlists/favorites.m3u8"
     }
