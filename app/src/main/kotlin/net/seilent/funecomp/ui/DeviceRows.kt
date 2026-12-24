@@ -1,10 +1,12 @@
 package net.seilent.funecomp.ui
 
+import android.os.SystemClock
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import kotlinx.coroutines.suspendCancellableCoroutine
 import net.seilent.funecomp.proto.Row
 import net.seilent.funecomp.proto.gen.Enums
+import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funekit.screens.music.nowplaying.AdjustCol
 import net.seilent.funekit.screens.settings.SettingAdjust
@@ -58,6 +60,18 @@ class DeviceRows(
 
     private fun row(key: String): Row? = device().schema.rows.firstOrNull { it.key == key }
 
+    private val sent = HashMap<String, Pair<String, Long>>()
+
+    private fun asked(key: String): String? = sent[key]?.takeIf { (_, at) -> SystemClock.uptimeMillis() - at < Proto.requestTimeoutMs }?.first
+
+    private fun settled(key: String, now: String?) = asked(key).let { it == null || it == now }
+
+    private fun send(key: String, value: String): (Int?) -> Unit {
+        val mine = value to SystemClock.uptimeMillis()
+        sent[key] = mine
+        return { code -> if (code != null && code >= 0) sent.remove(key, mine) }
+    }
+
     private fun refused(r: Row?, code: Int?) {
         r?.refused(code)?.let { toast(it.field, it.range) }
     }
@@ -73,14 +87,16 @@ class DeviceRows(
         val d = device()
         val off = d.settings.values[ACCENT_OFF_KEY] == "on"
         val now = if (key == ACCENT_KEY && off) ACCENT_OFF_WORD else d.settings.values[key]
-        if (value == now && (key == ACCENT_KEY || row(key)?.kind != Enums.RowKind.range)) return true
+        if (value == now && settled(key, now) && (key == ACCENT_KEY || row(key)?.kind != Enums.RowKind.range)) return true
         val values = when {
             key != ACCENT_KEY -> listOf(key to value)
             value == ACCENT_OFF_WORD -> listOf(ACCENT_OFF_KEY to "on")
-            off -> listOf(key to value, ACCENT_OFF_KEY to "off")
+            off || asked(key) == ACCENT_OFF_WORD -> listOf(key to value, ACCENT_OFF_KEY to "off")
             else -> listOf(key to value)
         }
+        val ended = send(key, value)
         val code = suspendCancellableCoroutine { c -> control.set(values) { c.resume(it) } }
+        ended(code)
         refused(row(key), code)
         return code == null
     }
@@ -94,8 +110,10 @@ class DeviceRows(
         val (kind, role) = draftKind(key) ?: return
         val now = device().settings.values[key]
         picks(key, now, value, false)
-        if (now == value) return
+        if (now == value && settled(key, now)) return
+        val ended = send(key, value)
         control.draft(kind, value = value, role = role, pending = { toast((r.label ?: key).lowercase(), DeviceState.CONFIRM) }) { code, _ ->
+            ended(code)
             refused(r, code)
             if (code != null) picks(key, now, value, true)
         }
