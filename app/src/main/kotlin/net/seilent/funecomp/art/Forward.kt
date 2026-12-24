@@ -125,9 +125,15 @@ class Forward(
         val held: Set<String>,
         val targets: List<ImgEntry>,
         val drawn: Map<String, Set<Long>>,
+        val steps: Steps,
     )
 
-    private class Before(val at: Long, val picked: (String, String?) -> Long?, val recorded: (ImgEntry) -> Long?)
+    private class Steps(val rev: Long?) {
+        var own = 0L
+        var again = false
+    }
+
+    private class Before(val at: Long, val rev: Long?, val picked: (String, String?) -> Long?, val recorded: (ImgEntry) -> Long?)
 
     private class Split(val theirs: List<ImgEntry>, val held: Set<String>, val targets: List<ImgEntry>)
 
@@ -143,6 +149,7 @@ class Forward(
     private var filled: Triple<Session, Int, Long?>? = null
     private var ladder: Pair<Session, Pace>? = null
     private var busyLogged: Session? = null
+    private var movedAt: Pair<Session, Long>? = null
     private val sizes = HashMap<String, Int>()
 
     fun listed(s: Session?): List<ImgEntry>? = current(s)?.entries
@@ -153,7 +160,10 @@ class Forward(
 
     fun run(s: Session, live: () -> Boolean, http: HttpRun): ArtPusher.Report {
         val r = stages(s, live, http)
-        return if (r.stop == ArtPusher.Stop.BUSY) busy(s, r) else r
+        if (r.stop == ArtPusher.Stop.BUSY) return busy(s, r)
+        if (cardDown() || !moved(s)) return r
+        log("art list moved")
+        return ArtPusher.Report(ArtPusher.Stop.PREEMPTED, r.pushed, r.stored, r.missing, r.failed, retry = gap(s))
     }
 
     private fun stages(s: Session, live: () -> Boolean, http: HttpRun): ArtPusher.Report {
@@ -175,12 +185,12 @@ class Forward(
         synchronized(asks) { asks.addAll(0, back.map { Ask(it.done, true) }) }
         answer.forEach { it.done(if (looked == null) current(s)?.entries else null) }
         looked?.let { return it }
-        val keep = { live() && (seen?.session !== s || current(s) != null) }
+        val keep = { live() && (seen?.session !== s || current(s) != null) && !moved(s) }
         val ph = if (atCap != null) null else pending?.let { p -> phone(s, keep, p, http) }
         if (ph != null && !ArtPusher.noRoom(ph)) return ph
         val hold = atCap != null || ph != null
-        val pusher = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, false, http) }, full, keep, gate, fits(s), cropOnly = crops(s), took = took)
-        val library = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, true, http) }, full, keep, gate, fits(s), cropOnly = crops(s), took = took)
+        val pusher = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, false, http) }, full, keep, { gate() && !moved(s) }, fits(s), cropOnly = crops(s), stepped = stepped, took = took)
+        val library = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, true, http) }, full, keep, { gate() && !moved(s) }, fits(s), cropOnly = crops(s), stepped = stepped, took = took)
         blocks?.let { b -> b.device()?.let { dev -> unblocked(s, library, keep, b, dev, hold)?.let { return if (ArtPusher.noRoom(it)) retagged(s, library, keep) ?: it else it } } }
         if (hold) return retagged(s, library, keep) ?: ph ?: ArtPusher.Report(atCap ?: ArtPusher.Stop.HELD)
         val st = device().playback.state
@@ -248,16 +258,34 @@ class Forward(
         sent(t)
     }
 
+    private val stepped: (Boolean) -> Unit = { sure ->
+        seen?.steps?.takeIf { it.rev != null }?.let {
+            it.own++
+            if (!sure) it.again = true
+        }
+    }
+
     private fun fits(s: Session): (Long) -> ArtPusher.Stop? = { size -> capped(s, size) }
 
     private fun look(s: Session, keep: () -> Boolean, again: Boolean): ArtPusher.Report? {
         if (s.hello?.has("imgSource") != true) return null
         val epoch = device().card.epoch
-        if (!again && seen?.takeIf { it.session === s && it.epoch == epoch } != null) return null
+        val stale = moved(s)
+        if (!again) {
+            if (stale) {
+                if (gap(s) > 0) return ArtPusher.Report(ArtPusher.Stop.PREEMPTED)
+                movedAt = s to System.nanoTime() / 1_000_000
+            } else if (current(s)?.steps?.again == false) {
+                return null
+            }
+        }
         val pusher = ArtPusher(s, { _, _, _, _ -> null }, keep, gate)
         val t0 = System.nanoTime()
-        val before = before()
-        val l = read(pusher) ?: return busyList(pusher) ?: if (s.closedReason != null || !keep()) stopped(s) else ArtPusher.Report(ArtPusher.Stop.GATE).also { if (!carded(pusher)) log("art pushes held, the listing failed") }
+        val before = before(s)
+        val l = read(pusher) ?: run {
+            if (stale) seen = null
+            return busyList(pusher) ?: if (s.closedReason != null || !keep()) stopped(s) else ArtPusher.Report(ArtPusher.Stop.GATE).also { if (!carded(pusher)) log("art pushes held, the listing failed") }
+        }
         val v = seen(s, epoch, l, blocks?.let { b -> b.device()?.let { idsOf(b.pending(it)) } }.orEmpty(), before)
         seen = v
         val timed = v.entries.filter { it.srcMadeS != null }
@@ -265,12 +293,28 @@ class Forward(
         return null
     }
 
-    private fun before() = Before(System.currentTimeMillis(), picked(), recorded())
+    private fun moved(s: Session): Boolean {
+        val steps = current(s)?.steps ?: return false
+        val rev = device().playback.state.artRev ?: return false
+        return steps.rev.let { it == null || ((rev - it) and 0xFFFFFFFFL) > steps.own }
+    }
+
+    private fun gap(s: Session): Long = movedAt?.takeIf { it.first === s }?.let { (it.second + RELIST_GAP_MS - System.nanoTime() / 1_000_000).coerceAtLeast(0) } ?: 0L
+
+    private fun before(s: Session): Before {
+        val b = Before(System.currentTimeMillis(), device().playback.state.artRev, picked(), recorded())
+        if (moved(s) || seen?.takeIf { it.session === s }?.steps?.again == true) {
+            known = null
+            queue = null
+            listed = null
+        }
+        return b
+    }
 
     private fun seen(s: Session, epoch: Int, l: ArtPusher.Listing, ids: Set<Pair<String, Long>>, b: Before): Seen {
         first(l.entries, b)
         val v = split(l)
-        return Seen(s, epoch, l.entries.toList(), v.theirs, l.srcRoom != null, runs, ids, v.held, v.targets, drawn(v.theirs))
+        return Seen(s, epoch, l.entries.toList(), v.theirs, l.srcRoom != null, runs, ids, v.held, v.targets, drawn(v.theirs), Steps(b.rev))
     }
 
     private fun recorded(): (ImgEntry) -> Long? {
@@ -360,7 +404,7 @@ class Forward(
 
     private fun gone(s: Session, name: String) {
         val v = seen?.takeIf { it.session === s } ?: return
-        seen = Seen(s, v.epoch, v.entries.filter { it.name != name }, v.kept.filter { it.name != name }, v.crcs, v.run, v.ids, v.held, v.targets.filter { it.name != name }, v.drawn - ArtKey.fold(name))
+        seen = Seen(s, v.epoch, v.entries.filter { it.name != name }, v.kept.filter { it.name != name }, v.crcs, v.run, v.ids, v.held, v.targets.filter { it.name != name }, v.drawn - ArtKey.fold(name), v.steps)
     }
 
     private fun crcs(e: ImgEntry): Set<Long> = setOfNotNull(e.crc, e.srcCrc) - 0L
@@ -398,7 +442,7 @@ class Forward(
         val first = now.mapTo(HashSet()) { it.first }
         val list = p.list().filter { b == null || b.keyOf(it.name, it.mbid) !in held }.sortedBy { it.name !in first }
         if (list.isEmpty()) return null
-        val r = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, false, http) }, full, keep, { gate() || phoneGate() }, fits(s), cropOnly = crops(s), took = took).run(list.map { it.name to it.mbid }, foreign(s), origin = Enums.ImgOrigin.phone)
+        val r = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, false, http) }, full, keep, { (gate() || phoneGate()) && !moved(s) }, fits(s), cropOnly = crops(s), stepped = stepped, took = took).run(list.map { it.name to it.mbid }, foreign(s), origin = Enums.ImgOrigin.phone)
         note(s, "phone", r)
         p.remove(r.pushed.keys + r.stored + r.missing)
         return r.takeIf { it.stop == ArtPusher.Stop.CLOSED || it.stop == ArtPusher.Stop.PREEMPTED || it.stop == ArtPusher.Stop.UNSUPPORTED || it.stop == ArtPusher.Stop.BUSY || ArtPusher.noRoom(it) }
@@ -423,7 +467,7 @@ class Forward(
             if (s.closedReason != null) return ArtPusher.Report(ArtPusher.Stop.CLOSED)
             busyList(pusher)?.let { return it }
             if (carded(pusher)) return ArtPusher.Report(ArtPusher.Stop.GATE)
-            log("art del list failed")
+            if (keep()) log("art del list failed")
         }
         if (l != null) {
             val k = known?.takeIf { it.session === s }
@@ -445,6 +489,7 @@ class Forward(
                     val absent = res is Session.Result.Failed && res.error.code == Err.notFound
                     if (res is Session.Result.Ok || absent) gone(s, n)
                     if (res is Session.Result.Ok) {
+                        stepped(false)
                         filled = null
                         k?.names?.remove(n)
                         k?.orphans?.remove(n)
@@ -495,7 +540,7 @@ class Forward(
     private fun relisted(s: Session, pusher: ArtPusher, v: Seen, todo: List<ArtBlocks.Record>, ids: Set<Pair<String, Long>>, b: Blocks): ArtPusher.Listing? {
         val stale = v.run != runs && (!v.ids.containsAll(ids) || todo.any { r -> v.targets.any { matches(r, it, b, true) && !spared(r, it) } })
         if (!stale) return ArtPusher.Listing(v.entries.mapTo(HashSet()) { it.name }, null, null, v.entries)
-        val before = before()
+        val before = before(s)
         return read(pusher)?.also { l ->
             seen = seen(s, device().card.epoch, l, ids, before)
             know(s, pusher, l)
@@ -719,7 +764,7 @@ class Forward(
             }
             if (!paced(q, rf, keep)) return ArtPusher.Report(ArtPusher.Stop.PREEMPTED)
             val t0 = rf.clock()
-            val one = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, true, http) }, fp, keep, { if (rearm) rf.rearm() else rf.data() }, fits(s), cropOnly = crops(s), took = took)
+            val one = ArtPusher(s, { n, m, w, h -> lookup(n, m, w, h, true, http) }, fp, keep, { (if (rearm) rf.rearm() else rf.data()) && !moved(s) }, fits(s), cropOnly = crops(s), stepped = stepped, took = took)
             val origin = it.entry.origins.firstOrNull() ?: if (holding()) libOrigin(s, keep, it.name) else cachedLib(s)?.let { lib -> if (ArtKey.fold(it.name) in lib) Enums.ImgOrigin.library else Enums.ImgOrigin.phone }
             val r = one.run(listOf(it.name to it.mbid), origin = origin, rearm = rearm)
             claim(s, r) { origin }
@@ -831,7 +876,10 @@ class Forward(
             if (!retagging() || known !== k || device().lib.dataRev != rev) return null
             val r = s.call(Msg.IMG_TAG, Req.imgTag(name, origin))
             when {
-                r is Session.Result.Ok -> tagged++
+                r is Session.Result.Ok -> {
+                    stepped(false)
+                    tagged++
+                }
                 r is Session.Result.Closed -> return ArtPusher.Report(ArtPusher.Stop.CLOSED)
                 r is Session.Result.Failed && r.error.code == Err.notFound -> {
                     k.names.remove(name)
@@ -1101,6 +1149,7 @@ class Forward(
         const val CREDITS_EVERY = 20
         private const val MAX_RESTARTS = 3
         private const val PAUSE_STEP_MS = 100L
+        private const val RELIST_GAP_MS = 30_000L
 
         private fun real(name: String) = name.trim().lowercase() !in PLACEHOLDERS
 

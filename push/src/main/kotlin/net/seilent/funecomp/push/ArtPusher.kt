@@ -25,6 +25,7 @@ class ArtPusher(
     private val gate: () -> Boolean,
     private val fits: (Long) -> Stop? = { null },
     private val cropOnly: (String) -> Boolean = { false },
+    private val stepped: (Boolean) -> Unit = {},
     private val took: (Took) -> Unit,
 ) {
     constructor(session: Session, art: (String, String?, Int, Int) -> Art?, full: FullPush?, keep: () -> Boolean, gate: () -> Boolean) : this(session, art, full, keep, gate, took = {})
@@ -196,7 +197,13 @@ class ArtPusher(
                     is Form.Crop -> ImagePush(session, name, f.a.mbid, f.a.jpeg, w, h, meta, originOf(name).takeIf { tags }, gate = gate)
                 }
                 fits(if (f is Form.Crop) f.a.jpeg.size.toLong() else if (f is Form.Source && !f.rearm) f.f.bytes.size.toLong() else 0L)?.let { return report(it) }
+                if (!keep()) return report(Stop.PREEMPTED)
                 val o = push.run()
+                when {
+                    o is ImagePush.Outcome.Done -> stepped(true)
+                    o is ImagePush.Outcome.Have && f is Form.Source && f.rearm -> stepped(false)
+                    o is ImagePush.Outcome.Failed && !o.begin && o.error?.code in stepErrors -> stepped(false)
+                }
                 if (fp != null && f is Form.Source && forms++ < MAX_FORMS) {
                     val code = (o as? ImagePush.Outcome.Failed)?.error?.code ?: (o as? ImagePush.Outcome.Aborted)?.abort?.code?.let { ABORT_ERRORS[it] }
                     val next = when {
@@ -258,6 +265,7 @@ class ArtPusher(
         private val ABORT_ERRORS = mapOf(Enums.AbortCode.badValue to Err.badValue, Enums.AbortCode.noSpace to Err.noSpace)
         private val finalAborts = setOf(Enums.AbortCode.busy, Enums.AbortCode.noSpace, Enums.AbortCode.superseded, Enums.AbortCode.noCard)
         private val finalErrors = setOf(Err.busy, Err.noSpace, Err.noCard, Err.readOnly)
+        private val stepErrors = setOf(Err.noSpace, Err.readOnly)
 
         fun full(r: Report): Boolean = r.stop == Stop.ABORTED && r.code == (if (r.aborted) Enums.AbortCode.noSpace else Err.noSpace)
 
