@@ -463,6 +463,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var positionAt = clock()
     private var bookSpeed = if (faults.bookPlay) BOOK_SPEED else 100
     private var bookPlay = faults.bookPlay
+    private var musicRepeat = Enums.Repeat.off
     private val spots = HashMap<Pair<String, String>, Pair<Int, Long>>()
     private var shuffle = false
     private var rowOf: MutableList<Int>? = null
@@ -1079,6 +1080,11 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private fun chapter() = lib.byId[queue.getOrNull(slot)]?.book == true
 
     private fun bookEntry() = bookPlay && chapter()
+
+    private fun leaveBook() {
+        if (bookEntry()) repeat = musicRepeat
+        bookPlay = false
+    }
 
     private fun bookOf(t: Track) = lib.books.filter { it.album == t.album && it.albumArtist == t.albumArtist }
 
@@ -2808,6 +2814,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (first != null && devBit(Feature.books)) {
             val book = bookOf(first)
             val (at, ms) = if (ids.toSet() == book.map { it.id }.toSet()) spots[first.album to first.albumArtist] ?: (0 to 0L) else book.indexOfFirst { it.id == first.id } to 0L
+            if (!bookEntry()) musicRepeat = repeat
             queue = book.map { it.id }.toMutableList()
             slot = at
             shuffle = false
@@ -2822,7 +2829,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             queueRev++
             return changed()
         }
-        bookPlay = false
+        leaveBook()
         val exact = tagged && first == null && b.long(Tags.Play.startMs) != null
         val sh = first == null && (b.bool(Tags.Play.shuffle) == true || (shuffle && !exact))
         val at = if (first == null) start else 0
@@ -2975,8 +2982,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 }
             }
             Enums.QueueCmd.clear -> {
+                leaveBook()
                 queue = mutableListOf()
-                bookPlay = false
                 sleepEnd = false
                 slot = 0
                 shuffle = false
@@ -3034,10 +3041,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     }
 
     private fun newQueue(ids: List<Long>, origin: String?) {
+        leaveBook()
         queue = ids.toMutableList()
         queueOrigins = MutableList(ids.size) { origin }
         rowOf = if (shuffle) ids.indices.toMutableList() else null
-        bookPlay = false
         slot = 0
         playing = false
         stopped = false
@@ -3101,9 +3108,9 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 dacRefuse()?.let { return it }
                 if (lib.tracks.isEmpty()) return Answer.Fail(Err.noLibrary, "no library")
                 val o = lib.tracks.indices.shuffled(opts.shuffleSeed?.let { kotlin.random.Random(it) } ?: kotlin.random.Random.Default).toMutableList()
+                leaveBook()
                 queue = o.mapTo(ArrayList()) { lib.tracks[it].id }
                 rowOf = o
-                bookPlay = false
                 sleepEnd = false
                 slot = 0
                 shuffle = true
@@ -3329,8 +3336,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (svc == null || key == null || b.longs(Tags.Play.track).isNotEmpty() || b.int(Tags.Play.view) != null) return Answer.Fail(Err.badValue, "badValue")
         if (!svcBoth(linked[out] ?: 0L)) return Answer.Fail(Err.notFound, "notFound")
         val t = history.mapNotNull { lib.byId[it] }.firstOrNull { it.service == svc && it.serviceKey == key } ?: return Answer.Fail(Err.notFound, "notFound")
+        leaveBook()
         queue = mutableListOf(t.id)
-        bookPlay = false
         sleepEnd = false
         slot = 0
         rowOf = if (shuffle) mutableListOf(0) else null
@@ -3458,11 +3465,11 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             next.rev = old.rev
             next.snapRev = old.snapRev
             next.favorites += old.favorites.filter { it in next.byId }
+            if (requeue) leaveBook()
             lib = next
             if (requeue) {
                 queue = next.tracks.map { it.id }.toMutableList()
                 rowOf = if (shuffle) queue.indices.toMutableList() else null
-                bookPlay = false
                 slot = 0
                 queueRev++
             }
