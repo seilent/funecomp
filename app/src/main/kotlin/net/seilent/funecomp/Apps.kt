@@ -444,6 +444,7 @@ class Apps(
         const val BOARD = "not for this model"
         const val DAMAGED = "file damaged"
         const val NEWER = "not for this firmware"
+        const val APPS_OFF = "apps off"
         const val APP_BUSY = "app busy"
         const val STORAGE_ERROR = "storage error"
         const val NOT_ON_CARD = "not on the card"
@@ -466,6 +467,7 @@ class Apps(
             Err.badSignature -> SIGNATURE
             Err.noSpace -> NO_ROOM
             Err.refused -> word(text)
+            Err.off -> if (text == APPS_OFF) APPS_OFF else SEND_FAILED
             else -> SEND_FAILED
         }
 
@@ -479,6 +481,7 @@ class Apps(
             "io" -> STORAGE_ERROR
             "gone" -> NOT_ON_CARD
             "removing" -> REMOVING
+            APPS_OFF -> APPS_OFF
             null -> SEND_FAILED
             else -> DAMAGED
         }

@@ -653,11 +653,13 @@ object Svc {
         else -> r.javaClass.simpleName.lowercase()
     }
 
+    private fun offLine(text: String?) = if (text == Apps.APPS_OFF) Apps.APPS_OFF else OFF
+
     fun startLine(r: Session.Result): String? = when (r) {
         is Session.Result.Ok, Session.Result.Closed -> null
         is Session.Result.Failed -> when (r.error.code) {
             Err.exists -> SIGNED_IN
-            Err.off -> OFF
+            Err.off -> offLine(r.error.text)
             Err.notFound -> NOT_INSTALLED
             Err.noCard -> NO_CARD
             Err.cancelled -> CANCELLED
@@ -682,7 +684,7 @@ object Svc {
                 CHANGED -> null
                 else -> REFUSED
             }
-            Err.off -> OFF
+            Err.off -> offLine(r.error.text)
             Err.notFound -> NOT_INSTALLED
             Err.noCard -> NO_CARD
             Err.busy -> when (r.error.text) {
@@ -698,7 +700,7 @@ object Svc {
     fun keysLine(r: Session.Result): String = when (r) {
         is Session.Result.Ok -> KEYS_SENT
         is Session.Result.Failed -> when (r.error.code) {
-            Err.off -> OFF
+            Err.off -> offLine(r.error.text)
             Err.badValue -> BAD_KEY
             Err.busy -> BUSY
             Err.notFound -> NOT_INSTALLED
