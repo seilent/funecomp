@@ -395,7 +395,7 @@ internal class OwnSides(private val measurer: TextMeasurer, private val fonts: F
 }
 
 @Composable
-internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split: NpSplit?, accent: AccentState, volume: VolumeLevel, settings: SettingsRows, notification: SettingsRows, usbDac: SettingsRows, led: SettingsRows, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, src: MusicSource?, art: BackdropArt?, picks: List<ArtPicks.Pick>, cancel: () -> Unit, onRing: () -> Unit, over: @Composable () -> Unit, link: () -> LinkView, pages: @Composable () -> Unit) {
+internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split: NpSplit?, accent: AccentState, volume: VolumeLevel, settings: SettingsRows, notification: SettingsRows, usbDac: SettingsRows, pageRows: Map<String, SettingsRows>, homeItems: () -> List<HomeItem>, model: (Page, OwnState) -> OwnModel?, battery: Int, src: MusicSource?, art: BackdropArt?, picks: List<ArtPicks.Pick>, cancel: () -> Unit, onRing: () -> Unit, over: @Composable () -> Unit, link: () -> LinkView, pages: @Composable () -> Unit) {
     val nav = ctx.nav
     val measurer = rememberTextMeasurer()
     val fonts = LocalFontFamilyResolver.current
@@ -455,11 +455,11 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
     val eqPages = remember(eqParts) { eqParts.map { it.second } }
     val eqRows = remember(eqParts) { eqParts.map { it.first } }
     val eqNow by rememberUpdatedState(eqRows)
-    val app = remember(settings, notification, usbDac, led, eqPages, home) {
+    val app = remember(settings, notification, usbDac, pageRows, eqPages, home) {
         FrameApp(
             home,
             cancel,
-            listOf(SettingsPage(SettingsId(SETTINGS), settings, HeaderLook.Settings), SettingsPage(SettingsId(NOTIFICATION), notification, HeaderLook.Page), SettingsPage(SettingsId(USB_DAC_HEADER), usbDac, HeaderLook.Default, headerWins = true), SettingsPage(SettingsId(LED), led, HeaderLook.Page)),
+            listOf(SettingsPage(SettingsId(SETTINGS), settings, HeaderLook.Settings), SettingsPage(SettingsId(NOTIFICATION), notification, HeaderLook.Page), SettingsPage(SettingsId(USB_DAC_HEADER), usbDac, HeaderLook.Default, headerWins = true)) + pageRows.map { (name, rows) -> SettingsPage(SettingsId(name), rows, HeaderLook.Page) },
             eqPages,
             delete = { sheetDelete(ctxNow, srcNow, toast, it) },
             extras = { sheetExtras(ctxNow, srcNow, it) },

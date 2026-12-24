@@ -77,7 +77,7 @@ class DeviceRows(
     }
 
     override fun open(row: SettingRow): Boolean {
-        if (row.key !in OPENED && device().eqStage(row.key) == null && device().rowPage(row.key) != LED) return false
+        if (row.key !in OPENED && device().eqStage(row.key) == null && device().rowPage(row.key) == null) return false
         if (row.key == SLEEP_KEY && !row.editable) return false
         opens(row.key)
         return true

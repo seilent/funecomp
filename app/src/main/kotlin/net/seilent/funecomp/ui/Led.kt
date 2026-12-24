@@ -1,31 +1,18 @@
 package net.seilent.funecomp.ui
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.launch
 import net.seilent.funecomp.proto.Row
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funekit.screens.settings.SettingPivot
 import net.seilent.funekit.screens.settings.SettingRow
 import net.seilent.funekit.screens.settings.SettingsRows
 
-const val LED = "led"
 private const val LED_KEY = "led"
-private const val LED_PIVOT = ""
 private const val LEVEL = "level"
 private const val COLOR = "color"
 private const val BRIGHTNESS = "brightness"
 private const val LEVEL_SUFFIX = "Level"
-
-internal fun DeviceState.rowPage(key: String): String? =
-    schema.rows.firstOrNull { it.key == key }?.page?.takeIf { p -> rowPages && schema.rows.any { it.pivot == p } }
 
 private fun DeviceState.ledStates(): List<Row> {
     val page = schema.rows.filter { it.pivot == LED }
@@ -38,7 +25,7 @@ private fun DeviceState.ledLevel(key: String): Row? = schema.rows.firstOrNull { 
 private fun DeviceState.ledPivot(): SettingPivot? {
     if (rowPage(LED_KEY) != LED) return null
     val level = schema.rows.firstOrNull { it.key == LED_KEY } ?: return null
-    return SettingPivot(LED_PIVOT, listOf(settingRowOf(level).copy(title = LEVEL, sub = null)) + ledStates().map { settingRowOf(it).copy(sub = null) })
+    return SettingPivot(ROW_PAGE_PIVOT, listOf(settingRowOf(level).copy(title = LEVEL, sub = null)) + ledStates().map { settingRowOf(it).copy(sub = null) })
 }
 
 class LedRows(private val rows: DeviceRows, private val device: () -> DeviceState, private val opens: (String) -> Unit) : SettingsRows by rows {
@@ -57,7 +44,7 @@ private class LedOpen(val state: Row, val level: Row?) : EditsRow {
     val parts: List<Row> get() = listOfNotNull(state, level)
 }
 
-private fun ledSheet(ctx: Ctx, send: (String, String) -> Unit, key: String, focus: Int = 0) {
+internal fun ledSheet(ctx: Ctx, send: (String, String) -> Unit, key: String, focus: Int = 0) {
     val d = ctx.live()
     val state = d.ledStates().firstOrNull { it.key == key } ?: return
     val owner = LedOpen(state, d.ledLevel(key))
@@ -80,21 +67,5 @@ private fun ledValue(ctx: Ctx, send: (String, String) -> Unit, owner: LedOpen, i
     ctx.sheet.open(if (i == 0) COLOR else BRIGHTNESS, sel.items, sel.focus, onDismiss = back, owner = owner, mark = { r.values.indexOf(ctx.live().settings.values[key]) }, rows = true) { k ->
         r.values.getOrNull(k)?.let { send(key, it) }
         back()
-    }
-}
-
-@Composable
-internal fun rememberLedRows(ctx: Ctx, rows: DeviceRows, live: () -> DeviceState): LedRows {
-    val now by rememberUpdatedState(ctx)
-    val liveNow by rememberUpdatedState(live)
-    val scope = rememberCoroutineScope()
-    val listed = ctx.device.rowPage(LED_KEY) == LED
-    LaunchedEffect(listed) {
-        if (listed || Page.Led !in now.nav.stack) return@LaunchedEffect
-        if (now.nav.top == Page.Led && now.nav.pages.overlay == null) now.nav.pop() else now.nav.reset(now.nav.stack.filter { it != Page.Led })
-    }
-    return remember(rows) {
-        val send: (String, String) -> Unit = { k, v -> scope.launch(start = CoroutineStart.UNDISPATCHED) { rows.set(k, v) } }
-        LedRows(rows, { liveNow() }) { key -> ledSheet(now, send, key) }
     }
 }

@@ -378,10 +378,10 @@ fun App(
             val usbDacRows = remember(settingRows) { UsbDacRows(settingRows, liveDevice) }
             UsbDacEffects(ctx, usbDac, settingRows)
             RowEdits(shell)
-            val ledRows = rememberLedRows(ctx, settingRows, liveDevice)
+            val pageRows = rememberPageRows(ctx, settingRows, liveDevice)
             val fit = rememberSubFit(fits.home.scale)
             val linkNow by rememberUpdatedState(link)
-            MusicFrame(ctx, shell, fits, bleed, split, accent, volume, settingRows, notificationRows, usbDacRows, ledRows, { homeItems(device, link, fit) }, { p, st ->
+            MusicFrame(ctx, shell, fits, bleed, split, accent, volume, settingRows, notificationRows, usbDacRows, pageRows, { homeItems(device, link, fit) }, { p, st ->
                 when (p) {
                     Page.Connection -> connectionModel(connectionLines(link, control.bonded(), shell.gated, PHONE_APP_PATH, update, control.npWhenIdle(), device), st, device)
                     Page.Firmware -> firmwareModel(firmwareItems(ctx, firmware, player) { null }, st)
@@ -394,7 +394,7 @@ fun App(
                     is Page.AutoEq -> autoEqModel(st)
                     is Page.Browse -> browseModel(p, st)
                     is Page.PickPreview -> previewModel(pageUi, p, st)
-                    Page.Notification, Page.UsbDac, Page.Led -> null
+                    Page.Notification, Page.UsbDac, is Page.RowPage -> null
                     Page.Home, Page.Music, Page.Playlists, Page.Settings, is Page.Eq, is Page.Kit -> null
                 }
             }, device.playback.state.battery ?: -1, music, art, picks, {
@@ -426,7 +426,7 @@ fun App(
                     InFitUi(fits.of(page), bleed) {
                         when (page) {
                             Page.Home, Page.Music, Page.Playlists, is Page.Kit -> {}
-                            Page.Settings, Page.Notification, Page.UsbDac, Page.Led, is Page.Eq -> {}
+                            Page.Settings, Page.Notification, Page.UsbDac, is Page.RowPage, is Page.Eq -> {}
                             Page.Connection -> ConnectionPage(ctx, link, gated = shell.gated, phoneAppPath = PHONE_APP_PATH, update = update)
                             is Page.Online -> OnlinePage(ctx, page, sources, onSources, credits, onCredit, blocked, picks, scrobble, link.lyrics, scrobbleLabels, shell.keys, svc.held)
                             Page.ArtPicked -> ArtPickedPage(ctx, picks, galleryMissing)
