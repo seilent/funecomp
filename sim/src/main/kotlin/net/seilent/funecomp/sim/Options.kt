@@ -245,6 +245,8 @@ class Faults(specs: List<String>) {
     var armLateMs: Long? = null
     val autoUpdates = ArrayList<Pair<Long, String>>()
     var backgroundPlay: Pair<Long, String>? = null
+    val unitPlays = ArrayList<Pair<Long, String>>()
+    var favoritesKey = false
     val svcLogins = ArrayList<SvcAt>()
     var svcLoginBare = false
     val svcLoginEnds = ArrayList<SvcEndAt>()
@@ -510,6 +512,7 @@ class Faults(specs: List<String>) {
                 "scan-ms" -> scanMs = v.toLong()
                 "scan-ticks" -> scanTicks = v.toInt()
                 "scan-fail" -> scanFail = true
+                "favorites-key" -> favoritesKey = true
                 "sig-bad" -> {
                     sigBad = v.substringBefore(':').ifEmpty { throw IllegalArgumentException("sig-bad: text missing in $v") }
                     sigBadLeft.set(if (':' in v) v.substringAfter(':').toIntOrNull() ?: throw IllegalArgumentException("sig-bad: bad count in $v") else 1)
@@ -653,6 +656,10 @@ class Faults(specs: List<String>) {
                     val ms = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("background-play: delay missing in $k")
                     require(v.isNotEmpty()) { "background-play: value missing in $spec" }
                     backgroundPlay = ms to v
+                } else if (k.startsWith("unit-play@")) {
+                    val ms = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("unit-play: delay missing in $k")
+                    require(v.isNotEmpty()) { "unit-play: <list key>, favorites or songs missing in $spec" }
+                    unitPlays += ms to v
                 } else {
                     throw IllegalArgumentException("unknown fault $k")
                 }

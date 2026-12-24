@@ -452,6 +452,11 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private val exportsHeld = HashSet<Out>()
 
     private var queue: MutableList<Long> = (if (faults.bookPlay) this.lib.books else lib.tracks + lib.services).map { it.id }.toMutableList()
+        set(v) {
+            field = v
+            queueOrigins = MutableList(v.size) { null }
+        }
+    private var queueOrigins: MutableList<String?> = MutableList(queue.size) { null }
     private var slot = if (faults.bookPlay) BOOK_SLOT else 0
     private var playing = faults.bookPlay
     private var positionMs = if (faults.bookPlay) BOOK_AT_MS else 0L
@@ -598,6 +603,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var stateHeld = faults.stateHold
     private val greeted = HashSet<Out>()
     private var backgroundPlay = faults.backgroundPlay
+    private val unitPlays = ArrayList(faults.unitPlays)
     private val scrobLogs = HashMap<Long, ScrobLog>()
     private val scrobShown = HashMap<Out, Pair<Long, Int>>()
     private val lyrShown = HashMap<Out, List<Any?>>()
@@ -615,6 +621,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var scanFrom = 0L
     private var scanSent: Long? = null
     private var scanSentAt = 0L
+    private var scanFailed = false
 
     init {
         if (cardPut == null) faults.cardArt?.let { cardArt(it) }
@@ -1191,6 +1198,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val svc = row?.service?.takeIf { svcApp(out) }
         val scrob = if (out != null && scrobBit(out)) scrobNow().also { scrobShown[out] = it } else null
         val parked = if (both(out, Feature.about)) scrobParked() else 0
+        val nowPeer = both(out, Feature.nowState)
+        val local = row?.takeIf { nowPeer && it.service == null }
         val s = stream.over(State(
             source, output, row?.takeIf { !chapter || bookPeer }?.let { rowTrack(it) }, row?.title, row?.artist, row?.artists.orEmpty(),
             row?.mbids.orEmpty(), row?.durationMs, position(), sample, sent, playing, shuffle, repeat,
@@ -1219,8 +1228,12 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             book = if (chapter && bookPeer) true else null,
             speedPct = if (chapter && bookPeer && !faults.noStretch) bookSpeed else null,
             sleepEnd = if (sleepEnd && booksFor(out)) true else null,
+            scanFailed = if (nowPeer && scanFailed && !scanning()) true else null,
+            listKey = if (nowPeer) queueOrigins.getOrNull(slot)?.takeIf { o -> (faults.favoritesKey && o == FAVORITES) || lib.playlists.any { it.source == o } } else null,
+            genre = local?.genre?.ifEmpty { null },
+            folder = local?.folder?.ifEmpty { null },
             qpRev = if (both(out, Feature.quickplay)) qpRev else null,
-            scanFound = if (both(out, Feature.libSections)) scanFound().also { scanSent = it; scanSentAt = now() } else null,
+            scanFound = if (nowPeer || both(out, Feature.libSections)) scanFound(nowPeer).also { scanSent = it; scanSentAt = now() } else null,
             scrobParked = parked.takeIf { it != 0 },
             scrobWord = SCROB_PAUSED.takeIf { parked != 0 && prefs["scrobble"] == "on" },
             scrobAuthRev = scrob?.first,
@@ -1336,17 +1349,18 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun scanning() = now() < scanUntil || scanLeft > 0
 
-    private fun scanFound(): Long? {
-        if (!scanning() || lib.tracks.isNotEmpty()) return null
-        val next = scanNext ?: return 0
+    private fun scanFound(any: Boolean): Long? {
+        if (!scanning() || (!any && lib.tracks.isNotEmpty())) return null
+        val next = scanNext ?: lib
         val ticks = faults.scanTicks
         if (ticks != null) return next.tracks.size.toLong() * (ticks - scanLeft) / ticks
         return next.tracks.size * (now() - scanFrom) / (scanUntil - scanFrom)
     }
 
     private fun scanDue(out: Out): Boolean {
-        if (!both(out, Feature.libSections)) return false
-        val found = scanFound()
+        val any = both(out, Feature.nowState)
+        if (!any && !both(out, Feature.libSections)) return false
+        val found = scanFound(any)
         return (found == null) != (scanSent == null) || (found != scanSent && now() - scanSentAt >= Proto.pushGateMs)
     }
 
@@ -2247,7 +2261,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 return
             }
             val o = order(queue.size, slot, kotlin.random.Random(SHUFFLE_SEED))
-            queue = o.mapTo(ArrayList()) { queue[it] }
+            arrange(o)
             rowOf = o
             slot = 0
             return
@@ -2255,14 +2269,19 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val o = rowOf ?: return
         rowOf = null
         if (queue.isEmpty()) return
-        val rows = MutableList(queue.size) { 0L }
-        o.forEachIndexed { s, r -> rows[r] = queue[s] }
         slot = o[slot]
-        queue = rows
+        arrange(o.indices.sortedBy { o[it] })
+    }
+
+    private fun arrange(slots: List<Int>) {
+        val from = slots.mapTo(ArrayList<String?>()) { queueOrigins[it] }
+        queue = slots.mapTo(ArrayList()) { queue[it] }
+        queueOrigins = from
     }
 
     private fun moveSlot(from: Int, to: Int) {
         queue.add(to, queue.removeAt(from))
+        queueOrigins.add(to, queueOrigins.removeAt(from))
         rowOf?.let { it.add(to, it.removeAt(from)) }
         if (from == slot) slot = to else if (from < slot && to >= slot) slot-- else if (from > slot && to <= slot) slot++
     }
@@ -2811,6 +2830,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val given = if (sh && tagged) b.ints(Tags.Play.order).map { rows[it] }.filter { it >= 0 }.takeIf { it.isNotEmpty() } else null
         val o = given?.toMutableList() ?: if (sh) order(kept.size, at, kotlin.random.Random.Default) else null
         queue = o?.mapTo(ArrayList()) { kept[it] } ?: kept.toMutableList()
+        val origin = listOrigin(b, Tags.Play.track, Tags.Play.view, Tags.Play.parent)
+        queueOrigins = MutableList(queue.size) { origin }
         rowOf = o
         slot = if (given != null) given.indexOf(at) else if (sh) 0 else at
         shuffle = sh
@@ -2823,8 +2844,16 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             backgroundPlay = null
             svc.timer.schedule({ background(v) }, ms, java.util.concurrent.TimeUnit.MILLISECONDS)
         }
+        unitPlays.forEach { (ms, v) -> svc.timer.schedule({ unitPlay(v) }, ms, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        unitPlays.clear()
         queueRev++
         return changed()
+    }
+
+    private fun listOrigin(b: Node, track: Int, view: Int, parent: Int): String? = if (b.longs(track).isNotEmpty()) null else when (b.int(view)) {
+        Enums.View.playlists -> b.str(parent)
+        Enums.View.favorites -> FAVORITES
+        else -> null
     }
 
     private fun playTagFail(b: Node, list: List<Long>, start: Int): Answer.Fail? {
@@ -2908,6 +2937,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             Enums.QueueCmd.remove -> {
                 if (!inQueue(at)) return Answer.Fail(Err.badValue, "bad slot")
                 queue.removeAt(at!!)
+                queueOrigins.removeAt(at)
                 rowOf?.let { o ->
                     val r = o.removeAt(at)
                     for (i in o.indices) if (o[i] > r) o[i]--
@@ -2926,15 +2956,17 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                     moveSlot(at!!, if (at < slot) slot else slot + 1)
                 } else {
                     val (ids, fail) = tracks(b, out)
+                    val origin = listOrigin(b, Tags.QueueOp.track, Tags.QueueOp.view, Tags.QueueOp.parent)
                     if (fail != null) return fail
                     if (queue.isEmpty() || stopped) {
-                        newQueue(ids)
+                        newQueue(ids, origin)
                     } else {
                         rowOf?.let { o ->
                             val row = (o.getOrNull(slot) ?: -1) + 1
                             for (i in o.indices) if (o[i] >= row) o[i] += ids.size
                             o.addAll(minOf(slot + 1, o.size), ids.indices.map { row + it })
                         }
+                        queueOrigins.addAll(minOf(slot + 1, queue.size), ids.map { origin })
                         queue.addAll(minOf(slot + 1, queue.size), ids)
                     }
                     positionAt = now()
@@ -2943,7 +2975,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 }
             }
             Enums.QueueCmd.clear -> {
-                queue.clear()
+                queue = mutableListOf()
                 bookPlay = false
                 sleepEnd = false
                 slot = 0
@@ -2986,21 +3018,24 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private fun add(b: Node, out: Out): Answer {
         if (!queueAdd) return Answer.Fail(Err.badValue, "bad cmd")
         val (ids, fail) = tracks(b, out)
+        val origin = listOrigin(b, Tags.QueueOp.track, Tags.QueueOp.view, Tags.QueueOp.parent)
         if (fail != null) return fail
         mark()
         if (queue.isEmpty() || stopped) {
-            newQueue(ids)
+            newQueue(ids, origin)
         } else {
             rowOf?.addAll(queue.size until queue.size + ids.size)
             queue.addAll(ids)
+            queueOrigins.addAll(ids.map { origin })
         }
         positionAt = now()
         queueRev++
         return Answer.Ok(QueueOpReply(ids.size.toLong(), queueRev).encode(), state = true)
     }
 
-    private fun newQueue(ids: List<Long>) {
+    private fun newQueue(ids: List<Long>, origin: String?) {
         queue = ids.toMutableList()
+        queueOrigins = MutableList(ids.size) { origin }
         rowOf = if (shuffle) ids.indices.toMutableList() else null
         bookPlay = false
         slot = 0
@@ -3163,7 +3198,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             val rows = kept.sorted()
             rowOf = kept.mapTo(ArrayList()) { rows.binarySearch(it) }
         }
-        queue.removeAll { it in ids }
+        arrange(queue.indices.filter { queue[it] !in ids })
         slot = (slot - before).coerceIn(0, maxOf(0, queue.size - 1))
         if (cur in ids) positionMs = 0
         positionAt = now()
@@ -3369,6 +3404,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             }
             Enums.PlOp.drop -> {
                 lib.delete(list!!)
+                if (list in queueOrigins) {
+                    queueOrigins.replaceAll { o -> o.takeIf { it != list } }
+                    queueRev++
+                }
                 PlEditReply()
             }
             else -> {
@@ -3413,8 +3452,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     fun rescan(next: Library?) = synchronized(lock) { replace(next, requeue = true) }
 
     private fun replace(next: Library?, requeue: Boolean) {
-        faults.scanMs?.let { scanUntil = now() + it }
-        faults.scanTicks?.let { scanLeft = it }
+        scanStart()
         val old = lib
         if (next != null) {
             next.rev = old.rev
@@ -3436,16 +3474,23 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (v19) prune()
     }
 
-    private fun scan() {
-        faults.scanMs?.let { scanUntil = now() + it }
+    private fun scanStart() {
+        faults.scanMs?.let {
+            scanFrom = now()
+            scanUntil = scanFrom + it
+        }
         faults.scanTicks?.let { scanLeft = it }
-        if (faults.scanFail) return
+    }
+
+    private fun scan() {
+        scanStart()
+        scanFailed = faults.scanFail
+        if (scanFailed) return
         val next = rescanLib ?: return
         rescanLib = null
         opts.rescanArtDir?.let { artDir = it }
         if (lib.tracks.isEmpty() && scanning()) {
             scanNext = next
-            scanFrom = now()
         } else {
             replace(next, requeue = queue.any { it !in next.byId })
         }
@@ -4289,6 +4334,24 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         prefs["background"] = v
         settingsRev++
         greeted.toList().forEach { pushSettings(it) }
+    }
+
+    private fun unitPlay(v: String) = synchronized(lock) {
+        val (view, parent) = when (v) {
+            "favorites" -> Enums.View.favorites to ""
+            "songs" -> Enums.View.songs to ""
+            else -> Enums.View.playlists to v
+        }
+        val ids = lib.tracksOf(view, parent, byAlbum).orEmpty().filter { it !in delGuard }
+        if (ids.isEmpty()) return@synchronized opts.log("unit play $v: no songs")
+        follow()
+        newQueue(ids, if (view == Enums.View.favorites) FAVORITES else parent.ifEmpty { null })
+        sleepEnd = false
+        playing = true
+        positionAt = now()
+        queueRev++
+        follow()
+        greeted.toList().forEach { send(it, Msg.STATE, state(out = it)) }
     }
 
     private fun armedName(): String? {

@@ -87,7 +87,6 @@ object Groups {
         "web",
         "cardFiles",
         "libPages",
-        "nowState",
         "updNotice",
         "fetchShare",
         "playWhole",
