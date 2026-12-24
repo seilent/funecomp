@@ -91,6 +91,7 @@ object Lyrics {
     private val said = HashSet<String>()
     private val attempts = HashMap<Pair<Pair<Long, String>, Long?>, Int>()
     private val refused = HashSet<Triple<String, String, Pair<Long, String>>>()
+    private val srcs = mapOf(LyricSources.LRCLIB to Enums.FetchSrc.lrclib, LyricSources.NETEASE to Enums.FetchSrc.netease, LyricSet.LRCRED to Enums.FetchSrc.lrcred, HAND to Enums.FetchSrc.hand)
     private val repeats = setOf(Err.refused, Err.badValue, Err.tooBig, Err.crc, Err.unknown)
     private var doneGen = -1
     private var stopped: Pair<Int, Int>? = null
@@ -934,7 +935,7 @@ object Lyrics {
                 latch.countDown()
             }
             val z = f.z
-            if (z != null) Remote.lrcDoc(track, libRev, snapRev, f.bytes, z, f.level, source, reply) else Remote.lrcPut(track, libRev, snapRev, f.bytes, CRC32().apply { update(f.bytes) }.value, found.synced, source, reply)
+            if (z != null) Remote.lrcDoc(track, libRev, snapRev, f.bytes, z, f.level, source, srcs[source], reply) else Remote.lrcPut(track, libRev, snapRev, f.bytes, CRC32().apply { update(f.bytes) }.value, found.synced, source, srcs[source], reply)
             latch.await(waitMs, TimeUnit.MILLISECONDS)
             val got = code.get()
             if (got.first != Err.tooBig || Remote.device.hello?.minor == Proto.minor) return got

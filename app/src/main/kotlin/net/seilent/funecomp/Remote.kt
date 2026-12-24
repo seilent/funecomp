@@ -1696,9 +1696,9 @@ object Remote : Control, LinkPort {
         })
     }
 
-    fun lrcPut(track: Long, libRev: Long?, snapRev: Long?, text: ByteArray, crc: Long, synced: Boolean, source: String, done: (Int?, String?) -> Unit) {
+    fun lrcPut(track: Long, libRev: Long?, snapRev: Long?, text: ByteArray, crc: Long, synced: Boolean, source: String, src: Int?, done: (Int?, String?) -> Unit) {
         val s = link?.session ?: return done(-1, null)
-        s.request(Msg.LRC_PUT, Req.lrcPut(track, libRev, text, crc, snapRev)) { r ->
+        s.request(Msg.LRC_PUT, Req.lrcPut(track, libRev, text, crc, snapRev, src = src)) { r ->
             if (r is Session.Result.Ok) {
                 offset?.replaced(track)
                 update { it.withLyrics(track, LrcReply.from(r.body)) }
@@ -1716,9 +1716,9 @@ object Remote : Control, LinkPort {
         }
     }
 
-    fun lrcDoc(track: Long, libRev: Long?, snapRev: Long?, raw: ByteArray, data: ByteArray, level: Int, source: String, done: (Int?, String?) -> Unit) {
+    fun lrcDoc(track: Long, libRev: Long?, snapRev: Long?, raw: ByteArray, data: ByteArray, level: Int, source: String, src: Int?, done: (Int?, String?) -> Unit) {
         val s = link?.session ?: return done(-1, null)
-        s.request(Msg.LRC_DOC, Req.lrcDoc(track, libRev, raw.size.toLong(), data, CRC32().apply { update(raw) }.value, snapRev)) { r ->
+        s.request(Msg.LRC_DOC, Req.lrcDoc(track, libRev, raw.size.toLong(), data, CRC32().apply { update(raw) }.value, snapRev, src)) { r ->
             val flags = (r as? Session.Result.Ok)?.let { LrcReply.fromDoc(it.body) }
             if (flags != null) {
                 offset?.replaced(track)

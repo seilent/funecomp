@@ -8,13 +8,14 @@ import java.util.zip.Deflater
 
 internal object LrcForms {
     enum class Caps(val bytes: Int, val z: Int?, val store: Boolean) {
-        Doc(Proto.lrcDocMaxBytes, Proto.lrcDocMaxZ, true),
+        Doc(Proto.lrcDocMaxBytes - SRC_LINE, Proto.lrcDocMaxZ, true),
         Put(Proto.lrcMaxBytes, null, true),
         Cap(Lrc.CAP, null, false),
     }
 
     class Form(val step: String, val text: String, val bytes: ByteArray, val z: ByteArray?, val level: Int, val cut: Boolean, val fits: Boolean)
 
+    private const val SRC_LINE = "[funeos:netease]\n".length
     private const val LEVEL = 6
     private const val CHUNK = 8192
     private val STEPS = listOf("whole", "tr", "ro", "bg", "words")

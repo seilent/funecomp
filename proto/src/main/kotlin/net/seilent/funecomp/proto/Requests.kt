@@ -238,22 +238,24 @@ object Req {
         u32(Tags.LyrGet.haveFull, haveFull)
     }
 
-    fun lrcPut(track: Long?, libRev: Long?, text: ByteArray, crc: Long, snapRev: Long? = null, phoneFile: Long? = null) = tlv {
+    fun lrcPut(track: Long?, libRev: Long?, text: ByteArray, crc: Long, snapRev: Long? = null, phoneFile: Long? = null, src: Int? = null) = tlv {
         u64(Tags.LrcPut.track, track)
         u32(Tags.LrcPut.libRev, libRev)
         u32(Tags.LrcPut.snapRev, snapRev)
         bytes(Tags.LrcPut.text, text)
         u32(Tags.LrcPut.crc, crc)
         u64(Tags.LrcPut.phoneFile, phoneFile)
+        enum(Tags.LrcPut.src, src)
     }
 
-    fun lrcDoc(track: Long?, libRev: Long?, rawBytes: Long, data: ByteArray, crc: Long, snapRev: Long? = null) = tlv {
+    fun lrcDoc(track: Long?, libRev: Long?, rawBytes: Long, data: ByteArray, crc: Long, snapRev: Long? = null, src: Int? = null) = tlv {
         u64(Tags.LrcDoc.track, track)
         u32(Tags.LrcDoc.libRev, libRev)
         u32(Tags.LrcDoc.snapRev, snapRev)
         u32(Tags.LrcDoc.rawBytes, rawBytes)
         bytes(Tags.LrcDoc.data, data)
         u32(Tags.LrcDoc.crc, crc)
+        enum(Tags.LrcDoc.src, src)
     }
 
     fun lrcDel(track: Long?, phoneFile: Long? = null) = tlv {
