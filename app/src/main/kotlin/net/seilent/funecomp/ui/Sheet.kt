@@ -755,22 +755,27 @@ internal class ToastLegs {
 internal val LocalStripRoom = compositionLocalOf { 0f }
 
 @Composable
-fun Toast(state: ToastState, held: Pair<String, String>? = null, covered: Boolean = false, over: Boolean = false, np: Boolean = false) {
+fun Toast(state: ToastState, held: Pair<String, String>? = null, covered: Boolean = false, over: Boolean = false, np: Boolean = false, ring: Int = 0, halo: Int = 0) {
     val ui = LocalUi.current
     val legs = remember { ToastLegs() }
     var now by remember { mutableLongStateOf(0L) }
     var top by remember { mutableStateOf(true) }
+    var aside by remember { mutableStateOf(false) }
     var risen by remember { mutableStateOf(false) }
     val cover by rememberUpdatedState(covered)
     val place by rememberUpdatedState(over || np)
+    val beside by rememberUpdatedState(held != null && np)
     LaunchedEffect(covered) {
         if (covered) risen = true
     }
     LaunchedEffect(over) {
         if (over) top = true
     }
-    LaunchedEffect(held != null, over || np) {
-        if (held != null) top = over || np
+    LaunchedEffect(held != null, over || np, np) {
+        if (held != null) {
+            top = over || np
+            aside = np
+        }
     }
     var artist by remember { mutableStateOf(held?.first ?: "") }
     var title by remember { mutableStateOf(held?.second ?: "") }
@@ -807,7 +812,10 @@ fun Toast(state: ToastState, held: Pair<String, String>? = null, covered: Boolea
             swapAt[0] = -1L
         } else {
             val p = legs.show(t, held != null)
-            if (p == ToastPhase.HIDDEN) top = place
+            if (p == ToastPhase.HIDDEN) {
+                top = place
+                aside = beside
+            }
             if (p == ToastPhase.HIDDEN || p == ToastPhase.OUT) risen = cover
             if (fresh && held != null) swapAt[0] = t
         }
@@ -850,12 +858,15 @@ fun Toast(state: ToastState, held: Pair<String, String>? = null, covered: Boolea
     val y = if (top) -travel * (1f - e) else ui.px(ui.h) - h + travel * (1f - e)
     val strip = if (top) h else (ui.px(ui.h) - y).coerceIn(0f, h)
     val edge = ui.px(Tok.edge)
+    val clear = top && aside
+    val left = if (clear) ring else 0
+    val inset = if (clear) (ui.px(Tok.statusGap) - halo).coerceAtLeast(0f) else edge
     Box(Modifier.fillMaxSize().clipToBounds()) {
         Box(
-            Modifier.offset { IntOffset(0, y.roundToInt()) }.size(ui.px(ui.w).dp(), strip.dp())
+            Modifier.offset { IntOffset(left, y.roundToInt()) }.size((ui.px(ui.w) - left).dp(), strip.dp())
                 .alpha(a).background(Black).testTag("toast"),
         ) {
-            Box(Modifier.at(edge, 0f).size((ui.px(ui.w) - 2 * edge).dp(), h.dp()).clipToBounds()) {
+            Box(Modifier.at(inset, 0f).size((ui.px(ui.w) - left - inset - edge).dp(), h.dp()).clipToBounds()) {
                 RoleText(stands?.first ?: artist, Roles.toastArtist, Modifier.atBaseline(0f, ui.px(Tok.toastArtistBaseline)))
                 RoleText(stands?.second ?: title, Roles.toastTitle, Modifier.atBaseline(0f, ui.px(Tok.toastTitleBaseline)).testTag("toast.title"))
             }

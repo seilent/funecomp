@@ -61,6 +61,8 @@ import net.seilent.funekit.kit.home.HomeEntry
 import net.seilent.funekit.kit.motion.NpForm
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay as KitOverlay
+import net.seilent.funekit.kit.np.NpLayout
+import net.seilent.funekit.kit.ringHalo
 import net.seilent.funekit.kit.stack.Phase as StackPhase
 import net.seilent.funekit.kit.toastPlace
 import net.seilent.funekit.kit.touch.Arbiter
@@ -410,10 +412,12 @@ fun App(
                 InFitUi(fits.boxPage, bleed) {
                     val sending = sendProgress(firmware, link.installing)
                     val up = nav.pages.overlay
+                    val ringLayout = remember(fits, split) { split?.upper?.g ?: NpLayout(fits.np.scale) }
+                    val ringEdge = (split?.upper?.x ?: (fits.np.scale.left - fits.page.scale.left)) + ringLayout.backClip.x1
                     val atTop = remember(up, up?.revision) { up != null && toastPlace(up.kind, up.closing, false) == ToastPlace.Top }
                     SendOverlay(shell, sending ?: updateProgress(update), fits.page, bleed) { if (sending != null) control.firmwareStopSend() else control.updateCancel() }
                     Sheet(shell.sheet, remember(ime, insets) { ime.exclude(insets) })
-                    Toast(shell.toast, held, (up?.kind == OverKind.Volume) || (up?.kind == OverKind.Dlg) || shell.toast.grid, shell.sheet.shown || atTop || (ime.getBottom(density) > 0), nav.pages.top?.let { s -> shell.host?.isNp(s) } == true)
+                    Toast(shell.toast, held, (up?.kind == OverKind.Volume) || (up?.kind == OverKind.Dlg) || shell.toast.grid, shell.sheet.shown || atTop || (ime.getBottom(density) > 0), nav.pages.top?.let { s -> shell.host?.isNp(s) } == true, ringEdge, ringHalo(ringLayout.backSize))
                 }
             }, link = { linkNow }) {
                 BackHandler(shell.sheet.shown) {
