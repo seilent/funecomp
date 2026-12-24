@@ -581,13 +581,13 @@ object Remote : Control, LinkPort {
         if (track == null) thumbs?.unwant() else if (device.has("art")) thumbs?.want(track, px, album)
     }
 
-    override fun cover(track: Long, px: Int, named: Long?, done: (LinkPort.Cover) -> Unit): () -> Unit {
+    override fun cover(track: Long, px: Int, named: Long?, artId: Long, done: (LinkPort.Cover) -> Unit): () -> Unit {
         val t = thumbs
         if (t == null) {
             done(LinkPort.Cover.Again)
             return {}
         }
-        return t.cover(track, px, named, done)
+        return t.cover(track, px, named, artId, done)
     }
 
     override fun lyricsOffset(track: Long, ms: Int?, done: (Int?, Int?) -> Unit) {

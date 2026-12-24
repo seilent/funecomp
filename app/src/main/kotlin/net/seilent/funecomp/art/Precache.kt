@@ -184,31 +184,32 @@ class Precache(
     private suspend fun ask(w: Walk, r: Row, gen: Long): String? {
         val ref = r.art as? ArtRef.Track ?: return null
         if (ref.stamp >= 0) return null
-        val key = Thumbs.named(ref.track, ref.stamp)
+        val artId = artId(ref)
+        val key = Thumbs.art(ref.track, ref.stamp, artId)
         if (key in w.capped) return null
         if (key in w.skipped) {
             w.whole = false
             return null
         }
-        if (on<ThumbWorker.Fill?> { thumbs.had(ref.track, ref.stamp, it) } != null) return null
+        if (on<ThumbWorker.Fill?> { thumbs.had(ref.track, ref.stamp, artId, it) } != null) return null
         try {
             while (true) {
                 checks()
                 ready()
                 if (on(thumbs::checking)) continue
                 if (music().library.generation.value != gen) return MOVED
-                when (val x = fill(ref)) {
+                when (val x = fill(ref, artId)) {
                     is ThumbWorker.Fill.Parked -> if (x.late) {
                         val n = (w.tries[key] ?: 0) + 1
                         w.tries[key] = n
                         if (n >= Proto.imgRefetchTries) {
-                            log("fill $key skipped after $n late")
+                            log("fill ${Thumbs.label(key)} skipped after $n late")
                             w.capped += key
                             return null
                         }
                     }
                     ThumbWorker.Fill.Skipped -> {
-                        log("fill $key skipped for the session")
+                        log("fill ${Thumbs.label(key)} skipped for the session")
                         w.skipped += key
                         w.whole = false
                         return null
@@ -223,9 +224,11 @@ class Precache(
                 }
             }
         } finally {
-            thumbs.release(ref.track, ref.stamp)
+            thumbs.release(ref.track, ref.stamp, artId)
         }
     }
+
+    private fun artId(ref: ArtRef.Track): Long = 0L
 
     private suspend fun recheck() {
         try {
@@ -289,9 +292,9 @@ class Precache(
         return music().viewed(block)
     }
 
-    private suspend fun fill(ref: ArtRef.Track): ThumbWorker.Fill = suspendCancellableCoroutine { c ->
-        thumbs.fill(ref.track, ref.stamp) { c.resume(it) }
-        c.invokeOnCancellation { thumbs.release(ref.track, ref.stamp) }
+    private suspend fun fill(ref: ArtRef.Track, artId: Long): ThumbWorker.Fill = suspendCancellableCoroutine { c ->
+        thumbs.fill(ref.track, ref.stamp, artId) { c.resume(it) }
+        c.invokeOnCancellation { thumbs.release(ref.track, ref.stamp, artId) }
     }
 
     private suspend fun <T> on(ask: ((Result<T>) -> Unit) -> Unit): T = suspendCancellableCoroutine { c -> ask { c.resumeWith(it) } }

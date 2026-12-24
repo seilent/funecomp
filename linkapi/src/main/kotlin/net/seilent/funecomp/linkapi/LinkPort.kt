@@ -17,7 +17,7 @@ interface LinkPort {
     fun listen(l: Listener)
     fun after(ms: Long, block: () -> Unit)
     fun ids(): File?
-    fun cover(track: Long, px: Int, named: Long?, done: (Cover) -> Unit): () -> Unit
+    fun cover(track: Long, px: Int, named: Long?, artId: Long = 0L, done: (Cover) -> Unit): () -> Unit
 
     sealed interface Cover {
         class Bytes(val jpeg: ByteArray) : Cover

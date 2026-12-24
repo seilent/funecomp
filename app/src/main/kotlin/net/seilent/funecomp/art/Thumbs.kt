@@ -13,10 +13,68 @@ import java.util.zip.CRC32
 class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
     private class Line(val crc: Long, val len: Long, val scopes: String)
 
+    private inner class Index(private val file: String, private val title: String, private vararg val kinds: String) {
+        val lines = HashMap<String, Line>()
+
+        fun load() {
+            val f = File(dir, file)
+            val text = try {
+                if (f.isFile) f.readText() else return
+            } catch (e: IOException) {
+                log("thumb $title index not read: ${e.message}")
+                return
+            }
+            val read = text.split('\n').dropLast(1)
+            for (l in read) {
+                val p = l.split('\t')
+                if (p.size != FIELDS || kinds.none { p[0].startsWith(it) }) continue
+                val crc = p[1].toLongOrNull() ?: continue
+                val len = p[2].toLongOrNull() ?: continue
+                lines[p[0]] = Line(crc, len, p[3])
+            }
+            val gone = lines.values.count { !held(it) }
+            if (read.size > 2 * lines.size || text.isNotEmpty() && !text.endsWith('\n') || gone > lines.size - gone) compact()
+        }
+
+        fun put(key: String, l: Line) {
+            val old = lines[key]
+            append(key, l)
+            old?.let { unref(it) }
+        }
+
+        fun append(key: String, l: Line) {
+            lines[key] = l
+            try {
+                dir.mkdirs()
+                FileOutputStream(File(dir, file), true).use { it.write(line(key, l).toByteArray()) }
+            } catch (e: IOException) {
+                log("thumb $title line not written: ${e.message}")
+            }
+        }
+
+        fun compact() {
+            lines.entries.removeIf { !held(it.value) }
+            try {
+                dir.mkdirs()
+                val tmp = File(dir, "$file$TMP")
+                tmp.writeText(lines.entries.joinToString("") { line(it.key, it.value) })
+                Files.move(tmp.toPath(), File(dir, file).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (e: IOException) {
+                log("thumb $title index not written: ${e.message}")
+            }
+        }
+
+        fun names(l: Line) = lines.values.any { it.crc == l.crc && it.len == l.len }
+
+        private fun line(key: String, l: Line) = "$key\t${l.crc}\t${l.len}\t${l.scopes}\n"
+    }
+
     private var dap: String? = null
     private var rev: Long? = null
     private val index = ConcurrentHashMap<String, Long>()
-    private val named = HashMap<String, Line>()
+    private val named = Index(NAMED_INDEX, "named", NAMED)
+    private val pics = Index(PICS_INDEX, "picture", PIC, ALIAS)
+    private val indexes = listOf(named, pics)
     private val misses = HashSet<String>()
     private val files = LinkedHashMap<String, Long>(16, 0.75f, true)
     private val walks = HashMap<String, String>()
@@ -76,7 +134,7 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
     private fun hit(key: String, f: File): ByteArray? {
         if (!f.isFile) {
             files.remove(f.name)?.let { bytes -= it }
-            log("thumb $key file gone")
+            log("thumb ${label(key)} file gone")
             return null
         }
         return try {
@@ -94,23 +152,7 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
         for (t in listed) if (t.name.endsWith(TMP)) t.delete()
         listed.filter { it.name.endsWith(JPG) }.map { Triple(it.name, it.lastModified(), it.length()) }.sortedBy { it.second }.forEach { add(it.first, it.third) }
         loadWalks()
-        val f = File(dir, NAMED_INDEX)
-        val text = try {
-            if (f.isFile) f.readText() else return
-        } catch (e: IOException) {
-            log("thumb named index not read: ${e.message}")
-            return
-        }
-        val lines = text.split('\n').dropLast(1)
-        for (l in lines) {
-            val p = l.split('\t')
-            if (p.size != FIELDS || !p[0].startsWith(NAMED)) continue
-            val crc = p[1].toLongOrNull() ?: continue
-            val len = p[2].toLongOrNull() ?: continue
-            named[p[0]] = Line(crc, len, p[3])
-        }
-        val gone = named.values.count { namedFile(it.crc, it.len).name !in files }
-        if (lines.size > 2 * named.size || text.isNotEmpty() && !text.endsWith('\n') || gone > named.size - gone) compact()
+        for (i in indexes) i.load()
     }
 
     private fun loadWalks() {
@@ -138,7 +180,15 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
         }
     }
 
-    fun holds(key: String): Boolean = named[key]?.let { namedFile(it.crc, it.len).name in files } == true
+    fun holds(key: String): Boolean = lineOf(key)?.let(::held) == true
+
+    private fun held(l: Line) = namedFile(l.crc, l.len).name in files
+
+    private fun lineOf(key: String): Line? {
+        if (!key.startsWith(ALIAS)) return named.lines[key]
+        val own = pics.lines[pic(key.substringAfterLast(':'))]
+        return own?.takeIf(::held) ?: pics.lines[key] ?: own
+    }
 
     fun stored(f: File) = add(f.name, f.length())
 
@@ -162,70 +212,45 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
     }
 
     fun readNamed(key: String): ByteArray? {
-        val l = named[key] ?: return null
+        val l = lineOf(key) ?: return null
         val f = namedFile(l.crc, l.len)
         val got = hit(key, f) ?: return null
         if (got.size.toLong() == l.len && CRC32().apply { update(got) }.value == l.crc) return got
-        log("thumb $key failed its check, fetched again")
+        log("thumb ${label(key)} failed its check, fetched again")
         files.remove(f.name)?.let { bytes -= it }
         f.delete()
-        named.remove(key)
-        compact()
+        for (i in indexes) if (i.names(l)) i.compact()
         return null
     }
 
-    fun putNamed(key: String, crc: Long, len: Long, scope: String?) {
-        val old = named[key]
-        append(key, Line(crc, len, scope.orEmpty()))
-        old?.let { unref(it) }
-    }
+    fun putNamed(key: String, crc: Long, len: Long, scope: String?) = named.put(key, Line(crc, len, scope.orEmpty()))
 
-    fun scoped(key: String, scope: String): Boolean = named[key]?.scopes?.split(SCOPES)?.contains(scope) == true
+    fun putPic(artId: Long, crc: Long, len: Long) = pics.put(pic(java.lang.Long.toHexString(artId)), Line(crc, len, ""))
+
+    fun putAlias(key: String, crc: Long, len: Long) = pics.put(key, Line(crc, len, ""))
+
+    fun scoped(key: String, scope: String): Boolean = named.lines[key]?.scopes?.split(SCOPES)?.contains(scope) == true
 
     fun rescope(key: String, scope: String) {
-        val l = named[key] ?: return
+        val l = named.lines[key] ?: return
         val store = scope.substringBefore(STORE)
-        append(key, Line(l.crc, l.len, (l.scopes.split(SCOPES).filter { it.isNotEmpty() && it.substringBefore(STORE) != store } + scope).joinToString(SCOPES)))
+        named.append(key, Line(l.crc, l.len, (l.scopes.split(SCOPES).filter { it.isNotEmpty() && it.substringBefore(STORE) != store } + scope).joinToString(SCOPES)))
     }
 
-    fun namedCrc(key: String): Long? = named[key]?.crc
+    fun namedCrc(key: String): Long? = lineOf(key)?.crc
 
     fun dropNamed(key: String) {
-        val old = named.remove(key) ?: return
-        compact()
+        val old = named.lines.remove(key) ?: return
+        named.compact()
         unref(old)
     }
 
     private fun unref(l: Line) {
-        if (named.values.any { it.crc == l.crc && it.len == l.len }) return
+        if (indexes.any { it.names(l) }) return
         val f = namedFile(l.crc, l.len)
         files.remove(f.name)?.let { bytes -= it }
         if (f.delete()) log("thumb ${f.name} deleted, no line names it")
     }
-
-    private fun append(key: String, l: Line) {
-        named[key] = l
-        try {
-            dir.mkdirs()
-            FileOutputStream(File(dir, NAMED_INDEX), true).use { it.write(line(key, l).toByteArray()) }
-        } catch (e: IOException) {
-            log("thumb named line not written: ${e.message}")
-        }
-    }
-
-    private fun compact() {
-        named.entries.removeIf { namedFile(it.value.crc, it.value.len).name !in files }
-        try {
-            dir.mkdirs()
-            val tmp = File(dir, "$NAMED_INDEX.tmp")
-            tmp.writeText(named.entries.joinToString("") { line(it.key, it.value) })
-            Files.move(tmp.toPath(), File(dir, NAMED_INDEX).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        } catch (e: IOException) {
-            log("thumb named index not written: ${e.message}")
-        }
-    }
-
-    private fun line(key: String, l: Line) = "$key\t${l.crc}\t${l.len}\t${l.scopes}\n"
 
     fun have(album: String, px: Int): Long? = index[album(album, px)]?.takeIf { file(it).name in files }
 
@@ -267,7 +292,10 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
         private const val INDEX = "index-"
         private val LEGACY = Regex("index-\\d+\\.tsv")
         private const val NAMED = "art:"
+        private const val PIC = "pic:"
+        private const val ALIAS = "alb:"
         private const val NAMED_INDEX = "named.tsv"
+        private const val PICS_INDEX = "pics.tsv"
         private const val WALKED = "walked"
         private const val WALK_FIELDS = 3
         private const val FIELDS = 4
@@ -286,6 +314,14 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
         fun key(track: Long, px: Int) = "track:${java.lang.Long.toUnsignedString(track)}:$px"
 
         fun named(track: Long, stamp: Long) = "$NAMED${java.lang.Long.toUnsignedString(track)}:${java.lang.Long.toHexString(stamp)}"
+
+        fun art(track: Long, stamp: Long, artId: Long) = if (artId == 0L) named(track, stamp) else "${alias(track)}${java.lang.Long.toHexString(artId)}"
+
+        fun label(key: String) = if (key.startsWith(ALIAS)) "$PIC${key.substring(ALIAS.length).substringBefore(':')}" else key
+
+        private fun pic(id: String) = "$PIC$id"
+
+        private fun alias(track: Long) = "$ALIAS${java.lang.Long.toUnsignedString(track)}:"
 
         private fun album(name: String, px: Int) = "album:${name.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')}:$px"
 
