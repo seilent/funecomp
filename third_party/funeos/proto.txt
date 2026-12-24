@@ -1,7 +1,7 @@
 const uuid 6238ed73-a581-4335-9d8a-df1ecf688118
 const magic 0x50434446
 const major 1
-const minor 46
+const minor 55
 const headerBytes 6
 const tlvHeaderBytes 3
 const maxPayload 16384
@@ -131,12 +131,14 @@ feature updSig 27
 feature imgSource 28
 feature eqStages 29
 feature liveRows 30
+feature artId 31
 feature svcLogin 32
 feature receiverMode 33
 feature libSections 34
 feature svcAccount 35
 feature imgFocusX 36
 feature appPkg 37
+feature heartState 38
 feature trackArtist 39
 feature libNext 40
 feature libDelete 41
@@ -186,6 +188,7 @@ enum BYE_REASON 4 shutdown
 enum BYE_REASON 5 streaming
 enum BYE_REASON 6 bluetoothOff
 enum BYE_REASON 7 install
+enum BYE_REASON 8 features
 enum ROW_KIND 0 choice
 enum ROW_KIND 1 steps
 enum ROW_KIND 2 range
@@ -227,6 +230,7 @@ enum VIEW 14 folderTracks
 enum VIEW 15 books
 enum VIEW 16 albumsAdded
 enum VIEW 17 through
+enum VIEW 18 disliked
 enum TRANSPORT_CMD 0 toggle
 enum TRANSPORT_CMD 1 play
 enum TRANSPORT_CMD 2 pause
@@ -255,6 +259,7 @@ enum QUEUE_CMD 6 add
 enum ACTION_CMD 0 rescan
 enum ACTION_CMD 1 shuffleLibrary
 enum ACTION_CMD 2 favorite
+enum ACTION_CMD 3 heart
 enum IMG_KIND 0 artist
 enum ABORT_CODE 0 crc
 enum ABORT_CODE 1 badValue
@@ -375,6 +380,25 @@ enum PROV_BY 2 unit
 enum PROV_BY 3 service
 enum PROV_BY 4 dev
 enum PROV_BY 5 web
+enum HEART 0 none
+enum HEART 1 favorite
+enum HEART 2 disliked
+enum WEB_SCROB_ROW 0 hidden
+enum WEB_SCROB_ROW 1 signedOut
+enum WEB_SCROB_ROW 2 signingIn
+enum WEB_SCROB_ROW 3 user
+enum WEB_SCROB_ROW 4 again
+enum WEB_SCROB_ROW 5 paused
+enum WEB_SCROB_ROW 6 phoneInUse
+enum WEB_SCROB_ROW 7 waiting
+enum WEB_SCROB_ROW 8 phoneUser
+enum WEB_SCROB_SIGN 0 none
+enum WEB_SCROB_SIGN 1 starting
+enum WEB_SCROB_SIGN 2 pending
+enum WEB_SCROB_SIGN 3 done
+enum WEB_SCROB_SIGN 4 failed
+enum WEB_SCROB_SIGN 5 offline
+enum WEB_SCROB_SIGN 6 cancelled
 msg HELLO 0x01 app req
 tag HELLO 1 magic u32 one
 tag HELLO 2 major u16 one
@@ -417,6 +441,8 @@ tag HELLO.reply 33 pkgGoMin u32 one
 tag HELLO.reply 34 pkgPrompt str one
 tag HELLO.reply 35 pkgWent PkgWent one
 tag HELLO.reply 36 updateFile str one
+tag HELLO.reply 37 playlistsOff bool one
+tag HELLO.reply 38 webUsbSetup bool one
 msg PING 0x02 both req
 msg BYE 0x03 dev push
 tag BYE 1 reason BYE_REASON one
@@ -499,6 +525,7 @@ tag STATE 74 lyricsFrom FETCH_SRC one
 tag STATE 75 lyricsWant bool one
 tag STATE 76 artRev u32 one
 tag STATE 77 cardQueue bool one
+tag STATE 78 heart HEART one
 msg SCHEMA 0x11 dev push
 tag SCHEMA 1 pivot str one
 tag SCHEMA 2 offset u32 one
@@ -641,6 +668,7 @@ tag ACTION 1 cmd ACTION_CMD one
 tag ACTION 2 track u64 one
 tag ACTION 3 service str one
 tag ACTION 4 serviceKey u64 one
+tag ACTION 5 heart HEART one
 msg ART_GET 0x29 app req
 tag ART_GET 1 track u64 one
 tag ART_GET 2 px u16 one
@@ -654,6 +682,7 @@ tag ART_GET.reply 3 w u16 one
 tag ART_GET.reply 4 h u16 one
 tag ART_GET.reply 5 offset u32 one
 tag ART_GET.reply 6 data bytes one
+tag ART_GET.reply 7 art u64 one
 msg LRC_PUT 0x2a app req
 tag LRC_PUT 1 track u64 one
 tag LRC_PUT 2 libRev u32 one
@@ -661,6 +690,7 @@ tag LRC_PUT 3 text bytes one
 tag LRC_PUT 4 crc u32 one
 tag LRC_PUT 5 snapRev u32 one
 tag LRC_PUT 6 phoneFile u64 one
+tag LRC_PUT 7 src FETCH_SRC one
 tag LRC_PUT.reply 1 lyrics bool one
 tag LRC_PUT.reply 2 lyricsPlain bool one
 tag LRC_PUT.reply 3 lyricsSyl u8 one
@@ -1042,6 +1072,7 @@ tag WEB_PLAY.reply 7 endMs u32 one
 tag WEB_PLAY.reply 8 gainTrack i32 one
 tag WEB_PLAY.reply 9 gainAlbum i32 one
 tag WEB_PLAY.reply 10 handoffMs u32 one
+tag WEB_PLAY.reply 11 untagged bool one
 msg WEB_PLAYED 0x6a app push
 tag WEB_PLAYED 1 playId u32 one
 tag WEB_PLAYED 2 positionMs u32 one
@@ -1091,6 +1122,31 @@ msg UPD_WANT_FAIL 0x71 app push
 tag UPD_WANT_FAIL 1 version str one
 tag UPD_WANT_FAIL 2 seq u32 one
 tag UPD_WANT_FAIL 3 code u8 one
+msg WEB_SCROB_GET 0x72 app req
+tag WEB_SCROB_GET.reply 1 svc ScrobSvcRow list
+tag WEB_SCROB_GET.reply 2 pair bool one
+tag WEB_SCROB_GET.reply 3 online bool one
+tag WEB_SCROB_GET.reply 4 sign WEB_SCROB_SIGN one
+tag WEB_SCROB_GET.reply 5 tokenGen u32 one
+tag WEB_SCROB_GET.reply 6 leftMs u32 one
+msg WEB_SCROB_LASTFM 0x73 app req
+tag WEB_SCROB_LASTFM 1 start bool one
+tag WEB_SCROB_LASTFM.reply 1 sign WEB_SCROB_SIGN one
+tag WEB_SCROB_LASTFM.reply 2 tokenGen u32 one
+tag WEB_SCROB_LASTFM.reply 3 leftMs u32 one
+tag WEB_SCROB_LASTFM.reply 4 link bytes one
+msg WEB_SCROB_LB 0x74 app req
+tag WEB_SCROB_LB 1 token bytes one
+tag WEB_SCROB_LB.reply 1 user str one
+msg WEB_SCROB_OUT 0x75 app req
+tag WEB_SCROB_OUT 1 service u8 one
+msg WEB_SCROB 0x76 dev push
+tag WEB_SCROB 1 svc ScrobSvcRow list
+tag WEB_SCROB 2 pair bool one
+tag WEB_SCROB 3 online bool one
+tag WEB_SCROB 4 sign WEB_SCROB_SIGN one
+tag WEB_SCROB 5 tokenGen u32 one
+tag WEB_SCROB 6 leftMs u32 one
 msg PKG_BEGIN 0x7b app req
 tag PKG_BEGIN 1 board str one
 tag PKG_BEGIN 2 size u32 one
@@ -1114,6 +1170,7 @@ tag LRC_DOC 3 snapRev u32 one
 tag LRC_DOC 4 rawBytes u32 one
 tag LRC_DOC 5 data bytes one
 tag LRC_DOC 6 crc u32 one
+tag LRC_DOC 7 src FETCH_SRC one
 tag LRC_DOC.reply 1 lyrics bool one
 tag LRC_DOC.reply 2 lyricsPlain bool one
 tag LRC_DOC.reply 3 lyricsSyl u8 one
@@ -1182,6 +1239,7 @@ tag LibRow 3 first u64 one
 tag LibRow 4 key str one
 tag LibRow 5 mbid str one
 tag LibRow 6 artist str one
+tag LibRow 7 art u64 one
 tag LibRow 9 noDelete bool one
 tag LibRow 10 album str one
 tag LibRow 11 albumKey str one
@@ -1316,3 +1374,6 @@ tag SkipRec 4 album str one
 tag SkipRec 5 src FETCH_SRC one
 tag SkipRec 6 req u64 one
 tag SkipRec 7 ageS u32 one
+tag ScrobSvcRow 1 service u8 one
+tag ScrobSvcRow 2 row WEB_SCROB_ROW one
+tag ScrobSvcRow 3 user str one

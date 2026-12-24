@@ -7,16 +7,16 @@ class Field(val tag: Int, val name: String, val base: Base, val ref: String?, va
 class MsgInfo(val id: Int, val name: String, val dir: String, val push: Boolean)
 
 object Pin {
-    const val COMMIT = "f681142394db3cbc79d7a64d95b0cda08954480c"
-    const val PROTO_SHA256 = "1f88b87a0ff80cc0afe34ee2136886dc4fc1dc8243381e52b03292f9707af18e"
-    const val VECTORS_SHA256 = "74282c687d5f39138785ac1a06ec6ac4f8ac68acf40e86f216ce6887ea8327a0"
+    const val COMMIT = "5645ad717210cc6e045770e71857b8b100c1195a"
+    const val PROTO_SHA256 = "38a4e77126dc24befd3c19cecd13e6e6d91092d539a1f90f676a609ef95ff9b9"
+    const val VECTORS_SHA256 = "8d5fd3274588bce6bd9b510d056db45408f7eda18370b20adbd167a328c7aa83"
 }
 
 object Proto {
     const val uuid = "6238ed73-a581-4335-9d8a-df1ecf688118"
     const val magic = 0x50434446
     const val major = 1
-    const val minor = 46
+    const val minor = 55
     const val headerBytes = 6
     const val tlvHeaderBytes = 3
     const val maxPayload = 16384
@@ -191,6 +191,11 @@ object Msg {
     const val UPD_NOTICE = 0x6f
     const val UPD_WANT = 0x70
     const val UPD_WANT_FAIL = 0x71
+    const val WEB_SCROB_GET = 0x72
+    const val WEB_SCROB_LASTFM = 0x73
+    const val WEB_SCROB_LB = 0x74
+    const val WEB_SCROB_OUT = 0x75
+    const val WEB_SCROB = 0x76
     const val PKG_BEGIN = 0x7b
     const val PKG_DATA = 0x7c
     const val PKG_END = 0x7d
@@ -289,6 +294,11 @@ object Msg {
         UPD_NOTICE to MsgInfo(UPD_NOTICE, "UPD_NOTICE", "app", false),
         UPD_WANT to MsgInfo(UPD_WANT, "UPD_WANT", "dev", false),
         UPD_WANT_FAIL to MsgInfo(UPD_WANT_FAIL, "UPD_WANT_FAIL", "app", true),
+        WEB_SCROB_GET to MsgInfo(WEB_SCROB_GET, "WEB_SCROB_GET", "app", false),
+        WEB_SCROB_LASTFM to MsgInfo(WEB_SCROB_LASTFM, "WEB_SCROB_LASTFM", "app", false),
+        WEB_SCROB_LB to MsgInfo(WEB_SCROB_LB, "WEB_SCROB_LB", "app", false),
+        WEB_SCROB_OUT to MsgInfo(WEB_SCROB_OUT, "WEB_SCROB_OUT", "app", false),
+        WEB_SCROB to MsgInfo(WEB_SCROB, "WEB_SCROB", "dev", true),
         PKG_BEGIN to MsgInfo(PKG_BEGIN, "PKG_BEGIN", "app", false),
         PKG_DATA to MsgInfo(PKG_DATA, "PKG_DATA", "app", true),
         PKG_END to MsgInfo(PKG_END, "PKG_END", "app", false),
@@ -353,12 +363,14 @@ object Feature {
     const val imgSource = 28
     const val eqStages = 29
     const val liveRows = 30
+    const val artId = 31
     const val svcLogin = 32
     const val receiverMode = 33
     const val libSections = 34
     const val svcAccount = 35
     const val imgFocusX = 36
     const val appPkg = 37
+    const val heartState = 38
     const val trackArtist = 39
     const val libNext = 40
     const val libDelete = 41
@@ -384,7 +396,7 @@ object Feature {
     const val playWhole = 61
     const val lyricsExact = 62
     const val updWant = 63
-    val names: Map<Int, String> = mapOf(0 to "settings", 1 to "eq", 2 to "library", 3 to "queue", 4 to "image", 5 to "art", 6 to "lyrics", 7 to "update", 8 to "clockAuto", 9 to "eqPresets", 10 to "artBlock", 11 to "lyricsGet", 12 to "artPick", 13 to "imgOrigin", 14 to "stateClock", 15 to "eqSlots", 16 to "eqGraphic", 17 to "eqPass", 18 to "outputKinds", 19 to "rowConfirm", 20 to "search", 21 to "lyricsOffset", 22 to "receiver", 23 to "playLog", 24 to "genres", 25 to "queueAdd", 26 to "phoneFiles", 27 to "updSig", 28 to "imgSource", 29 to "eqStages", 30 to "liveRows", 32 to "svcLogin", 33 to "receiverMode", 34 to "libSections", 35 to "svcAccount", 36 to "imgFocusX", 37 to "appPkg", 39 to "trackArtist", 40 to "libNext", 41 to "libDelete", 42 to "cardLog", 43 to "scrobWifi", 44 to "quickplay", 45 to "playlistEdit", 46 to "trackInfo", 47 to "artistSongs", 48 to "books", 49 to "web", 50 to "cardFiles", 51 to "libPages", 52 to "nowState", 53 to "rowPages", 54 to "about", 55 to "updNotice", 56 to "playerPkg", 57 to "lyricsSyl", 58 to "fetchShare", 59 to "pkgGo", 60 to "srcMade", 61 to "playWhole", 62 to "lyricsExact", 63 to "updWant")
+    val names: Map<Int, String> = mapOf(0 to "settings", 1 to "eq", 2 to "library", 3 to "queue", 4 to "image", 5 to "art", 6 to "lyrics", 7 to "update", 8 to "clockAuto", 9 to "eqPresets", 10 to "artBlock", 11 to "lyricsGet", 12 to "artPick", 13 to "imgOrigin", 14 to "stateClock", 15 to "eqSlots", 16 to "eqGraphic", 17 to "eqPass", 18 to "outputKinds", 19 to "rowConfirm", 20 to "search", 21 to "lyricsOffset", 22 to "receiver", 23 to "playLog", 24 to "genres", 25 to "queueAdd", 26 to "phoneFiles", 27 to "updSig", 28 to "imgSource", 29 to "eqStages", 30 to "liveRows", 31 to "artId", 32 to "svcLogin", 33 to "receiverMode", 34 to "libSections", 35 to "svcAccount", 36 to "imgFocusX", 37 to "appPkg", 38 to "heartState", 39 to "trackArtist", 40 to "libNext", 41 to "libDelete", 42 to "cardLog", 43 to "scrobWifi", 44 to "quickplay", 45 to "playlistEdit", 46 to "trackInfo", 47 to "artistSongs", 48 to "books", 49 to "web", 50 to "cardFiles", 51 to "libPages", 52 to "nowState", 53 to "rowPages", 54 to "about", 55 to "updNotice", 56 to "playerPkg", 57 to "lyricsSyl", 58 to "fetchShare", 59 to "pkgGo", 60 to "srcMade", 61 to "playWhole", 62 to "lyricsExact", 63 to "updWant")
 }
 
 object Enums {
@@ -425,7 +437,8 @@ object Enums {
         const val streaming = 5
         const val bluetoothOff = 6
         const val install = 7
-        val names: Map<Int, String> = mapOf(0 to "version", 1 to "replaced", 2 to "refused", 3 to "companionOff", 4 to "shutdown", 5 to "streaming", 6 to "bluetoothOff", 7 to "install")
+        const val features = 8
+        val names: Map<Int, String> = mapOf(0 to "version", 1 to "replaced", 2 to "refused", 3 to "companionOff", 4 to "shutdown", 5 to "streaming", 6 to "bluetoothOff", 7 to "install", 8 to "features")
     }
     object RowKind {
         const val choice = 0
@@ -484,7 +497,8 @@ object Enums {
         const val books = 15
         const val albumsAdded = 16
         const val through = 17
-        val names: Map<Int, String> = mapOf(0 to "artists", 1 to "albums", 2 to "songs", 3 to "artistAlbums", 4 to "albumTracks", 5 to "playlists", 6 to "folders", 7 to "favorites", 8 to "searchArtists", 9 to "searchAlbums", 10 to "searchSongs", 11 to "genres", 12 to "artistSongs", 13 to "genreAlbums", 14 to "folderTracks", 15 to "books", 16 to "albumsAdded", 17 to "through")
+        const val disliked = 18
+        val names: Map<Int, String> = mapOf(0 to "artists", 1 to "albums", 2 to "songs", 3 to "artistAlbums", 4 to "albumTracks", 5 to "playlists", 6 to "folders", 7 to "favorites", 8 to "searchArtists", 9 to "searchAlbums", 10 to "searchSongs", 11 to "genres", 12 to "artistSongs", 13 to "genreAlbums", 14 to "folderTracks", 15 to "books", 16 to "albumsAdded", 17 to "through", 18 to "disliked")
     }
     object TransportCmd {
         const val toggle = 0
@@ -530,7 +544,8 @@ object Enums {
         const val rescan = 0
         const val shuffleLibrary = 1
         const val favorite = 2
-        val names: Map<Int, String> = mapOf(0 to "rescan", 1 to "shuffleLibrary", 2 to "favorite")
+        const val heart = 3
+        val names: Map<Int, String> = mapOf(0 to "rescan", 1 to "shuffleLibrary", 2 to "favorite", 3 to "heart")
     }
     object ImgKind {
         const val artist = 0
@@ -715,6 +730,34 @@ object Enums {
         const val web = 5
         val names: Map<Int, String> = mapOf(0 to "unknown", 1 to "phone", 2 to "unit", 3 to "service", 4 to "dev", 5 to "web")
     }
+    object Heart {
+        const val none = 0
+        const val favorite = 1
+        const val disliked = 2
+        val names: Map<Int, String> = mapOf(0 to "none", 1 to "favorite", 2 to "disliked")
+    }
+    object WebScrobRow {
+        const val hidden = 0
+        const val signedOut = 1
+        const val signingIn = 2
+        const val user = 3
+        const val again = 4
+        const val paused = 5
+        const val phoneInUse = 6
+        const val waiting = 7
+        const val phoneUser = 8
+        val names: Map<Int, String> = mapOf(0 to "hidden", 1 to "signedOut", 2 to "signingIn", 3 to "user", 4 to "again", 5 to "paused", 6 to "phoneInUse", 7 to "waiting", 8 to "phoneUser")
+    }
+    object WebScrobSign {
+        const val none = 0
+        const val starting = 1
+        const val pending = 2
+        const val done = 3
+        const val failed = 4
+        const val offline = 5
+        const val cancelled = 6
+        val names: Map<Int, String> = mapOf(0 to "none", 1 to "starting", 2 to "pending", 3 to "done", 4 to "failed", 5 to "offline", 6 to "cancelled")
+    }
     val byName: Map<String, Map<Int, String>> = mapOf(
         "SOURCE" to Source.names,
         "OUTPUT" to Output.names,
@@ -754,6 +797,9 @@ object Enums {
         "FETCH_KIND" to FetchKind.names,
         "FETCH_SRC" to FetchSrc.names,
         "PROV_BY" to ProvBy.names,
+        "HEART" to Heart.names,
+        "WEB_SCROB_ROW" to WebScrobRow.names,
+        "WEB_SCROB_SIGN" to WebScrobSign.names,
     )
 }
 
@@ -802,6 +848,8 @@ object Tags {
         const val pkgPrompt = 34
         const val pkgWent = 35
         const val updateFile = 36
+        const val playlistsOff = 37
+        const val webUsbSetup = 38
     }
     object Bye {
         const val reason = 1
@@ -885,6 +933,7 @@ object Tags {
         const val lyricsWant = 75
         const val artRev = 76
         const val cardQueue = 77
+        const val heart = 78
     }
     object Schema {
         const val pivot = 1
@@ -1050,6 +1099,7 @@ object Tags {
         const val track = 2
         const val service = 3
         const val serviceKey = 4
+        const val heart = 5
     }
     object ArtGet {
         const val track = 1
@@ -1066,6 +1116,7 @@ object Tags {
         const val h = 4
         const val offset = 5
         const val `data` = 6
+        const val art = 7
     }
     object LrcPut {
         const val track = 1
@@ -1074,6 +1125,7 @@ object Tags {
         const val crc = 4
         const val snapRev = 5
         const val phoneFile = 6
+        const val src = 7
     }
     object LrcPutReply {
         const val lyrics = 1
@@ -1587,6 +1639,7 @@ object Tags {
         const val gainTrack = 8
         const val gainAlbum = 9
         const val handoffMs = 10
+        const val untagged = 11
     }
     object WebPlayed {
         const val playId = 1
@@ -1651,6 +1704,40 @@ object Tags {
         const val seq = 2
         const val code = 3
     }
+    object WebScrobGetReply {
+        const val svc = 1
+        const val pair = 2
+        const val online = 3
+        const val sign = 4
+        const val tokenGen = 5
+        const val leftMs = 6
+    }
+    object WebScrobLastfm {
+        const val start = 1
+    }
+    object WebScrobLastfmReply {
+        const val sign = 1
+        const val tokenGen = 2
+        const val leftMs = 3
+        const val link = 4
+    }
+    object WebScrobLb {
+        const val token = 1
+    }
+    object WebScrobLbReply {
+        const val user = 1
+    }
+    object WebScrobOut {
+        const val service = 1
+    }
+    object WebScrob {
+        const val svc = 1
+        const val pair = 2
+        const val online = 3
+        const val sign = 4
+        const val tokenGen = 5
+        const val leftMs = 6
+    }
     object PkgBegin {
         const val board = 1
         const val size = 2
@@ -1680,6 +1767,7 @@ object Tags {
         const val rawBytes = 4
         const val `data` = 5
         const val crc = 6
+        const val src = 7
     }
     object LrcDocReply {
         const val lyrics = 1
@@ -1767,6 +1855,7 @@ object Tags {
         const val key = 4
         const val mbid = 5
         const val artist = 6
+        const val art = 7
         const val noDelete = 9
         const val album = 10
         const val albumKey = 11
@@ -1944,6 +2033,11 @@ object Tags {
         const val req = 6
         const val ageS = 7
     }
+    object ScrobSvcRow {
+        const val service = 1
+        const val row = 2
+        const val user = 3
+    }
     val scopes: Map<String, Map<Int, Field>> = mapOf(
         "HELLO" to mapOf(
             1 to Field(1, "magic", Base.U32, null, false),
@@ -1989,6 +2083,8 @@ object Tags {
             34 to Field(34, "pkgPrompt", Base.STR, null, false),
             35 to Field(35, "pkgWent", Base.RECORD, "PkgWent", false),
             36 to Field(36, "updateFile", Base.STR, null, false),
+            37 to Field(37, "playlistsOff", Base.BOOL, null, false),
+            38 to Field(38, "webUsbSetup", Base.BOOL, null, false),
         ),
         "BYE" to mapOf(
             1 to Field(1, "reason", Base.ENUM, "BYE_REASON", false),
@@ -2072,6 +2168,7 @@ object Tags {
             75 to Field(75, "lyricsWant", Base.BOOL, null, false),
             76 to Field(76, "artRev", Base.U32, null, false),
             77 to Field(77, "cardQueue", Base.BOOL, null, false),
+            78 to Field(78, "heart", Base.ENUM, "HEART", false),
         ),
         "SCHEMA" to mapOf(
             1 to Field(1, "pivot", Base.STR, null, false),
@@ -2237,6 +2334,7 @@ object Tags {
             2 to Field(2, "track", Base.U64, null, false),
             3 to Field(3, "service", Base.STR, null, false),
             4 to Field(4, "serviceKey", Base.U64, null, false),
+            5 to Field(5, "heart", Base.ENUM, "HEART", false),
         ),
         "ART_GET" to mapOf(
             1 to Field(1, "track", Base.U64, null, false),
@@ -2253,6 +2351,7 @@ object Tags {
             4 to Field(4, "h", Base.U16, null, false),
             5 to Field(5, "offset", Base.U32, null, false),
             6 to Field(6, "data", Base.BYTES, null, false),
+            7 to Field(7, "art", Base.U64, null, false),
         ),
         "LRC_PUT" to mapOf(
             1 to Field(1, "track", Base.U64, null, false),
@@ -2261,6 +2360,7 @@ object Tags {
             4 to Field(4, "crc", Base.U32, null, false),
             5 to Field(5, "snapRev", Base.U32, null, false),
             6 to Field(6, "phoneFile", Base.U64, null, false),
+            7 to Field(7, "src", Base.ENUM, "FETCH_SRC", false),
         ),
         "LRC_PUT.reply" to mapOf(
             1 to Field(1, "lyrics", Base.BOOL, null, false),
@@ -2774,6 +2874,7 @@ object Tags {
             8 to Field(8, "gainTrack", Base.I32, null, false),
             9 to Field(9, "gainAlbum", Base.I32, null, false),
             10 to Field(10, "handoffMs", Base.U32, null, false),
+            11 to Field(11, "untagged", Base.BOOL, null, false),
         ),
         "WEB_PLAYED" to mapOf(
             1 to Field(1, "playId", Base.U32, null, false),
@@ -2838,6 +2939,40 @@ object Tags {
             2 to Field(2, "seq", Base.U32, null, false),
             3 to Field(3, "code", Base.U8, null, false),
         ),
+        "WEB_SCROB_GET.reply" to mapOf(
+            1 to Field(1, "svc", Base.RECORD, "ScrobSvcRow", true),
+            2 to Field(2, "pair", Base.BOOL, null, false),
+            3 to Field(3, "online", Base.BOOL, null, false),
+            4 to Field(4, "sign", Base.ENUM, "WEB_SCROB_SIGN", false),
+            5 to Field(5, "tokenGen", Base.U32, null, false),
+            6 to Field(6, "leftMs", Base.U32, null, false),
+        ),
+        "WEB_SCROB_LASTFM" to mapOf(
+            1 to Field(1, "start", Base.BOOL, null, false),
+        ),
+        "WEB_SCROB_LASTFM.reply" to mapOf(
+            1 to Field(1, "sign", Base.ENUM, "WEB_SCROB_SIGN", false),
+            2 to Field(2, "tokenGen", Base.U32, null, false),
+            3 to Field(3, "leftMs", Base.U32, null, false),
+            4 to Field(4, "link", Base.BYTES, null, false),
+        ),
+        "WEB_SCROB_LB" to mapOf(
+            1 to Field(1, "token", Base.BYTES, null, false),
+        ),
+        "WEB_SCROB_LB.reply" to mapOf(
+            1 to Field(1, "user", Base.STR, null, false),
+        ),
+        "WEB_SCROB_OUT" to mapOf(
+            1 to Field(1, "service", Base.U8, null, false),
+        ),
+        "WEB_SCROB" to mapOf(
+            1 to Field(1, "svc", Base.RECORD, "ScrobSvcRow", true),
+            2 to Field(2, "pair", Base.BOOL, null, false),
+            3 to Field(3, "online", Base.BOOL, null, false),
+            4 to Field(4, "sign", Base.ENUM, "WEB_SCROB_SIGN", false),
+            5 to Field(5, "tokenGen", Base.U32, null, false),
+            6 to Field(6, "leftMs", Base.U32, null, false),
+        ),
         "PKG_BEGIN" to mapOf(
             1 to Field(1, "board", Base.STR, null, false),
             2 to Field(2, "size", Base.U32, null, false),
@@ -2867,6 +3002,7 @@ object Tags {
             4 to Field(4, "rawBytes", Base.U32, null, false),
             5 to Field(5, "data", Base.BYTES, null, false),
             6 to Field(6, "crc", Base.U32, null, false),
+            7 to Field(7, "src", Base.ENUM, "FETCH_SRC", false),
         ),
         "LRC_DOC.reply" to mapOf(
             1 to Field(1, "lyrics", Base.BOOL, null, false),
@@ -2954,6 +3090,7 @@ object Tags {
             4 to Field(4, "key", Base.STR, null, false),
             5 to Field(5, "mbid", Base.STR, null, false),
             6 to Field(6, "artist", Base.STR, null, false),
+            7 to Field(7, "art", Base.U64, null, false),
             9 to Field(9, "noDelete", Base.BOOL, null, false),
             10 to Field(10, "album", Base.STR, null, false),
             11 to Field(11, "albumKey", Base.STR, null, false),
@@ -3130,6 +3267,11 @@ object Tags {
             5 to Field(5, "src", Base.ENUM, "FETCH_SRC", false),
             6 to Field(6, "req", Base.U64, null, false),
             7 to Field(7, "ageS", Base.U32, null, false),
+        ),
+        "ScrobSvcRow" to mapOf(
+            1 to Field(1, "service", Base.U8, null, false),
+            2 to Field(2, "row", Base.ENUM, "WEB_SCROB_ROW", false),
+            3 to Field(3, "user", Base.STR, null, false),
         ),
     )
 }

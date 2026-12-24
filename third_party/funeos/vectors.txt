@@ -10,7 +10,7 @@ dec hello 0.body.minor 0
 dec hello 0.body.appVersion 0.1.0
 act hello accept
 vec hello_reply dev
-hex hello_reply bc00010101000104004644435002020001000302002e000404006170383005100032303236313031362e396431323564320602006801070200e0010802008001
+hex hello_reply bc000101010001040046444350020200010003020037000404006170383005100032303236313031362e396431323564320602006801070200e0010802008001
 hex hello_reply 090200e0010a0400004000000b0400307500000c0400881300000d0800ffff0000000000600e0400070000000f04000300000010040004000000111a00010a00
 hex hello_reply 6865616470686f6e6573020a004845414450484f4e4553111800010900626c7565746f6f7468020900424c5545544f4f54481201000012010001120100021201
 hex hello_reply 0003
@@ -21,7 +21,7 @@ dec hello_reply 0.flags 0x01
 dec hello_reply 0.seq 1
 dec hello_reply 0.body.magic 1346585670
 dec hello_reply 0.body.major 1
-dec hello_reply 0.body.minor 46
+dec hello_reply 0.body.minor 55
 dec hello_reply 0.body.board ap80
 dec hello_reply 0.body.version 20261016.9d125d2
 dec hello_reply 0.body.screenW 360
@@ -572,6 +572,79 @@ dec action_favorite_reply 0.type ACTION
 dec action_favorite_reply 0.flags 0x01
 dec action_favorite_reply 0.seq 14
 act action_favorite_reply accept
+vec action_heart app
+hex action_heart 13002804910101010003020800c90000000000000005010002
+dec action_heart 0.len 19
+dec action_heart 0.type ACTION
+dec action_heart 0.flags 0x04
+dec action_heart 0.seq 401
+dec action_heart 0.body.cmd heart
+dec action_heart 0.body.track 201
+dec action_heart 0.body.heart disliked
+act action_heart accept
+vec action_heart_reply dev
+hex action_heart_reply 000028019101
+re action_heart_reply action_heart
+dec action_heart_reply 0.len 0
+dec action_heart_reply 0.type ACTION
+dec action_heart_reply 0.flags 0x01
+dec action_heart_reply 0.seq 401
+act action_heart_reply accept
+vec action_heart_unknown dev
+hex action_heart_unknown 0e002803910101010001020700756e6b6e6f776e
+re action_heart_unknown action_heart
+dec action_heart_unknown 0.len 14
+dec action_heart_unknown 0.type ACTION
+dec action_heart_unknown 0.flags 0x03
+dec action_heart_unknown 0.seq 401
+dec action_heart_unknown 0.body.code 1
+dec action_heart_unknown 0.body.text unknown
+act action_heart_unknown accept
+vec state_heart dev
+hex state_heart 17001000920103080065000000000000000c0100011f0100004e010002
+dec state_heart 0.len 23
+dec state_heart 0.type STATE
+dec state_heart 0.flags 0x00
+dec state_heart 0.seq 402
+dec state_heart 0.body.track 101
+dec state_heart 0.body.playing true
+dec state_heart 0.body.favorite false
+dec state_heart 0.body.heart disliked
+act state_heart accept
+vec lib_get_disliked app
+hex lib_get_disliked 2000270493010101001203040000000000040400640000000504000700000006040004000000
+dec lib_get_disliked 0.len 32
+dec lib_get_disliked 0.type LIB_GET
+dec lib_get_disliked 0.flags 0x04
+dec lib_get_disliked 0.seq 403
+dec lib_get_disliked 0.body.view disliked
+dec lib_get_disliked 0.body.offset 0
+dec lib_get_disliked 0.body.count 100
+dec lib_get_disliked 0.body.libRev 7
+dec lib_get_disliked 0.body.snapRev 4
+act lib_get_disliked accept
+vec lib_get_disliked_reply dev
+hex lib_get_disliked_reply 000027019301
+re lib_get_disliked_reply lib_get_disliked
+dec lib_get_disliked_reply 0.len 0
+dec lib_get_disliked_reply 0.type LIB_GET
+dec lib_get_disliked_reply 0.flags 0x01
+dec lib_get_disliked_reply 0.seq 403
+act lib_get_disliked_reply accept
+vec lib_disliked dev
+hex lib_disliked 270015009401010400070000000201001203000008040004000000040400000000000504000000000006010000
+dec lib_disliked 0.len 39
+dec lib_disliked 0.type LIB
+dec lib_disliked 0.flags 0x00
+dec lib_disliked 0.seq 404
+dec lib_disliked 0.body.libRev 7
+dec lib_disliked 0.body.view disliked
+dec lib_disliked 0.body.parent
+dec lib_disliked 0.body.snapRev 4
+dec lib_disliked 0.body.offset 0
+dec lib_disliked 0.body.total 0
+dec lib_disliked 0.body.more false
+act lib_disliked accept
 vec img_begin app
 hex img_begin 520030040f0001010000020c004b697269652048616e616e6f03240061316232633364342d303030302d343030302d383030302d303030303030303030303031
 hex img_begin 04040018000000050400aebb5d910602008001070200e001
@@ -7243,14 +7316,14 @@ dec pl_edit_ro 0.body.code 11
 dec pl_edit_ro 0.body.text card read only
 act pl_edit_ro accept
 vec pl_edit_big dev
-hex pl_edit_big 0d005503790001010005020600746f6f426967
+hex pl_edit_big 15005503790001010005020e006661766f72697465732066756c6c
 re pl_edit_big pl_edit_fav
-dec pl_edit_big 0.len 13
+dec pl_edit_big 0.len 21
 dec pl_edit_big 0.type PL_EDIT
 dec pl_edit_big 0.flags 0x03
 dec pl_edit_big 0.seq 121
 dec pl_edit_big 0.body.code 5
-dec pl_edit_big 0.body.text tooBig
+dec pl_edit_big 0.body.text favorites full
 act pl_edit_big accept
 vec pl_edit_waiting dev
 hex pl_edit_waiting 13005503790001010003020c00656469742077616974696e67
@@ -9518,3 +9591,335 @@ dec receiver_mode_starting_update 0.seq 80
 dec receiver_mode_starting_update 0.body.code 3
 dec receiver_mode_starting_update 0.body.text starting update
 act receiver_mode_starting_update accept
+vec hello_bit31 app
+hex hello_bit31 2400010401000104004644435002020001000302003000040500302e312e300508000000008000000000
+dec hello_bit31 0.len 36
+dec hello_bit31 0.type HELLO
+dec hello_bit31 0.flags 0x04
+dec hello_bit31 0.seq 1
+dec hello_bit31 0.body.magic 1346585670
+dec hello_bit31 0.body.major 1
+dec hello_bit31 0.body.minor 48
+dec hello_bit31 0.body.appVersion 0.1.0
+dec hello_bit31 0.body.features 2147483648
+act hello_bit31 accept
+vec hello_reply_bit31 dev
+hex hello_reply_bit31 3e00010101000104004644435002020001000302003000040200723105060076302e372e30060200e0010702002003080200000209020020030d0800ffffffff
+hex hello_reply_bit31 00000000
+re hello_reply_bit31 hello
+dec hello_reply_bit31 0.len 62
+dec hello_reply_bit31 0.type HELLO
+dec hello_reply_bit31 0.flags 0x01
+dec hello_reply_bit31 0.seq 1
+dec hello_reply_bit31 0.body.magic 1346585670
+dec hello_reply_bit31 0.body.major 1
+dec hello_reply_bit31 0.body.minor 48
+dec hello_reply_bit31 0.body.board r1
+dec hello_reply_bit31 0.body.version v0.7.0
+dec hello_reply_bit31 0.body.screenW 480
+dec hello_reply_bit31 0.body.screenH 800
+dec hello_reply_bit31 0.body.backdropW 512
+dec hello_reply_bit31 0.body.backdropH 800
+dec hello_reply_bit31 0.body.features 4294967295
+act hello_reply_bit31 accept
+vec lib_albums_art dev
+hex lib_albums_art da0015002900010400070000000201000d0305004a2d506f7008040004000000040400000000000504000200000006010000075800010a00476c617373204269
+hex lib_albums_art 72640204000c000000030800c900000000000000041700393337303137363233373433363230373432353a323031060c004b697269652048616e616e6f070800
+hex lib_albums_art efcdab8967452301100200cf07075000010d00456d626572204c616e7465726e0204000c0000000308002d010000000000000417003134303633333831353731
+hex lib_albums_art 30323635383233313a333031060c004b697269652048616e616e6f100200d807
+dec lib_albums_art 0.len 218
+dec lib_albums_art 0.type LIB
+dec lib_albums_art 0.flags 0x00
+dec lib_albums_art 0.seq 41
+dec lib_albums_art 0.body.libRev 7
+dec lib_albums_art 0.body.view genreAlbums
+dec lib_albums_art 0.body.parent J-Pop
+dec lib_albums_art 0.body.snapRev 4
+dec lib_albums_art 0.body.offset 0
+dec lib_albums_art 0.body.total 2
+dec lib_albums_art 0.body.more false
+dec lib_albums_art 0.body.row[0].name Glass Bird
+dec lib_albums_art 0.body.row[0].count 12
+dec lib_albums_art 0.body.row[0].first 201
+dec lib_albums_art 0.body.row[0].key 9370176237436207425:201
+dec lib_albums_art 0.body.row[0].artist Kirie Hanano
+dec lib_albums_art 0.body.row[0].art 81985529216486895
+dec lib_albums_art 0.body.row[0].year 1999
+dec lib_albums_art 0.body.row[1].name Ember Lantern
+dec lib_albums_art 0.body.row[1].count 12
+dec lib_albums_art 0.body.row[1].first 301
+dec lib_albums_art 0.body.row[1].key 1406338157102658231:301
+dec lib_albums_art 0.body.row[1].artist Kirie Hanano
+dec lib_albums_art 0.body.row[1].year 2008
+act lib_albums_art accept
+vec lib_albums_art_same dev
+hex lib_albums_art_same 870015002a00010400070000000201000d0305004a2d506f7008040004000000040400000000000504000100000006010000075800010a00476c617373204269
+hex lib_albums_art_same 72640204000c000000030800c900000000000000041700393337303137363233373433363230373432353a323031060c004b697269652048616e616e6f070800
+hex lib_albums_art_same efcdab8967452301100200cf07
+dec lib_albums_art_same 0.len 135
+dec lib_albums_art_same 0.type LIB
+dec lib_albums_art_same 0.flags 0x00
+dec lib_albums_art_same 0.seq 42
+dec lib_albums_art_same 0.body.libRev 7
+dec lib_albums_art_same 0.body.view genreAlbums
+dec lib_albums_art_same 0.body.parent J-Pop
+dec lib_albums_art_same 0.body.snapRev 4
+dec lib_albums_art_same 0.body.offset 0
+dec lib_albums_art_same 0.body.total 1
+dec lib_albums_art_same 0.body.more false
+dec lib_albums_art_same 0.body.row[0].name Glass Bird
+dec lib_albums_art_same 0.body.row[0].count 12
+dec lib_albums_art_same 0.body.row[0].first 201
+dec lib_albums_art_same 0.body.row[0].key 9370176237436207425:201
+dec lib_albums_art_same 0.body.row[0].artist Kirie Hanano
+dec lib_albums_art_same 0.body.row[0].art 81985529216486895
+dec lib_albums_art_same 0.body.row[0].year 1999
+act lib_albums_art_same accept
+vec lib_albums_art_own dev
+hex lib_albums_art_own 8a0015002b00010400070000000201000d0305004a2d506f7008040004000000040400000000000504000100000006010000075b00010d00456d626572204c61
+hex lib_albums_art_own 6e7465726e0204000c0000000308002d01000000000000041700313430363333383135373130323635383233313a333031060c004b697269652048616e616e6f
+hex lib_albums_art_own 0708001032547698badcfe100200d807
+dec lib_albums_art_own 0.len 138
+dec lib_albums_art_own 0.type LIB
+dec lib_albums_art_own 0.flags 0x00
+dec lib_albums_art_own 0.seq 43
+dec lib_albums_art_own 0.body.libRev 7
+dec lib_albums_art_own 0.body.view genreAlbums
+dec lib_albums_art_own 0.body.parent J-Pop
+dec lib_albums_art_own 0.body.snapRev 4
+dec lib_albums_art_own 0.body.offset 0
+dec lib_albums_art_own 0.body.total 1
+dec lib_albums_art_own 0.body.more false
+dec lib_albums_art_own 0.body.row[0].name Ember Lantern
+dec lib_albums_art_own 0.body.row[0].count 12
+dec lib_albums_art_own 0.body.row[0].first 301
+dec lib_albums_art_own 0.body.row[0].key 1406338157102658231:301
+dec lib_albums_art_own 0.body.row[0].artist Kirie Hanano
+dec lib_albums_art_own 0.body.row[0].art 18364758544493064720
+dec lib_albums_art_own 0.body.row[0].year 2008
+act lib_albums_art_own accept
+vec lib_albums_art_shared dev
+hex lib_albums_art_shared e50015002c00010400070000000201000d0305004a2d506f7008040004000000040400000000000504000200000006010000075800010a00476c617373204269
+hex lib_albums_art_shared 72640204000c000000030800c900000000000000041700393337303137363233373433363230373432353a323031060c004b697269652048616e616e6f070800
+hex lib_albums_art_shared 778899aabbccddee100200cf07075b00010d00456d626572204c616e7465726e0204000c0000000308002d010000000000000417003134303633333831353731
+hex lib_albums_art_shared 30323635383233313a333031060c004b697269652048616e616e6f070800778899aabbccddee100200d807
+dec lib_albums_art_shared 0.len 229
+dec lib_albums_art_shared 0.type LIB
+dec lib_albums_art_shared 0.flags 0x00
+dec lib_albums_art_shared 0.seq 44
+dec lib_albums_art_shared 0.body.libRev 7
+dec lib_albums_art_shared 0.body.view genreAlbums
+dec lib_albums_art_shared 0.body.parent J-Pop
+dec lib_albums_art_shared 0.body.snapRev 4
+dec lib_albums_art_shared 0.body.offset 0
+dec lib_albums_art_shared 0.body.total 2
+dec lib_albums_art_shared 0.body.more false
+dec lib_albums_art_shared 0.body.row[0].name Glass Bird
+dec lib_albums_art_shared 0.body.row[0].count 12
+dec lib_albums_art_shared 0.body.row[0].first 201
+dec lib_albums_art_shared 0.body.row[0].key 9370176237436207425:201
+dec lib_albums_art_shared 0.body.row[0].artist Kirie Hanano
+dec lib_albums_art_shared 0.body.row[0].art 17212138457273043063
+dec lib_albums_art_shared 0.body.row[0].year 1999
+dec lib_albums_art_shared 0.body.row[1].name Ember Lantern
+dec lib_albums_art_shared 0.body.row[1].count 12
+dec lib_albums_art_shared 0.body.row[1].first 301
+dec lib_albums_art_shared 0.body.row[1].key 1406338157102658231:301
+dec lib_albums_art_shared 0.body.row[1].artist Kirie Hanano
+dec lib_albums_art_shared 0.body.row[1].art 17212138457273043063
+dec lib_albums_art_shared 0.body.row[1].year 2008
+act lib_albums_art_shared accept
+vec art_get_art_same app
+hex art_get_art_same 170029042f00010800c900000000000000020200000203040000000000
+dec art_get_art_same 0.len 23
+dec art_get_art_same 0.type ART_GET
+dec art_get_art_same 0.flags 0x04
+dec art_get_art_same 0.seq 47
+dec art_get_art_same 0.body.track 201
+dec art_get_art_same 0.body.px 512
+dec art_get_art_same 0.body.offset 0
+act art_get_art_same accept
+vec art_get_art app
+hex art_get_art 1700290430000108002d01000000000000020200000203040000000000
+dec art_get_art 0.len 23
+dec art_get_art 0.type ART_GET
+dec art_get_art 0.flags 0x04
+dec art_get_art 0.seq 48
+dec art_get_art 0.body.track 301
+dec art_get_art 0.body.px 512
+dec art_get_art 0.body.offset 0
+act art_get_art accept
+vec art_get_reply_art_same dev
+hex art_get_reply_art_same 450029012f00010400a31c291c020400faa0000003020000020402000002070800efcdab896745230105040000000000061800ffd8ffe000104a464946000101
+hex art_get_reply_art_same 00000100010000ffdb0043
+re art_get_reply_art_same art_get_art_same
+dec art_get_reply_art_same 0.len 69
+dec art_get_reply_art_same 0.type ART_GET
+dec art_get_reply_art_same 0.flags 0x01
+dec art_get_reply_art_same 0.seq 47
+dec art_get_reply_art_same 0.body.crc 472456355
+dec art_get_reply_art_same 0.body.total 41210
+dec art_get_reply_art_same 0.body.w 512
+dec art_get_reply_art_same 0.body.h 512
+dec art_get_reply_art_same 0.body.art 81985529216486895
+dec art_get_reply_art_same 0.body.offset 0
+dec art_get_reply_art_same 0.body.data ffd8ffe000104a46494600010100000100010000ffdb0043
+act art_get_reply_art_same accept
+vec art_get_reply_art dev
+hex art_get_reply_art 450029013000010400a31c291c020400faa00000030200000204020000020708001032547698badcfe05040000000000061800ffd8ffe000104a464946000101
+hex art_get_reply_art 00000100010000ffdb0043
+re art_get_reply_art art_get_art
+dec art_get_reply_art 0.len 69
+dec art_get_reply_art 0.type ART_GET
+dec art_get_reply_art 0.flags 0x01
+dec art_get_reply_art 0.seq 48
+dec art_get_reply_art 0.body.crc 472456355
+dec art_get_reply_art 0.body.total 41210
+dec art_get_reply_art 0.body.w 512
+dec art_get_reply_art 0.body.h 512
+dec art_get_reply_art 0.body.art 18364758544493064720
+dec art_get_reply_art 0.body.offset 0
+dec art_get_reply_art 0.body.data ffd8ffe000104a46494600010100000100010000ffdb0043
+act art_get_reply_art accept
+vec art_get_reply_fallback dev
+hex art_get_reply_fallback 450029013000010400a31c291c020400faa0000003020000020402000002070800887766554433221105040000000000061800ffd8ffe000104a464946000101
+hex art_get_reply_fallback 00000100010000ffdb0043
+re art_get_reply_fallback art_get_art
+dec art_get_reply_fallback 0.len 69
+dec art_get_reply_fallback 0.type ART_GET
+dec art_get_reply_fallback 0.flags 0x01
+dec art_get_reply_fallback 0.seq 48
+dec art_get_reply_fallback 0.body.crc 472456355
+dec art_get_reply_fallback 0.body.total 41210
+dec art_get_reply_fallback 0.body.w 512
+dec art_get_reply_fallback 0.body.h 512
+dec art_get_reply_fallback 0.body.art 1234605616436508552
+dec art_get_reply_fallback 0.body.offset 0
+dec art_get_reply_fallback 0.body.data ffd8ffe000104a46494600010100000100010000ffdb0043
+act art_get_reply_fallback accept
+vec art_get_reply_have dev
+hex art_get_reply_have 2a0029012e00010400512a0e8f0204001c3a00000302000001040200000107080078695a4b3c2d1e0f05040000000000
+re art_get_reply_have art_get_have
+dec art_get_reply_have 0.len 42
+dec art_get_reply_have 0.type ART_GET
+dec art_get_reply_have 0.flags 0x01
+dec art_get_reply_have 0.seq 46
+dec art_get_reply_have 0.body.crc 2400070225
+dec art_get_reply_have 0.body.total 14876
+dec art_get_reply_have 0.body.w 256
+dec art_get_reply_have 0.body.h 256
+dec art_get_reply_have 0.body.art 1089357896855742840
+dec art_get_reply_have 0.body.offset 0
+act art_get_reply_have accept
+vec schema_row_hold dev
+hex schema_row_hold ca0011003d00010500706f776572020400000000000304000100000004010000059e00010400686f6c64020400484f4c44030500706f77657204010000050600
+hex schema_row_hold 73637265656e0504006b657973050400626f746809060053435245454e091700564f4c554d452c20504c41592c20505245562f4e455854091f0053435245454e
+hex schema_row_hold 2c20564f4c554d452c20504c41592c20505245562f4e4558540a0100020b1a00776861742074686520686f6c6420737769746368206c6f636b730c0400686f6c
+hex schema_row_hold 64060400040000000701000208010009
+dec schema_row_hold 0.len 202
+dec schema_row_hold 0.type SCHEMA
+dec schema_row_hold 0.flags 0x00
+dec schema_row_hold 0.seq 61
+dec schema_row_hold 0.body.pivot power
+dec schema_row_hold 0.body.offset 0
+dec schema_row_hold 0.body.total 1
+dec schema_row_hold 0.body.more false
+dec schema_row_hold 0.body.row[0].key hold
+dec schema_row_hold 0.body.row[0].label HOLD
+dec schema_row_hold 0.body.row[0].pivot power
+dec schema_row_hold 0.body.row[0].kind choice
+dec schema_row_hold 0.body.row[0].value[0] screen
+dec schema_row_hold 0.body.row[0].value[1] keys
+dec schema_row_hold 0.body.row[0].value[2] both
+dec schema_row_hold 0.body.row[0].word[0] SCREEN
+dec schema_row_hold 0.body.row[0].word[1] VOLUME, PLAY, PREV/NEXT
+dec schema_row_hold 0.body.row[0].word[2] SCREEN, VOLUME, PLAY, PREV/NEXT
+dec schema_row_hold 0.body.row[0].flag[0] boardOnly
+dec schema_row_hold 0.body.row[0].sub what the hold switch locks
+dec schema_row_hold 0.body.row[0].page hold
+dec schema_row_hold 0.body.rev 4
+dec schema_row_hold 0.body.pivotIndex 2
+dec schema_row_hold 0.body.pivotCount 9
+act schema_row_hold accept
+vec schema_page_hold dev
+hex schema_page_hold 680111003e00010400686f6c64020400000000000304000500000004010000053b00010a00686f6c6453637265656e02060053435245454e030400686f6c6404
+hex schema_page_hold 0100030503006f66660502006f6e0903004f46460902004f4e0a010002054000010a00686f6c64566f6c756d65020b00564f4c554d45204b455953030400686f
+hex schema_page_hold 6c64040100030503006f66660502006f6e0903004f46460902004f4e0a010002053d00010800686f6c64506c6179020a00504c41592f5041555345030400686f
+hex schema_page_hold 6c64040100030503006f66660502006f6e0903004f46460902004f4e0a010002053c00010800686f6c64536b6970020900505245562f4e455854030400686f6c
+hex schema_page_hold 64040100030503006f66660502006f6e0903004f46460902004f4e0a010002053d00010900686f6c64506f776572020900504f574552204b4559030400686f6c
+hex schema_page_hold 64040100030503006f66660502006f6e0903004f46460902004f4e0a010002060400040000000701000808010009
+dec schema_page_hold 0.len 360
+dec schema_page_hold 0.type SCHEMA
+dec schema_page_hold 0.flags 0x00
+dec schema_page_hold 0.seq 62
+dec schema_page_hold 0.body.pivot hold
+dec schema_page_hold 0.body.offset 0
+dec schema_page_hold 0.body.total 5
+dec schema_page_hold 0.body.more false
+dec schema_page_hold 0.body.row[0].key holdScreen
+dec schema_page_hold 0.body.row[0].label SCREEN
+dec schema_page_hold 0.body.row[0].pivot hold
+dec schema_page_hold 0.body.row[0].kind toggle
+dec schema_page_hold 0.body.row[0].value[0] off
+dec schema_page_hold 0.body.row[0].value[1] on
+dec schema_page_hold 0.body.row[0].word[0] OFF
+dec schema_page_hold 0.body.row[0].word[1] ON
+dec schema_page_hold 0.body.row[0].flag[0] boardOnly
+dec schema_page_hold 0.body.row[1].key holdVolume
+dec schema_page_hold 0.body.row[1].label VOLUME KEYS
+dec schema_page_hold 0.body.row[1].pivot hold
+dec schema_page_hold 0.body.row[1].kind toggle
+dec schema_page_hold 0.body.row[1].value[0] off
+dec schema_page_hold 0.body.row[1].value[1] on
+dec schema_page_hold 0.body.row[1].word[0] OFF
+dec schema_page_hold 0.body.row[1].word[1] ON
+dec schema_page_hold 0.body.row[1].flag[0] boardOnly
+dec schema_page_hold 0.body.row[2].key holdPlay
+dec schema_page_hold 0.body.row[2].label PLAY/PAUSE
+dec schema_page_hold 0.body.row[2].pivot hold
+dec schema_page_hold 0.body.row[2].kind toggle
+dec schema_page_hold 0.body.row[2].value[0] off
+dec schema_page_hold 0.body.row[2].value[1] on
+dec schema_page_hold 0.body.row[2].word[0] OFF
+dec schema_page_hold 0.body.row[2].word[1] ON
+dec schema_page_hold 0.body.row[2].flag[0] boardOnly
+dec schema_page_hold 0.body.row[3].key holdSkip
+dec schema_page_hold 0.body.row[3].label PREV/NEXT
+dec schema_page_hold 0.body.row[3].pivot hold
+dec schema_page_hold 0.body.row[3].kind toggle
+dec schema_page_hold 0.body.row[3].value[0] off
+dec schema_page_hold 0.body.row[3].value[1] on
+dec schema_page_hold 0.body.row[3].word[0] OFF
+dec schema_page_hold 0.body.row[3].word[1] ON
+dec schema_page_hold 0.body.row[3].flag[0] boardOnly
+dec schema_page_hold 0.body.row[4].key holdPower
+dec schema_page_hold 0.body.row[4].label POWER KEY
+dec schema_page_hold 0.body.row[4].pivot hold
+dec schema_page_hold 0.body.row[4].kind toggle
+dec schema_page_hold 0.body.row[4].value[0] off
+dec schema_page_hold 0.body.row[4].value[1] on
+dec schema_page_hold 0.body.row[4].word[0] OFF
+dec schema_page_hold 0.body.row[4].word[1] ON
+dec schema_page_hold 0.body.row[4].flag[0] boardOnly
+dec schema_page_hold 0.body.rev 4
+dec schema_page_hold 0.body.pivotIndex 8
+dec schema_page_hold 0.body.pivotCount 9
+act schema_page_hold accept
+vec settings_hold dev
+hex settings_hold 560012003f0001040005000000024c00686f6c643d626f74680a686f6c6453637265656e3d6f6e0a686f6c64566f6c756d653d6f6e0a686f6c64506c61793d6f
+hex settings_hold 6e0a686f6c64536b69703d6f6e0a686f6c64506f7765723d6f66660a
+dec settings_hold 0.len 86
+dec settings_hold 0.type SETTINGS
+dec settings_hold 0.flags 0x00
+dec settings_hold 0.seq 63
+dec settings_hold 0.body.rev 5
+dec settings_hold 0.body.text hold=both\nholdScreen=on\nholdVolume=on\nholdPlay=on\nholdSkip=on\nholdPower=off\n
+act settings_hold accept
+vec set_hold app
+hex set_hold 100022040600010d00686f6c64506c61793d6f66660a
+dec set_hold 0.len 16
+dec set_hold 0.type SET
+dec set_hold 0.flags 0x04
+dec set_hold 0.seq 6
+dec set_hold 0.body.text holdPlay=off\n
+act set_hold accept
