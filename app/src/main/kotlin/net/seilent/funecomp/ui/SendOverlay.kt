@@ -121,9 +121,12 @@ private fun TrackWait(shell: Shell, up: Boolean) {
     LaunchedEffect(host, strip) {
         var was = false
         var owed = false
-        snapshotFlow { listOf(host.shows, strip.holding, strip.up, over) }.collect {
+        var hides = strip.hides
+        snapshotFlow { listOf(host.shows, strip.holding, strip.up, strip.hides, over) }.collect {
             val holding = strip.holding
             val under = over
+            if (strip.hides != hides) owed = false
+            hides = strip.hides
             val now = uptime()
             if (host.visible(now) && (under || (holding && (!was || host.isTrack)))) {
                 if (holding && host.isTrack) owed = true

@@ -667,6 +667,10 @@ class ToastState {
         internal set
     var up by mutableStateOf(false)
         internal set
+    var hides by mutableIntStateOf(0)
+        private set
+    internal var hidden = 0
+        private set
     internal var holds = false
         private set
 
@@ -676,6 +680,15 @@ class ToastState {
         this.holds = holds
         holding = holds
         shows++
+    }
+
+    fun hide() {
+        artist = ""
+        title = ""
+        hidden = shows
+        holds = false
+        holding = false
+        hides++
     }
 }
 
@@ -730,6 +743,10 @@ internal class ToastLegs {
         if (holdEnd == Long.MAX_VALUE) holdEnd = max(t, holdAt)
     }
 
+    fun cut() {
+        live = false
+    }
+
     companion object {
         val OUT_MS = max(Tok.motion_toastOutAt + Tok.motion_toastOut, Tok.motion_toastOutMoveAt + Tok.motion_toastOutMove).toLong()
     }
@@ -766,12 +783,22 @@ fun Toast(state: ToastState, held: Pair<String, String>? = null, covered: Boolea
         }
     }
     val handled = remember { intArrayOf(state.shows) }
-    LaunchedEffect(state.shows, held != null) {
-        val fresh = state.shows != handled[0]
+    val cuts = remember { intArrayOf(state.hides) }
+    LaunchedEffect(state.shows, held != null, state.hides) {
+        val gone = state.hides != cuts[0]
+        val fresh = state.shows != handled[0] && state.hidden != state.shows
         handled[0] = state.shows
+        cuts[0] = state.hides
+        if (gone) {
+            swapAt[0] = -1L
+            if (held == null || legs.holdEnd != Long.MAX_VALUE) legs.cut()
+        }
         if (fresh) {
             artist = state.artist
             title = state.title
+        } else if (gone && held != null) {
+            artist = held.first
+            title = held.second
         }
         state.holding = if (fresh) state.holds else state.holding && held == null
         val t = withFrameMillis { it }
@@ -815,7 +842,9 @@ fun Toast(state: ToastState, held: Pair<String, String>? = null, covered: Boolea
     val full = risen && legs.phase(now) == ToastPhase.IN
     val e = if (full) 1f else legs.pos(now)
     val a = if (full) 1f else legs.fade(now)
-    if (e <= 0f || a <= 0f || covered) return
+    val cut = state.hides != cuts[0]
+    val stands = held?.takeIf { cut && legs.holdEnd == Long.MAX_VALUE }
+    if (e <= 0f || a <= 0f || covered || (cut && stands == null)) return
     val h = ui.px(Tok.toastHeight)
     val travel = ui.px(Tok.motion_toastTravel)
     val y = if (top) -travel * (1f - e) else ui.px(ui.h) - h + travel * (1f - e)
@@ -827,8 +856,8 @@ fun Toast(state: ToastState, held: Pair<String, String>? = null, covered: Boolea
                 .alpha(a).background(Black).testTag("toast"),
         ) {
             Box(Modifier.at(edge, 0f).size((ui.px(ui.w) - 2 * edge).dp(), h.dp()).clipToBounds()) {
-                RoleText(artist, Roles.toastArtist, Modifier.atBaseline(0f, ui.px(Tok.toastArtistBaseline)))
-                RoleText(title, Roles.toastTitle, Modifier.atBaseline(0f, ui.px(Tok.toastTitleBaseline)).testTag("toast.title"))
+                RoleText(stands?.first ?: artist, Roles.toastArtist, Modifier.atBaseline(0f, ui.px(Tok.toastArtistBaseline)))
+                RoleText(stands?.second ?: title, Roles.toastTitle, Modifier.atBaseline(0f, ui.px(Tok.toastTitleBaseline)).testTag("toast.title"))
             }
         }
     }

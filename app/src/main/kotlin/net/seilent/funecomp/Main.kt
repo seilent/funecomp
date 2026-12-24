@@ -633,6 +633,7 @@ class Main : ComponentActivity() {
 
     private fun screenOffPass() {
         shell.sheet.screenOff()
+        shell.toast.hide()
         shell.screenOff?.invoke()
         shell.saverLand?.invoke()
     }
