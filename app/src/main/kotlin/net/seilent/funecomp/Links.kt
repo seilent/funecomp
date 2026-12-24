@@ -1,5 +1,6 @@
 package net.seilent.funecomp
 
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,7 +19,7 @@ import net.seilent.funekit.screens.music.MusicSource
 import kotlin.coroutines.CoroutineContext
 
 object Links {
-    val core: LinkCore by lazy { LinkCore(Remote) }
+    val core: LinkCore by lazy { LinkCore(Remote, log = { Log.i(Remote.TAG, it) }) }
     val volume: VolumeLevel by lazy { volume(core) }
     val lyricsFetch = MutableStateFlow(true)
     val npShown = MutableStateFlow(false)
