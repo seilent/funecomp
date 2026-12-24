@@ -167,7 +167,7 @@ class Phone(private val opts: Options, private val clock: () -> Long) {
             source = Enums.Source.phone, output = Enums.Output.phoneReceiver, track = 0, title = l.title, artist = artist,
             artists = Library.split(artist, ""), mbids = emptyList(), durationMs = duration(l), positionMs = sentPos,
             playing = playing, shuffle = false, repeat = Enums.Repeat.off, album = if (late) before?.album.orEmpty() else l.album,
-            lyrics = null, favorite = null, lyricsPlain = null, lyricsCrc = null, lyricsFrom = null, lyricsOffsetMs = null, receiver = hold, phoneName = l.name,
+            lyrics = null, favorite = null, heart = null, lyricsPlain = null, lyricsCrc = null, lyricsFrom = null, lyricsOffsetMs = null, receiver = hold, phoneName = l.name,
             phoneArtCrc = coverCrc(), phoneTrackNo = l.trackNo?.toLong(), phoneTracks = l.count?.toLong(), book = null, speedPct = null, sleepEnd = null,
             listKey = null, genre = null, folder = null,
         )

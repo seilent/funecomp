@@ -39,6 +39,7 @@ class Playlist(val name: String, val source: String, val tracks: List<Long>)
 class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), playlists: List<Playlist> = emptyList(), val books: List<Track> = emptyList()) {
     val byId: Map<Long, Track> = (tracks + services + books).associateBy { it.id }
     val favorites = LinkedHashSet<Long>()
+    val disliked = LinkedHashSet<Long>()
     var rev = 1L
     var snapRev = 1L
     private val lists = playlists.toMutableList()
@@ -77,6 +78,20 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
         fresh.asReversed().forEach { favorites += it }
         if (fresh.isNotEmpty()) rev++
         return fresh.size
+    }
+
+    fun heart(track: Long): Int = if (track in favorites) Enums.Heart.favorite else if (track in disliked) Enums.Heart.disliked else Enums.Heart.none
+
+    fun setHeart(track: Long, to: Int) {
+        if (to == Enums.Heart.favorite) favorites += track else favorites -= track
+        if (to == Enums.Heart.disliked) disliked += track
+        if (to == Enums.Heart.none) disliked -= track
+        rev++
+    }
+
+    fun settleHearts() {
+        disliked -= favorites
+        rev++
     }
 
     fun rowsOf(source: String?): List<Long>? = if (source == null) favorites.toList().reversed() else listTracks(source)
@@ -158,6 +173,7 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
 
     fun withBook() = Library(tracks, services, lists, book()).also {
         it.favorites += favorites
+        it.disliked += disliked
         it.hidden += hidden
         it.rev = rev
         it.snapRev = snapRev
@@ -205,6 +221,7 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
             }
         }
         Enums.View.favorites -> favorites.toList().reversed().mapNotNull { byId[it] }.map { trackRow(it, artist, album) }
+        Enums.View.disliked -> disliked.toList().reversed().mapNotNull { byId[it] }.map { trackRow(it, artist, album) }
         Enums.View.genres -> if (parent.isEmpty()) {
             genres().map { g ->
                 val ts = byGenre.getValue(ArtKey.fold(g))

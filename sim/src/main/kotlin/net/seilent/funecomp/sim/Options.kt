@@ -165,6 +165,8 @@ class Faults(specs: List<String>) {
     var askPick: Pair<String, Long>? = null
     var favsBusy = 0
     var favsBusyText = "busy"
+    var dislikes: String? = null
+    var heartLateMs: Long? = null
     var libCut: Long? = null
     var libCutTimes = Int.MAX_VALUE
     @Volatile var libOkHold: CountDownLatch? = null
@@ -442,6 +444,7 @@ class Faults(specs: List<String>) {
                     favsBusy = v.substringBefore(':').toIntOrNull() ?: throw IllegalArgumentException("favs-busy: count missing in $v")
                     favsBusyText = v.substringAfter(':', "busy")
                 }
+                "dislikes" -> dislikes = v.takeIf { it == "unreadable" || it == "full" } ?: throw IllegalArgumentException("dislikes: unreadable or full, not $v")
                 "lib-cut" -> {
                     libCut = v.substringBefore(':').toLongOrNull() ?: throw IllegalArgumentException("lib-cut: bytes missing in $v")
                     if (':' in v) libCutTimes = v.substringAfter(':').toIntOrNull() ?: throw IllegalArgumentException("lib-cut: bad count in $v")
@@ -681,6 +684,8 @@ class Faults(specs: List<String>) {
                     pkgEndLateMs = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("pkg-end-late: delay missing in $k")
                 } else if (k.startsWith("eq-set-late@")) {
                     eqSetLateMs = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("eq-set-late: delay missing in $k")
+                } else if (k.startsWith("heart-late@")) {
+                    heartLateMs = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("heart-late: delay missing in $k")
                 } else if (k.startsWith("arm-late@")) {
                     armLateMs = k.substringAfter('@').toLongOrNull() ?: throw IllegalArgumentException("arm-late: delay missing in $k")
                 } else if (k.startsWith("art-rebuild@")) {
@@ -828,6 +833,7 @@ class Options(
         if (minor < 37) faults.features = faults.features and Groups.mask("receiverMode").inv()
         if (minor < 40) faults.features = faults.features and Groups.mask("fetchShare").inv()
         if (minor < 48) faults.features = faults.features and Groups.mask("artId").inv()
+        if (minor < 53) faults.features = faults.features and Groups.mask("heartState").inv()
         require(minor < 23 || !faults.oldBind) { "bind, bind-window and bind-ms model a unit below minor 23" }
         require(minor >= 23 || faults.bindPendingMs == 0L) { "bind-pending needs minor 23" }
         require(cardEqAuto.none { it in cardEq }) { "card-eq and card-eq-auto name one file" }
@@ -836,6 +842,7 @@ class Options(
         require(minor >= 41 || faults.cardSeq.none { it.first == Enums.Card.unfinished }) { "card-seq unfinished models a unit from minor 41" }
         require(artists == null || minor >= 26) { "--artists models a unit from minor 26" }
         require(minor >= 48 || faults.artPendingMs == null && faults.artRebuildMs == null && (faults.artStale + faults.artUnbound + faults.artSameId.keys + faults.artFallback.keys).isEmpty()) { "the album art id faults model a unit from minor 48" }
+        require(minor >= 53 || faults.dislikes == null && faults.heartLateMs == null) { "dislikes and heart-late model a unit from minor 53" }
         require(faults.artRebuildMs == null || rescanLib != null) { "art-rebuild counts from the rescan of --rescan-lib" }
         require(faults.autoUpdates.isEmpty() || board.playerPkg && minor >= 26) { "auto-update needs the AUTO UPDATE row: a board with player packages, from minor 26" }
         require(imageBuild == null || HEX32.matches(imageBuild)) { "--image-build is 32 lowercase hex, not $imageBuild" }

@@ -84,7 +84,6 @@ object Groups {
         "receiver",
         "phoneFiles",
         "imgSource",
-        "heartState",
         "libNext",
         "web",
         "cardFiles",
@@ -433,6 +432,7 @@ data class State(
     val cardQueue: Boolean? = null,
     val artRev: Long? = null,
     val lyricsFrom: Int? = null,
+    val heart: Int? = null,
 ) {
     val library: Long? get() = track?.takeIf { it != 0L && service == null }
 
@@ -470,6 +470,7 @@ data class State(
         bool(Tags.State.lyricsPlain, lyricsPlain)
         u8(Tags.State.maxVolumePct, maxVolumePct)
         bool(Tags.State.favorite, favorite)
+        enum(Tags.State.heart, heart)
         u32(Tags.State.snapRev, snapRev)
         u32(Tags.State.lyricsCrc, lyricsCrc)
         str(Tags.State.eqSlot, eqSlot)
@@ -956,7 +957,7 @@ data class LibRow(
     val size: Int get() = TlvWriter().rec(Tags.Lib.row) { write(this) }.size
 }
 
-fun listView(view: Int?) = view == Enums.View.playlists || view == Enums.View.favorites
+fun listView(view: Int?) = view == Enums.View.playlists || view == Enums.View.favorites || view == Enums.View.disliked
 
 data class LibSection(val letter: String?, val rows: Long?) {
     fun write(o: TlvWriter) = o.apply {

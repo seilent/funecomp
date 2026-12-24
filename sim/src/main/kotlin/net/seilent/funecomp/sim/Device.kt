@@ -235,6 +235,7 @@ const val SHUFFLE_SEED = 7
 private const val SEARCH_KEPT = 4
 private const val FAVORITES = "Playlists/favorites.m3u8"
 private const val FAVORITES_NAME = "favorites"
+private const val HEARTS_SETTLE_MS = 100L
 private val SEARCH = setOf(Enums.View.searchArtists, Enums.View.searchAlbums, Enums.View.searchSongs)
 
 class Lyr(val kind: Int, val lines: List<LyrLine>, private val parsed: List<Lrc.Line> = emptyList()) {
@@ -617,6 +618,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var armLate = faults.armLateMs?.let { clock() + it } ?: Long.MIN_VALUE
     private val disarms = HashMap<String, Int>()
     private var favsBusy = faults.favsBusy
+    private var heartsAt: Long? = null
+    private var dislikesLost = false
     private var libAnswers = 0
     private var libBusied = 0
     private var libCuts = 0
@@ -663,6 +666,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private val scrobLogs = HashMap<Long, ScrobLog>()
     private val scrobShown = HashMap<Out, Pair<Long, Int>>()
     private val lyrShown = HashMap<Out, List<Any?>>()
+    private val heartShown = HashMap<Out, Pair<Long, Int?>>()
     private val queueLyrShown = HashMap<Out, HashMap<Int, List<Any?>>>()
     private var delWait = false
     private var delGone: Set<Long> = emptySet()
@@ -945,6 +949,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun mounted() = stateEdge()?.mounted ?: true
 
+    private fun heartsRead() = favsBusy == 0 && !dislikesLost && stateEdge().let { it == null || it.value == Enums.Card.ready || it.art }
+
     private fun cardAbort() = if (!faults.cardOld && opts.minor >= 15) Enums.AbortCode.noCard else Enums.AbortCode.busy
 
     private fun cardEdge() {
@@ -1073,7 +1079,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             Msg.LYR_GET -> if (hold && b.long(Tags.LyrGet.track) != queue.getOrNull(slot)) busy else null
             Msg.ACTION -> when (b.int(Tags.Action.cmd)) {
                 Enums.ActionCmd.shuffleLibrary -> if (lib.tracks.isEmpty() || !hold) null else Answer.Fail(Err.busy, CardView.REFUSED)
-                Enums.ActionCmd.favorite -> Answer.Fail(Err.busy, CardView.REFUSED)
+                Enums.ActionCmd.favorite, Enums.ActionCmd.heart -> Answer.Fail(Err.busy, CardView.REFUSED)
                 else -> null
             }
             else -> null
@@ -1385,12 +1391,17 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             lyricsCrcFull = if (both(out, Feature.lyricsSyl) && t != null && !unread) served(t.id)?.crcFull else null,
             isrc = if (both(out, Feature.lyricsSyl) && t != null) isrc(t) else null,
             artRev = if (out != null && both(out, Feature.srcMade)) artRev.also { artShown[out] = it } else null,
+            heart = if (devBit(Feature.heartState) && row != null && row.service == null && heartsRead()) lib.heart(row.id) else null,
         ))
         if (out != null && both(out, Feature.lyricsSyl)) {
             val shown = listOf(s.lyricsSyl, s.lyricsCrcFull, s.isrc)
             if (lyrShown.put(out, shown) != shown && t != null) {
                 opts.log("state lyrics track=${java.lang.Long.toUnsignedString(t.id)} syl=${s.lyricsSyl ?: "-"} crcfull=${s.lyricsCrcFull?.let { "%08x".format(it) } ?: "-"} isrc=${s.isrc ?: "-"}")
             }
+        }
+        if (out != null && row != null && devBit(Feature.heartState)) {
+            val shown = row.id to s.heart
+            if (heartShown.put(out, shown) != shown) opts.log("state heart track=${java.lang.Long.toUnsignedString(row.id)} ${s.heart?.let { Enums.Heart.names[it] } ?: "-"}")
         }
         s.encode()
     }
@@ -1438,6 +1449,14 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 scanLeft = 0
                 artPend(now())
                 opts.log("scan done rev=${lib.rev} snapRev=${lib.snapRev}")
+                send(out, Msg.STATE, state(out = out))
+            }
+        }
+        heartsAt?.let { at ->
+            if (now() >= at) {
+                heartsAt = null
+                lib.settleHearts()
+                opts.log("hearts settled rev=${lib.rev}")
                 send(out, Msg.STATE, state(out = out))
             }
         }
@@ -1568,6 +1587,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         scrobShown.remove(out)
         artShown.remove(out)
         lyrShown.remove(out)
+        heartShown.remove(out)
         queueLyrShown.remove(out)
         greeted.remove(out)
         byeOwed.remove(out)
@@ -2406,7 +2426,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private fun viewServed(view: Int) = when (view) {
         Enums.View.genres -> genres
         in SEARCH -> devBit(Feature.search)
-        Enums.View.through -> false
+        Enums.View.through, Enums.View.disliked -> false
         else -> true
     }
 
@@ -2416,6 +2436,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun openFail(view: Int, parent: String): Answer.Fail? = when {
         view == Enums.View.artistSongs && parent.isEmpty() -> Answer.Fail(Err.badValue, "bad value")
+        view == Enums.View.disliked && parent.isNotEmpty() -> Answer.Fail(Err.badValue, "badValue")
         view !in SEARCH -> null
         parent.toByteArray(Charsets.UTF_8).size > Proto.searchMaxBytes -> Answer.Fail(Err.badValue, "bad value")
         parent in searched -> null
@@ -3318,7 +3339,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         }
         libAnswers++
         val view = b.int(Tags.LibGet.view) ?: return Answer.Fail(Err.badValue, "no view")
-        viewFail(view, out)?.let { return it }
+        if (view != Enums.View.disliked) viewFail(view, out)?.let { return it }
         revCode(b, Tags.LibGet.libRev, Tags.LibGet.snapRev, listView(view), false)?.let { return revFail(it) }
         val parent = b.str(Tags.LibGet.parent) ?: ""
         openFail(view, parent)?.let { return it }
@@ -3384,16 +3405,39 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
                 val id = b.long(Tags.Action.track) ?: return Answer.Fail(Err.badValue, "no track")
                 if (id !in lib.byId) return Answer.Fail(Err.staleRev, "stale rev")
                 if (lib.byId[id]?.book == true) return Answer.Fail(Err.refused, "refused")
-                if (favsBusy > 0) {
-                    favsBusy--
-                    return Answer.Fail(Err.busy, faults.favsBusyText)
-                }
-                if (faults.staleState) send(out, Msg.STATE, state(out = out))
-                if (!lib.favorites.add(id)) lib.favorites.remove(id)
-                lib.rev++
+                return heart(id, null, out)
+            }
+            Enums.ActionCmd.heart -> {
+                val id = b.long(Tags.Action.track)
+                val to = b.int(Tags.Action.heart)
+                if (id == null || to == null) return Answer.Fail(Err.badValue, "badValue")
+                val t = lib.byId[id]?.takeIf { it.service == null } ?: return Answer.Fail(Err.staleRev, "staleRev")
+                if (t.book) return Answer.Fail(Err.refused, "refused")
+                return faults.heartLateMs?.let { ms -> Answer.Later(ms) { heart(id, to, out) } } ?: heart(id, to, out)
             }
             else -> return Answer.Fail(Err.badValue, "no cmd")
         }
+        return changed()
+    }
+
+    private fun heart(id: Long, set: Int?, out: Out): Answer {
+        val was = lib.heart(id)
+        val to = set ?: if (was == Enums.Heart.favorite) Enums.Heart.none else Enums.Heart.favorite
+        val fail = when {
+            favsBusy > 0 -> Answer.Fail(Err.busy, faults.favsBusyText).also { favsBusy-- }
+            faults.dislikes == "unreadable" && (was == Enums.Heart.disliked || to == Enums.Heart.disliked) -> {
+                dislikesLost = true
+                Answer.Fail(Err.busy, "dislikes not readable", then = { o -> send(o, Msg.STATE, state(out = o)) })
+            }
+            faults.dislikes == "full" && to == Enums.Heart.disliked && was != to -> Answer.Fail(Err.tooBig, "dislikes full")
+            else -> null
+        }
+        opts.log("action ${if (set == null) "favorite" else "heart"} track=${java.lang.Long.toUnsignedString(id)} ${Enums.Heart.names[was]} to ${Enums.Heart.names[to]}${fail?.let { " refused ${it.code} ${it.text}" } ?: ""}")
+        if (fail != null) return fail
+        if (was == to) return Answer.Ok()
+        if (faults.staleState) send(out, Msg.STATE, state(out = out))
+        lib.setHeart(id, to)
+        if (was != Enums.Heart.none && to != Enums.Heart.none) heartsAt = now() + HEARTS_SETTLE_MS
         return changed()
     }
 
@@ -3519,6 +3563,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             Msg.QP_GET, Msg.QP_PIN -> Feature.quickplay
             Msg.PL_EDIT -> Feature.playlistEdit
             Msg.TRACK_INFO -> Feature.trackInfo
+            Msg.ACTION -> if (b.int(Tags.Action.cmd) == Enums.ActionCmd.heart) Feature.heartState else return null
+            Msg.LIB_GET -> if (b.int(Tags.LibGet.view) == Enums.View.disliked) Feature.heartState else return null
             Msg.PKG_BEGIN, Msg.PKG_END -> Feature.playerPkg
             else -> return null
         }
@@ -3660,6 +3706,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val list = source.takeIf { !fav }
         val reply = when (op) {
             Enums.PlOp.add -> if (list == null) {
+                if (tracks.any { it in lib.disliked }) heartsAt = now() + HEARTS_SETTLE_MS
                 PlEditReply(lib.favor(tracks).toLong(), FAVORITES_NAME)
             } else {
                 lib.append(list, tracks)
@@ -3727,6 +3774,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             next.snapRev = old.snapRev
             next.favorites += old.favorites.filter { it in next.byId }
             if (requeue) leaveBook()
+            next.disliked += old.disliked.filter { it in next.byId }
             lib = next
             if (requeue) {
                 queue = next.tracks.map { it.id }.toMutableList()
