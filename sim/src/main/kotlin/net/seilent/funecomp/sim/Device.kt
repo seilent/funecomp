@@ -3505,7 +3505,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun prune() {
         val keep = lib.rows(Enums.View.artists, "").orEmpty().mapTo(HashSet()) { fold(it.name ?: "") }
-        val joined = lib.tracks.filter { it.artists.size > 1 && it.albumArtist.isBlank() }.mapTo(HashSet()) { fold(it.artist) }
+        val joined = lib.tracks.filter { it.artists.size > 1 && !it.albumFixed }.mapTo(HashSet()) { fold(it.artists.joinToString(", ")) }
         val gone = images.entries.filter { (k, v) -> v.name.isNotBlank() && k !in keep && (v.origins == LIBRARY || (v.origins == 0 && k in joined)) }
         for ((k, v) in gone) {
             images.remove(k)

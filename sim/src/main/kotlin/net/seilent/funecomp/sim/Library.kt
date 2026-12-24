@@ -426,8 +426,8 @@ class Library(val tracks: List<Track>, val services: List<Track> = emptyList(), 
             val tracks = f.readLines().filter { it.isNotBlank() }.map { line ->
                 val p = line.split('\t')
                 require(p.size >= 4) { "${f.name}: needs artist, album, title, duration ms: $line" }
-                val albumTag = p.getOrElse(4) { "" }
-                val n = no.merge(albumTag.ifEmpty { p[0] }.trim() to p[1].trim(), 1, Int::plus)!!
+                val albumTag = p.getOrElse(4) { "" }.trim { it <= ' ' }
+                val n = no.merge(albumTag.ifEmpty { p[0].trim() } to p[1].trim(), 1, Int::plus)!!
                 val service = p.getOrNull(7)?.trim()?.ifEmpty { null }
                 val key = p.getOrNull(8)?.trim()?.ifEmpty { null }?.toULong()?.toLong()
                 require(service == null || key != null) { "${f.name}: a service row needs a service key: $line" }
