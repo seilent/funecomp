@@ -14,6 +14,7 @@ import net.seilent.funecomp.proto.Req
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
+import net.seilent.funecomp.proto.gen.Feature
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funekit.api.Anchor
@@ -38,6 +39,9 @@ class LinkPlayer(private val core: LinkCore) : Player {
     override val events: SharedFlow<EngineEvent> = _events.asSharedFlow()
     private var last: State? = null
     private var ended = false
+    private var mine: Listing? = null
+    private var due = false
+    private var heard: PlayerState? = null
 
     init {
         core.watch(object : LinkCore.Watch {
@@ -56,7 +60,11 @@ class LinkPlayer(private val core: LinkCore) : Player {
     }
 
     private fun onHello(stepped: Boolean) {
-        if (stepped) _state.update { it.copy(origin = null) }
+        if (!stepped) return
+        mine = null
+        due = false
+        heard = null
+        _state.update { it.copy(origin = null) }
     }
 
     private fun onState(s: State) {
@@ -85,12 +93,38 @@ class LinkPlayer(private val core: LinkCore) : Player {
             val replayed = !moved && p.playing && queued && (!old.playing || drop)
             if ((moved || again || replayed) && p.track != null) _events.tryEmit(EngineEvent.Started(p.track!!))
         }
-        _state.update { cur -> p.copy(origin = cur.origin) }
+        val told = told(s)
+        if (told) {
+            val from = heard ?: old
+            val replaced = !due && LinkCore.queueBase(fresh.queueRevision) != LinkCore.queueBase(from.queueRevision)
+            if (fresh.queueSize == 0 || (replaced && fresh.track != from.track && fresh.queueSize != from.queueSize - 1)) mine = null
+            due = false
+            heard = fresh
+        }
+        val key = s.listKey?.takeIf { told }?.let { named(it) }
+        if (key == Listing.Favorites) mine = null
+        _state.update { cur ->
+            p.copy(
+                origin = when {
+                    !told -> cur.origin
+                    key != null -> key
+                    !queued && !moved && cur.origin is Listing.PlaylistTracks -> cur.origin
+                    else -> mine
+                },
+            )
+        }
     }
+
+    private fun told(s: State) = core.has(Feature.nowState) && s.source != Enums.Source.phone
+
+    private fun named(key: String): Listing = if (key == FAVORITES) Listing.Favorites else Listing.PlaylistTracks(core.ids.of(Kind.Playlist, key))
 
     private fun onStopped() {
         last = null
         ended = false
+        mine = null
+        due = false
+        heard = null
         _state.value = PlayerState()
     }
 
@@ -99,6 +133,7 @@ class LinkPlayer(private val core: LinkCore) : Player {
     }
 
     private fun onLists(ids: Set<Long>) {
+        if (core.has(Feature.nowState)) return
         _state.update { st -> st.origin.let { o -> if (o is Listing.PlaylistTracks && o.playlist !in ids) st.copy(origin = null) else st } }
     }
 
@@ -129,23 +164,28 @@ class LinkPlayer(private val core: LinkCore) : Player {
         )
     }
 
-    private fun origin(o: Listing?) = _state.update { it.copy(origin = o) }
+    private fun origin(o: Listing?) {
+        mine = o.takeIf { it !is Listing.PlaylistTracks }
+        due = mine != null
+        _state.update { it.copy(origin = o) }
+    }
 
-    private suspend fun edit(type: Int, payload: ByteArray, serial: Long? = null) = core.ask(type, payload, serial ?: core.liveNow(), edit = true)
+    private suspend fun edit(type: Int, payload: ByteArray, serial: Long? = null, ok: (() -> Unit)? = null) = core.ask(type, payload, serial ?: core.liveNow(), edit = true, ok = ok)
 
     private suspend fun transport(cmd: Int, seekMs: Long? = null, on: Boolean? = null, repeat: Int? = null) {
         core.edit(Msg.TRANSPORT, Req.transport(cmd, seekMs = seekMs, on = on, repeat = repeat))
     }
 
-    override suspend fun play(ids: List<Long>, index: Int, posMs: Long) {
+    override suspend fun play(ids: List<Long>, index: Int, posMs: Long) = play(ids, index, posMs, null)
+
+    private suspend fun play(ids: List<Long>, index: Int, posMs: Long, listing: Listing?) {
         if (ids.isEmpty()) return clear()
         require(ids.size <= Proto.playMaxTracks) { "over ${Proto.playMaxTracks} tracks" }
         try {
-            edit(Msg.PLAY, Req.play(start = index.toLong(), tracks = ids))
+            edit(Msg.PLAY, Req.play(start = index.toLong(), tracks = ids)) { origin(listing) }
         } catch (e: Fail) {
             throw if (e.code == Err.staleRev) Stale(core.withEpoch(core.revs.value.lib)) else refused(PLAY, e)
         }
-        origin(null)
         if (posMs > 0) start(posMs)
     }
 
@@ -160,12 +200,11 @@ class LinkPlayer(private val core: LinkCore) : Player {
             Src.Queued -> return playAt(index, _state.value.queueRevision)
             is Src.Quick -> {
                 val ids = LinkView(core, generation).page(listing, 0, Proto.playMaxTracks).rows.filter { it.kind == Kind.Song }.map { it.id }
-                play(ids, index.coerceAtLeast(0), 0)
+                play(ids, index.coerceAtLeast(0), 0, listing)
             }
             Src.None -> throw Refused()
             Src.Off -> throw off(listing)
         }
-        origin(listing)
         if (posMs > 0) start(posMs)
     }
 
@@ -178,14 +217,14 @@ class LinkPlayer(private val core: LinkCore) : Player {
         val draws = listing !is Listing.FolderTracks && (shuffle || _state.value.shuffle)
         val start = if (index >= 0) index.toLong() else if (draws) random(view, listing) else null
         try {
-            edit(Msg.PLAY, payload(at, lib, snap, start), serial)
+            edit(Msg.PLAY, payload(at, lib, snap, start), serial) { origin(listing) }
         } catch (e: Fail) {
             if (e.code != Err.staleRev) throw refused(PLAY, e)
             if (!at.live) {
                 view.probe(at.view, serial)
                 throw Stale(generation)
             }
-            again(PLAY, view, listing, lib!!, index, serial) { l, i -> edit(Msg.PLAY, payload(at, l, null, i ?: if (draws) random(view, listing) else null), serial) }
+            again(PLAY, view, listing, lib!!, index, serial) { l, i -> edit(Msg.PLAY, payload(at, l, null, i ?: if (draws) random(view, listing) else null), serial) { origin(listing) } }
         }
     }
 
@@ -303,13 +342,13 @@ class LinkPlayer(private val core: LinkCore) : Player {
 
     private fun queue(cmd: Int) = "queue ${Enums.QueueCmd.names[cmd]}"
 
-    private suspend fun queued(revised: Boolean, at: Long? = null, payload: (Long?) -> ByteArray): Node {
+    private suspend fun queued(revised: Boolean, at: Long? = null, ok: (() -> Unit)? = null, payload: (Long?) -> ByteArray): Node {
         val serial = at ?: core.liveNow()
         var sent = core.revs.value.queue
         var tries = 0
         while (true) {
             try {
-                return edit(Msg.QUEUE_OP, payload(if (revised) sent else null), serial).body
+                return edit(Msg.QUEUE_OP, payload(if (revised) sent else null), serial, ok).body
             } catch (e: Fail) {
                 if (e.code != Err.staleRev || !revised || ++tries == QUEUE_TRIES) throw e
                 sent = core.revs.first { it.serial != serial || it.queue != sent }.queue
@@ -346,11 +385,10 @@ class LinkPlayer(private val core: LinkCore) : Player {
 
     override suspend fun clear() {
         try {
-            queued(true) { rev -> Req.queueOp(Enums.QueueCmd.clear, rev = rev) }
+            queued(true, ok = { origin(null) }) { rev -> Req.queueOp(Enums.QueueCmd.clear, rev = rev) }
         } catch (e: Fail) {
             throw if (e.code == Err.staleRev) Stale(_state.value.queueRevision) else outcome(e)
         }
-        origin(null)
     }
 
     override suspend fun shuffle(on: Boolean) = transport(Enums.TransportCmd.shuffle, on = on)
@@ -372,5 +410,6 @@ class LinkPlayer(private val core: LinkCore) : Player {
         private const val QUEUE_TRIES = 2
         private const val BLOCK = 100
         private const val PLAY = "play"
+        private const val FAVORITES = "Playlists/favorites.m3u8"
     }
 }

@@ -147,7 +147,7 @@ import java.util.zip.CRC32
 val LINK_FEATURES = Groups.mask(
     "artBlock", "artPick", "imgOrigin", "playLog", "imgSource", "liveRows", "svcLogin", "svcAccount", "eqSlots", "eqStages", "appPkg", "trackArtist",
     "libDelete", "cardLog", "scrobWifi", "books", "libSections", "quickplay", "playlistEdit", "trackInfo", "artistSongs", "rowPages", "about",
-    "playerPkg", "pkgGo", "lyricsSyl", "srcMade",
+    "playerPkg", "pkgGo", "lyricsSyl", "srcMade", "nowState",
 )
 
 object Remote : Control, LinkPort {

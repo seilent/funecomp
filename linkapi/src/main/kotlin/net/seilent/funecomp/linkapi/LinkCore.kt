@@ -23,6 +23,7 @@ import net.seilent.funecomp.proto.QueueItem
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
+import net.seilent.funecomp.proto.gen.Feature
 import net.seilent.funecomp.proto.gen.Msg
 import net.seilent.funecomp.proto.gen.Proto
 import net.seilent.funecomp.state.CardView
@@ -240,13 +241,14 @@ class LinkCore(
         failBusy: Boolean = false,
         lib: (() -> LibWant)? = null,
         queue: (() -> QueueWant)? = null,
+        ok: (() -> Unit)? = null,
         bound: (() -> Unit)? = null,
     ): Reply {
         var waited = 0L
         var tries = 0
         while (true) {
             try {
-                return once(type, payload, serial, edit, lib?.invoke(), queue?.invoke(), bound)
+                return once(type, payload, serial, edit, lib?.invoke(), queue?.invoke(), bound, ok)
             } catch (e: Fail) {
                 if (e.code != Err.busy || e.text == CardView.REFUSED) throw e
                 val next = Proto.backoffMs[minOf(tries, Proto.backoffMs.lastIndex)]
@@ -258,7 +260,7 @@ class LinkCore(
         }
     }
 
-    private suspend fun once(type: Int, payload: ByteArray, serial: Long, edit: Boolean, lib: LibWant?, queue: QueueWant?, bound: (() -> Unit)?): Reply {
+    private suspend fun once(type: Int, payload: ByteArray, serial: Long, edit: Boolean, lib: LibWant?, queue: QueueWant?, bound: (() -> Unit)?, ok: (() -> Unit)?): Reply {
         val fast = currentCoroutineContext()[FailFast] != null
         val got = suspendCancellableCoroutine<Got> { c ->
             var armed: ((Boolean) -> Unit)? = null
@@ -268,6 +270,7 @@ class LinkCore(
                     c.resume(Got(Session.Result.Closed, null, null))
                 } else {
                     send(type, payload, edit, lib, queue) { g ->
+                        if (g.result is Session.Result.Ok) ok?.invoke()
                         if (bound == null || g.result !is Session.Result.Ok) return@send c.resume(g)
                         val w: (Boolean) -> Unit = { up -> c.resume(if (up) g else Got(Session.Result.Closed, null, null)) }
                         armed = w
@@ -491,7 +494,7 @@ class LinkCore(
             scan.value = p
             watches.forEach { it.scan(p) }
         }
-        cardState.value = cardState.value.copy(first = scanning && found != null)
+        cardState.value = cardState.value.copy(first = scanning && found != null && !has(Feature.nowState))
     }
 
     companion object {
