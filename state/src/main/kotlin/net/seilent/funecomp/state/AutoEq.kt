@@ -38,7 +38,7 @@ object AutoEq {
 
     fun parse(text: String, name: String): AutoEqResult {
         if (text.toByteArray(Charsets.UTF_8).size > Tok.eq_fileMaxKib.toInt() * KIB) return AutoEqResult.Refused("file over ${Tok.eq_fileMaxKib.toInt()} kb")
-        var preamp = 0.0
+        var preamp: Double? = null
         val filters = ArrayList<EqFilter>()
         for (raw in text.lineSequence()) {
             val line = raw.removePrefix("\uFEFF").trim()
@@ -62,7 +62,7 @@ object AutoEq {
             if (c != v) clamps += Clamp(i, field, v, c)
             return c
         }
-        val p = clamp(PREAMP, FIELD_PREAMP, preamp, Tok.eq_preampMin, Tok.eq_preampMax)
+        val given = preamp?.let { clamp(PREAMP, FIELD_PREAMP, it, Tok.eq_preampMin, Tok.eq_preampMax) }
         val out = filters.mapIndexed { i, f ->
             EqFilter(
                 f.type,
@@ -71,6 +71,7 @@ object AutoEq {
                 clamp(i + 1, FIELD_Q, f.q, Tok.eq_qMin, Tok.eq_qMax),
             )
         }
+        val p = given ?: (0.0 - out.sumOf { it.db.coerceAtLeast(0.0) }).coerceAtLeast(Tok.eq_preampMin.toString().toDouble())
         return AutoEqResult.Ok(EqImport(name, p, out, clamps))
     }
 
