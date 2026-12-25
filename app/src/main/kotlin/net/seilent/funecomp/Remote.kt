@@ -184,7 +184,7 @@ object Remote : Control, LinkPort {
     private const val CARD_CHOICES = "artcard.tsv"
     private const val SEEN_TIMES = "artseen.tsv"
     private const val DROPS = "artdrop.tsv"
-    private val SECRET = Regex("(api_key|key|token|secret)=[^&]*")
+    private val SECRET = Regex("([?&#;][^=&\\s]+|api_key|key|token|secret)=[^&\\s]*")
     private val artLog: (String) -> Unit = { Log.w(TAG, it.replace(SECRET, "$1=x")) }
     private val ASK_ERRORS = mapOf(
         Err.badValue to "bad value",
@@ -1560,7 +1560,7 @@ object Remote : Control, LinkPort {
             times = { seenTimes(context) },
             picked = { pickTimes(a) },
             chosen = { n, m -> cardChoices(context).chosen(n, m) },
-        ) { Log.i(TAG, it) }
+        ) { Log.i(TAG, it.replace(SECRET, "$1=x")) }
         this.forward = forward
         return ArtWorker(
             { l.session },
