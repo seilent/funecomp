@@ -698,7 +698,7 @@ class Main : ComponentActivity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val detents = detents(keyCode) ?: return super.onKeyDown(keyCode, event)
-        shell.volumeKey?.invoke(detents)
+        shell.volumeKey?.invoke(detents, event.repeatCount > 0)
         return true
     }
 

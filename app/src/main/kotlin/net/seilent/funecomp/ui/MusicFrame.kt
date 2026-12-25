@@ -556,10 +556,10 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
         val top = bleed.top
         nav.gate.carry = { x, y -> windowCarry(left, top, paint.carry(x - left, y - top, nav.pages.clock)?.matrix()) }
         nav.gate.holds = { ev -> nav.pages.hold(ev.eventTime, heldTarget(Offset(ev.x - left, ev.y - top)), Gesture.Edge.None) }
-        shell.volumeKey = { d ->
-            if (!host.fieldKey(d) && !shell.sheet.shown) {
-                shell.plateShows++
-                if (nav.pages.overlay?.kind == OverKind.Volume) host.volPress(d) else host.openVolume(now())
+        shell.volumeKey = { d, repeat ->
+            if (!shell.sheet.shown) {
+                val o = nav.pages.overlay
+                if (o == null || o.hud == null && o.closing) host.openVolume(now()) else host.volumeDown(d, repeat, nav = false)
             }
         }
         shell.offsetEnd = { app.handed?.end() }

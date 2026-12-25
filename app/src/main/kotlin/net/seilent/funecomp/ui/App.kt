@@ -109,14 +109,12 @@ class Shell(
     var npOpens by mutableIntStateOf(0)
     var npDone by mutableIntStateOf(0)
     val npDue: Boolean get() = npOpens != npDone
-    var volumeKey: ((Int) -> Unit)? = null
+    var volumeKey: ((Int, Boolean) -> Unit)? = null
     var offsetEnd: (() -> Unit)? = null
     var saverKey: ((KeyEvent) -> Boolean)? = null
     var saverLand: (() -> Unit)? = null
     var screenOff: (() -> Unit)? = null
     var saverShown: (() -> Boolean)? = null
-    var plateShows by mutableIntStateOf(0)
-        internal set
     internal var songArts = 0
     internal var newCards = 0
     val shuffle = HomeShuffle()
