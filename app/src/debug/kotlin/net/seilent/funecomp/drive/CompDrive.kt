@@ -130,6 +130,7 @@ private class CompHost(private val parts: DriveParts, override val generation: L
             if (toast.visible(SystemClock.uptimeMillis()) && !toast.isTrack && (toast.artist to toast.title) in said) add(DriveNode(KIT_TOAST, toast.artist, toast.title, emptyMap(), null))
             for (p in parts.eq().flatMap { it.pivots.value }) {
                 add(DriveNode("$EQ${p.slot}/total", "", p.levels?.preamp10?.toString().orEmpty(), emptyMap(), null))
+                add(DriveNode("$EQ${p.slot}/off", "", p.levels?.totalOff.orEmpty(), emptyMap(), null))
                 add(DriveNode("$EQ${p.slot}/peak", "", p.levels?.peak10?.toString().orEmpty(), emptyMap(), null))
                 add(DriveNode("$EQ${p.slot}/update", "", p.rows.firstOrNull { it.kind == EqKind.UpdatePreset }?.value.orEmpty(), emptyMap(), null))
             }

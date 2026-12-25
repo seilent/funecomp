@@ -143,7 +143,7 @@ class DeviceEq(
         if (d.eqForm == EqForm.STAGES) rows += EqRow(EqKind.On, if (eq?.on != false) ON_WORD else OFF_WORD)
         if (graphics) rows += EqRow(EqKind.Mode, if (graphic) GRAPHIC else PARAMETRIC)
         val ints = eq?.ints.orFlat()
-        val total = eq?.total10 != null
+        val total = eq?.total10 != null || eq?.totalOff != null
         var gains: List<EqGain> = emptyList()
         var auto = 0
         if (graphic) {
@@ -189,7 +189,7 @@ class DeviceEq(
             types = types,
             headset = eq?.headset?.takeIf { slot == EqSlots.EAR_BLUETOOTH },
             target = eq?.target,
-            levels = eq?.takeIf { it.total10 != null || it.peak10 != null }?.let { EqLevels(preamp10 = it.total10, peak10 = it.peak10) },
+            levels = eq?.takeIf { it.total10 != null || it.totalOff != null || it.peak10 != null }?.let { EqLevels(preamp10 = it.total10, peak10 = it.peak10, totalOff = it.totalOff?.lowercase()) },
         )
     }
 
