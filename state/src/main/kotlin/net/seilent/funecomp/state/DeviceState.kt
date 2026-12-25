@@ -196,6 +196,8 @@ data class DeviceState(
 
     val lyricsSyl: Boolean get() = both(Feature.lyricsSyl)
 
+    val fetchShare: Boolean get() = both(Feature.fetchShare)
+
     val quickplay: Boolean get() = both(Feature.quickplay)
 
     val rowPages: Boolean get() = both(Feature.rowPages)

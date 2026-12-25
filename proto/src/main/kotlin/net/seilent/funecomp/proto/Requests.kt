@@ -259,6 +259,12 @@ object Req {
         u64(Tags.LrcDel.phoneFile, phoneFile)
     }
 
+    fun fetchSkip(tracks: List<Long>, libRev: Long?, snapRev: Long?) = tlv {
+        u32(Tags.FetchSkip.libRev, libRev)
+        u32(Tags.FetchSkip.snapRev, snapRev)
+        tracks.forEach { u64(Tags.FetchSkip.track, it) }
+    }
+
     fun lyrOffset(track: Long, ms: Int? = null) = tlv {
         u64(Tags.LyrOffset.track, track)
         i32(Tags.LyrOffset.ms, ms)

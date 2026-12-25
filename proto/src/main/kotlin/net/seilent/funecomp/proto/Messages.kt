@@ -1267,6 +1267,31 @@ data class LrcReply(val lyrics: Boolean?, val lyricsPlain: Boolean?, val lyricsS
     }
 }
 
+data class SkipRec(val kind: Int?, val track: Long?, val src: Int?, val req: Long?, val ageS: Long?) {
+    fun write(o: TlvWriter) = o.apply {
+        enum(Tags.SkipRec.kind, kind)
+        u64(Tags.SkipRec.track, track)
+        enum(Tags.SkipRec.src, src)
+        u64(Tags.SkipRec.req, req)
+        u32(Tags.SkipRec.ageS, ageS)
+    }
+
+    companion object {
+        fun from(n: Node) = SkipRec(n.int(Tags.SkipRec.kind), n.long(Tags.SkipRec.track), n.int(Tags.SkipRec.src), n.long(Tags.SkipRec.req), n.long(Tags.SkipRec.ageS))
+    }
+}
+
+data class FetchSkipReply(val taken: Long?, val skips: List<SkipRec>) {
+    fun encode() = tlv {
+        u32(Tags.FetchSkipReply.taken, taken)
+        skips.forEach { s -> rec(Tags.FetchSkipReply.skip) { s.write(this) } }
+    }
+
+    companion object {
+        fun from(n: Node) = FetchSkipReply(n.long(Tags.FetchSkipReply.taken), n.nodes(Tags.FetchSkipReply.skip).map { SkipRec.from(it) })
+    }
+}
+
 data class QueueOpReply(val added: Long?, val rev: Long?) {
     fun encode() = tlv {
         u32(Tags.QueueOpReply.added, added)
