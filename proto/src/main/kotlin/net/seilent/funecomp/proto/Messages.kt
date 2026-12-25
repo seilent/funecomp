@@ -428,6 +428,7 @@ data class State(
     val isrc: String? = null,
     val cardQueue: Boolean? = null,
     val artRev: Long? = null,
+    val lyricsFrom: Int? = null,
 ) {
     val library: Long? get() = track?.takeIf { it != 0L && service == null }
 
@@ -502,6 +503,7 @@ data class State(
         u8(Tags.State.scrobParked, scrobParked)
         str(Tags.State.scrobWord, scrobWord)
         u8(Tags.State.lyricsSyl, lyricsSyl)
+        enum(Tags.State.lyricsFrom, lyricsFrom)
         u32(Tags.State.lyricsCrcFull, lyricsCrcFull)
         str(Tags.State.isrc, isrc)
         u32(Tags.State.artRev, artRev)
@@ -584,6 +586,7 @@ data class State(
             n.str(Tags.State.isrc),
             n.bool(Tags.State.cardQueue),
             n.long(Tags.State.artRev),
+            n.int(Tags.State.lyricsFrom),
         )
     }
 }
@@ -857,6 +860,7 @@ data class QueueItem(
     val book: Boolean? = null,
     val lyricsSyl: Int? = null,
     val isrc: String? = null,
+    val lyricsFrom: Int? = null,
 ) {
     val library: Long? get() = track?.takeIf { it != 0L && service == null }
 
@@ -875,6 +879,7 @@ data class QueueItem(
         bool(Tags.QueueItem.book, book)
         u8(Tags.QueueItem.lyricsSyl, lyricsSyl)
         str(Tags.QueueItem.isrc, isrc)
+        enum(Tags.QueueItem.lyricsFrom, lyricsFrom)
     }
 
     val size: Int get() = TlvWriter().rec(Tags.Queue.item) { write(this) }.size
@@ -898,7 +903,7 @@ data class Queue(val rev: Long, val page: PageInfo, val items: List<QueueItem>) 
                     it.long(Tags.QueueItem.track), it.str(Tags.QueueItem.title), it.strs(Tags.QueueItem.artists), it.strs(Tags.QueueItem.mbids),
                     it.str(Tags.QueueItem.album), it.long(Tags.QueueItem.durationMs), it.bool(Tags.QueueItem.lyrics),
                     it.bool(Tags.QueueItem.lyricsPlain), it.long(Tags.QueueItem.phoneFile), it.str(Tags.QueueItem.service), it.long(Tags.QueueItem.serviceKey),
-                    it.bool(Tags.QueueItem.book), it.int(Tags.QueueItem.lyricsSyl), it.str(Tags.QueueItem.isrc),
+                    it.bool(Tags.QueueItem.book), it.int(Tags.QueueItem.lyricsSyl), it.str(Tags.QueueItem.isrc), it.int(Tags.QueueItem.lyricsFrom),
                 )
             },
         )
@@ -1028,6 +1033,7 @@ data class ImgEntry(
     val crc: Long? = null,
     val srcCrc: Long? = null,
     val srcMadeS: Long? = null,
+    val by: Int? = null,
 ) {
     val size: Int get() = TlvWriter().rec(Tags.ImgListReply.entry) { write(this) }.size
 
@@ -1040,6 +1046,7 @@ data class ImgEntry(
         u32(Tags.ImgEntry.crc, crc)
         u32(Tags.ImgEntry.srcCrc, srcCrc)
         u32(Tags.ImgEntry.srcMadeS, srcMadeS)
+        if (by != null) rec(Tags.ImgEntry.prov) { enum(Tags.Prov.by, by) }
     }
 
     companion object {
@@ -1052,6 +1059,7 @@ data class ImgEntry(
             n.long(Tags.ImgEntry.crc),
             n.long(Tags.ImgEntry.srcCrc),
             n.long(Tags.ImgEntry.srcMadeS),
+            n.node(Tags.ImgEntry.prov)?.int(Tags.Prov.by),
         )
     }
 }
