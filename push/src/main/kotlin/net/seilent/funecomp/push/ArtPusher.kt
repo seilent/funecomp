@@ -82,8 +82,9 @@ class ArtPusher(
                 room = page.srcRoom
                 full?.room(session, room)
             }
-            page.entries.forEach { out += it.name }
-            entries += page.entries
+            val shown = page.entries.filter { it.by != Enums.ProvBy.unit }
+            shown.forEach { out += it.name }
+            entries += shown
             offset += page.entries.size
             if (!page.page.more || page.entries.isEmpty()) return Listing(out, bytes, cap, entries, room).also { listed = it }
         }
