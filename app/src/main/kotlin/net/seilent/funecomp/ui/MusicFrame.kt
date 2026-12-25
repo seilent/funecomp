@@ -482,7 +482,7 @@ internal fun MusicFrame(ctx: Ctx, shell: Shell, fits: Fits, bleed: Bleed, split:
         )
     }
     LaunchedEffect(app) {
-        snapshotFlow { phoneTrack(ctxNow.device, ctxNow.control) }.collect { t -> app.phone.value = t?.let { phoneSession(it) { ctxNow.control } } }
+        snapshotFlow { phoneTrack(ctxNow.live(), ctxNow.control) }.collect { t -> app.phone.value = t?.let { phoneSession(it) { ctxNow.control } } }
     }
     LaunchedEffect(app) {
         snapshotFlow { artNow?.takeIf { ctxNow.device.settings.values[ARTIST_PHOTO] != "off" } }.collect { a -> app.backdrop.value = a?.let(::picture) }
