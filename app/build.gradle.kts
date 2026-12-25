@@ -70,6 +70,10 @@ android {
         }
     }
 
+    androidResources {
+        noCompress += listOf("otf", "ttf")
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
