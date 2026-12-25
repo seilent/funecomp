@@ -319,13 +319,11 @@ class ThumbWorker(
     }
 
     private fun stale(w: Want) {
-        val ref = ArtRef.Track(w.track, w.named ?: return)
+        val named = w.named ?: return
         val a = covers() ?: return
-        a.keys().filter { it is ArtKey.Cover && it.ref == ref }.forEach(a::remove)
+        a.keys().filter { k -> ((k as? ArtKey.Cover)?.ref as? ArtRef.Track)?.let { it.track == w.track && it.stamp == named } == true }.forEach(a::remove)
         onArt?.invoke()
     }
-
-    private fun replied(r: ArtGet.Outcome): Long = 0L
 
     private fun bind(w: Want, artId: Long, crc: Long, len: Long, at: String?) {
         if (w.artId == 0L) {
@@ -679,7 +677,7 @@ class ThumbWorker(
         log("thumb ${w.name} -> ${r?.javaClass?.simpleName?.lowercase() ?: "error"}${(r as? ArtGet.Outcome.Failed)?.let { " ${it.code}" } ?: ""} ${end - sent} ms")
         try {
             if (r is ArtGet.Outcome.Image && file != null && w.named != null) {
-                bind(w, replied(r), r.crc, r.jpeg.size.toLong(), f.scope)
+                bind(w, r.art, r.crc, r.jpeg.size.toLong(), f.scope)
                 landed(w.key)
                 if (w.check != null) stale(w)
             }
@@ -735,7 +733,7 @@ class ThumbWorker(
                 if (w.owned) log("${if (w.check != null) "check" else "fill"} ${w.name} ${r.jpeg.size} bytes ${end - sent} ms")
                 served(w, r.jpeg)
                 settle(w, if (file != null) Fill.Got else Fill.Unsaved)
-                land(f, w, r.crc, r.jpeg, replied(r))
+                land(f, w, r.crc, r.jpeg, r.art)
             }
             r is ArtGet.Outcome.Have -> {
                 pace.reset()
@@ -743,14 +741,14 @@ class ThumbWorker(
                 if (bytes != null) {
                     when {
                         w.named == null -> thumbs.put(w.key, w.album, w.px, r.crc)
-                        w.artId == 0L || w.check != null && replied(r) == 0L -> f.scope?.let { thumbs.rescope(w.key, it) }
-                        else -> bind(w, replied(r), r.crc, bytes.size.toLong(), f.scope)
+                        w.artId == 0L || w.check != null && r.art == 0L -> f.scope?.let { thumbs.rescope(w.key, it) }
+                        else -> bind(w, r.art, r.crc, bytes.size.toLong(), f.scope)
                     }
                     landed(w.key)
                     if (w.check != null) log("check ${w.name} have")
                     served(w, bytes)
                     settle(w, Fill.Got)
-                    land(f, w, r.crc, bytes, replied(r))
+                    land(f, w, r.crc, bytes, r.art)
                 } else {
                     if (w.named == null) thumbs.gone(w.album, w.px, r.crc)
                     w.fresh = true

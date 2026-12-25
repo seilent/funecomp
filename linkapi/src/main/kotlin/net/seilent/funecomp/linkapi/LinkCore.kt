@@ -163,6 +163,9 @@ class LinkCore(
     private val listed = object : LinkedHashMap<Triple<Long, Kind, Long>, LibRow>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Triple<Long, Kind, Long>, LibRow>?): Boolean = size > Ids.CAP
     }
+    private val pictures = object : LinkedHashMap<Long, LibRow>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, LibRow>?): Boolean = size > Ids.CAP
+    }
     private val served = HashMap<Listing, Served>()
     private val walks = HashMap<Pair<Listing, Long>, Walk>()
     private val jumps = HashMap<Pair<Listing, Long>, Long>()
@@ -402,6 +405,7 @@ class LinkCore(
         if (stepped) dead = 0
         ids.use(port.store)
         this.hello = hello
+        pictures.clear()
         listsOn.value = hello.playlistsOff != true
         last = null
         cardState.update { it.copy(cardQueue = null) }
@@ -417,10 +421,24 @@ class LinkCore(
         if (serial != live.value) return@post
         when (type) {
             Msg.STATE -> state(State.from(body))
-            Msg.LIB -> Lib.from(body).let { l -> libWants.filter { it.view == l.view && it.parent == (l.parent ?: "") }.forEach { it.take(l) } }
+            Msg.LIB -> pictured(Lib.from(body)).let { l -> libWants.filter { it.view == l.view && it.parent == (l.parent ?: "") }.forEach { it.take(l) } }
             Msg.QUEUE -> Queue.from(body).let { q -> queueWants.forEach { it.take(q) } }
             Msg.LIVE -> liveRows(Live.from(body))
         }
+    }
+
+    private fun pictured(l: Lib): Lib {
+        if (!has(Feature.artId) || l.view !in Rows.ALBUMS) return l
+        return l.copy(rows = l.rows.map { r -> r.first?.let { pictured(it, r) } ?: r })
+    }
+
+    private fun pictured(album: Long, r: LibRow): LibRow {
+        when {
+            r.art != null -> pictures[album] = r
+            found == null -> pictures.remove(album)
+            else -> pictures[album]?.takeIf { it.name == r.name && it.artist == r.artist }?.let { return r.copy(art = it.art) }
+        }
+        return r
     }
 
     override fun onClosed(serial: Long) = post {

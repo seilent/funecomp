@@ -989,7 +989,7 @@ data class Lib(val libRev: Long, val view: Int, val parent: String?, val page: P
                 LibRow(
                     it.str(Tags.LibRow.name), it.long(Tags.LibRow.count), it.long(Tags.LibRow.first), it.str(Tags.LibRow.key), it.str(Tags.LibRow.mbid), it.str(Tags.LibRow.artist), it.bool(Tags.LibRow.noDelete),
                     it.str(Tags.LibRow.album), it.str(Tags.LibRow.albumKey), it.str(Tags.LibRow.albumArtist), it.bool(Tags.LibRow.writable),
-                    it.int(Tags.LibRow.codec), it.long(Tags.LibRow.durationMs), it.int(Tags.LibRow.year), it.bool(Tags.LibRow.favorite), it.long(Tags.LibRow.spotMs),
+                    it.int(Tags.LibRow.codec), it.long(Tags.LibRow.durationMs), it.int(Tags.LibRow.year), it.bool(Tags.LibRow.favorite), it.long(Tags.LibRow.spotMs), it.long(Tags.LibRow.art),
                 )
             },
             n.long(Tags.Lib.snapRev),
@@ -1126,6 +1126,7 @@ data class ArtGetReply(val crc: Long?, val total: Long?, val w: Int?, val h: Int
             n.int(Tags.ArtGetReply.h),
             n.long(Tags.ArtGetReply.offset) ?: 0,
             n.bytes(Tags.ArtGetReply.data),
+            n.long(Tags.ArtGetReply.art),
         )
     }
 }

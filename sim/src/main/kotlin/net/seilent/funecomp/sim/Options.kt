@@ -771,7 +771,7 @@ class Options(
     val cardEq: List<String> = emptyList(),
     val source: Int = Enums.Source.local,
     val rescanLib: Library? = null,
-    val rescanArtDir: File? = null,
+    val rescanArtDirs: List<File> = emptyList(),
     val version: String? = null,
     val lyrOffsets: Map<Long, Int> = emptyMap(),
     val playLog: List<PlayEntry> = emptyList(),

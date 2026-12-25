@@ -587,6 +587,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private val output: Int get() = faults.output?.takeIf { now() - started >= it.second }?.first ?: Enums.Output.wired
     private var outputSent = Enums.Output.wired
     private var rescanLib = opts.rescanLib
+    private val rescanArtDirs = ArrayDeque(opts.rescanArtDirs)
     private var artDir = opts.artDir
     private val artIds = HashMap<String, Long>()
     private var artUntil: Long? = null
@@ -3803,8 +3804,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         scanFailed = faults.scanFail
         if (scanFailed) return
         val next = rescanLib ?: return
-        rescanLib = null
-        opts.rescanArtDir?.let { artDir = it }
+        rescanArtDirs.removeFirstOrNull()?.let { artDir = it }
+        if (rescanArtDirs.isEmpty()) rescanLib = null
         artIds.entries.removeAll { (key, id) -> key !in faults.artStale && pictureId(key) != id }
         artRebuildAt = faults.artRebuildMs?.let { now() + it }
         if (lib.tracks.isEmpty() && reading()) {

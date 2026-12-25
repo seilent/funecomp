@@ -10,8 +10,8 @@ import java.util.zip.CRC32
 
 class ArtGet(private val session: Session, private val cancelled: () -> Boolean = { false }, private val clock: () -> Long = { System.nanoTime() / 1_000_000 }) {
     sealed class Outcome {
-        class Image(val crc: Long, val w: Int, val h: Int, val jpeg: ByteArray) : Outcome()
-        class Have(val crc: Long, val w: Int, val h: Int) : Outcome()
+        class Image(val crc: Long, val w: Int, val h: Int, val jpeg: ByteArray, val art: Long) : Outcome()
+        class Have(val crc: Long, val w: Int, val h: Int, val art: Long) : Outcome()
         class Failed(val code: Int?) : Outcome()
         object Cancelled : Outcome()
         object Timeout : Outcome()
@@ -29,7 +29,8 @@ class ArtGet(private val session: Session, private val cancelled: () -> Boolean 
             val total = r.total?.takeIf { it in 1..MAX_BYTES } ?: return Outcome.Failed(null)
             val w = r.w ?: 0
             val h = r.h ?: 0
-            if (r.data == null && have == crc) return Outcome.Have(crc, w, h)
+            val art = r.art ?: 0L
+            if (r.data == null && have == crc) return Outcome.Have(crc, w, h, art)
             val out = ByteArrayOutputStream(total.toInt().coerceAtLeast(0))
             out.write(r.data ?: ByteArray(0))
             var restart: ArtGetReply? = null
@@ -50,7 +51,7 @@ class ArtGet(private val session: Session, private val cancelled: () -> Boolean 
             }
             val jpeg = out.toByteArray()
             if (jpeg.size.toLong() != total || CRC32().apply { update(jpeg) }.value != crc) return Outcome.Failed(null)
-            return Outcome.Image(crc, w, h, jpeg)
+            return Outcome.Image(crc, w, h, jpeg, art)
         }
         return Outcome.Failed(null)
     }

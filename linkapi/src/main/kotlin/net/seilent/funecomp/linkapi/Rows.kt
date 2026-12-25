@@ -38,6 +38,7 @@ internal object Rows {
     private const val SONG = "song"
     private const val ARTIST = "artist"
     val SEARCH = setOf(V.searchArtists, V.searchAlbums, V.searchSongs)
+    val ALBUMS = setOf(V.albums, V.artistAlbums, V.searchAlbums)
     private val LETTERS = (0 until Section.count).associateBy { Section.letter(it) }
 
     fun unsigned(id: Long): String = java.lang.Long.toUnsignedString(id)
@@ -85,7 +86,7 @@ internal object Rows {
         val count = r.count?.toInt()
         return when (at.view) {
             V.artists, V.searchArtists -> Row(ids.of(Kind.Artist, r.key ?: name), Kind.Artist, name, "", null, count2 = count)
-            V.albums, V.artistAlbums, V.searchAlbums -> r.first?.let { Row(it, Kind.Album, name, r.artist.orEmpty(), art(core, it, ALBUM, name, r.artist), count = count) }
+            in ALBUMS -> r.first?.let { Row(it, Kind.Album, name, r.artist.orEmpty(), art(core, it, ALBUM, name, r.artist, r.art?.takeIf { core.has(Feature.artId) } ?: 0L), count = count) }
             V.playlists -> if (at.key.isEmpty()) Row(ids.of(Kind.Playlist, r.key ?: name), Kind.Playlist, name, "", null, count = count, writable = r.writable == true) else song(core, at, r, generation)
             V.genres -> if (at.key.isEmpty()) Row(ids.of(Kind.Genre, r.key ?: name), Kind.Genre, name, "", null, count = count) else song(core, at, r, generation)
             V.folders -> if (r.first?.let { r.key == unsigned(it) } == true) song(core, at, r, generation) else Row(ids.of(Kind.Folder, r.key.orEmpty()), Kind.Folder, name, "", null, count = count)
@@ -124,7 +125,8 @@ internal object Rows {
         return ArtRef.Track(track, named(SONG, p.title, p.artist))
     }
 
-    private fun art(core: LinkCore, track: Long, kind: String, title: String, artist: String?): ArtRef? = if (core.has(Feature.art)) ArtRef.Track(track, named(kind, title, artist.orEmpty())) else null
+    private fun art(core: LinkCore, track: Long, kind: String, title: String, artist: String?, artId: Long = 0L): ArtRef? =
+        if (core.has(Feature.art)) ArtRef.Track(track, named(kind, title, artist.orEmpty()), artId) else null
 
     fun sections(runs: List<LibSection>): ByteArray {
         val out = ArrayList<Byte>()

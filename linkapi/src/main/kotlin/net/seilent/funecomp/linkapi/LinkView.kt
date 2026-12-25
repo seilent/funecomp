@@ -384,7 +384,7 @@ class LinkView internal constructor(private val core: LinkCore, override val gen
         fixed()
         if (ref !is ArtRef.Track || !core.has(Feature.art)) return null
         val got = suspendCancellableCoroutine { c ->
-            val cancel = core.port.cover(ref.track, maxSide, ref.stamp.takeIf { it < 0 }) { c.resume(it) }
+            val cancel = core.port.cover(ref.track, maxSide, ref.stamp.takeIf { it < 0 }, ref.artId) { c.resume(it) }
             c.invokeOnCancellation { cancel() }
         }
         return when (got) {

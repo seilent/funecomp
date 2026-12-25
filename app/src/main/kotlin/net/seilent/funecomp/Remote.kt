@@ -147,7 +147,7 @@ import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.CRC32
 
 val LINK_FEATURES = Groups.mask(
-    "artBlock", "artPick", "imgOrigin", "playLog", "imgSource", "liveRows", "svcLogin", "svcAccount", "eqSlots", "eqStages", "appPkg", "trackArtist",
+    "artBlock", "artPick", "imgOrigin", "playLog", "imgSource", "liveRows", "artId", "svcLogin", "svcAccount", "eqSlots", "eqStages", "appPkg", "trackArtist",
     "libDelete", "cardLog", "scrobWifi", "books", "libSections", "quickplay", "playlistEdit", "trackInfo", "artistSongs", "rowPages", "about",
     "playerPkg", "pkgGo", "lyricsSyl", "srcMade", "nowState", "fetchShare",
 )
@@ -586,7 +586,7 @@ object Remote : Control, LinkPort {
         }
     }
 
-    private fun fillUnit(): String? = store?.let { "${Ids.crc(it)} ${bootKey()}" }
+    private fun fillUnit(): String? = store?.let { "${Ids.crc(it)} ${bootKey()}${if (device.has("artId")) " ids" else ""}" }
 
     private fun unitScope(): String? = store?.let { s -> device.lib.snap?.let { "${Ids.crc(s)}=${bootKey()}:$it" } }
 

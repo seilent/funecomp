@@ -163,7 +163,7 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
             log("thumb walk marker not read: ${e.message}")
             return
         }
-        for (l in lines) if (l.split(' ').size == WALK_FIELDS) walks[l.substringBefore(' ')] = l
+        for (l in lines) if (l.split(' ').size in WALK_FIELDS) walks[l.substringBefore(' ')] = l
     }
 
     fun walked(line: String): Boolean = walks[line.substringBefore(' ')] == line
@@ -302,7 +302,7 @@ class Thumbs(private val dir: File, private val log: (String) -> Unit = {}) {
         private const val NAMED_INDEX = "named.tsv"
         private const val PICS_INDEX = "pics.tsv"
         private const val WALKED = "walked"
-        private const val WALK_FIELDS = 3
+        private val WALK_FIELDS = 3..4
         private const val FIELDS = 4
         private const val SCOPES = ","
         private const val STORE = "="

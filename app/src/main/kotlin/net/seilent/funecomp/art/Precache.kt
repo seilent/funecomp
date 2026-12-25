@@ -184,7 +184,7 @@ class Precache(
     private suspend fun ask(w: Walk, r: Row, gen: Long): String? {
         val ref = r.art as? ArtRef.Track ?: return null
         if (ref.stamp >= 0) return null
-        val artId = artId(ref)
+        val artId = ref.artId
         val key = Thumbs.art(ref.track, ref.stamp, artId)
         if (key in w.capped) return null
         if (key in w.skipped) {
@@ -227,8 +227,6 @@ class Precache(
             thumbs.release(ref.track, ref.stamp, artId)
         }
     }
-
-    private fun artId(ref: ArtRef.Track): Long = 0L
 
     private suspend fun recheck() {
         try {
