@@ -9,6 +9,7 @@ import net.seilent.funecomp.proto.Eq
 import net.seilent.funecomp.proto.EqName
 import net.seilent.funecomp.proto.EqPresetReply
 import net.seilent.funecomp.proto.EqSlot
+import net.seilent.funecomp.proto.FetchSkipReply
 import net.seilent.funecomp.proto.FwStatement
 import net.seilent.funecomp.proto.Graphic
 import net.seilent.funecomp.proto.GraphicBand
@@ -48,6 +49,7 @@ import net.seilent.funecomp.proto.Schema
 import net.seilent.funecomp.proto.ScrobAuth
 import net.seilent.funecomp.proto.ScrobDone
 import net.seilent.funecomp.proto.SetReply
+import net.seilent.funecomp.proto.SkipRec
 import net.seilent.funecomp.proto.SourceJpeg
 import net.seilent.funecomp.proto.Settings
 import net.seilent.funecomp.proto.State
@@ -156,6 +158,12 @@ private const val CARD_ART_H = 1280
 private const val CARD_ART_RGB = 0x203040
 private const val CARD_ART_STEP = 0x050301
 private const val UNIT_PHOTO = "unit:deezer"
+private const val LRCLIB_GET = "https://lrclib.net/api/get"
+private const val LRCLIB_SEARCH = "https://lrclib.net/api/search"
+private const val NETEASE_SEARCH = "https://music.163.com/api/cloudsearch/pc"
+private const val NETEASE_LYRIC = "https://music.163.com/api/song/lyric"
+private const val KEPT_SONG = "1"
+private const val DAY_S = 86_400L
 const val SRC_MADE_FROM_S = 1735689600L
 
 private fun wide(s: String) = s.map { if (it in '!'..'~') (it.code - '!'.code + 0xFF01).toChar() else it }.joinToString("")
@@ -545,6 +553,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private val offsets = HashMap<Long, Int>(opts.lyrOffsets.filterValues { it != 0 })
     private val phone = HashMap<Long, ByteArray>()
     private val fetchedOver = HashSet<Long>()
+    private val fetchedLate = HashMap<Long, Pair<Lyr, ByteArray>>()
     private var artCache: Cached? = null
     private val encodes = ArrayDeque<Encode>()
     private var encodeFree = 0L
@@ -638,6 +647,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             val bytes = f.readBytes()
             val l = Lyr.parse(bytes)
             if (id != null && l != null) {
+                if (this.lib.byId[id]?.title in faults.fetchLate) {
+                    fetchedLate[id] = l to bytes
+                    return@forEach
+                }
                 lyrs[id] = l
                 phone[id] = bytes
             }
@@ -656,7 +669,56 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun storeLevel(id: Long) = lyrs[id]?.takeIf { lib.byId[id]?.title !in faults.lrcOwn }?.level
 
-    private fun lyricsFrom(id: Long) = storeLevel(id)?.let { faults.fetchFrom[lib.byId[id]?.title] }?.takeIf { id !in fetchedOver }
+    private fun lyricsFrom(id: Long) = storeLevel(id)?.let { lib.byId[id]?.title }?.let { faults.fetchFrom[it] ?: faults.fetchLate[it] }?.takeIf { id !in fetchedOver }
+
+    private fun fetchLand(id: Long) {
+        val (l, bytes) = fetchedLate.remove(id)?.takeIf { id !in lyrs } ?: return
+        lyrs[id] = l
+        phone[id] = bytes
+        opts.log("fetch stored track=${java.lang.Long.toUnsignedString(id)}")
+    }
+
+    private fun reqEnc(s: String, form: Boolean = false) = s.toByteArray().joinToString("") { b ->
+        val c = (b.toInt() and 0xFF).toChar()
+        when {
+            c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c in ".-_" || c == (if (form) '~' else '*') -> c.toString()
+            form && c == ' ' -> "+"
+            else -> "%%%02X".format(b)
+        }
+    }
+
+    private fun reqKey(method: String, url: String, body: String = "") = Library.hash64("$method $url\n$body")
+
+    private fun joined(t: Track) = t.artists.joinToString(", ")
+
+    private fun lrclibGet(t: Track) =
+        reqKey("GET", "$LRCLIB_GET?track_name=${reqEnc(t.title)}&artist_name=${reqEnc(joined(t))}${if (t.durationMs > 0) "&duration=${(t.durationMs + 500) / 1000}" else ""}")
+
+    private fun lrclibSearch(t: Track) = reqKey("GET", "$LRCLIB_SEARCH?track_name=${reqEnc(t.title)}&artist_name=${reqEnc(joined(t))}")
+
+    private fun neteaseSearch(t: Track) = reqKey("POST", NETEASE_SEARCH, "s=${reqEnc("${t.title} ${t.artists.firstOrNull().orEmpty()}", true)}&type=1&limit=10&offset=0")
+
+    private fun neteaseLyric(song: String) = reqKey("POST", NETEASE_LYRIC, "id=$song&lv=1&tv=-1")
+
+    private fun fetchRecs(t: Track): List<SkipRec> {
+        if (faults.fetchAgeDays * DAY_S >= Proto.fetchSkipS) return emptyList()
+        val lrclib = Enums.FetchSrc.lrclib
+        val netease = Enums.FetchSrc.netease
+        val missed = faults.fetchMiss.filter { it.first == t.title }.flatMap { (_, what) ->
+            when (what) {
+                "lrclib" -> listOf(lrclib to lrclibGet(t), lrclib to lrclibSearch(t))
+                "lrclib-first" -> listOf(lrclib to lrclibGet(t))
+                "netease" -> listOf(netease to neteaseSearch(t))
+                else -> listOf(netease to neteaseLyric(what.removePrefix("id:")))
+            }
+        }
+        val kept = when (lyricsFrom(t.id)) {
+            lrclib -> lrclib to lrclibGet(t)
+            netease -> netease to neteaseLyric(KEPT_SONG)
+            else -> null
+        }
+        return (missed + listOfNotNull(kept)).map { (src, req) -> SkipRec(Enums.FetchKind.lyrics, t.id, src, req, faults.fetchAgeDays * DAY_S) }
+    }
 
     private fun isrc(t: Track) = t.isrc?.takeIf { ISRC.matches(it) }
 
@@ -943,7 +1005,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun landedRefusal(type: Int, b: Node, artHeld: Boolean, queued: Boolean): Answer.Fail? = when (type) {
         Msg.LYR_GET -> if (b.long(Tags.LyrGet.track) == cardLyrics) null else noCard()
-        Msg.PLAY, Msg.ACTION, Msg.LRC_PUT, Msg.LRC_DOC, Msg.LRC_DEL, Msg.LYR_OFFSET, Msg.IMG_BEGIN, Msg.IMG_END, Msg.IMG_DEL, Msg.IMG_TAG, Msg.UPD_BEGIN, Msg.UPD_END, Msg.PKG_BEGIN, Msg.PKG_END, Msg.APP_BEGIN, Msg.APP_END, Msg.QP_PIN, Msg.PL_EDIT -> noCard()
+        Msg.PLAY, Msg.ACTION, Msg.LRC_PUT, Msg.LRC_DOC, Msg.LRC_DEL, Msg.LYR_OFFSET, Msg.FETCH_SKIP, Msg.IMG_BEGIN, Msg.IMG_END, Msg.IMG_DEL, Msg.IMG_TAG, Msg.UPD_BEGIN, Msg.UPD_END, Msg.PKG_BEGIN, Msg.PKG_END, Msg.APP_BEGIN, Msg.APP_END, Msg.QP_PIN, Msg.PL_EDIT -> noCard()
         Msg.QUEUE_OP -> if (b.int(Tags.QueueOp.cmd) == Enums.QueueCmd.page && !faults.cardPage) null else noCard()
         Msg.TRANSPORT -> b.int(Tags.Transport.cmd).let { if (transportRefused(it) && !(queued && queueCmd(it))) noCard() else null }
         Msg.IMG_LIST -> if (artHeld) noCard() else null
@@ -1875,6 +1937,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             Msg.LRC_DEL -> lrcDel(body)
             Msg.LYR_GET -> lyrGet(body, out)
             Msg.LYR_OFFSET -> lyrOffset(body)
+            Msg.FETCH_SKIP -> fetchSkip(body, out)
             Msg.UPD_BEGIN -> updBegin(body, out)
             Msg.UPD_END -> updEnd(body)
             Msg.PKG_BEGIN -> pkgBegin(body, out)
@@ -2921,6 +2984,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             }
             at += n
         } while (at < end)
+        for (slot in offset until end) fetchLand(queue[slot])
     }
 
     private fun queueOp(b: Node, out: Out): Answer {
@@ -4009,6 +4073,19 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (ms == 0) offsets.remove(track) else offsets[track] = ms
         opts.log("lyr offset set track=$id ms=$ms")
         return Answer.Ok(LyrOffsetReply(ms).encode(), state = ms != old && queue.getOrNull(slot) == track)
+    }
+
+    private fun fetchSkip(b: Node, out: Out): Answer {
+        if (!both(out, Feature.fetchShare)) return Answer.Fail(Err.refused, "refused")
+        val tracks = b.longs(Tags.FetchSkip.track)
+        val gives = b.nodes(Tags.FetchSkip.give)
+        if (gives.size > Proto.fetchGiveMax || tracks.size + b.strs(Tags.FetchSkip.name).size + b.strs(Tags.FetchSkip.album).size > Proto.fetchAskMax) return Answer.Fail(Err.tooBig, "too big")
+        val need = tracks.isNotEmpty() || gives.any { it.int(Tags.SkipRec.kind) == Enums.FetchKind.lyrics }
+        if (need) revCode(b, Tags.FetchSkip.libRev, Tags.FetchSkip.snapRev, false, true)?.let { return revFail(it) }
+        if (lib.tracks.isEmpty()) return Answer.Fail(Err.noLibrary, "no library")
+        val recs = tracks.mapNotNull { lib.byId[it] }.flatMap { fetchRecs(it) }
+        opts.log("fetch skip asks=${tracks.joinToString(",") { java.lang.Long.toUnsignedString(it) }} skips=${recs.joinToString(" ") { "${Enums.FetchSrc.names[it.src]}:${java.lang.Long.toUnsignedString(it.req ?: 0)}" }}")
+        return Answer.Ok(FetchSkipReply(gives.count { it.long(Tags.SkipRec.track) in lib.byId }.toLong(), recs).encode())
     }
 
     private fun lyrPage(id: String, l: Lyr, at: Int, ms: Int?, syl: Boolean): Answer {

@@ -186,6 +186,9 @@ class Faults(specs: List<String>) {
     val lyricsAbsent = HashSet<String>()
     val lrcOwn = HashSet<String>()
     val fetchFrom = HashMap<String, Int>()
+    val fetchLate = HashMap<String, Int>()
+    val fetchMiss = ArrayList<Pair<String, String>>()
+    var fetchAgeDays = 0L
     val fetchPhotos = LinkedHashSet<String>()
     var delUntagged = false
     var delBeside = false
@@ -468,7 +471,12 @@ class Faults(specs: List<String>) {
                 "lyrics-late" -> lyricsLate = v.toLong()
                 "lyrics-absent" -> lyricsAbsent += v
                 "lrc-own" -> lrcOwn += v
-                "fetch-from" -> fetchFrom[v.substringBeforeLast(':')] = Enums.FetchSrc.names.entries.firstOrNull { it.value == v.substringAfterLast(':') }?.key ?: throw IllegalArgumentException("fetch-from: <title>:<source>, not $v")
+                "fetch-from", "fetch-late" -> (if (k == "fetch-from") fetchFrom else fetchLate)[v.substringBeforeLast(':')] = Enums.FetchSrc.names.entries.firstOrNull { it.value == v.substringAfterLast(':') }?.key ?: throw IllegalArgumentException("$k: <title>:<source>, not $v")
+                "fetch-miss" -> {
+                    val (title, what) = FETCH_MISS.matchEntire(v)?.destructured ?: throw IllegalArgumentException("fetch-miss: <title>:lrclib, lrclib-first, netease or id:<song>, not $v")
+                    fetchMiss += title to what
+                }
+                "fetch-age" -> fetchAgeDays = v.toLongOrNull()?.takeIf { it >= 0 } ?: throw IllegalArgumentException("fetch-age: days missing in $v")
                 "fetch-photo" -> fetchPhotos += v
                 "del-untagged" -> delUntagged = true
                 "del-beside" -> delBeside = true
@@ -703,6 +711,7 @@ class Faults(specs: List<String>) {
         const val SVC_HOST = "svcdemo.test"
         val BIND_ANSWERS = setOf("allow", "allowfail", "keep", "screen", "busy", "cool", "refused")
         private val EQ_SLOTS = listOf(EqSlots.HEADPHONES, EqSlots.BLUETOOTH, EqSlots.EAR_HEADPHONES, EqSlots.EAR_BLUETOOTH)
+        private val FETCH_MISS = Regex("(.+):(lrclib|lrclib-first|netease|id:[0-9]+)")
         val SCROB_SVC_NAMES = listOf("lastfm", "listenbrainz")
     }
 }
