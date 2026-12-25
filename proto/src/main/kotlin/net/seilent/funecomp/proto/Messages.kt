@@ -88,7 +88,6 @@ object Groups {
         "cardFiles",
         "libPages",
         "updNotice",
-        "fetchShare",
         "playWhole",
         "lyricsExact",
         "updWant",

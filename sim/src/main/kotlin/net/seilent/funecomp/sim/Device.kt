@@ -155,6 +155,7 @@ private const val CARD_ART_W = 720
 private const val CARD_ART_H = 1280
 private const val CARD_ART_RGB = 0x203040
 private const val CARD_ART_STEP = 0x050301
+private const val UNIT_PHOTO = "unit:deezer"
 const val SRC_MADE_FROM_S = 1735689600L
 
 private fun wide(s: String) = s.map { if (it in '!'..'~') (it.code - '!'.code + 0xFF01).toChar() else it }.joinToString("")
@@ -543,6 +544,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private val lyrs = HashMap<Long, Lyr>()
     private val offsets = HashMap<Long, Int>(opts.lyrOffsets.filterValues { it != 0 })
     private val phone = HashMap<Long, ByteArray>()
+    private val fetchedOver = HashSet<Long>()
     private var artCache: Cached? = null
     private val encodes = ArrayDeque<Encode>()
     private var encodeFree = 0L
@@ -626,6 +628,10 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     init {
         if (cardPut == null) faults.cardArt?.let { cardArt(it) }
+        for (name in faults.fetchPhotos) {
+            val bytes = cardPhoto(CARD_ART_RGB)
+            images[fold(name)] = Stored(name, null, crc(bytes), bytes, ++storeClock, Meta(false, UNIT_PHOTO, null))
+        }
         eqFaults()
         opts.lrcDir?.listFiles { f -> f.name.endsWith(".lrc") }?.forEach { f ->
             val id = f.name.removeSuffix(".lrc").toULongOrNull()?.toLong()
@@ -650,6 +656,8 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
 
     private fun storeLevel(id: Long) = lyrs[id]?.takeIf { lib.byId[id]?.title !in faults.lrcOwn }?.level
 
+    private fun lyricsFrom(id: Long) = storeLevel(id)?.let { faults.fetchFrom[lib.byId[id]?.title] }?.takeIf { id !in fetchedOver }
+
     private fun isrc(t: Track) = t.isrc?.takeIf { ISRC.matches(it) }
 
     class Art(val crc: Long, val w: Int, val h: Int, val bytes: ByteArray)
@@ -670,14 +678,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val size = opts.imgCap / n + 1
         for (i in 0 until n) {
             val name = named.getOrNull(i) ?: (i - named.size).let { j -> if (j % 2 == 0) wide("Card ${j / 2}") else "Card ${j / 2}" }
-            val img = BufferedImage(CARD_ART_W, CARD_ART_H, BufferedImage.TYPE_INT_RGB)
-            val g = img.createGraphics()
-            g.color = java.awt.Color(CARD_ART_RGB + i * CARD_ART_STEP)
-            g.fillRect(0, 0, CARD_ART_W, CARD_ART_H)
-            g.dispose()
-            val out = ByteArrayOutputStream()
-            ImageIO.write(img, "jpg", out)
-            val bytes = out.toByteArray()
+            val bytes = cardPhoto(CARD_ART_RGB + i * CARD_ART_STEP)
             val meta = Meta(false, a.source, null)
             val had = (images.remove(fold(name))?.origins ?: 0) or (srcs.remove(fold(name))?.origins ?: 0)
             when (a.form) {
@@ -690,6 +691,19 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         opts.log("card art $n ${a.form.name.lowercase()} photos")
         faults.cardMade?.let { opts.log("card made $it") }
     }
+
+    private fun cardPhoto(rgb: Int): ByteArray {
+        val img = BufferedImage(CARD_ART_W, CARD_ART_H, BufferedImage.TYPE_INT_RGB)
+        val g = img.createGraphics()
+        g.color = java.awt.Color(rgb)
+        g.fillRect(0, 0, CARD_ART_W, CARD_ART_H)
+        g.dispose()
+        val out = ByteArrayOutputStream()
+        ImageIO.write(img, "jpg", out)
+        return out.toByteArray()
+    }
+
+    private fun unitPhoto(key: String) = srcs[key]?.shows != true && images[key]?.meta?.source == UNIT_PHOTO
 
     private fun cardWrite() {
         val (_, walkMs) = cardPut ?: return
@@ -1247,6 +1261,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             aboutLines = if (both(out, Feature.about)) aboutLive() else emptyList(),
             appsWord = if (both(out, Feature.about) && board.wifi && board.svc) appsWord() else null,
             lyricsSyl = if (both(out, Feature.lyricsSyl) && t != null && !unread) storeLevel(t.id) else null,
+            lyricsFrom = if (both(out, Feature.fetchShare) && t != null && !unread) lyricsFrom(t.id) else null,
             lyricsCrcFull = if (both(out, Feature.lyricsSyl) && t != null && !unread) served(t.id)?.crcFull else null,
             isrc = if (both(out, Feature.lyricsSyl) && t != null) isrc(t) else null,
             artRev = if (out != null && both(out, Feature.srcMade)) artRev.also { artShown[out] = it } else null,
@@ -2884,7 +2899,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             when {
                 t?.service != null -> QueueItem(rowTrack(t), t.title, t.artists, t.mbids, t.album, t.durationMs, service = t.service, serviceKey = t.serviceKey)
                 t?.book == true -> QueueItem(id, t.title, t.artists, t.mbids, t.album, t.durationMs, book = if (booksFor(out)) true else null)
-                v12 && t != null -> QueueItem(id, t.title, t.artists, t.mbids, t.album, t.durationMs, hasSynced(id), if (v14) hasPlain(id) else null, lyricsSyl = if (both(out, Feature.lyricsSyl)) storeLevel(id) else null, isrc = if (both(out, Feature.lyricsSyl)) isrc(t) else null)
+                v12 && t != null -> QueueItem(id, t.title, t.artists, t.mbids, t.album, t.durationMs, hasSynced(id), if (v14) hasPlain(id) else null, lyricsSyl = if (both(out, Feature.lyricsSyl)) storeLevel(id) else null, isrc = if (both(out, Feature.lyricsSyl)) isrc(t) else null, lyricsFrom = if (both(out, Feature.fetchShare)) lyricsFrom(id) else null)
                 v11 && t != null -> QueueItem(id, t.title, t.artists, t.mbids)
                 else -> QueueItem(id, t?.title)
             }
@@ -3707,25 +3722,29 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private fun imgList(b: Node, out: Out?): Answer {
         artBusy(Msg.IMG_LIST)?.let { return it }
         val src = appSource(out)
-        val all = if (!src) (images.keys + srcs.keys).map { k ->
+        val hidden = if (both(out, Feature.fetchShare)) emptySet<String>() else images.keys.filterTo(HashSet()) { unitPhoto(it) }
+        val hiddenBytes = hidden.sumOf { images.getValue(it).size }
+        val keys = images.keys + srcs.keys - hidden
+        val prov = { k: String -> if (unitPhoto(k)) Enums.ProvBy.unit else null }
+        val all = if (!src) keys.map { k ->
             val i = images[k]
             val s = srcs[k]
-            ImgEntry(i?.name ?: s!!.name, i?.mbid ?: s?.mbid, if (v19) origins((i?.origins ?: 0) or (s?.origins ?: 0)) else emptyList())
-        } else (images.keys + srcs.keys).map { k ->
+            ImgEntry(i?.name ?: s!!.name, i?.mbid ?: s?.mbid, if (v19) origins((i?.origins ?: 0) or (s?.origins ?: 0)) else emptyList(), by = prov(k))
+        } else keys.map { k ->
             val i = images[k]
             val s = srcs[k]
             val shows = s?.shows == true
             ImgEntry(
                 s?.name ?: i!!.name, s?.mbid ?: i?.mbid, origins((i?.origins ?: 0) or (s?.origins ?: 0)),
                 shows, s?.shownS ?: i?.shownS, if (shows) s!!.crc else i?.crc, s?.takeIf { !it.shows }?.crc,
-                s?.made?.takeIf { both(out, Feature.srcMade) && it in SRC_MADE_FROM_S..0xFFFFFFFFL },
+                s?.made?.takeIf { both(out, Feature.srcMade) && it in SRC_MADE_FROM_S..0xFFFFFFFFL }, prov(k),
             )
         }
         val offset = n(b.long(Tags.ImgList.offset), 0).coerceAtMost(all.size)
         val count = n(b.long(Tags.ImgList.count), 100)
-        val size = if (!v11) null else if (src) bytes() + srcs.values.sumOf { it.bytes.size.toLong() } else bytes()
+        val size = if (!v11) null else (if (src) bytes() + srcs.values.sumOf { it.bytes.size.toLong() } else bytes()) - hiddenBytes
         val room = if (src) faults.srcRoom else null
-        val cap = if (!v11) null else if (src) size!! + maxOf(room!!, opts.imgCap - bytes()) else opts.imgCap
+        val cap = if (!v11) null else if (src) size!! + maxOf(room!!, opts.imgCap - bytes()) else opts.imgCap - hiddenBytes
         val fixed = ImgListReply(PageInfo(0, 0, false), emptyList(), size, cap, room).encode().size + 8
         val n = PageInfo.fill(all.map { it.size }, offset, fixed, count = count)
         return Answer.Ok(ImgListReply(PageInfo(offset.toLong(), all.size.toLong(), offset + n < all.size), all.subList(offset, offset + n), size, cap, room).encode())
@@ -3923,6 +3942,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (!own) lyrs[track] = parsed
         val same = phone[track]?.contentEquals(text) == true
         phone[track] = text
+        fetchedOver += track
         opts.log("stored lrc track=${java.lang.Long.toUnsignedString(track)} bytes=${text.size} kind=${if (synced) "synced" else "plain"}")
         if (both(out, Feature.lyricsSyl) && opts.minor >= 15) storeLevel(track)?.let { opts.log("lrc reply track=${java.lang.Long.toUnsignedString(track)} syl=$it") }
         if (own) opts.log("lrc put track=${java.lang.Long.toUnsignedString(track)} not served")
@@ -3941,6 +3961,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         }
         opts.lrcDir?.let { File(it, "$id.lrc").delete() }
         phone.remove(track)
+        fetchedOver += track
         if (faults.delBeside) {
             opts.log("lrc del track=$id beside")
             return Answer.Ok(lrcFlags(track))

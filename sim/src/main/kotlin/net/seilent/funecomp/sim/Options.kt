@@ -185,6 +185,8 @@ class Faults(specs: List<String>) {
     var lyricsLate: Long? = null
     val lyricsAbsent = HashSet<String>()
     val lrcOwn = HashSet<String>()
+    val fetchFrom = HashMap<String, Int>()
+    val fetchPhotos = LinkedHashSet<String>()
     var delUntagged = false
     var delBeside = false
     var lyrGetAbsent = false
@@ -466,6 +468,8 @@ class Faults(specs: List<String>) {
                 "lyrics-late" -> lyricsLate = v.toLong()
                 "lyrics-absent" -> lyricsAbsent += v
                 "lrc-own" -> lrcOwn += v
+                "fetch-from" -> fetchFrom[v.substringBeforeLast(':')] = Enums.FetchSrc.names.entries.firstOrNull { it.value == v.substringAfterLast(':') }?.key ?: throw IllegalArgumentException("fetch-from: <title>:<source>, not $v")
+                "fetch-photo" -> fetchPhotos += v
                 "del-untagged" -> delUntagged = true
                 "del-beside" -> delBeside = true
                 "lyrget-absent" -> lyrGetAbsent = true
@@ -757,7 +761,7 @@ class Options(
     val pkgGoMin: Long? = null,
 ) {
     init {
-        if (!board.wifi && !faults.featuresGiven) faults.features = faults.features and Groups.mask("scrobWifi").inv()
+        if (!board.wifi && !faults.featuresGiven) faults.features = faults.features and Groups.mask("scrobWifi", "fetchShare").inv()
         if (!(board.wifi && board.svc) && !faults.featuresGiven) faults.features = faults.features and Groups.mask("svcLogin", "svcAccount", "appPkg").inv()
         if (!board.imageInstall && !faults.featuresGiven) faults.features = faults.features and Groups.mask("update", "updSig").inv()
         if (!board.playerPkg && !faults.featuresGiven) faults.features = faults.features and Groups.mask("playerPkg", "pkgGo").inv()
@@ -783,6 +787,7 @@ class Options(
         if (minor < 27) faults.features = faults.features and Groups.mask("lyricsSyl").inv()
         if (minor < 28) faults.features = faults.features and Groups.mask("pkgGo").inv()
         if (minor < 29) faults.features = faults.features and Groups.mask("srcMade").inv()
+        if (minor < 40) faults.features = faults.features and Groups.mask("fetchShare").inv()
         require(minor < 23 || !faults.oldBind) { "bind, bind-window and bind-ms model a unit below minor 23" }
         require(minor >= 23 || faults.bindPendingMs == 0L) { "bind-pending needs minor 23" }
         require(cardEqAuto.none { it in cardEq }) { "card-eq and card-eq-auto name one file" }
