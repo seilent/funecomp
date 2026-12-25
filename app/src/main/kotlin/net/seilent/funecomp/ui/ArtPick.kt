@@ -59,7 +59,6 @@ import net.seilent.funekit.Scale
 import net.seilent.funekit.artist.BrowseFeed
 import net.seilent.funekit.artist.Crop
 import net.seilent.funekit.artist.Names
-import net.seilent.funekit.artist.PickLink
 import net.seilent.funekit.artist.Rect
 import net.seilent.funekit.artist.Sources
 import net.seilent.funekit.gen.Tok
@@ -102,6 +101,7 @@ private const val STATE_TAG = "pick.state"
 private const val PREVIEW = "pick.preview"
 private const val IME_KEY = "ime"
 private const val YOUTUBE_SEARCH = YouTubeArt.SEARCH
+private val LINK = Regex("https?://\\S+", RegexOption.IGNORE_CASE)
 
 internal var browseCols: (Scale) -> Int = { HubGrid(it).cols }
 
@@ -437,8 +437,8 @@ private fun browseSearch(ctx: Ctx, key: String, target: PickFor, begin: (BrowseS
     val s = ctx.browse[key] ?: return
     val text = s.draft.trim()
     if (text.isEmpty()) return
-    if (PickLink.isLink(text)) {
-        resolving(ctx, target, fromBrowse = true) { done -> ctx.control.pickLink(text, target.name, done) }
+    LINK.find(text)?.let { link ->
+        resolving(ctx, target, fromBrowse = true) { done -> ctx.control.pickLink(link.value, target.name, done) }
         return
     }
     val same = Names.fold(text) == Names.fold(s.query)
