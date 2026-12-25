@@ -59,6 +59,7 @@ object Lyrics {
     private const val DRAIN_S = 2L
     private const val REV_POLL_MS = 250L
     private const val NO_REPLY = -1
+    private const val UNREAD = -1
     private const val KEPT = -2
     private const val OK = 0
     private const val BREAKER_TRIP = 3
@@ -755,7 +756,7 @@ object Lyrics {
         val (code, text) = put(track, rev, snap, found, found.source)
         if (gen != generation) return null
         if (code == Err.staleRev && now().field != at.field) return null
-        if (code == null && unit != null) tags?.put(unit, track, tag, crc(found), sum(found), LyricsPlan.held(Remote.device) { false }.firstOrNull { it.track == track }?.level)
+        if (code == null && unit != null) tags?.put(unit, track, tag, crc(found), sum(found), LyricsPlan.held(Remote.device) { false }.firstOrNull { it.track == track }?.level ?: UNREAD)
         return (code ?: OK) to text
     }
 
