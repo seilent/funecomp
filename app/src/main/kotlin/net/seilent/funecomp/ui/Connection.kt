@@ -84,7 +84,7 @@ private class Line(val title: String, val value: String, val info: Boolean = fal
 
 internal class ConnLine(val title: String, val value: String, val info: Boolean, val tag: String)
 
-internal fun connectionLines(link: LinkView, bonded: List<Bonded>, gated: Boolean, phoneAppPath: String?, update: UpdateView, npWhenIdle: Boolean): List<ConnLine> = buildList {
+internal fun connectionLines(link: LinkView, bonded: List<Bonded>, gated: Boolean, phoneAppPath: String?, update: UpdateView, npWhenIdle: Boolean, device: DeviceState): List<ConnLine> = buildList {
     fun add(title: String, value: String, tag: String, info: Boolean = false) = add(ConnLine(title, value, info, tag))
     add("dap", link.device ?: "not set", "device")
     add("status", statusText(link), "status")
@@ -96,6 +96,7 @@ internal fun connectionLines(link: LinkView, bonded: List<Bonded>, gated: Boolea
     if (hint) add(PAIR_HINT, "", "pairhint", info = true)
     if (remedy) add(REMEDY, "", "remedy", info = true) else if (hint) add(REMEDY, "", "pairpath", info = true)
     if (hint) add("bluetooth settings", "", "btsettings")
+    if (link.phase == Phase.LIVE && device.receiverMode) add(RECEIVER, if (device.receiving) ON else OFF, "receiver")
     if (gated) add("online", "", "online")
     link.battery?.let { add("background use", it.word, "background") }
     add("media controls", if (link.mediaControls) ON else OFF, "media")
@@ -138,6 +139,7 @@ internal fun ConnectionPage(ctx: Ctx, link: LinkView, gated: Boolean = false, ph
         onPauseOrDispose {}
     }
     LaunchedEffect(Unit) { ctx.control.connectionShown() }
+    LaunchedEffect(link.phase, ctx.device.hello, ctx.device.receiverMode, ctx.device.receiving) { receiverEnd(ctx) }
     val tryAgain: (Int) -> Unit = { if (link.permission) ctx.control.retry() else ctx.control.askPermission() }
     val scroll = rememberLazyListState()
     fun keep(i: Int) = ui.keep(scroll, i)
@@ -169,7 +171,7 @@ internal fun ConnectionPage(ctx: Ctx, link: LinkView, gated: Boolean = false, ph
         bonded = read()
         if (ctx.sheet.owns(DEVICE_SHEET)) deviceSheet(shownRow, shownAt.getOrNull(ctx.sheet.focus))
     }
-    val lines = connectionLines(link, bonded, gated, phoneAppPath, update, ctx.control.npWhenIdle()).map { l ->
+    val lines = connectionLines(link, bonded, gated, phoneAppPath, update, ctx.control.npWhenIdle(), ctx.device).map { l ->
         Line(l.title, l.value, l.info, l.tag, when (l.tag) {
             "device" -> { i ->
                 if (!link.permission) {
@@ -182,6 +184,7 @@ internal fun ConnectionPage(ctx: Ctx, link: LinkView, gated: Boolean = false, ph
             }
             "status", "phoneapp", "byebtoff", "remedy" -> tryAgain
             "btsettings" -> { _ -> ctx.control.openBluetoothSettings() }
+            "receiver" -> { i -> receiverSheet(ctx, keep(i)) }
             "online" -> { _ -> ctx.nav.push(Page.Online()) }
             "background" -> { _ -> ctx.control.allowBackground() }
             "media" -> { i -> onOffSheet(ctx, "media controls", link.mediaControls, keep(i)) { ctx.control.mediaControls(it) } }

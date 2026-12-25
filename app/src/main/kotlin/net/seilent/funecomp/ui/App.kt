@@ -383,7 +383,7 @@ fun App(
             val linkNow by rememberUpdatedState(link)
             MusicFrame(ctx, shell, fits, bleed, split, accent, volume, settingRows, notificationRows, usbDacRows, ledRows, { homeItems(device, link, fit) }, { p, st ->
                 when (p) {
-                    Page.Connection -> connectionModel(connectionLines(link, control.bonded(), shell.gated, PHONE_APP_PATH, update, control.npWhenIdle()), st, device)
+                    Page.Connection -> connectionModel(connectionLines(link, control.bonded(), shell.gated, PHONE_APP_PATH, update, control.npWhenIdle(), device), st, device)
                     Page.Firmware -> firmwareModel(firmwareItems(ctx, firmware, player) { null }, st)
                     Page.Apps -> appsModel(appItems(ctx, apps), st)
                     Page.Update -> updateModel(updateItems(ctx, update), st)
