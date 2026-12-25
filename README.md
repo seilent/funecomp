@@ -40,7 +40,7 @@ fanart.tv runs only with your own fanart.tv key: Online > art > FANART.TV > KEY.
 ## Lyrics
 
 Lyrics are looked up on the phone and sent to the device. LRCLIB, NetEase, lrc.red, LyricsPlus and Unison are on by
-default: Online > lyrics. Lyrics timed by the syllable are picked over lyrics timed by the line.
+default: Online > lyrics. Word synced lyrics are picked over lyrics synced line by line.
 
 ## Scrobbling
 
