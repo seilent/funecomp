@@ -12,7 +12,7 @@ class LyricTags(
     private val dirSync: (File) -> Unit = {},
     private val log: (String) -> Unit = {},
 ) {
-    data class Row(val tag: String, val crc: Long?, val at: Long = 0, val old: Boolean = false, val hand: Boolean = false, val sent: Long? = null, val landed: Int? = null)
+    data class Row(val tag: String, val crc: Long?, val at: Long = 0, val old: Boolean = false, val hand: Boolean = false, val sent: Long? = null, val landed: Int? = null, val seen: Boolean = false)
 
     private val rows = LinkedHashMap<Pair<String, Long>, Row>()
     private var lines = 0
@@ -22,14 +22,14 @@ class LyricTags(
     }
 
     @Synchronized
-    fun get(unit: String, track: Long): Row? = rows[unit to track]?.takeUnless { it.crc == null && (it.old || !fresh(it.at)) }
+    fun get(unit: String, track: Long): Row? = rows[unit to track]?.takeUnless { it.crc == null && !it.seen && (it.old || !fresh(it.at)) }
 
     @Synchronized
     fun raw(unit: String, track: Long): Row? = rows[unit to track]
 
     @Synchronized
     fun dropNone() {
-        if (rows.values.removeAll { it.crc == null }) save()
+        if (rows.values.removeAll { it.crc == null && !it.seen }) save()
     }
 
     @Synchronized
@@ -43,6 +43,11 @@ class LyricTags(
     @Synchronized
     fun hand(unit: String, track: Long, tag: String, crc: Long?, on: Boolean, was: Row? = null) {
         if (was == null || rows[unit to track] == was) write(unit to track, Row(tag, crc, hand = on))
+    }
+
+    @Synchronized
+    fun seen(unit: String, track: Long, tag: String) {
+        if (rows[unit to track]?.hand != true) write(unit to track, Row(tag, null, seen = true))
     }
 
     private fun write(k: Pair<String, Long>, r: Row) {
@@ -70,11 +75,12 @@ class LyricTags(
             val p = line.split('\t')
             val last = p.getOrNull(FIELDS)?.takeIf { p.size == FIELDS + 1 }
             val hand = last == HAND
+            val seen = last == DAP
             val up = last?.let { landed(it) }
-            if (p.size != FIELDS && !hand && up == null || p[2].isEmpty()) continue
+            if (p.size != FIELDS && !hand && !seen && up == null || p[2].isEmpty()) continue
             val track = p[1].toULongOrNull()?.toLong() ?: continue
             val k = Tsv.unescape(p[0]) to track
-            val r = if (p[3].startsWith(NONE)) none(p[2], p[3]) else ours(p[2], p[3])?.copy(hand = hand, sent = up?.second, landed = up?.first)
+            val r = if (seen) Row(p[2], null, seen = true) else if (p[3].startsWith(NONE)) none(p[2], p[3]) else ours(p[2], p[3])?.copy(hand = hand, sent = up?.second, landed = up?.first)
             if (r == null) rows.remove(k) else put(k, r)
         }
     }
@@ -102,8 +108,8 @@ class LyricTags(
     private fun fresh(at: Long) = System.currentTimeMillis() - at in 0 until Lrclib.MISS_MS
 
     private fun line(k: Pair<String, Long>, r: Row): String {
-        val s = if (r.old) "" else " $stamp"
-        return (listOf(Tsv.escape(k.first), java.lang.Long.toUnsignedString(k.second), r.tag, r.crc?.let { "$it$s" } ?: "$NONE${r.at}$s") + listOfNotNull(if (r.hand) HAND else r.crc?.let { r.landed?.let { l -> r.sent?.let { "$UP$l $it" } } })).joinToString("\t", postfix = "\n")
+        val s = if (r.old || r.seen) "" else " $stamp"
+        return (listOf(Tsv.escape(k.first), java.lang.Long.toUnsignedString(k.second), r.tag, r.crc?.let { "$it$s" } ?: "$NONE${r.at}$s") + listOfNotNull(if (r.hand) HAND else if (r.seen) DAP else r.crc?.let { r.landed?.let { l -> r.sent?.let { "$UP$l $it" } } })).joinToString("\t", postfix = "\n")
     }
 
     private fun append(k: Pair<String, Long>, r: Row) {
@@ -134,6 +140,7 @@ class LyricTags(
         private const val FIELDS = 4
         private const val NONE = "-"
         private const val HAND = "hand"
+        private const val DAP = "dap"
         private const val UP = "up "
     }
 }

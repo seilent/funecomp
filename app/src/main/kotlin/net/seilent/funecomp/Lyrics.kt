@@ -225,26 +225,37 @@ object Lyrics {
         val version = d.hello?.version ?: ""
         refused.removeAll { it.first == spec && it.second != version }
         val skip = done + refused.filter { it.first == spec }.map { it.third }
-        tags(c)
+        val rows = tags(c)
         val unit = Remote.store
         val held = LyricsPlan.held(d) { tried(it) in skip }
         val marked = try {
-            held.mapNotNull { h -> h.keys.firstNotNullOfOrNull { n.marked(key(h.title, it, h.album, h.durationMs)) }?.let { h to it } }
+            held.mapNotNull { h -> h.keys.firstNotNullOfOrNull { n.marked(key(h.title, it, h.album, h.durationMs)) }?.let { h to it } }.filter { (h, _) ->
+                (h.from == null || h.from == Enums.FetchSrc.netease).also { if (!it) unmark(h, n) }
+            }
         } catch (e: LyricsFileException) {
             Log.w(Remote.TAG, "nemix marker: $e")
             emptyList()
         }
         val markedIds = marked.mapTo(HashSet()) { it.first.track }
         val checks = if (unit == null) emptyList() else held.filter { h ->
-            if (h.track in markedIds) return@filter false
+            val from = h.from
+            if (h.track in markedIds || from == Enums.FetchSrc.hand) return@filter false
+            if (from != null) {
+                val r = rows.raw(unit, h.track)
+                val tag = tag(h)
+                if (r == null || r.crc == null && r.tag == tag) rows.seen(unit, h.track, tag)
+                if (r != null && (r.hand || r.tag != tag || r.sent != null && r.old)) return@filter true
+                once("lyrics ${java.lang.Long.toUnsignedString(h.track)} kept, dap copy from ${Enums.FetchSrc.names[from]}")
+                return@filter false
+            }
             val r = recorded(unit, h.track)
-            if (r == null || r.tag != tag(h) || r.old) return@filter true
+            if (r == null || r.seen || r.tag != tag(h) || r.old) return@filter true
             once("lyrics ${java.lang.Long.toUnsignedString(h.track)} checked before, ${r.crc ?: "none"}")
             false
         }
         val checkIds = checks.mapTo(HashSet()) { it.track }
-        val wants = LyricsPlan.wants(d) { it.track in markedIds || it.track in checkIds || tried(it) in skip }
-        val upgrades = if (d.lyricsSyl) LyricsPlan.upgrades(d) { it.track in markedIds || it.track in checkIds || tried(it) in skip } else emptyList()
+        val wants = LyricsPlan.wants(d) { it.from == Enums.FetchSrc.hand || it.track in markedIds || it.track in checkIds || tried(it) in skip }
+        val upgrades = if (d.lyricsSyl) LyricsPlan.upgrades(d) { it.from == Enums.FetchSrc.hand || it.track in markedIds || it.track in checkIds || tried(it) in skip } else emptyList()
         for ((h, reason) in marked.filter { it.first.playing }) if (!replace(h, reason, gen, card, l, n, spec, version, unit, at)) return
         for (h in checks.filter { it.playing }) if (!check(h, gen, card, l, n, spec, version, unit, at)) return
         for (w in wants) if (!want(w, gen, card, l, n, spec, version, unit, at)) return
@@ -431,6 +442,7 @@ object Lyrics {
         hand(h, gen, n, spec, version, unit, at)?.let { return it }
         val t = tried(h)
         val tag = tag(h)
+        if (h.from != null && recorded(unit, h.track)?.let { it.crc != null && it.sent == null && it.tag == tag } == true) return true
         val id = java.lang.Long.toUnsignedString(h.track)
         val chain = chain(query(h), t, l, n, once = true) ?: return false
         if (!on) return false

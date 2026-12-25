@@ -8,7 +8,9 @@ import android.net.Uri
 import android.util.Log
 import net.seilent.funecomp.sources.LrcRed
 import net.seilent.funecomp.sources.LyricsPlus
+import net.seilent.funecomp.sources.NetEase
 import net.seilent.funecomp.sources.Unison
+import net.seilent.funekit.artist.Lrclib
 import net.seilent.funekit.artist.UrlHttp
 import java.net.URI
 
@@ -39,6 +41,6 @@ class LyricSite : ContentProvider() {
     companion object {
         const val PREFS = "lyrsite"
         const val BASE = "base"
-        private val HOSTS = listOf(LrcRed.BASE, LyricsPlus.BASE, Unison.BASE).mapTo(HashSet()) { URI(it).host }
+        private val HOSTS = listOf(LrcRed.BASE, LyricsPlus.BASE, Unison.BASE, Lrclib.BASE, NetEase.SEARCH).mapTo(HashSet()) { URI(it).host }
     }
 }
