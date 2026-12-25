@@ -10,6 +10,7 @@ import net.seilent.funecomp.link.LyrGet
 import net.seilent.funecomp.linkapi.LinkLyrics
 import net.seilent.funecomp.proto.LrcReply
 import net.seilent.funecomp.proto.LyrLine
+import net.seilent.funecomp.proto.SkipRec
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
 import net.seilent.funecomp.proto.gen.Proto
@@ -69,6 +70,7 @@ object Lyrics {
     internal val breakers = LyricSet.ORDER.associateWith { Sweep.Breaker({ SystemClock.elapsedRealtime() }, BREAKER_TRIP, BREAKER_PAUSE_MS) }
     @Volatile private var exec = executor()
     private var context: Context? = null
+    private var fetches: FetchSkips? = null
     internal var lrclib: Lrclib? = null
         private set
     internal var netease: NetEase? = null
@@ -84,6 +86,8 @@ object Lyrics {
         private set
     private val picking = ConcurrentHashMap.newKeySet<Long>()
     private val done = HashSet<Pair<Long, String>>()
+    private val lists = HashMap<Pair<Int, Long>, Listed>()
+    private val unlisted = HashMap<Pair<Pair<Int, Long>, Long?>, Int>()
     private val said = HashSet<String>()
     private val attempts = HashMap<Pair<Pair<Long, String>, Long?>, Int>()
     private val refused = HashSet<Triple<String, String, Pair<Long, String>>>()
@@ -108,7 +112,8 @@ object Lyrics {
         sources = LyricSources(p.getBoolean(LyricSources.LRCLIB, true), p.getBoolean(LyricSources.NETEASE, true), LyricSources.order(p.getString(ORDER, null), LyricSet.ORDER), LyricSet.SYLLABLE.associateWith { p.getBoolean(it, true) })
         val version = app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "0"
         val dir = File(app.filesDir, "lyrics")
-        val net = http ?: UrlHttp()
+        val net = FetchSkips(http ?: UrlHttp())
+        fetches = net
         lrclib = Lrclib(dir, net, Agents.of(version), { sources.lrclib })
         val n = NetEase(dir, net, version, { sources.netease }, log = { Log.i(Remote.TAG, it) })
         netease = n
@@ -141,6 +146,7 @@ object Lyrics {
         queued.set(false)
         refused.clear()
         context = null
+        fetches = null
         lrclib = null
         netease = null
         lrcred = null
@@ -209,6 +215,8 @@ object Lyrics {
         val gen = generation
         if (doneGen != gen) {
             done.clear()
+            lists.clear()
+            unlisted.clear()
             attempts.clear()
             said.clear()
             doneGen = gen
@@ -258,6 +266,21 @@ object Lyrics {
         val upgrades = if (d.lyricsSyl) LyricsPlan.upgrades(d) { it.from == Enums.FetchSrc.hand || it.track in markedIds || it.track in checkIds || tried(it) in skip } else emptyList()
         for ((h, reason) in marked.filter { it.first.playing }) if (!replace(h, reason, gen, card, l, n, spec, version, unit, at)) return
         for (h in checks.filter { it.playing }) if (!check(h, gen, card, l, n, spec, version, unit, at)) return
+        val ask = if (d.fetchShare && at.known()) wants.map { it.track }.filter { card to it !in lists } else emptyList()
+        if (ask.isNotEmpty()) {
+            if (blocked(gen)) return
+            val sent = SystemClock.elapsedRealtime()
+            val skips = Remote.fetchSkip(ask, at.rev.takeIf { at.snap == null }, at.snap)
+            if (gen != generation || Remote.linkCut()) return
+            for (k in ask.map { card to it }) {
+                if (skips == null) {
+                    failed(k, at)
+                } else {
+                    lists[k] = Listed(skips.filter { it.track == k.second }, sent)
+                    unlisted -= k to at.field
+                }
+            }
+        }
         for (w in wants) if (!want(w, gen, card, l, n, spec, version, unit, at)) return
         for (h in upgrades) if (!upgrade(h, gen, card, l, n, spec, version, unit, at)) return
         for ((h, reason) in marked.filterNot { it.first.playing }) if (!replace(h, reason, gen, card, l, n, spec, version, unit, at)) return
@@ -326,17 +349,21 @@ object Lyrics {
         return sources.ordered.all { breakers.getValue(it).open }
     }
 
-    private fun chain(q: Lrclib.Query, t: Pair<Long, String>, l: Lrclib, n: NetEase, s: LyricSources = sources, once: Boolean = false): LyricChain.Chain? {
+    private fun chain(q: Lrclib.Query, t: Pair<Long, String>, l: Lrclib, n: NetEase, s: LyricSources = sources, once: Boolean = false, reqs: Set<Long> = emptySet()): LyricChain.Chain? {
+        val f = if (reqs.isEmpty()) null else FetchSkips.Want(reqs)
+        fetches?.want = f
         val chain = try {
-            LyricChain(s, { l.get(it, run = null) }, { n.get(it, run = null) }, plugins(null, once), LyricSet.SYLLABLE, LrcForms.level(caps())) { breakers.getValue(it).open }.get(q)
+            LyricChain(s, { l.get(it, run = f?.run) }, { n.get(it, run = f?.run) }, plugins(null, once), LyricSet.SYLLABLE, LrcForms.level(caps())) { breakers.getValue(it).open }.get(q)
         } catch (e: LyricsFileException) {
             Log.w(Remote.TAG, "lyrics ${java.lang.Long.toUnsignedString(t.first)}: ${LyricPicks.what(e)}")
             done += t
             return null
         }
+        val held = f?.held.orEmpty()
+        if (held.isNotEmpty()) Log.i(Remote.TAG, "lyrics ${java.lang.Long.toUnsignedString(t.first)} held ${held.values.sum()}")
         for ((id, o) in chain.outcome) {
             when (o) {
-                LyricChain.Outcome.Answered -> breakers.getValue(id).result(false)
+                LyricChain.Outcome.Answered -> if (id !in held || f != null && id in f.sent) breakers.getValue(id).result(false)
                 is LyricChain.Outcome.Failed -> {
                     Log.w(Remote.TAG, "lyrics $id ${java.lang.Long.toUnsignedString(t.first)}: ${LyricPicks.what(o.e)}")
                     breakers.getValue(id).result(true)
@@ -352,7 +379,25 @@ object Lyrics {
         if (w.track in picking) return true
         recorded(unit, w.track)?.takeIf { it.hand }?.let { unhand(unit, w.track, it, "copy gone") }
         val t = tried(w)
-        val chain = chain(query(w), t, l, n) ?: return false
+        val list = lists[card to w.track]
+        var recs = list?.live().orEmpty()
+        if (list != null && recs.isNotEmpty() && !list.read) {
+            val r = Remote.lyrGet(w.track)
+            if (gen != generation || Remote.linkCut()) return false
+            if (r is LyrGet.Outcome.Lines && (w.plain || r.kind == Enums.LyricsKind.synced)) {
+                Log.i(Remote.TAG, "lyrics ${java.lang.Long.toUnsignedString(w.track)} kept, dap fetched ${Enums.LyricsKind.names[r.kind]}")
+                done += t
+                return true
+            }
+            if (r is LyrGet.Outcome.Lines || r is LyrGet.Outcome.None || r is LyrGet.Outcome.Failed && r.code == Err.notFound) {
+                list.read = true
+            } else {
+                Log.i(Remote.TAG, "lyrics ${java.lang.Long.toUnsignedString(w.track)} asked whole, dap read error ${(r as? LyrGet.Outcome.Failed)?.code ?: "none"}")
+                failed(card to w.track, at)
+                recs = emptyList()
+            }
+        }
+        val chain = chain(query(w), t, l, n, left(w, recs), reqs = held(w, recs)) ?: return false
         if (!on) return false
         val found = chain.found
         if (found == null || !found.synced && !w.plain) {
@@ -372,6 +417,30 @@ object Lyrics {
         if (code in repeats) refused += Triple(spec, version, t)
         if (code == OK) n.unmark(listOf(w.artist, w.artists.joinToString(", ")).distinct().map { key(w.title, it, w.album, w.durationMs) })
         return true
+    }
+
+    private class Listed(private val recs: List<SkipRec>, private val at: Long) {
+        var read = false
+
+        fun live() = recs.filter { r -> r.ageS?.let { it * 1000 + SystemClock.elapsedRealtime() - at < Proto.fetchSkipS * 1000L } == true }
+    }
+
+    private fun failed(k: Pair<Int, Long>, at: Rev) {
+        val a = (unlisted[k to at.field] ?: 0) + 1
+        unlisted[k to at.field] = a
+        if (a >= TRIES) lists[k] = Listed(emptyList(), 0)
+    }
+
+    private fun held(w: LyricsPlan.Want, recs: List<SkipRec>): Set<Long> {
+        val (lrclib, netease) = listOf(Enums.FetchSrc.lrclib, Enums.FetchSrc.netease).map { src -> recs.filter { it.src == src }.mapNotNull { it.req } }
+        val search = FetchSkips.lrclibSearch(w.title, w.artist)
+        return (if (search in lrclib) lrclib.filter { it != search } + netease else netease).toSet()
+    }
+
+    private fun left(w: LyricsPlan.Want, recs: List<SkipRec>) = when (w.from?.takeIf { from -> !w.plain && recs.any { it.src == from } }) {
+        Enums.FetchSrc.lrclib -> sources.copy(lrclib = false)
+        Enums.FetchSrc.netease -> sources.copy(netease = false)
+        else -> sources
     }
 
     private fun replace(h: LyricsPlan.Held, reason: String, gen: Int, card: Int, l: Lrclib, n: NetEase, spec: String, version: String, unit: String?, at: Rev): Boolean {
@@ -805,6 +874,7 @@ object Lyrics {
                 try {
                     exec.execute {
                         done.removeAll { it.first == track }
+                        lists.keys.removeAll { it.second == track }
                         poke()
                     }
                 } catch (_: RejectedExecutionException) {

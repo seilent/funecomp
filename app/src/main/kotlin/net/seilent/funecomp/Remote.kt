@@ -47,6 +47,7 @@ import net.seilent.funecomp.proto.ArtPickReply
 import net.seilent.funecomp.proto.Bye
 import net.seilent.funecomp.proto.DraftReply
 import net.seilent.funecomp.proto.EqPresetReply
+import net.seilent.funecomp.proto.FetchSkipReply
 import net.seilent.funecomp.proto.GraphicBand
 import net.seilent.funecomp.proto.Groups
 import net.seilent.funecomp.proto.HelloReply
@@ -57,6 +58,7 @@ import net.seilent.funecomp.proto.Node
 import net.seilent.funecomp.proto.Profile
 import net.seilent.funecomp.proto.Req
 import net.seilent.funecomp.proto.SetReply
+import net.seilent.funecomp.proto.SkipRec
 import net.seilent.funecomp.proto.SourceJpeg
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.SvcKey
@@ -1732,6 +1734,16 @@ object Remote : Control, LinkPort {
     }
 
     fun lyrGet(track: Long): LyrGet.Outcome? = link?.session?.let { LyrGet(it).run(track) }
+
+    fun linkCut(): Boolean = link?.session?.let { it.closedReason != null || it.hello == null } ?: true
+
+    fun fetchSkip(tracks: List<Long>, libRev: Long?, snapRev: Long?): List<SkipRec>? {
+        val s = link?.session ?: return null
+        val r = s.call(Msg.FETCH_SKIP, Req.fetchSkip(tracks, libRev, snapRev))
+        val skips = (r as? Session.Result.Ok)?.let { FetchSkipReply.from(it.body).skips }
+        Log.i(TAG, "fetch skip ${tracks.joinToString(",") { java.lang.Long.toUnsignedString(it) }} -> ${if (r is Session.Result.Failed) "error ${r.error.code}" else skips?.let { "${it.size} skips" } ?: r.javaClass.simpleName.lowercase()}")
+        return skips
+    }
 
     override fun libGet(view: Int, parent: String, offset: Long) {
         val lib = device.lib
