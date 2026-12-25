@@ -24,7 +24,7 @@ fun BackRing(ring: Float = Tok.backRing, stroke: Float? = null, x: Float = Tok.b
     val ui = LocalUi.current
     val press = rememberPress()
     Box(
-        Modifier.size(ui.px(x + ring).dp(), ui.px(y + ring).dp()).drawWithContent { clipRect(0f, 0f, ui.px(ui.w), ui.px(ui.h)) { this@drawWithContent.drawContent() } }
+        Modifier.size(ui.px(x + ring).dp(), ui.px(y + ring).dp()).drawWithContent { clipRect(0f, -ui.scale.headerDrop.toFloat(), ui.px(ui.w), ui.px(ui.h)) { this@drawWithContent.drawContent() } }
             .press({ onBack() }, press = press, tag = "back"),
     ) {
         Box(Modifier.at(ui.px(x), ui.px(y), unbounded = true)) { Ring(ring, GlyphName.BACK, Look.Focus(true), press = press, tag = "back", stroke = stroke, glyphSize = glyph) }
