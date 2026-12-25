@@ -40,6 +40,7 @@ import net.seilent.funekit.screens.settings.valueSheet
 
 internal const val REMEDY = "settings > system > pair phone app"
 internal const val PHONE_APP_PATH = "settings > system > phone app"
+private const val DAP_BLUETOOTH_PATH = "pull down > bluetooth"
 private const val PAIR_DEVICE = "pair a dap"
 private const val PAIRING = "pairing"
 private const val PAIRED = "paired"
@@ -88,6 +89,7 @@ internal fun connectionLines(link: LinkView, bonded: List<Bonded>, gated: Boolea
     add("dap", link.device ?: "not set", "device")
     add("status", statusText(link), "status")
     if (phoneAppPath != null && link.bye == Enums.ByeReason.companionOff && link.phase != Phase.LIVE) add(phoneAppPath, "", "phoneapp", info = true)
+    if (link.permission && link.bye == Enums.ByeReason.bluetoothOff && link.phase != Phase.LIVE && !link.bluetoothOff) add(DAP_BLUETOOTH_PATH, "", "byebtoff", info = true)
     val remedy = link.bye == Enums.ByeReason.refused && link.phase != Phase.LIVE
     val unpaired = link.address?.let { a -> bonded.none { it.address.equals(a, ignoreCase = true) } } ?: bonded.none { it.companion }
     val hint = link.permission && link.phase != Phase.LIVE && unpaired
@@ -178,7 +180,7 @@ internal fun ConnectionPage(ctx: Ctx, link: LinkView, gated: Boolean = false, ph
                     if (list.size == 1 && list[0].address == null) ctx.control.pairDevice() else if (list.isNotEmpty()) deviceSheet(i, link.address ?: link.device)
                 }
             }
-            "status", "phoneapp", "remedy" -> tryAgain
+            "status", "phoneapp", "byebtoff", "remedy" -> tryAgain
             "btsettings" -> { _ -> ctx.control.openBluetoothSettings() }
             "online" -> { _ -> ctx.nav.push(Page.Online()) }
             "background" -> { _ -> ctx.control.allowBackground() }

@@ -385,6 +385,7 @@ object Remote : Control, LinkPort {
         phoneCover.clear()
         phoneKit.poke()
         everLive = false
+        bye = null
         installing = false
         bluetoothOff = false
         phase(Phase.NONE)

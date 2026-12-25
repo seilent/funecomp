@@ -55,7 +55,7 @@ private val LAYERS = setOf("sheet", "send", "toast")
 private val PASSES = setOf("toast", "pick.focus")
 private val KEYS = setOf(HostKey.MEDIA_NEXT, HostKey.MEDIA_FAST_FORWARD)
 private val KEPT = (
-    listOf("device", "status", "phoneapp", "pairhint", "remedy", "pairpath", "btsettings", "online", "background", "media", "notification", "reconnect", "npidle", "update", "disconnect").map { "conn.$it" } +
+    listOf("device", "status", "phoneapp", "byebtoff", "pairhint", "remedy", "pairpath", "btsettings", "online", "background", "media", "notification", "reconnect", "npidle", "update", "disconnect").map { "conn.$it" } +
     listOf("pick", "send", "info").map { "apps.$it" } +
     listOf("check", "info", "release").map { "update.$it" } +
     listOf("check", "info", "card", "path", "need", "send", "release", "autoupdate", "pick", "auto", "pre", "player.line", "player").map { "fw.$it" } +
