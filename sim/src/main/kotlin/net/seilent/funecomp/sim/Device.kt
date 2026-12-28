@@ -4529,7 +4529,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         val why = when {
             size < trailer -> DAMAGED
             opts.updKeys?.contains(st.keyId) == false -> "signed with an unknown key"
-            st.board != board.name || !st.formFor(board.name) -> "not for this player"
+            st.board != board.name || st.gl != board.gl -> "not for this player"
             size - trailer != st.size || !PKG_NAME.matches(st.version) || ".." in st.version -> DAMAGED
             st.pin != imageBuild() -> "for fune ${st.pinVersion}"
             st.seq < runningSeq() || ((on || goes) && st.seq < (if (goes) pkgGoMin() else pkgMinSeq())) -> "older"

@@ -149,7 +149,6 @@ class Player(
         if (!FwKeys.verify(point, sig, FwKeys.PLAYER_TAG)) return FirmwareRefused(Firmware.DAMAGED, "ecdsa")
         val e = o.entry
         if (st.board != o.board || st.version != e.version || st.seq != e.seq || st.pin != o.file.pin || st.pinVersion != o.file.image) return FirmwareRefused(Firmware.DAMAGED, "fields")
-        if (!st.formFor(o.board)) return FirmwareRefused(Firmware.DAMAGED, "form")
         if (o.file.size != st.size + st.notesSize + st.helperSize + o.file.sigSize + PlStatement.TAIL) return FirmwareRefused(Firmware.DAMAGED, "size")
         return null
     }
@@ -348,7 +347,7 @@ class Player(
 
     fun bound(sig: ByteArray, board: String, imageBuild: String?): Boolean {
         val st = PlStatement.parse(sig)
-        if (st != null && st.board == board && st.formFor(board) && st.pin == imageBuild) return true
+        if (st != null && st.board == board && st.pin == imageBuild) return true
         log("player refused ${st?.version ?: "-"} $board bound")
         return false
     }
