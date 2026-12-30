@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import net.seilent.funecomp.link.Session
 import net.seilent.funecomp.link.UpdPush
 import net.seilent.funecomp.proto.FwStatement
+import net.seilent.funecomp.proto.HelloReply
 import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.proto.gen.Err
@@ -29,6 +30,7 @@ import net.seilent.funecomp.push.Release
 import net.seilent.funecomp.push.Releases
 import net.seilent.funecomp.push.Sums
 import net.seilent.funecomp.state.CardView
+import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.PushGate
 import net.seilent.funecomp.ui.CARD_FULL
 import net.seilent.funecomp.ui.CHECKING
@@ -91,6 +93,8 @@ object Firmwares {
     private const val RELEASE = "release"
     private const val PICKED = "picked"
     private const val KEEP_MS = 24L * 60 * 60 * 1000
+    private val INSIDE = setOf("a30", "a40", "a50", "m500")
+    private val NEEDED = Regex("no space, (\\d{1,9}) MB needed")
     private val exec = Executors.newSingleThreadExecutor { Thread(it, "firmware").apply { isDaemon = true } }
     private val main = Handler(Looper.getMainLooper())
     private var context: Context? = null
@@ -106,6 +110,7 @@ object Firmwares {
     @Volatile private var linked: String? = null
     @Volatile private var updSig = false
     @Volatile private var updater: Boolean? = null
+    @Volatile private var noImage: String? = null
     @Volatile private var checkedSig: Boolean? = null
     @Volatile private var unsigned = false
     private val sendExec = Executors.newSingleThreadExecutor { Thread(it, "firmware-send").apply { isDaemon = true } }
@@ -331,6 +336,7 @@ object Firmwares {
         this.version = version
         this.updSig = updSig
         this.updater = updater
+        noImage = board.takeIf { !updater && it in INSIDE }
         seen(board, version)
         cardWait = null
         batteryWait = null
@@ -361,7 +367,7 @@ object Firmwares {
             set { it.copy(send = "", info = "", paused = false) }
         }
         if (pending == null) held?.takeIf { it.unit == unit }?.let { restore(it, updater) }
-        if (swapped) set { if (sent(it) || it.info == CARD_FULL) it.copy(info = "") else it }
+        if (swapped) set { if (sent(it) || it.info == CARD_FULL || it.kind == SendKind.Image && it.info == Players.NO_ROOM) it.copy(info = "") else it }
         if (checked.let { it != null && it != board }) {
             main.post { other() }
             return
@@ -542,9 +548,13 @@ object Firmwares {
         if (Remote.apps.bulk) return Apps.SENDING
         if (!d.has(if (pkg) "playerPkg" else "update")) return UPDATE_NEEDED
         if (PushGate.headset(d)) return PushGate.BLUETOOTH
-        if (PushGate.card(d)) return CardView.REFUSED
+        if (!cardless(pkg, d) && PushGate.card(d)) return CardView.REFUSED
         return null
     }
+
+    private fun stages(h: HelloReply) = h.board in INSIDE && h.has("update")
+
+    internal fun cardless(pkg: Boolean, d: DeviceState) = !pkg && d.hello?.let(::stages) == true
 
     private fun beginRefusal(src: Source): String? = refusal(src.pkg != null) ?: battery(!src.begun, src.pkg != null)
 
@@ -713,6 +723,8 @@ object Firmwares {
         val go = p?.takeIf { !it.auto && h.has("pkgGo") && it.tap?.let { t -> fresh(t) } == true }
         src.went = go != null
         val kind = if (p != null) UpdPush.Kind.Package(b, src.size, unhex(sum.sha256), p.held.sig, go != null) else UpdPush.Kind.Image(b, src.size, sum.md5, src.sig)
+        val inside = !pkg && stages(h)
+        val full = if (inside) Players.NO_ROOM else CARD_FULL
         var end = false
         val again = go != null && src.goSent && Players.goOpen(src.unit, go.version)
         val got = UpdPush(s, kind, src.open, gate = {
@@ -742,6 +754,11 @@ object Firmwares {
         src.done = r is UpdPush.Outcome.Done
         if (r is UpdPush.Outcome.Done) done(src).let { n -> src.end(Pushed.Sent, doneText(n), if (src.went) Players.GO else if (n == FwNote.Installs) Players.ON else Players.OFF) }
         if (src.stopped) return upd { it }
+        if (inside && end && r is UpdPush.Outcome.Failed && r.error?.code == Err.busy) {
+            src.end(Pushed.Failed, SEND_FAILED)
+            if (pending === src) pending = null
+            return upd { it.copy(send = "", info = SEND_FAILED) }
+        }
         return when (r) {
             is UpdPush.Outcome.Done -> {
                 if (pending === src) pending = null
@@ -756,7 +773,7 @@ object Firmwares {
             } else {
                 val why = when (r.code) {
                     Enums.AbortCode.writeError -> WRITE_ERROR
-                    Enums.AbortCode.noSpace -> CARD_FULL
+                    Enums.AbortCode.noSpace -> full
                     Enums.AbortCode.offsetMismatch -> SEND_FAILED
                     else -> SEND_FAILED
                 }
@@ -781,11 +798,11 @@ object Firmwares {
                 val why = when {
                     pkg -> if (r.error?.text == "refused") DAP_REFUSED else r.error?.text?.takeIf { it.isNotEmpty() }?.let { clean(it) } ?: SEND_FAILED
                     r.error?.code == Err.badSignature -> sigLine(r.error?.text, src)
-                    else -> unitText(r.error?.code, r.error?.text)
+                    else -> unitText(r.error?.code, r.error?.text, full)
                 }
                 src.end(Pushed.Failed, why)
                 if (pending === src) pending = null
-                upd { it.copy(send = "", info = why, need = if (why == CARD_FULL && !pkg) mb(shortfall(src)) else 0) }
+                upd { it.copy(send = "", info = why, need = if (pkg) 0 else needed(why, src, r.error?.text)) }
             }
         }
     }
@@ -796,15 +813,21 @@ object Firmwares {
     }
 
     private fun shortfall(src: Source, held: Long = src.at): Long {
-        if (!src.begun) return 0
+        if (!src.begun || cardless(src.pkg != null, Remote.device)) return 0
         val free = Remote.device.playback.state.cardFreeMiB ?: return 0
         return src.size - held + RESERVE - (free shl 20)
     }
 
     private fun mb(bytes: Long) = if (bytes > 0) (bytes + 999_999) / 1_000_000 else 0
 
-    private fun unitText(code: Int?, text: String?) = when {
-        code == Err.noSpace || text == "no space" -> CARD_FULL
+    private fun needed(why: String, src: Source, text: String?): Long = when (why) {
+        CARD_FULL -> mb(shortfall(src))
+        Players.NO_ROOM -> text?.let { NEEDED.matchEntire(it) }?.groupValues?.get(1)?.toLong() ?: 0L
+        else -> 0L
+    }
+
+    private fun unitText(code: Int?, text: String?, full: String) = when {
+        code == Err.noSpace || text == "no space" -> full
         text == "md5" -> DAMAGED
         text == "refused" -> DAP_REFUSED
         else -> text?.takeIf { it.isNotEmpty() }?.let { clean(it) } ?: SEND_FAILED
@@ -878,7 +901,7 @@ object Firmwares {
         val ver = version
         val sig = updSig
         val v: (FirmwareView) -> FirmwareView = try {
-            val r = Checks.request(c, Checks.FIRMWARE) { f.check(b, ver, prefs(c).getBoolean(PRE, true), sig) }
+            val r = Checks.request(c, Checks.FIRMWARE) { f.check(b.takeUnless { it == noImage }, ver, prefs(c).getBoolean(PRE, true), sig) }
             if (updater == false) return false
             if (r is Firmware.Check.RateLimited || b == board && ver == version) awaiting?.let { e ->
                 awaiting = null

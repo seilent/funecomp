@@ -13,6 +13,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import net.seilent.funecomp.Firmwares
+import net.seilent.funecomp.Players
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.PushGate
 import java.util.Locale
@@ -136,13 +137,13 @@ internal fun firmwareItems(ctx: Ctx, view: FirmwareView, player: PlayerView, cur
     val sending = view.send.isNotEmpty()
     return buildList {
         add(FwItem("check", view.status, "check") { ctx.control.firmwareCheck() })
-        val live = view.send.startsWith("${view.kind.word} ") && PushGate.receiver(ctx.device) && !ctx.device.cardDown
+        val live = view.send.startsWith("${view.kind.word} ") && PushGate.receiver(ctx.device) && (!ctx.device.cardDown || Firmwares.cardless(view.kind == SendKind.Package, ctx.device))
         val ended = player.title.isEmpty() && (view.note == FwNote.Installs || view.note == FwNote.Confirm)
         val line = if (ended) "" else view.info.ifEmpty { if (live) DeviceState.RECEIVER_MODE else "" }
         if (line.isNotEmpty()) add(FwItem(line, "", "info", info = true))
         if (view.note == FwNote.Unsigned) add(FwItem(AUTO_PATH, "", "card", info = true))
         if (view.note == FwNote.Ready) add(FwItem(PATH, "", "path", info = true))
-        if (view.info == CARD_FULL && view.need > 0) add(FwItem("${view.need} mb needed", "", "need", info = true))
+        if ((view.info == CARD_FULL || view.info == Players.NO_ROOM) && view.need > 0) add(FwItem("${view.need} mb needed", "", "need", info = true))
         if (sending) add(FwItem(view.kind.word, sendValue(view), "send") {
             ctx.sheet.open(view.kind.word, listOf(STOP_SENDING, CANCEL), owner = SEND_SHEET, infoLines = { listOf(sendValue(current())) }) {
                 if (it == 0 && current().send.isNotEmpty()) ctx.control.firmwareStopSend()

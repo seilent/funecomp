@@ -57,7 +57,7 @@ object Players {
     private const val DEV_BINARY = "remove the dev binary first"
     private const val CUT_OFF = "install cut off"
     private const val NOT_PLAYER = "not a player update"
-    private const val NO_ROOM = "not enough room on the dap"
+    internal const val NO_ROOM = "not enough room on the dap"
     private const val NOT_FIRMWARE = "not for this firmware"
     private const val OLDER = "older than installed"
     private const val NOT_MODEL = "not for this model"

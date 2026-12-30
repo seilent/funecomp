@@ -46,10 +46,13 @@ object Releases {
         "r1" -> "r1.upt"
         "a105" -> "a105.upt"
         "m500" -> "m500.upt"
+        "a30" -> "a30.upg"
+        "a40" -> "a40.upg"
+        "a50" -> "a50.upg"
         else -> null
     }
 
-    fun boardOf(name: String): String? = listOf("v1", "ap80", "r1", "a105", "m500").firstOrNull { assetName(it) == name }
+    fun boardOf(name: String): String? = listOf("v1", "ap80", "r1", "a105", "m500", "a30", "a40", "a50").firstOrNull { assetName(it) == name }
 
     private fun digest(a: J) = a["digest"].str?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase()
 
