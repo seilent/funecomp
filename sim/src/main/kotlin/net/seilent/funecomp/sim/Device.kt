@@ -2621,6 +2621,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             step != null -> stepVolume(volume, step, prefs["volumeStep"]?.toIntOrNull() ?: 5)
             else -> return Answer.Fail(Err.badValue, "no set or step")
         }.coerceIn(0, maxVolume)
+        opts.log("volume set=${set ?: "-"} step=${step ?: "-"} percent=${pct ?: "-"}, now ${volumePercent(volume)}")
         return changed()
     }
 
