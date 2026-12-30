@@ -1,11 +1,13 @@
 package net.seilent.funecomp.push
 
 import net.seilent.funecomp.proto.FwStatement
+import net.seilent.funekit.artist.Clock
 import net.seilent.funekit.artist.Fetch
 import net.seilent.funekit.artist.Http
 import net.seilent.funekit.artist.HttpRun
 import net.seilent.funekit.artist.HttpTooBig
 import net.seilent.funekit.artist.J
+import net.seilent.funekit.artist.Response
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -271,12 +273,24 @@ class Firmware(
 
     fun sha256(a: Asset, run: HttpRun?): String {
         val listed = a.sha256Url?.let { u ->
-            val r = http.get(u, mapOf("User-Agent" to ua), run)
+            val r = patient(run) { http.get(u, mapOf("User-Agent" to ua), run) }
             if (r.code != 200) throw IOException("http ${r.code}: $u")
             Releases.sha256Line(r.text) ?: throw FirmwareRefused(DAMAGED)
         }
         if (listed != null && a.digest != null && listed != a.digest) throw FirmwareRefused(DAMAGED)
         return listed ?: a.digest ?: throw FirmwareRefused("not verified")
+    }
+
+    private fun patient(run: HttpRun?, call: () -> Response): Response {
+        repeat(TRIES - 1) { attempt ->
+            val r = call()
+            if (r.code != 503 && r.code != 429) return r
+            val after = r.headers["retry-after"]?.trim()?.toLongOrNull()?.coerceAtLeast(0)
+            if (after != null && after > MAX_RETRY_AFTER_S) return r
+            val clock = Clock.SYSTEM
+            clock.condition().await(run, clock.now() + (after?.times(1000) ?: (BACKOFF_MS shl attempt))) { false }
+        }
+        return call()
     }
 
     fun download(rel: Release, accept: ((File) -> FirmwareRefused?)? = null, run: HttpRun?, progress: (Long, Long) -> Unit = { _, _ -> }): File {
@@ -307,18 +321,20 @@ class Firmware(
             var out: FileOutputStream? = null
             var have = from
             try {
-                val r = http.download(a.url, headers, fetch(a), run) { code, buf, n ->
-                    val o = out ?: FileOutputStream(part, code == 206).also {
-                        out = it
-                        if (code != 206) have = 0
+                val r = patient(run) {
+                    http.download(a.url, headers, fetch(a), run) { code, buf, n ->
+                        val o = out ?: FileOutputStream(part, code == 206).also {
+                            out = it
+                            if (code != 206) have = 0
+                        }
+                        over = n > size - have
+                        if (!over) {
+                            o.write(buf, 0, n)
+                            have += n
+                            progress(have, size)
+                        }
+                        !over
                     }
-                    over = n > size - have
-                    if (!over) {
-                        o.write(buf, 0, n)
-                        have += n
-                        progress(have, size)
-                    }
-                    !over
                 }
                 if (r.code == 416) part.delete()
                 if (a.listed && (r.code == 404 || r.code == 410)) throw FirmwareRefused(CHECK_FAILED, "http ${r.code}")
@@ -378,9 +394,11 @@ class Firmware(
         if (a.listed && (a.sigSize == null || a.sigDigest == null)) badEntry(rel, "sig size")
         if ((a.sigSize ?: 0) > FwStatement.MAX) if (a.listed) badEntry(rel, "sig size") else badSig(rel, "sig size")
         val got = ByteArrayOutputStream()
-        val r = http.download(url, headers(a), fetch(a), run) { _, buf, n ->
-            got.write(buf, 0, minOf(n, FwStatement.MAX + 1 - got.size()))
-            got.size() <= FwStatement.MAX
+        val r = patient(run) {
+            http.download(url, headers(a), fetch(a), run) { _, buf, n ->
+                got.write(buf, 0, minOf(n, FwStatement.MAX + 1 - got.size()))
+                got.size() <= FwStatement.MAX
+            }
         }
         if (a.listed && (r.code == 404 || r.code == 410)) badEntry(rel, "http ${r.code}")
         if (r.code != 200) throw IOException("http ${r.code}: $url")
@@ -427,6 +445,9 @@ class Firmware(
         const val DAMAGED = "file damaged"
         const val SIG_STEP = "sig"
         const val HOUR_MS = 60L * 60 * 1000
+        private const val TRIES = 4
+        private const val BACKOFF_MS = 2000L
+        private const val MAX_RETRY_AFTER_S = 60L
         const val LATER = "busy"
         const val OFFLINE = "no network"
         const val CHECK_FAILED = "check failed"
