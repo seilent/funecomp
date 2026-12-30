@@ -20,6 +20,7 @@ import net.seilent.funecomp.proto.State
 import net.seilent.funecomp.proto.gen.Enums
 import net.seilent.funecomp.state.DeviceState
 import net.seilent.funecomp.state.MediaGate
+import net.seilent.funecomp.state.PanelGuard
 import net.seilent.funecomp.state.RemoteVolume
 import net.seilent.funecomp.ui.Control
 import net.seilent.funekit.screens.host.VolumeLevel
@@ -42,6 +43,7 @@ class MediaLink(
         private set
     private var sending = false
     private var pending: Int? = null
+    private var guard = PanelGuard()
     private var scope: CoroutineScope? = null
 
     val active: Boolean get() = gate.mode != MediaGate.Mode.OFF
@@ -63,6 +65,7 @@ class MediaLink(
         release()
         scope?.cancel()
         scope = null
+        sending = false
     }
 
     fun notification(channel: String, open: PendingIntent, device: DeviceState): Notification? {
@@ -113,35 +116,44 @@ class MediaLink(
         volume = null
         volumeKey = null
         pending = null
+        guard = PanelGuard()
     }
 
     private fun remote(s: MediaSession, st: State) {
         val spec = RemoteVolume.spec(st)
         val key = listOf(spec.absolute, spec.max, st.volumeStepPct, st.maxVolumePct)
+        val moved = guard.state(st, SystemClock.elapsedRealtime(), SystemClock.uptimeMillis())
+        if (moved) pending = pending?.takeIf { it == 0 }
         val v = volume
         if (v == null || key != volumeKey) {
             val p = provider(spec, st)
             volume = p
             volumeKey = key
             s.setPlaybackToRemote(p)
-        } else if (v.currentVolume != spec.current && !sending) {
+        } else if (v.currentVolume != spec.current && (moved || !sending)) {
             v.currentVolume = spec.current
         }
+        stand()
     }
+
+    private fun stand() = guard.level(if (gate.mode == MediaGate.Mode.ACTIVE) volume?.currentVolume ?: 0 else 0, SystemClock.elapsedRealtime())
 
     private fun provider(spec: RemoteVolume.Spec, st: State): VolumeProvider {
         val type = if (spec.absolute) VolumeProvider.VOLUME_CONTROL_ABSOLUTE else VolumeProvider.VOLUME_CONTROL_RELATIVE
         val jobs = scope ?: CoroutineScope(SupervisorJob() + Dispatchers.Main).also { scope = it }
         return object : VolumeProvider(type, spec.max, spec.current) {
             override fun onAdjustVolume(direction: Int) {
+                guard.key(SystemClock.uptimeMillis())
                 if (direction == 0) return
                 val d = if (direction > 0) 1 else -1
                 jobs.launch { quiet("volume step $d") { level.step(d) } }
             }
 
             override fun onSetVolumeTo(v: Int) {
-                val pct = RemoteVolume.percent(v, st) ?: return
-                currentVolume = v.coerceIn(0, spec.max)
+                val to = guard.set(v, currentVolume, SystemClock.elapsedRealtime(), SystemClock.uptimeMillis())
+                val pct = RemoteVolume.percent(to, st) ?: return
+                currentVolume = to.coerceIn(0, spec.max)
+                stand()
                 send(jobs, pct)
             }
         }

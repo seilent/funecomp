@@ -165,6 +165,7 @@ class LinkService : Service() {
         address = spec?.takeIf { it.startsWith(RFCOMM) }?.removePrefix(RFCOMM)
         address?.let { sink(it) }
         if (intent?.getBooleanExtra(EXTRA_UPDATED, false) == true) Log.i(Remote.TAG, "reconnect start")
+        if (spec != Remote.linkSpec) media.off()
         if (spec == null || !Remote.start(this, spec)) {
             prefs().edit().remove(Main.WANTED).apply()
             stopSelf(startId)

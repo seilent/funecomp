@@ -53,3 +53,52 @@ object RemoteVolume {
 
     private fun ceil(a: Int, b: Int) = (a + b - 1) / b
 }
+
+class PanelGuard {
+    private var place: List<Int?>? = null
+    private var kept = false
+    private var upAt: Long? = null
+    private var asked: Int? = null
+    private var askedAt = 0L
+    private var carried = false
+
+    fun state(s: State, now: Long, uptime: Long): Boolean {
+        stood(now)
+        val at = listOf(s.output, s.volumeStepPct)
+        if (at == place) return false
+        kept = false
+        carried = place != null && recent(uptime)
+        upAt = null
+        place = at
+        return true
+    }
+
+    fun level(shown: Int, now: Long) {
+        upAt = if (shown > 0) upAt ?: now else null
+    }
+
+    fun key(uptime: Long) {
+        askedAt = uptime
+    }
+
+    fun set(v: Int, shown: Int, now: Long, uptime: Long): Int {
+        stood(now)
+        val recent = recent(uptime)
+        if (!recent) carried = false
+        val cut = !kept && (shown == 0 || carried || recent && (asked == 0 || v == asked))
+        asked = v
+        askedAt = uptime
+        return if (cut) v.coerceAtMost(1) else v
+    }
+
+    private fun recent(uptime: Long) = uptime - askedAt < PANEL_MS
+
+    private fun stood(now: Long) {
+        if (upAt?.let { now - it >= KEPT_MS } == true) kept = true
+    }
+
+    private companion object {
+        const val PANEL_MS = 1500L
+        const val KEPT_MS = 10_000L
+    }
+}
