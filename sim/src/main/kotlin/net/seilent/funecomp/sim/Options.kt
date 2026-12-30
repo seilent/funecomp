@@ -138,6 +138,7 @@ class Faults(specs: List<String>) {
     var restart = false
     var abortAt: Long? = null
     var abortCode = Enums.AbortCode.writeError
+    var stageFree: Long? = null
     var updAbortAt: Long? = null
     var updAbortCode = Enums.AbortCode.busy
     var copyMs: Long? = null
@@ -412,6 +413,7 @@ class Faults(specs: List<String>) {
                         abortCode = Enums.AbortCode.names.entries.firstOrNull { it.value == c }?.key ?: throw IllegalArgumentException("abort-at: unknown code in $v")
                     }
                 }
+                "stage-free" -> stageFree = v.toLongOrNull()?.takeIf { it >= 0 }?.let { it shl 20 } ?: throw IllegalArgumentException("stage-free: MiB missing in $v")
                 "upd-abort-at" -> {
                     updAbortAt = v.substringBefore('@').toLong()
                     v.substringAfter('@', "").takeIf { it.isNotEmpty() }?.let { c ->
@@ -807,7 +809,7 @@ class Options(
     init {
         if (!board.wifi && !faults.featuresGiven) faults.features = faults.features and Groups.mask("scrobWifi", "fetchShare").inv()
         if (!(board.wifi && board.svc) && !faults.featuresGiven) faults.features = faults.features and Groups.mask("svcLogin", "svcAccount", "appPkg").inv()
-        if (!board.imageInstall && !faults.featuresGiven) faults.features = faults.features and Groups.mask("update", "updSig").inv()
+        if (!board.imageInstall && minor < STAGE_MINOR && !faults.featuresGiven) faults.features = faults.features and Groups.mask("update", "updSig").inv()
         if (!board.playerPkg && !faults.featuresGiven) faults.features = faults.features and Groups.mask("playerPkg", "pkgGo").inv()
         if (minor < 2) faults.features = faults.features and Groups.mask("art", "lyrics", "update", "clockAuto").inv()
         if (minor < 5) faults.features = faults.features and Groups.mask("eqPresets").inv()
@@ -835,6 +837,7 @@ class Options(
         if (minor < 40) faults.features = faults.features and Groups.mask("fetchShare").inv()
         if (minor < 48) faults.features = faults.features and Groups.mask("artId").inv()
         if (minor < 53) faults.features = faults.features and Groups.mask("heartState").inv()
+        require(faults.stageFree == null || !board.imageInstall && minor >= STAGE_MINOR) { "stage-free models a30, a40 and a50 from minor $STAGE_MINOR" }
         require(minor < 23 || !faults.oldBind) { "bind, bind-window and bind-ms model a unit below minor 23" }
         require(minor >= 23 || faults.bindPendingMs == 0L) { "bind-pending needs minor 23" }
         require(cardEqAuto.none { it in cardEq }) { "card-eq and card-eq-auto name one file" }

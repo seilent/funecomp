@@ -144,6 +144,7 @@ private const val BATTERY_MINOR = 29
 private const val PREV_RESTART_MS = 3000L
 private const val MIB = 1L shl 20
 private const val UPDATE_RESERVE = 64L shl 20
+private const val STAGE_RESERVE = 1L shl 20
 private const val LIBRARY = 1
 private const val PHONE = 2
 private const val ARTISTS = "artists"
@@ -164,6 +165,7 @@ private const val USB_MODE = "usbMode"
 private const val HOLD = "hold"
 private const val LISTS_OFF = "playlists off"
 private val SWITCH_ROWS = setOf("kanaKeys", "normalization", BOOKS, PLAYLISTS, HISTORY, "nowPlayingWhenIdle", APPS)
+const val STAGE_MINOR = 58
 private val WALKMANS = setOf("a30", "a40", "a50")
 private const val MINOR_UPDATES = "minorUpdates"
 private const val FIRMWARE = "firmware"
@@ -601,6 +603,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private var artCache: Cached? = null
     private val encodes = ArrayDeque<Encode>()
     private var encodeFree = 0L
+    private val inside = opts.board.name in WALKMANS && opts.minor >= STAGE_MINOR
     private var upd: Upd? = null
     private var pkg: Pkg? = null
     private var pkgOut: Out? = null
@@ -969,7 +972,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if (faults.cardOld && edgeAt(now())?.mounted == true) return
         val p = push
         val o = pushOut
-        if (cardAbort() == Enums.AbortCode.noCard && ((p != null && !pushDropped && o != null) || (upd != null && updOut != null) || (pkg != null && pkgOut != null))) forceCard()
+        if (cardAbort() == Enums.AbortCode.noCard && ((p != null && !pushDropped && o != null) || (upd != null && updOut != null && !inside) || (pkg != null && pkgOut != null))) forceCard()
         if (p != null && !pushDropped && o != null) {
             cardPush(o)
             opts.log("card stop img name=${p.name} at=${p.data.size()}")
@@ -977,7 +980,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         }
         val u = upd
         val uo = updOut
-        if (u != null && uo != null) {
+        if (u != null && uo != null && !inside) {
             cardPush(uo)
             opts.log("card stop upd at=${u.part.length()}")
             send(uo, Msg.UPD_ABORT, UpdAbort(u.part.length(), cardAbort()).encode())
@@ -1052,7 +1055,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
     private fun dacRefuse() = if (faults.usbDac) Answer.Fail(Err.refused, USB_DAC_TEXT) else null
 
     private fun cardRefusal(type: Int, b: Node): Answer.Fail? {
-        if (cardEdges.isEmpty()) return null
+        if (cardEdges.isEmpty() || inside && (type == Msg.UPD_BEGIN || type == Msg.UPD_END)) return null
         val e = edgeAt(now())
         if (e == null || e.value == Enums.Card.ready) {
             if (queueLagging() && queueRefused(type, b)) return noCard()
@@ -2007,7 +2010,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         if ((type == Msg.IMG_END || type == Msg.UPD_END || type == Msg.PKG_END) && faults.cardRun?.start == CardRun.Start.End && cardArmed) {
             when (type) {
                 Msg.IMG_END -> push = null
-                Msg.UPD_END -> upd = null
+                Msg.UPD_END -> if (!inside) upd = null
                 else -> pkg = null
             }
             cardStart(now())
@@ -4377,7 +4380,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
         "v1" -> "v1.upt"
         "r1" -> "r1.upt"
         "a105" -> "a105.upt"
-        else -> "update.upt"
+        else -> if (inside) "${board.name}.upg" else "update.upt"
     }
 
     private fun copying() = partCopy?.let { now() < it.until } == true
@@ -4419,7 +4422,7 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             return Answer.Fail(Err.refused, batteryWhy())
         }
         val other = File(dir, if (board.name == "ap80") "ap80.upt" else "update.upt")
-        if (other.exists()) return Answer.Fail(Err.badValue, "remove ${other.name}")
+        if (!inside && other.exists()) return Answer.Fail(Err.badValue, "remove ${other.name}")
         if (st != null) {
             faults.sigBad?.let { text -> if (faults.sigBadLeft.getAndUpdate { if (it > 0) it - 1 else 0 } > 0) return Answer.Fail(Err.badSignature, text) }
             if (st.seq < opts.updSeq) return Answer.Fail(Err.badSignature, "older")
@@ -4434,7 +4437,12 @@ class Device(private val opts: Options, lib: Library, private val clock: () -> L
             part.delete()
             inf.writeText(want)
         }
-        if (size - part.length() > opts.cardFreeMiB * MIB - UPDATE_RESERVE) return Answer.Fail(Err.noSpace, "no space")
+        val room = size - part.length() + if (inside) STAGE_RESERVE else UPDATE_RESERVE
+        if (inside) {
+            if (room > (faults.stageFree ?: Long.MAX_VALUE)) return Answer.Fail(Err.noSpace, "no space, ${(room + MIB - 1) / MIB} MB needed")
+        } else if (room > opts.cardFreeMiB * MIB) {
+            return Answer.Fail(Err.noSpace, "no space")
+        }
         upd = Upd(name, size, md5, part, st?.sha256, sigHash)
         updOut = out
         opts.log("upd begin size=$size offset=${part.length()}")
